@@ -34,6 +34,7 @@ const THAW = '0192a000-0000-7000-8000-000000950012';
 const MARSH = '0192a000-0000-7000-8000-000000950013';
 const HEN = '0192a000-0000-7000-8000-000000950014';
 const MAP = '0192a000-0000-7000-8000-000000950021';
+const MARK = '0192a000-0000-7000-8000-00000095007e';
 const SNAPS = process.env.ATLAS_SNAPS;
 
 async function freshBoot(page: Page) {
@@ -121,8 +122,11 @@ async function wholeStrand(page: Page, opts: { rest?: boolean; map?: boolean; na
     await put(page, 'location', MARSH, 'Greywater Marsh');
     await put(page, 'creature', HEN, 'Marsh hen', { location: MARSH });
   }
-  if (opts.map) await put(page, 'map', MAP, 'The Coast');
+  // A map that holds something: an empty one is still the world's first to begin.
+  if (opts.map) { await put(page, 'map', MAP, 'The Coast'); await put(page, 'marker', MARK, '', { map_id: MAP, x: 10, y: 10 }); }
   await setMark(page, { narrative: S, event: E, location: opts.unplaced ? null : L });
+  // Home's own question of the first map is put off: this file reads the lines and the boxes (where-is-it.spec.ts reads that).
+  await page.evaluate(async id => { (await import('/src/core/strand-lines.ts' as string)).noteStrandLine(id, 'hidden', 'whole:map'); }, wid);
   await reopenHome(page, wid);
   return wid;
 }
@@ -414,7 +418,7 @@ for (const tag of ['', ' @firefox']) {
     await expect(link, 'Back after a late charts read').toBeFocused();
   });
 
-  test(`the strand's links that go somewhere are heard as links, Enter opens one, and Create a map stays a button${tag}`, async ({ page }) => {
+  test(`the strand's links that go somewhere are heard as links, Enter opens one, and the two that begin a map stay buttons${tag}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const wid = await wholeStrand(page, { map: true });
     const strand = page.locator('[data-role="home-strand"]');
@@ -427,12 +431,14 @@ for (const tag of ['', ' @firefox']) {
     await strand.getByRole('link', { name: 'Their page', exact: true }).focus();
     await page.keyboard.press('Enter');
     await expect.poll(() => page.evaluate(() => window.location.hash)).toBe(`#/w/${wid}/element/${C}`);
-    // A world with no map: the location's line offers Create a map, which opens a dialog and stays a button.
+    // A world with no map: the location's line offers the two ways to a first one, which act and stay buttons.
     await wholeStrand(page);
-    const make = page.locator('[data-role="home-strand"] [data-role="strand-line"] [data-line-link="create-map"]');
-    await expect(make).toHaveText('Create a map');
-    await expect(make).not.toHaveAttribute('role', 'link');
-    await expect(page.locator('[data-role="home-strand"]').getByRole('button', { name: 'Create a map', exact: true }).first()).toBeVisible();
+    for (const [kind, name] of [['draw-map', 'Draw its map'], ['bring-picture', 'bring a picture']]) {
+      const make = page.locator(`[data-role="home-strand"] [data-role="strand-line"] [data-line-link="${kind}"]`);
+      await expect(make).toHaveText(name);
+      await expect(make).not.toHaveAttribute('role', 'link');
+      await expect(page.locator('[data-role="home-strand"]').getByRole('button', { name, exact: true }).first()).toBeVisible();
+    }
   });
 }
 
@@ -772,12 +778,12 @@ test('on a phone, the location\'s line opens its page with the map in its drawer
 
 test('on a phone, Pin it on a map readies the pin: the map says so, and a tap on it places the place', async ({ page }) => {
   await wholeStrand(page, { map: true });
-  await page.locator('[data-role="home-strand"] [data-strand-key="line:location:pin-map"]').click();
+  await page.locator('[data-role="home-strand"] [data-strand-key="line:location:pin-map"]').tap();
   await expect(page.locator('body.atlas-drawer-right-open')).toHaveCount(1);
   // The page's own pin button sits under the drawer here; the map itself says what the next tap does.
   const hint = page.locator('.atlas-right .atlas-map-placement-hint');
   await expect(hint).toBeVisible();
-  await expect(hint).toContainText('Tap the map to place Saltmere Quay');
+  await expect(hint).toContainText('Tap where Saltmere Quay is');
   await page.waitForTimeout(600); // the drawer slides in: measure where it stops
   const map = page.locator('.atlas-right .atlas-map-canvas-container');
   const b = (await map.boundingBox())!;
@@ -1011,7 +1017,7 @@ async function movesAsLinesGo(page: Page): Promise<{ hide: Record<string, number
   // The event undated, no map: every line drawn.
   await wholeStrand(page, { event: { start_date: null } });
   await expect(lineWordsIn(page, 'event')).toHaveText('Give it a date to place it on the timeline in Charts.');
-  await expect(lineWordsIn(page, 'location')).toHaveText('Create a map to pin it in place.');
+  await expect(lineWordsIn(page, 'location')).toHaveText('Draw its map or bring a picture to put it on.');
   // 1. The character's x.
   let before = await boxTops(page);
   await lineIn(page, 'character').locator('.atlas-home-strand-line-x').click();
@@ -1035,20 +1041,14 @@ async function movesAsLinesGo(page: Page): Promise<{ hide: Record<string, number
   const afterSave = await boxTops(page);
   const date = movedBetween(before, afterSave);
   const dateBack = movedBetween(beforeEdit, afterSave);
-  // 3. A map made with the line's own link: its words change, nothing below moves.
+  // 3. A map that comes to hold something: its words change, nothing below moves.
   const locationDoor = page.locator('[data-role="home-strand"] [data-strand-key="location:room"]');
-  await expect(locationDoor).toHaveText('Create a map');
+  await expect(page.locator('[data-role="home-strand"] [data-strand-key="location:draw-map"]')).toHaveText('Draw its map');
   before = await boxTops(page);
-  await lineIn(page, 'location').locator('[data-line-link="create-map"]').click();
-  const dialog = page.locator('[data-modal="create-map"]');
-  await expect(dialog.locator('input[name="map-name"]')).toHaveValue('');
-  await expect(dialog.locator('input[name="map-name"]')).toBeFocused();
-  await dialog.locator('input[name="map-name"]').fill('The Coast');
-  await dialog.locator('[data-action="submit"]').click();
-  await expect(dialog).toHaveCount(0);
+  await put(page, 'map', MAP, 'The Coast', { width: 2000, height: 2000 });
+  await expect(lineWordsIn(page, 'location')).toHaveText('Draw its map or bring a picture to put it on.');
+  await put(page, 'marker', MARK, '', { map_id: MAP, x: 10, y: 10 });
   await expect(lineWordsIn(page, 'location')).toHaveText('Pin it on a map.');
-  // The code gate's C2: the focus on the link that now pins it, never the page.
-  await expect(lineIn(page, 'location').locator('[data-line-link="pin-map"]')).toBeFocused();
   // C3: the box's door follows the line.
   await expect(locationDoor).toHaveText('Pin it on a map');
   const map = movedBetween(before, await boxTops(page));

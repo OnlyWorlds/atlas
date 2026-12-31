@@ -188,8 +188,12 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       },
       { mouse: "see who is at a Location: in a small world each Character and Creature there stands by its Pin with their name, in a larger one whoever you put there while the map is open; click a name to open their page", touch: "see who is at a Location: in a small world each Character and Creature there stands by its Pin with their name, in a larger one whoever you put there while the map is open; tap a name to open their page" },
       { mouse: "right-click a Location's Pin to see everybody and everything there, or another Pin to see who shares its Location: whoever has no Pin on this map and no name by it yet comes as a faint Pin until you right-click the Pin again", touch: "keep holding a Location's Pin, without sliding, to see everybody and everything there, or another Pin to see who shares its Location: whoever has no Pin on this map and no name by it yet comes as a faint Pin until you hold the Pin again" },
-      { mouse: 'draw a zone with the polygon or line tool, then double-click it to reshape it by its handles', touch: null },
-      { mouse: 'trace a coast or a river while drawing: turn on Trace and drag, and Atlas keeps the few points that carry its shape', touch: null },
+      {
+        mouse: 'draw a zone with the polygon or line tool, by clicks or, with Trace on, by dragging along a coast or a river (Atlas keeps the few points that carry its shape); then say what it is and press Keep (Undo takes back the last stroke). Double-click it later to reshape it by its handles',
+        touch: 'draw a zone with the polygon or line tool: slide your finger along a coast or a river, or tap point by point and press Done, then say what it is and press Keep. Undo takes back the last stroke, and two fingers move and zoom the map meanwhile',
+      },
+      'start your first map from Home: the line over your Location offers to draw its map or to bring a picture, and so does Home once your world has its first three',
+      'begin on an empty map with its own line: draw on it, or put a Location there',
       'give a map a style from its page (Ink on parchment, Modern atlas, Hatched): a zone whose subtype names its kind, such as Landmass, Range, Forest or River, is drawn as one, and Plain brings back the usual look; the zones themselves never change',
       'nest maps under a parent map or a location, and switch between them from the map list',
       {

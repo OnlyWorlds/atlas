@@ -10,7 +10,8 @@
  *   no line. A reader who may not change the element sees no line.
  *
  *   The record (`strand_lines` on this browser's registry entry for the world) holds keys
- *   `<slot>:<element id>`: `hidden` (the ×) and `opened` (the room or the page). It never enters
+ *   `<slot>:<element id>`: `hidden` (the ×) and `opened` (the room or the page); and `whole:map`, the
+ *   first map's question put off with Later. It never enters
  *   `WORLD_PREF_KEYS`, so it never reaches the world folder, keel or an export. Each write reads the
  *   entry as stored now and unions it with this tab's, so two tabs never undo each other (conv. 115's
  *   later-save-wins is per field). Forget world drops it with the entry; a re-key moves its ids.
@@ -57,9 +58,9 @@ export interface LineFacts {
   fileUnder?: string | null;
   /** Event: the timeline places it (its own parse of `start_date`). */
   dated?: boolean;
-  /** Location: the grid acts in this world (`gridActsIn`: never the demo, Moppetopia or a view-only world). */
+  /** Location: the grid acts in this world (`gridActsIn`: never the demo, Moppetopia or a view-only world), and whether it has a map is known (`mapNotReadYet`). */
   acts?: boolean;
-  /** Location: some map is in this reader's view. */
+  /** Location: some map is in this reader's view that it can be put on; none, the first one is begun (`mayBeginMap`). */
   hasMap?: boolean;
   /** Location: a settled pin places it on a map in this reader's view. */
   placed?: boolean;
@@ -71,7 +72,7 @@ export interface LineFacts {
  * `write` alone writes the world, and its line says so: it files the story under the first writing label,
  * then opens the writing room on it.
  */
-export type LineLink = 'page' | 'writing' | 'write' | 'charts' | 'create-map' | 'pin-map';
+export type LineLink = 'page' | 'writing' | 'write' | 'charts' | 'draw-map' | 'bring-picture' | 'pin-map';
 
 /** A run of words, or a link the box draws as a button that navigates or opens a dialog, writing nothing but `write`. */
 export type LinePiece = { text: string } | { link: LineLink; text: string };
@@ -107,7 +108,7 @@ export function strandLine(f: LineFacts, rec: StrandLines): LinePiece[] | null {
       if (!f.acts || f.placed) return null;
       return f.hasMap
         ? [{ link: 'pin-map', text: 'Pin it on a map' }, { text: '.' }]
-        : [{ link: 'create-map', text: 'Create a map' }, { text: ' to pin it in place.' }];
+        : [{ link: 'draw-map', text: 'Draw its map' }, { text: ' or ' }, { link: 'bring-picture', text: 'bring a picture' }, { text: ' to put it on.' }];
     case 'now':
       return null;
   }

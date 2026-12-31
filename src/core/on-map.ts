@@ -29,6 +29,13 @@ export function mapsOfZones(elements: Iterable<Element>, counts: (el: Element) =
   return out;
 }
 
+/** Is this Location on some map here, by a Pin or by its Zone? A proposed one counts: a second Pin on its map is refused. */
+export function isOnSomeMap(id: string, elements: readonly Element[]): boolean {
+  if (locationsByZone(elements).has(id)) return true;
+  const maps = new Set(elements.filter(e => e.type === 'map').map(e => e.id));
+  return elements.some(e => e.type === 'pin' && spatialOtherOf(e) === id && maps.has(spatialMapOf(e) ?? ''));
+}
+
 /** The Locations that lie on some map by their Zone, or on this one. */
 export function locationsByZone(elements: readonly Element[], mapId?: string): Set<string> {
   const locations = elements.filter(e => e.type === 'location' && linkIdOf((e as unknown as Record<string, unknown>).zone) !== null);

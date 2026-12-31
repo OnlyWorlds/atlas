@@ -23,8 +23,12 @@ import { isFilled, linkIdOf } from './guide';
 export type ThreeSlot = 'opener' | 'character' | 'location';
 export type OpenerKind = 'narrative' | 'event';
 
-/** The order they are asked in, and drawn in below the one on top. */
 export const THREE_SLOTS: readonly ThreeSlot[] = ['opener', 'character', 'location'];
+
+/** The order they are asked in, and drawn in, below the one on top. Under a Location who is there comes before what happened: whoever begins with one has somebody in mind. */
+export function threeOrder(top: ThreeSlot): readonly ThreeSlot[] {
+  return top === 'location' ? ['location', 'character', 'opener'] : [top, ...THREE_SLOTS.filter(s => s !== top)];
+}
 
 export type ThreeFilled = NonNullable<OwStrand['narrative']>;
 
@@ -81,7 +85,7 @@ export function askedThree(s: OwStrand, skipped: (slot: ThreeSlot) => boolean, f
   if (!strandBegun(s)) return forced;
   if (!isThree(s)) return forced ?? 'opener';
   if (forced && !threeSlot(s, forced)) return forced;
-  return THREE_SLOTS.find(slot => !threeSlot(s, slot) && !skipped(slot)) ?? null;
+  return threeOrder(topOf(s) ?? 'opener').find(slot => !threeSlot(s, slot) && !skipped(slot)) ?? null;
 }
 
 export function threeWhole(s: OwStrand): boolean {
@@ -105,7 +109,8 @@ export function threeQuestion(slot: ThreeSlot, s: OwStrand, top: ThreeSlot | nul
   }
   if (slot === 'character') {
     if (first === 'opener') return 'Create a Character who was involved.';
-    return first ? 'Create a Character.' : 'Name someone in your world: a Character.';
+    if (first === 'location') return `Create a Character at ${threeNameIn(s, 'location')}.`;
+    return 'Name someone in your world: a Character.';
   }
   if (first === 'character') return `Create a Location for ${threeNameIn(s, 'character')}.`;
   return first ? 'Create a Location.' : 'Define a physical space in your world: a Location.';
@@ -235,9 +240,10 @@ const YET = { character: { start: 'They' }, opener: { start: 'It', mid: 'it' }, 
 /** The question over the lines of how something belongs, by its name inside a sentence (`nameIn`). */
 export const belongQuestion = (name: string): string => `How does ${name} belong? Tick all that fit.`;
 
-/** The question over a group of lines: what the Character does in the opener, or how the Location belongs. */
-export function tieQuestion(group: 'do' | 'belong', n: ThreeNames): string {
+/** The question over a group of lines: what the Character does in the opener, or how the one whose card or box it is (`of`) belongs; in the opener's, the Location. */
+export function tieQuestion(group: 'do' | 'belong', n: ThreeNames, of: ThreeSlot = 'location'): string {
   if (group === 'do') return n.character ? `What does ${n.character.mid} do in it?` : 'What do they do in it?';
+  if (of === 'character') return n.character ? belongQuestion(n.character.mid) : 'How do they belong? Tick all that fit.';
   return belongQuestion(n.location?.mid ?? YET.location.mid);
 }
 

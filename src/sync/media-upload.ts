@@ -33,7 +33,11 @@ const EDGE_ORIGINS = ['https://upload.onlyworlds.com'];
 let edgeOriginsForTests: string[] | null = null;
 export function setEdgeOriginsForTests(origins: string[] | null): void { edgeOriginsForTests = origins; }
 
-const mb = (bytes: number): string => `${Math.max(0.1, Math.round(bytes / 104857.6) / 10)} MB`;
+/** The largest picture OnlyWorlds takes, where an account's storage has the room. */
+export const PICTURE_MAX_BYTES = 15 * 1024 * 1024;
+
+export const megabytes = (bytes: number): string => `${Math.max(0.1, Math.round(bytes / 104857.6) / 10)} MB`;
+const mb = megabytes;
 
 /** The edge's own error shape is `{ error: "<code>" }`, not keel's envelope. */
 async function edgeError(res: Response): Promise<OwV2Error> {
@@ -147,7 +151,7 @@ export async function uploadPicture(
       throw s ? new PlainError(s) : err;
     }
     if (file.size > ticket.max_bytes) {
-      throw new PlainError(`This picture is ${mb(file.size)}, and OnlyWorlds takes pictures up to ${mb(ticket.max_bytes)}${ticket.max_bytes < 15 * 1024 * 1024 ? ' (what is left of your account\'s picture storage)' : ''}.`);
+      throw new PlainError(`This picture is ${mb(file.size)}, and OnlyWorlds takes pictures up to ${mb(ticket.max_bytes)}${ticket.max_bytes < PICTURE_MAX_BYTES ? ' (what is left of your account\'s picture storage)' : ''}.`);
     }
     try {
       return (await sendToEdge(ticket, file, signal)).url;

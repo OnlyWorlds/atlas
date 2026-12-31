@@ -262,6 +262,8 @@ html {
 :root[data-theme='light'] .atlas-timeline-view,
 :root[data-theme='light'] .atlas-timeline-canvas,
 :root[data-theme='light'] .atlas-zone-draft-overlay,
+:root[data-theme='light'] .atlas-map-bar,
+:root[data-theme='light'] .atlas-map-empty,
 :root[data-theme='light'] .atlas-map-placement-hint {
   --atlas-ink-rgb: 255, 255, 255;
   --atlas-accent-rgb: 34, 211, 238;
@@ -7757,21 +7759,23 @@ button.atlas-sync-pill-refresh[aria-disabled="true"]:focus-visible,
    (DESIGN_ZONES.md §2.5, V2)
    ============================================================ */
 
+/* The map's one spot for a line of words with presses (map-bar-slot.ts): no height of its own, right under the
+   toolbar however many rows that has, and over the canvas. */
+.atlas-map-bar-slot {
+  position: relative;
+  flex: 0 0 auto;
+  height: 0;
+  z-index: 9;
+  container-type: inline-size;
+}
+
 .atlas-zone-draft-overlay {
   position: absolute;
-  top: 48px;
-  /* below the toolbar, slight buffer */
+  top: 8px;
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  /* Wrap onto a second row when the map pane is narrower than the overlay's
-     intrinsic width — Titus's smoke 2026-05-20: overlay was cut off in
-     narrow panes. row-gap controls vertical spacing between wrapped rows. */
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  row-gap: 6px;
+  width: max-content;
+  box-sizing: border-box;
   padding: 6px 14px;
   /* Cap width to the pane (minus a small inset so the rounded corners breathe).
      Without this, the overlay extends past the map container at narrow widths. */
@@ -7785,8 +7789,133 @@ button.atlas-sync-pill-refresh[aria-disabled="true"]:focus-visible,
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
   color: rgba(var(--atlas-ink-rgb), 0.9);
   font-size: 12px;
-  z-index: 9;
   user-select: none;
+}
+.atlas-zone-draft-overlay [hidden], .atlas-map-bar [hidden] { display: none; }
+
+.atlas-zone-draft-row {
+  display: flex;
+  align-items: center;
+  /* Wrap onto a second row when the map pane is narrower than the strip's
+     intrinsic width. row-gap controls vertical spacing between wrapped rows. */
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+}
+.atlas-zone-draft-say { margin: 4px 0 2px; font-size: 12px; line-height: 1.4; text-align: center; }
+.atlas-zone-draft-say:empty { display: none; }
+
+/* Area | Line: one control of two halves, the shape being drawn lit. */
+.atlas-zone-draft-shapes { display: inline-flex; flex-shrink: 0; }
+.atlas-zone-draft-shapes > :first-child { border-radius: 12px 0 0 12px; }
+.atlas-zone-draft-shapes > :last-child { margin-left: -1px; border-radius: 0 12px 12px 0; }
+
+.atlas-zone-draft-ask { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.atlas-zone-draft-overlay .atlas-input { flex: 1 1 160px; min-width: 0; width: 180px; min-height: 30px; box-sizing: border-box; border-color: rgba(var(--atlas-ink-rgb), 0.32); background: rgba(var(--atlas-ink-rgb), 0.08); color: var(--atlas-text); }
+.atlas-zone-draft-overlay .atlas-input:focus { border-color: var(--atlas-cyan); }
+.atlas-zone-draft-ask-acts { display: inline-flex; gap: 6px; }
+
+/* A finger's strip: one row, everything on it a finger high. The first words may take two short lines of their own
+   beside the buttons, and give way where Done needs the room. */
+.atlas-zone-draft-overlay.is-finger { max-width: calc(100% - 12px); padding: 4px 8px; border-radius: 26px; }
+.atlas-zone-draft-overlay.is-finger .atlas-zone-draft-btn { justify-content: center; min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 22px; font-size: 13px; }
+.atlas-zone-draft-overlay.is-finger .atlas-zone-draft-shapes > :first-child { border-radius: 22px 0 0 22px; }
+.atlas-zone-draft-overlay.is-finger .atlas-zone-draft-shapes > :last-child { border-radius: 0 22px 22px 0; }
+.atlas-zone-draft-overlay.is-finger .atlas-zone-draft-btn .material-symbols-outlined { font-size: 20px; }
+.atlas-zone-draft-overlay.is-finger [data-action="undo"] .material-symbols-outlined,
+.atlas-zone-draft-overlay.is-finger [data-action="finish"] .material-symbols-outlined { display: none; }
+.atlas-zone-draft-overlay.is-finger [data-face="draw"] { flex-wrap: nowrap; gap: 6px; }
+.atlas-zone-draft-overlay.is-finger .atlas-zone-draft-mode { flex: 0 1 auto; padding: 0 0 0 6px; border: 0; color: rgba(var(--atlas-ink-rgb), 0.92); font-size: 13px; font-weight: 400; letter-spacing: 0; line-height: 1.25; white-space: normal; }
+.atlas-zone-draft-overlay.is-finger .atlas-zone-draft-spacer { display: none; }
+.atlas-zone-draft-overlay.is-finger .atlas-input { min-height: 44px; font-size: 16px; }
+.atlas-zone-draft-overlay.is-finger .atlas-zone-draft-say { font-size: 13px; }
+@container (max-width: 440px) {
+  .atlas-zone-draft-overlay.is-finger.has-done .atlas-zone-draft-mode { display: none; }
+  /* The question: its field beside the words, the three presses in a row of their own. */
+  .atlas-zone-draft-overlay.is-asking { width: calc(100% - 12px); border-radius: 18px; }
+  .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-ask-acts { flex: 1 0 100%; }
+  .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-ask-acts > button { flex: 1 1 0; justify-content: center; }
+}
+
+/* While one draws or places, a press is the map's: a Pin, its name and whoever stands at it hear none. */
+.atlas-map-canvas-container.atlas-zone-drawing :is(.leaflet-marker-icon:not(.atlas-zone-draft-marker), .atlas-standing),
+body.atlas-placing:not(.atlas-touring) .atlas-map-canvas-container :is(.leaflet-marker-icon, .atlas-standing) { pointer-events: none; }
+/* A placement asked for with a shape in hand has the one line; the strip comes back after it. */
+body.atlas-placing .atlas-zone-draft-overlay { display: none; }
+
+/* What an empty map says (map-empty-line.ts): in its middle, on the canvas's own dark floor in both themes. Only its two
+   presses take one; the rest is the map's. */
+.atlas-map-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 450;
+  width: max-content;
+  max-width: min(300px, calc(100% - 32px));
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(var(--atlas-canvas-scrim-rgb), 0.38);
+  color: rgba(var(--atlas-canvas-ink-rgb), 0.82);
+  /* Leaflet's stylesheet gives everything in the canvas a typeface of its own. */
+  font-family: 'Lato', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+  pointer-events: none;
+}
+.atlas-map-empty-act { padding: 0; border: 0; background: none; color: var(--atlas-accent-text); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; pointer-events: auto; }
+.atlas-map-empty-act:focus-visible { outline: 2px solid var(--atlas-accent-text); outline-offset: 2px; border-radius: 3px; }
+@media (pointer: coarse) {
+  .atlas-map-empty { padding-block: 0; line-height: 44px; }
+  .atlas-map-empty-act { min-height: 44px; }
+}
+
+/* The bar after a shape, a picture or a Pin came onto the map (map-after-bar.ts): the strip's floor and place. */
+.atlas-map-bar {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  box-sizing: border-box;
+  padding: 6px 8px 6px 14px;
+  background: rgba(var(--atlas-canvas-scrim-rgb), 0.92);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(var(--atlas-accent-rgb), 0.35);
+  border-radius: 18px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  color: rgba(var(--atlas-ink-rgb), 0.92);
+  font-size: 13px;
+}
+.atlas-map-bar-says { margin: 0; min-width: 0; line-height: 1.35; overflow-wrap: anywhere; }
+.atlas-map-bar-acts { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.atlas-map-bar-btn { min-width: 0; min-height: 30px; padding: 0 12px; border: 1px solid rgba(var(--atlas-ink-rgb), 0.18); border-radius: 15px; background: transparent; color: rgba(var(--atlas-ink-rgb), 0.9); font: inherit; font-size: 12px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atlas-map-bar-btn:hover:not(:disabled) { background: rgba(var(--atlas-ink-rgb), 0.08); }
+.atlas-map-bar-btn:disabled { opacity: 0.45; cursor: default; }
+.atlas-map-bar-btn:focus-visible { outline: 2px solid var(--atlas-accent-text); outline-offset: 2px; }
+.atlas-map-bar-btn.is-first { border-color: rgba(var(--atlas-accent-rgb), 0.55); background: rgba(var(--atlas-accent-rgb), 0.18); color: var(--atlas-accent-text); }
+.atlas-map-bar-btn[data-act="draw"], .atlas-map-bar-more, .atlas-map-bar-x { flex: 0 0 auto; }
+.atlas-map-bar-btn .material-symbols-outlined { display: block; font-size: 18px; }
+.atlas-map-bar-more, .atlas-map-bar-x { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
+.atlas-map-bar-x { border-color: transparent; }
+.atlas-map-bar-rest { position: absolute; top: calc(100% + 6px); right: 0; z-index: 1; display: flex; flex-direction: column; gap: 4px; max-width: 100%; padding: 6px; border: 1px solid rgba(var(--atlas-accent-rgb), 0.35); border-radius: 14px; background: rgba(var(--atlas-canvas-scrim-rgb), 0.95); }
+.atlas-map-bar-rest .atlas-map-bar-btn { border-color: transparent; text-align: start; }
+/* Two rows and never more: the words with their ×, then the presses. */
+.atlas-map-bar.is-narrow { flex-wrap: wrap; width: calc(100% - 12px); padding: 6px 6px 8px 14px; }
+.atlas-map-bar.is-narrow .atlas-map-bar-says { flex: 1 1 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.atlas-map-bar.is-narrow .atlas-map-bar-acts { order: 1; flex: 1 0 100%; margin-left: -8px; }
+.atlas-map-bar.is-narrow .atlas-map-bar-btn.is-first { flex: 1 1 auto; }
+@media (pointer: coarse), (max-width: 1099px) {
+  .atlas-map-bar { font-size: 14px; }
+  .atlas-map-bar-btn { min-height: 44px; border-radius: 22px; font-size: 14px; }
+  .atlas-map-bar-more, .atlas-map-bar-x { min-width: 44px; }
 }
 
 .atlas-zone-draft-mode {
@@ -19632,6 +19761,15 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   .atlas-home-doors-list.is-row { grid-template-columns: repeat(3, auto); }
 }
 @container (max-width: 300px) { .is-row > .atlas-home-door > .material-symbols-outlined { display: none; } }
+/* "Where is it all?", in the whole line: two doors, side by side, and what is quiet under them. */
+.atlas-home-doors.is-map { align-self: stretch; margin: 2px 0 6px; padding-bottom: 10px; border-bottom: 1px solid var(--atlas-divider); }
+.atlas-home-doors.is-map .atlas-home-doors-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.atlas-home-map-refused { margin: 8px 0 0; color: var(--atlas-text); font-size: 0.88rem; line-height: 1.45; }
+.atlas-home-map-under { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; margin-top: 8px; font-size: 0.82rem; line-height: 1.5; }
+.atlas-home-map-under > p { margin: 0; color: var(--atlas-text-soft); }
+.atlas-home-map-under > p > a { color: var(--atlas-accent-text); }
+.atlas-home-strand .atlas-home-map-under > .atlas-btn-link { min-height: 0; padding: 0; font-size: inherit; line-height: inherit; }
+@container (max-width: 560px) { .atlas-home-doors.is-map .atlas-home-doors-list { grid-template-columns: minmax(0, 1fr); } }
 /* What a small world holds already, under the doors and their card. */
 .atlas-home-strand-first { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0 0; padding: 10px 16px; border: 1px solid var(--atlas-divider-strong); border-radius: 8px; }
 .atlas-home-strand-first > p { margin: 0; color: var(--atlas-text); font-size: 0.92rem; overflow-wrap: anywhere; }
@@ -19742,6 +19880,8 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   .atlas-home-strand-who { line-height: 44px; }
   .atlas-home-strand-who > .atlas-home-strand-person { padding: 14px 0; }
   .atlas-home-strand .atlas-home-strand-line .atlas-home-strand-line-link, .atlas-home-strand .atlas-home-doors-else > .atlas-btn-link { display: inline-block; min-height: 0; line-height: 20px; padding: 12px 4px; margin: -12px -4px; }
+  .atlas-home-strand .atlas-home-map-under > .atlas-btn-link { min-height: 44px; min-width: 44px; text-align: start; }
+  .atlas-home-map-under > p > a { display: inline-block; padding: 12px 6px; margin: -12px -6px; }
   .atlas-home-strand .atlas-home-strand-line-x { width: 44px; height: 44px; margin: -12px -13px -12px -13px; }
   .atlas-home-strand-make .atlas-input, .atlas-home-strand-pick .atlas-input, .atlas-home-strand-field .atlas-input { min-height: 44px; }
 }

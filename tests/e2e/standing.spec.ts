@@ -151,7 +151,9 @@ test('a press opens their page, by the keyboard too; a drag moves the map; while
   await expect(page).toHaveURL(new RegExp(`/element/${who.Gelon}`));
   await go(page, `#/w/${w}/map/${map}`);
   await page.locator('[data-action="put-location"]').click();
-  await gelon.click();
+  // A name hears no press while something is placed: the map under it does.
+  const at = (await gelon.boundingBox())!;
+  await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
   await expect(page.locator('[data-role="picker-search"], [data-modal="create-element"]').first()).toBeVisible();
   expect(page.url()).toContain(`/map/${map}`);
   await page.keyboard.press('Escape');

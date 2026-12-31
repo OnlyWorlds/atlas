@@ -37,6 +37,7 @@ import { buildCanvasToolbar, wireCanvasToolbar } from './map-tab-toolbar';
 import { openPin, pinNamedUnder, wireMapInteractions } from './map-tab-interactions';
 import { openOnMap } from './map-open';
 import { watchWhoIsPut } from './standing-pins';
+import { watchEmptyLine } from './map-empty-line';
 import { renderStaleMapPane } from './map-tab-stale';
 import { applyLivePrefs, closeVisualSettingsPopover } from './map-visual-settings-popover';
 import { getEffectiveMapPrefs } from '../../core/map-view-prefs';
@@ -331,6 +332,7 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
 
     // Seed pins from state.
     syncPins(entry);
+    watchEmptyLine(entry);
 
     // Final size sync — Leaflet might have measured the container before it
     // settled at flex size. invalidateSize forces a re-measure without

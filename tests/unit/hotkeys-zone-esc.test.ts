@@ -6,7 +6,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import L from 'leaflet';
 import { installHotkeys, setHotkeyCallbacks, uninstallHotkeys } from '../../src/core/hotkeys';
+import { getState, patchSlice } from '../../src/core/state';
 import { startDrawing, isDrawing, cancelDrawing } from '../../src/tabs/right/zone-drawing';
+
+// A desk's width: the map stands beside the page, in no drawer.
+Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
 
 afterEach(() => {
   uninstallHotkeys();
@@ -45,6 +49,9 @@ describe('C9: Esc in zone modes does not deselect to home', () => {
     const lMap = L.map(container, { crs: L.CRS.Simple }).setView([0, 0], 0);
     const entry = { mapId: 'map-1', worldId: 'w1', wrapper, container, toolbar, manager: { getMap: () => lMap } } as never;
     const toasts = { error: vi.fn(), info: vi.fn(), success: vi.fn() } as never;
+    // The map is what the person sees: only then are its keys the drawing's.
+    patchSlice('active', { worldId: 'w1', meta: { id: 'w1', name: 'w' } } as never);
+    patchSlice('ui', { ...getState().ui, rightTabs: [{ kind: 'map', mapId: 'map-1', label: 'm', worldId: 'w1' }], rightActiveIndex: 0 } as never);
     startDrawing(entry, 'polygon', toasts);
     expect(isDrawing()).toBe(true);
 

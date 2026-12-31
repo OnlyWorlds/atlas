@@ -32,6 +32,7 @@ import { openWebOn } from '../ui/open-web';
 import { toastManager } from '../ui/toast-manager';
 import { bornOrFounded, moreMenu, wholeLink } from './home-strand-box';
 import { buildBoxDoors, type MenuItem } from './home-strand-room';
+import { buildMapQuestion } from './home-map-question';
 import { act, quietPanel, redrawAfter, type StrandPanelOptions } from './home-strand-acts';
 import { closeStart, flightKey, flying, memory, putSecondAway, type StrandContext } from './home-strand-model';
 import { askFor, askRow, idsWith, isKeeper, kindOf, linkPromises, mayTie, namesWith, runThree, sayThenRun } from './home-three-acts';
@@ -98,7 +99,7 @@ function buildTies(slot: ThreeSlot, c: StrandContext, order: readonly ThreeSlot[
       go: (now, nowOpts) => void runThree({ changes, next: null }, { slot, card: false, names, then: key, back: key }, now, nowOpts),
     }, c, opts);
   };
-  list.append(...tieTicks(mine, v => v.now, v => `tie:${slot}:${v.key}`, names, change).groups);
+  list.append(...tieTicks(slot, mine, v => v.now, v => `tie:${slot}:${v.key}`, names, change).groups);
   const ask = askFor(slot, 'tie', c);
   if (ask) {
     for (const t of list.querySelectorAll<HTMLInputElement>('input')) t.disabled = true;
@@ -259,6 +260,8 @@ export function buildThreeWhole(c: StrandContext, opts: StrandPanelOptions, mayA
   wrap.className = 'atlas-home-strand-whole is-three';
   wrap.setAttribute('data-role', 'strand-whole');
   wrap.tabIndex = -1;
+  const where = buildMapQuestion(c, opts);
+  if (where) wrap.appendChild(where);
   const p = document.createElement('p');
   p.textContent = 'Your world has its first three. Everything else grows from here.';
   wrap.appendChild(p);

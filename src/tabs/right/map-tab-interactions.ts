@@ -33,7 +33,8 @@ import { revealPinsOnMap } from './map-tab-pins';
 import { showWhoIsThere } from './standing-pins';
 import { setLayerHidden } from './map-layer-switches';
 import { putLocationAt, reportPinFailure, writePinAt } from './map-put-location';
-import { startDrawing, placeMarkerAt, getActiveDraft, cancelDrawing } from './zone-drawing';
+import { startDrawing, placeMarkerAt, getActiveDraft } from './zone-drawing';
+import { placedFromBar } from './map-after-bar';
 import { isEditing, getEditingMapId, isMidDragSuppression } from './zone-edit-mode';
 
 /** A Pin stands: on a touch screen with how to move it, long enough to read. */
@@ -87,13 +88,15 @@ export function openPin(pinId: string): void {
 export function wireMapInteractions(deps: MapInteractionDeps): void {
   const { entry, manager, container, tooltip, width, height, mapId, toasts } = deps;
 
+  let placing = false; // a Pin is being written: a second quick press asks for no second one
   // Map click → if drawing mode is active, place a marker. Else if zone
   // edit mode is active on this map, insert a marker at the click point
   // (ZC8). Else if pin placement is active, drop a pin. Drawing wins first
   // (most recent gesture); edit insert comes next; pin placement last.
   manager.on('map-click', async (ev) => {
     const draft = getActiveDraft();
-    if (draft && draft.mapId === mapId) {
+    // A placement asked for while a shape is in hand takes its press first; the shape waits.
+    if (draft && draft.mapId === mapId && !getState().ui.pinPlacement) {
       placeMarkerAt(ev.point, width, height);
       return;
     }
@@ -130,6 +133,8 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
     // Imageless maps accept pins — the flat canvas has stored
     // width/height, so the coordinate space is as stable as an image's
     // (DESIGN_MAPS.md §4.2). No image gate.
+    if (placing) return;
+    placing = true;
     try {
       const store = getActiveStore();
       if (!store) return;
@@ -165,7 +170,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       if (!here) return; // the world switched during the write: the push and the toast belong to the world on screen now
       setLayerHidden(entry, 'pins', false); // one just placed is seen
       requestPushIfLinked();
-      sayPinPlaced(toasts);
+      if (!placedFromBar(placement)) sayPinPlaced(toasts);
       // (The bespoke `notifyTourPinPlaced()` call was removed: the
       // tour bar subscribes to core state now, so the `patchSlice('data')`
       // above re-renders it like any other world change. That coupling was
@@ -174,6 +179,8 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       // exists.)
     } catch (err) {
       reportPinFailure(err, toasts, 'create pin failed');
+    } finally {
+      placing = false;
     }
   });
 
@@ -215,6 +222,8 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
     // A view-only world offers no New pin: the browser's own menu stays (conv. 149).
     if (worldIsViewOnly()) return;
     (e.originalEvent as MouseEvent).preventDefault();
+    // While one draws or places, a finger that rests before it moves opens nothing.
+    if (getActiveDraft()?.mapId === mapId || getState().ui.pinPlacement) return;
     const latlng = (e as any).latlng;
     if (!latlng) return;
     // Block during zone edit mode (found in Titus's smoke test). Creating a
@@ -275,9 +284,6 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
 
-    const cacheEntry = entry;
-    const active = getActiveDraft();
-
     switch (e.key.toLowerCase()) {
       case 'f':
         e.preventDefault();
@@ -290,14 +296,13 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
         // A view-only world draws no zone, so z and l stay plain keys (conv. 149).
         if (worldIsViewOnly()) break;
         e.preventDefault();
-        if (active && active.mode === 'polygon' && active.mapId === mapId) cancelDrawing();
-        else startDrawing(cacheEntry, 'polygon', toasts);
+        // While a drawn shape is asked its name, a letter that misses the field turns nothing.
+        if (!getActiveDraft()?.asking) startDrawing(entry, 'polygon', toasts);
         break;
       case 'l':
         if (worldIsViewOnly()) break;
         e.preventDefault();
-        if (active && active.mode === 'line' && active.mapId === mapId) cancelDrawing();
-        else startDrawing(cacheEntry, 'line', toasts);
+        if (!getActiveDraft()?.asking) startDrawing(entry, 'line', toasts);
         break;
     }
   });

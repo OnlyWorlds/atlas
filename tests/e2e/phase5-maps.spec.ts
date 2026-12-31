@@ -371,6 +371,8 @@ test('imageless map is first-class: flat canvas opens, pin places, zone draft st
   await page.click('[data-action="draw-polygon"]');
   for (const [x, y] of [[150, 330], [300, 330], [220, 430]]) await canvas.click({ position: { x, y } });
   await page.keyboard.press('Enter');
+  // Its name is asked on the map; the form is behind More.
+  await page.click('[data-zone-draft-overlay] [data-action="more"]');
   await expect(page.locator('[data-role="zone-create-supertype"]')).toHaveValue('');
   await page.click('[data-action="create"]:has-text("Create zone")');
   await expect.poll(async () => page.evaluate(async () => {

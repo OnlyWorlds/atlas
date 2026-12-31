@@ -32,6 +32,7 @@ const CENSUS: Record<string, Entry> = {
   },
   'src/middle/home-guide.ts': { acts: ["'guide-back'", "'data-create-any'"] },
   'src/middle/home-picture.ts': { link: ["'home-picture-see'"], native: ["'home-picture-open'"] },
+  'src/middle/home-map-question.ts': { acts: ["'whole:later'"] },
   'src/middle/home-strand-box.ts': { link: ['`${slot}:open`', "'data-role', role"] },
   'src/middle/home-strand-card.ts': {
     link: ["'data-act', 'writing'"],
@@ -72,6 +73,7 @@ const COUNTS: Record<string, number> = {
   'src/middle/home-grow.ts': 5,
   'src/middle/home-guide.ts': 2,
   'src/middle/home-picture.ts': 2,
+  'src/middle/home-map-question.ts': 1,
   'src/middle/home-strand-box.ts': 2,
   'src/middle/home-strand-card.ts': 3,
   'src/middle/home-strand-room.ts': 1,
@@ -159,8 +161,8 @@ describe('in-line link buttons: a link where it goes somewhere, a button where i
     }
   }
 
-  it('the strand line link for Create a map opens a dialog, so it alone stays a button', () => {
+  it('the strand line links that begin a map or file a story act here, so they stay buttons', () => {
     const text = readFileSync(join(ROOT, 'src/middle/home-strand-room.ts'), 'utf8');
-    expect(text).toMatch(/if \(kind !== 'create-map' && kind !== 'write'\) b\.setAttribute\('role', 'link'\)/);
+    expect(text).toMatch(/if \(kind !== 'draw-map' && kind !== 'bring-picture' && kind !== 'write'\) b\.setAttribute\('role', 'link'\)/);
   });
 });

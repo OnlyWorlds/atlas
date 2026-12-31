@@ -180,92 +180,65 @@ A zone with 0 or 1 marker is **degenerate** — atlas renders it as a single poi
 
 ### 2.1 State
 
-A transient drafting slice on `state.ui`:
+One shape is in hand across the whole of Atlas at a time, on one map: module state in `src/tabs/right/zone-drawing.ts`, never written before Keep. While it is there the canvas is in drawing mode for that map: a press or a stroke is the shape's, Pins and names take no press (`atlas-zone-drawing` on the canvas), a held finger or a right-click opens nothing. Its parts: `zone-stroke.ts` (what a stroke becomes, pure), `zone-draft-trace.ts` (the pointers), `zone-draft-preview.ts` (what the map shows of it), `zone-draft-keys.ts`, `zone-drawing-overlay.ts` (the strip and the question), `zone-keep.ts` (the write).
 
-```ts
-interface ZoneDraftingState {
-  mode: 'polygon' | 'line';
-  mapId: string;            // the map being drawn on (the active map tab)
-  points: Point[];          // transient markers (NOT yet persisted)
-  templateId?: string;      // reserved for future templates (deferred)
-}
-
-interface UiState {
-  // ... existing fields
-  zoneDrafting?: ZoneDraftingState;
-}
-```
-
-While `ui.zoneDrafting` is present, the canvas is in drawing mode for that map. Other interactions (pin placement, ghost pins, normal click-to-select) suspend.
+**A shape or a typed name goes only by Again, by Cancel, by Escape on the strip, or with its map's tab.** So the toolbar's buttons turn the shape in hand; Put a Location asks its name first; a drawing begun on another map shows the one in hand instead; and a Keep that fails leaves everything as it was. A drawing with nothing in it ends when its map or its drawer is left (`map-left.ts`), so none stays on unseen and holds back the live folder.
 
 ### 2.2 Entry
 
-User clicks ⬡ Draw Polygon or ╱ Draw Line in the canvas toolbar (DESIGN_MAPS.md §12). Drawing works on **imageless maps too** — the no-image gate was **removed** (markers anchor to the map's stored `width`/`height`, which every map now carries; see DESIGN_MAPS.md §4.2) (corrected 2026-07-22).
+⬡ or ╱ in the canvas toolbar (DESIGN_MAPS.md §12), Z or L on the map, Draw more on the bar after a shape, or Draw its map on Home. Drawing works on **imageless maps too** (markers anchor to the map's stored `width`/`height`; DESIGN_MAPS.md §4.2). While a drawing is open the same buttons and keys turn it to an area or a line and never drop it.
 
-`ui.zoneDrafting = { mode, mapId, points: [] }`. The drawing overlay strip mounts (see §4.2). Cursor changes (crosshair). Toolbar buttons reflect active state.
+### 2.3 Points by a press
 
-### 2.3 Marker placement
+Each press on the canvas places one whole-number point, clamped to the map:
+- With shift held and a point before it, it snaps to the nearest 45° axis from that one (§2.4).
+- In an area with two points or more, a press within 20 units of the outline goes into the outline there (ZD5). A line is drawn in its order: always at its end.
+- While the name is asked, a finger's tap places nothing (it shuts the keyboard, or lands beside a button); a mouse goes on.
 
-Each click on the canvas:
-1. Project click event to image coordinates (via Leaflet's `mouseEventToLatLng` + `leafletToStorage` from CoordinateUtils).
-2. Round to integer (SDK requires integer coords).
-3. If shift-snap is active and `points.length >= 1`: snap the new point to be axis-aligned (0°/45°/90°) relative to the last point. Implementation: compute angle from last point, snap to nearest 45° multiple, project the click distance along the snapped angle.
-4. Append to `points`. Re-render preview.
-
-Visual feedback during draw:
-- Each placed marker rendered as a numbered cyan circle (DivIcon: cyan filled, white border, ~18px, with order number 1-indexed inside). Port verbatim from zoner's `createMarkerIcon` pattern.
-- Live preview path connects markers in order, dashed cyan stroke. For polygon mode: closes back to the first marker when `points.length >= 3`. For line mode: open path.
-- Preview layer sits above the zones layer but below the markers layer (zoner z-order convention).
+A placed point is a numbered disc that can be dragged; the outline is a dashed path in the accent, filled once it is an area.
 
 ### 2.4 Shift-snap (perfect rectangles)
 
-Titus's request. With shift held during click:
-- Compute the angle `θ` from `lastPoint` to `clickPoint`.
-- Snap `θ` to the nearest of `0°, 45°, 90°, 135°, 180°, 225°, 270°, 315°`.
-- Project `clickPoint` onto the snapped angle ray: new point's distance from `lastPoint` is the projection of the click vector onto the snapped direction.
+With shift held during a press the new point lies on the nearest of the eight directions from the last one, at the press's distance along it. Four shift-clicks at right angles make a rectangle. No special shape type needed.
 
-Perfect rectangle: shift-click four times at right angles → rectangle as a polygon. No special shape type needed.
+### 2.5 The strip, and strokes
 
-Live preview reflects snap when shift is held (cursor-follow showing the snapped target).
+The strip stands in the map's one spot for words with presses (`map-bar-slot.ts`): under the toolbar, at the canvas's upper edge, where no keyboard comes. The question of the name and the bar after it take turns there, so there are never two bars; a placement's line hides the strip while it waits.
 
-### 2.5 Drawing overlay strip
+**Two sets of words, told by what was last pressed with** (`src/core/last-pointer.ts`: a finger or a pen, or a mouse), never by the window's width (`stripOf`); the words change only once the press that changed the hand is through, so no button moves away under it:
+- A finger: "Draw with your finger", Area | Line, Undo, × (Cancel), in one row, each a finger high. No key names, no count, no degrees. Done joins once a shape is in hand and its name isn't asked. Strokes are always on.
+- A mouse: the shape's kind, "N markers", Area | Line, Trace (a switch: on, a drag draws; off, it moves the map), the snap hint, the keys, undo, Finish, Cancel.
 
-A small floating control strip near the top-center of the canvas (transient, mounts only while `ui.zoneDrafting` is set):
+**A stroke** (`landingOf`):
+- It lands as about 90 points at most (more where a scribble turns at each), read at the zoom it began at, none of the stroke farther than 2 screen px from them (DESIGN_MAPS §15), drawn as its outline alone: thirty discs hid the island they stood on. Undo takes the last stroke whole, or the last placed point wherever in the outline it went (`step` on each point).
+- A press that moves under 8 screen px is a tap. A longer one that keeps under three points for an area, or two for a line, leaves nothing at all.
+- After a stray tap or two, which were no shape, a stroke begins anew: they are no corner of it. After a shape it goes on with it.
+- One finger draws, two move and zoom. A second finger in the first 250 ms, or before the stroke is a shape, was a pinch and drops it (`secondFinger`); later it is ignored, and the map doesn't zoom under the stroke either. A cancelled stroke (a turned phone, a call) lands as one let go.
+- One that leaves the map is cut at its edge, a line where it runs off, and the strip says "Part of that lay outside the map."
+- A finger lifted in full swing is a fling to Chromium, which then swallows the next tap, on Keep as anywhere: past a tap's tremble the stroke's `touchmove` is prevented, so there is none.
 
-```
-┌─────────────────────────────────────────────────────────┐
-│  3 markers • [⇧ snap]  [↶ undo]  [✓ finish]  [✗ cancel] │
-└─────────────────────────────────────────────────────────┘
-```
+### 2.6 Its name, asked on the map
 
-- "N markers" — live count
-- ⇧ snap — toggle (or just label hinting that shift-snap is available)
-- ↶ undo — pops the last marker from `points`
-- ✓ finish — gated. Disabled if `mode === 'polygon' && points.length < 3` or `mode === 'line' && points.length < 2`. Enabled otherwise.
-- ✗ cancel — ESC also.
-- Trace (1.53) — a toggle: while on, a drag lays a stroke instead of panning and lands its simplified points in the draft; a click still places one point. The design: DESIGN_MAPS §15.
+When a stroke lands as a shape, or at Done, Finish or Enter, the strip becomes "What is this?" [name], and Undo, Keep, Again, More (a row of their own in a narrow pane).
+- The field is empty; its placeholder is the numbered default ("New zone", "New line (2)"), which Keep takes when nothing is typed. Where a mouse or a key was used last the caret goes into it, when the question comes and after each stroke; under a finger it doesn't, since that would bring up a keyboard nobody asked for, and the question is said to a screen reader instead. Enter in it keeps. Z and L do nothing while the name is asked.
+- Another stroke goes on with the same shape, the typed name untouched. Undo takes the last stroke or point; where what is left is no shape the strip is back, the typed name kept for the next. Again drops the shape and keeps the drawing and the name.
+- Escape in the field lets the caret go; with nothing typed it closes the question too. Elsewhere it closes the question, then the drawing. Enter on a button anywhere is that button's. An Escape that is the drawing's is marked (`escape-mark.ts`), so the drawer stays. Its keys are its own only while its map is what the person sees (`mapShows`): under another tab or in a shut drawer they are whoever's they were.
+- More opens the form (`ZoneCreateModal`: name, supertype, subtype) with the name so far; its Cancel comes back to the question.
+- When a phone's keyboard comes, the map fits the shape into what is left of it, and gets its view back when the keyboard goes, after a finger only (`map-keyboard-fit.ts`, which reads `visualViewport`: one kind of browser makes the page shorter, the other lays the keyboard over it).
 
-### 2.6 Finish
+**Keep** (`keepShape`) takes the shape as it is at the press; the map takes no points and the presses are held until it is through. It asks first whether the Map is still there, and again after the last write. One Zone (`shape` and `atlas_shape`; an empty supertype takes the shape's word) and a Marker per point in order, every id chosen beforehand: if a write fails, what this press wrote is taken away again by those ids and nothing else is, an id that would not go is taken away first by the next Keep, or when the drawing is given up, and the strip says that it was not saved, and why. Once it is written the drawing is over, whatever comes after: strokes wait until the list is read back, and a list that can't be is said ("Skerrow is saved. The list could not be read again; it comes back by itself.") and asked for again.
 
-User clicks ✓ Finish, hits Enter (ZC1), or — when the click is close to an existing edge (ZD5) — gets shape-preserving auto-insert instead of an append. As of ZC10, Finish opens a create modal before writing:
+### 2.7 After Keep, and Cancel
 
-1. Compute default name: `findUniqueZoneName(mode)` — "new zone" / "new zone (2)" / "new line" / etc.
-2. Open `ZoneCreateModal` with the locked shape badge + name (auto-selected) + supertype text + subtype text. Cancel = keep draft active; submit = proceed.
-3. `store.createZone({ name, supertype, subtype, atlas_shape: draft.mode })` — shape lives in the atlas-local field (ZD6); supertype + subtype are whatever the user typed. No map_id, no coordinates.
-4. For each `points[i]`: `store.createMarker({ name: '', map_id, zone_id: zone.id, x, y, order: i })`. Marker names default to empty string.
-5. Patch `data.elements` with the new zone + markers (single combined render).
-6. `requestPushIfLinked()` — autosave debounce coalesces the burst.
-7. Clear `ui.zoneDrafting`. Set `selectedElementId = zone.id` AND navigate to `elementHash(worldId, zone.id)` so the user lands in element-detail.
+No page opens, on a wide window either, and the new Zone isn't selected: the bar after it (DESIGN_MAPS.md §3.9) says what is on the map and offers what may come next.
 
-### 2.7 Cancel
-
-User hits ESC or clicks ✗. Clear `ui.zoneDrafting`. Discard all transient points (nothing persisted). Cursor returns to normal.
+Cancel (× on a finger's strip) drops the drawing and asks nothing: nothing of it was written.
 
 ### 2.8 What zoner does differently (and why we improve)
 
 | Zoner | Atlas (this design) | Why change |
 |---|---|---|
-| Auto-save on every marker change during draw | Batch save on Finish only | Draw is transient by nature — committing nothing until Finish is cleaner. Avoids dozens of writes + autosave debounce churn. Matches `pin-placement` semantics (no pin exists until the user places it). |
+| Auto-save on every marker change during draw | Batch save on Keep only | Draw is transient by nature — committing nothing until Keep is cleaner. Avoids dozens of writes + autosave debounce churn. Matches `pin-placement` semantics (no pin exists until the user places it). |
 | `originalEditPoints` state backup | HistoryManager snapshot for edit-cancel | One mechanism, not two. HistoryManager already handles undo. |
 | Implicit double-click to edit | Explicit "Edit zone shape" button in element-detail | More discoverable. Reduces accidental edit entries. |
 | `clickTimeout` debounce for single vs double click | Use Leaflet's native `dblclick` event with click suppression | Cleaner state model, no global timeout to manage. |

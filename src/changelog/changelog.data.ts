@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.158.0',
+    date: '2026-12-31',
+    theme: 'After your first three, a map',
+    entries: [
+      {
+        id: 'where-is-it-all',
+        title: 'Your first map is a shore you draw, with your Location on it',
+        body: 'As soon as your world has a Location, the line over it on Home offers two ways to a map: draw a shore with your finger or the mouse, or bring a picture of a map you have. Once a story and a Character stand beside it, Home asks where it all is, with the same two. Then one more press puts your Location on it, and whoever is there stands beside it. No form comes first, and an empty map says what to do on it.',
+        tags: ['maps', 'onboarding'],
+      },
+      {
+        id: 'who-is-there-first',
+        title: 'Begin with a Location, and Atlas asks who is there',
+        body: 'Whoever starts a world with an inn or an island often has somebody in it in mind. Home now asks for that Character next, and for what happened there after.',
+        tags: ['home', 'onboarding'],
+      },
+      {
+        id: 'draw-with-a-finger',
+        title: 'Drawing on a map works with a finger, and asks the name on the map',
+        body: 'On every map: one finger draws and two move and zoom. A stroke follows your hand, bays and all, and Undo takes it back whole, also while the map asks what it is. Area and Line turn the shape you have. The longer form is behind More, and after Keep you stay on the map instead of landing on the page of the new Zone. A save that fails leaves your shape and its name where they were.',
+        tags: ['maps'],
+      },
+    ],
+  },
+  {
     version: '1.157.0',
     date: '2026-12-30',
     theme: 'A bell says whose it is, and the Web stays where you are in it',

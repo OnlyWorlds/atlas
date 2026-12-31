@@ -78,14 +78,14 @@ describe('strandLine: each slot\'s line, and when it goes', () => {
 
   it('the location in its three states: no map, a map it is not on, placed', () => {
     expect(strandLine(f('location', { acts: true, hasMap: false, placed: false }), NO_LINES)).toEqual([
-      { link: 'create-map', text: 'Create a map' }, { text: ' to pin it in place.' },
+      { link: 'draw-map', text: 'Draw its map' }, { text: ' or ' }, { link: 'bring-picture', text: 'bring a picture' }, { text: ' to put it on.' },
     ]);
     expect(strandLine(f('location', { acts: true, hasMap: true, placed: false }), NO_LINES)).toEqual([
       { link: 'pin-map', text: 'Pin it on a map' }, { text: '.' },
     ]);
     expect(words(f('location', { acts: true, hasMap: true, placed: true }))).toBeNull();
     expect(words(f('location', { acts: true, hasMap: false }), hidden('location'))).toBeNull();
-    // Where the grid does not act (the demo, Moppetopia, a view-only world): no line, so no map dialog (conv. 149).
+    // Where the grid does not act (the demo, Moppetopia, a view-only world): no line, so no map is begun there (conv. 149).
     expect(words(f('location', { acts: false, hasMap: false }))).toBeNull();
   });
 
@@ -117,14 +117,14 @@ describe('strandLine: each slot\'s line, and when it goes', () => {
     expect(words(f('event', { dated: true }))!).not.toContain('—');
   });
 
-  it('every link a line carries is one of its kinds, and each line holds exactly one', () => {
-    const cases: Array<[LineFacts, string]> = [
+  it('every link a line carries is one of its kinds, and each line holds one, but the first map\'s, which holds its two ways', () => {
+    const cases: Array<[LineFacts, string, string?]> = [
       [f('narrative', { writing }), 'writing'], [f('character'), 'page'], [f('event', { dated: false }), 'charts'], [f('event', { dated: true }), 'charts'],
-      [f('location', { acts: true, hasMap: false }), 'create-map'], [f('location', { acts: true, hasMap: true }), 'pin-map'],
+      [f('location', { acts: true, hasMap: false }), 'draw-map', 'bring-picture'], [f('location', { acts: true, hasMap: true }), 'pin-map'],
     ];
-    for (const [facts, link] of cases) {
+    for (const [facts, ...kinds] of cases) {
       const links = strandLine(facts, NO_LINES)!.filter(p => 'link' in p);
-      expect(links.map(p => (p as { link: string }).link), facts.slot).toEqual([link]);
+      expect(links.map(p => (p as { link: string }).link), facts.slot).toEqual(kinds);
     }
   });
 });

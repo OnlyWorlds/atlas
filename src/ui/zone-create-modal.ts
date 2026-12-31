@@ -1,8 +1,8 @@
 /**
  * Zone create modal (ZC10 + ZD6).
  *
- * Opens after the user clicks Finish on a draft zone. Captures intent up
- * front: name (auto-selected), supertype (free text — OW taxonomy), subtype
+ * Opens from More, where the map asks a drawn shape's name. Captures intent up
+ * front: name (as typed so far, auto-selected), supertype (free text — OW taxonomy), subtype
  * (free text — OW taxonomy). Shape (polygon vs line) is LOCKED from the
  * draft mode — not user-pickable here — and stored in the atlas-local
  * `atlas_shape` field. Titus's call: shape choice in a modal felt messy,
@@ -31,6 +31,9 @@ export interface ZoneCreateOpts {
   shape: ZoneShape;
   /** Pre-filled name (typically "new zone" or "new line" with auto-numbering). */
   defaultName: string;
+  /** As typed before, where a save failed and the form is opened again. */
+  supertype?: string;
+  subtype?: string;
 }
 
 class ZoneCreateModal extends BaseModal {
@@ -72,6 +75,7 @@ class ZoneCreateModal extends BaseModal {
             id="zone-create-supertype"
             class="atlas-input"
             data-role="zone-create-supertype"
+            value="${escapeAttr(opts.supertype ?? '')}"
             placeholder="e.g. regions, districts, biomes…"
             autocomplete="off"
           />
@@ -84,6 +88,7 @@ class ZoneCreateModal extends BaseModal {
             id="zone-create-subtype"
             class="atlas-input"
             data-role="zone-create-subtype"
+            value="${escapeAttr(opts.subtype ?? '')}"
             placeholder="E.g. Landmass, River, Forest…"
             autocomplete="off"
             list="zone-create-kinds"

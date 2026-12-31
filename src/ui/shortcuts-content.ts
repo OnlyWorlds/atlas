@@ -44,7 +44,7 @@ function gestureSections(): Section[] {
       label: 'Editor',
       rows: [
         { combo: 'Esc', description: 'Cancel modal, popover, or zone drawing/edit', comboAsKbd: true },
-        { combo: 'Enter', description: 'Finish zone draft · commit zone edit · save field popover', comboAsKbd: true },
+        { combo: 'Enter', description: 'Name and keep a drawn zone · commit zone edit · save field popover', comboAsKbd: true },
       ],
     },
     {
@@ -52,8 +52,8 @@ function gestureSections(): Section[] {
       rows: [
         { combo: 'F', description: 'Fit map to bounds (when map tab is focused)', comboAsKbd: true },
         { combo: 'Delete', description: 'Close the map tab that has focus', comboAsKbd: true },
-        { combo: 'Z', description: 'Start drawing a polygon zone', comboAsKbd: true },
-        { combo: 'L', description: 'Start drawing a line zone', comboAsKbd: true },
+        { combo: 'Z', description: 'Start drawing a polygon zone, or turn the one in hand to a polygon', comboAsKbd: true },
+        { combo: 'L', description: 'Start drawing a line zone, or turn the one in hand to a line', comboAsKbd: true },
         { combo: 'Shift + click', description: 'Snap to 45° axis while drawing a zone', comboAsKbd: true },
       ],
     },
