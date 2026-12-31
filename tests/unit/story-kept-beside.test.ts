@@ -74,6 +74,15 @@ describe('at the edge of a block kept as typed, and of code', () => {
     press('Backspace');
     expect(h!.getMarkdown()).toContain(KIRA);
   });
+  it('a rule between them is what Backspace takes out', () => {
+    open(`\`\`\`\ncode\n\`\`\`\n\n---\n\n${KIRA} left`);
+    let at = 0;
+    h!.editor.state.doc.descendants((node, pos) => { if (node.type.name === 'paragraph' && !at && node.content.size) at = pos + 1; });
+    h!.editor.commands.setTextSelection(at);
+    press('Backspace'); press('Backspace');
+    expect(h!.getMarkdown()).toContain(`${KIRA} left`);
+    expect(h!.getMarkdown()).not.toContain('---');
+  });
   it('an empty line after it goes, and plain words join code as they did', () => {
     open('<!-- todo -->\n\nx'); select([1, 0], [1, 1]); press('Backspace'); press('Backspace');
     expect(h!.editor.state.selection.$from.parent.type.name).toBe('codeBlock');
@@ -155,10 +164,36 @@ describe('comes back as it was typed', () => {
       ['- x\n  1. One\n    - a\n    - b', '- x\n    1. One\n        - a\n        - b'],
     ]) expect(twice(story), story).toEqual([wanted, wanted]);
   });
+  it('with dice: two in is read as three in is, whatever comes after the list, with an empty line or without', () => {
+    let a = 21;
+    const roll = (n: number): number => { a = (Math.imul(a, 1103515245) + 12345) & 0x7fffffff; return (a >>> 8) % n; };
+    for (let run = 0; run < 3000; run++) {
+      let k = 0;
+      const w = (): string => `w${k++}`;
+      const parts: Array<(pad: string) => string> = [];
+      for (let n = 1 + roll(3); n > 0; n--) {
+        const items = Array.from({ length: 1 + roll(3) }, (_, i) => {
+          const under = Array.from({ length: roll(3) }, () => [[`- ${w()}`, `- ${w()}`], [`> ${w()}`], ['```', w(), `  1. ${w()}`, '```'], [`1. ${w()}`, `2. ${w()}`], [w()]][roll(5)]);
+          return { head: `${i + 1}. ${w()}`, under, apart: roll(4) === 0 };
+        });
+        parts.push(pad => items.map(it => [it.head, ...it.under.flatMap(u => [...(it.apart ? [''] : []), ...u.map(l => pad + l)])].join('\n')).join('\n'));
+        const after = [`---`, `***`, `# ${w()}`, `> ${w()}`, `- ${w()}`, `1) ${w()}`, '```\nx\n```', `<div>${w()}</div>`, w(), `| ${w()} |\n|---|\n| a |`, '___', `<!-- ${w()} -->`][roll(12)];
+        const gap = roll(2) ? '\n' : '\n\n';
+        parts.push(() => gap + after + '\n\n');
+      }
+      const [two, three] = ['  ', '   '].map(pad => parts.map(p => p(pad)).join(''));
+      const flat = (doc: JSONContent): string => JSON.stringify(doc.content!.map(n => (n.type === 'codeBlock' && n.attrs?.language ? n.content![0].text!.replace(/^ +/gm, '') : n)));
+      expect(flat(readStory(two)), `run ${run}\n${two}`).toBe(flat(readStory(three)));
+    }
+  });
   it('many lists of points two in are read in a moment, however many', () => {
     const read = (n: number): number => { const story = '## C\n\n1. Kira\n  - goal\n  > said\n2. Tom\n\n'.repeat(n); const t = performance.now(); readStory(story); return performance.now() - t; };
     read(5);
     expect(read(400)).toBeLessThan(1500);
+    const ruled = '1. Ka\n  - Go\n---\n'.repeat(400);
+    const at = performance.now();
+    expect(readStory(ruled).content!.filter(n => n.type === 'horizontalRule').length).toBe(400);
+    expect(performance.now() - at).toBeLessThan(1500);
     const deep = Array.from({ length: 12 }, (_, i) => `${'  '.repeat(i)}1. a`).join('\n');
     const t = performance.now();
     readStory(deep);
