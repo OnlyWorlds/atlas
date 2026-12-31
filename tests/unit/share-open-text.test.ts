@@ -62,6 +62,14 @@ describe('with dice', () => {
     };
     const wrote = new Set<string>();
     const writes = (text: string): void => { for (const w of text.match(/w\d+\./g) ?? []) wrote.add(w); };
+    /** Now and then another point under one, anywhere among those under it. */
+    const under = (parts: string[], i: number): boolean => {
+      if (!unitsOf(parts[i])[0].list || roll(3) > 0) return false;
+      const lines = parts[i].split('\n');
+      lines.splice(1 + roll(lines.length), 0, `    - ${sentence()}`);
+      parts[i] = lines.join('\n');
+      return true;
+    };
     const start: PageBlock[] = [{ id: 'h', kind: 'heading', text: `Part ${word()}`, level: 1 }, prose('p', oneOf([paragraph(), paragraph(), paragraph(), ...(lists ? [paragraph(), paragraph()] : [])])), card('c', 'e-1'), prose('q', paragraph()), { id: 'v', kind: 'map', mapId: 'm', pinIds: ['x'] }];
     const people = [page(pageBlocksPatch(start, nameOf)), page({ story: compilePageStory(start, nameOf) })];
     let both = false;
@@ -78,7 +86,8 @@ describe('with dice', () => {
         if (act < 2) {
           const parts = partsOf(typed);
           const i = roll(parts.length + 1);
-          if (i === parts.length || roll(3) === 0) parts.splice(i, 0, paragraph());
+          if (i < parts.length && under(parts, i)) { /* written under a point */ }
+          else if (i === parts.length || roll(3) === 0) parts.splice(i, 0, paragraph());
           else if (roll(4) === 0 && !parts[i].startsWith('[ ')) { drop(parts[i]); parts.splice(i, 1); } else if (!parts[i].startsWith('[ ')) parts[i] = parts[i].replace(/(w\d+\.)/, `$1 ${word()}`);
           typed = oneOf(parts);
           writes(typed);
@@ -93,7 +102,8 @@ describe('with dice', () => {
           else if (what === 2 && moves) { theirs.splice(i, 1); theirs.splice(roll(theirs.length + 1), 0, b); } else if (what === 3 && theirs.length > 3) { drop(b.kind === 'prose' ? b.markdown : b.kind === 'heading' ? b.text : ''); theirs.splice(i, 1); } else if (b.kind === 'prose') {
             const parts = partsOf(b.markdown);
             const k = roll(parts.length + 1);
-            if (k === parts.length || roll(3) === 0) parts.splice(k, 0, roll(5) ? paragraph() : '[ Ireena · element card ]');
+            if (k < parts.length && under(parts, k)) { /* written under a point */ }
+            else if (k === parts.length || roll(3) === 0) parts.splice(k, 0, roll(5) ? paragraph() : '[ Ireena · element card ]');
             else parts[k] = parts[k].replace(/(w\d+\.)/, `$1 ${word()}`);
             theirs[i] = { ...b, markdown: oneOf(parts) };
           }

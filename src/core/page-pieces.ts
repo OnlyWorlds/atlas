@@ -18,7 +18,8 @@ function between(a: Piece, b: Piece, here: readonly TextUnit[]): string {
   const mine = a.of === here ? a.whole : b.of === here ? b.whole : null;
   if (mine !== null && i >= 0 && k === i + 1 && here[i].list === a.unit.list && here[k].list === b.unit.list) return mine.slice(here[i].to, here[k].from);
   if (a.unit.list && a.unit.list === b.unit.list) return b.gap ?? '\n';
-  return tightAfter(a.whole, a.of, a.j) && tightAfter(b.whole, b.of, b.j - 1) && b.unit.list && b.unit.number <= 1 ? '\n' : '\n\n';
+  // A list goes right under a paragraph that had nothing after it, where that is how it stood.
+  return (tightAfter(a.whole, a.of, a.j) || (!a.unit.list && a.j === a.of.length - 1)) && tightAfter(b.whole, b.of, b.j - 1) && b.unit.list && b.unit.number <= 1 ? '\n' : '\n\n';
 }
 
 /** Whether the list a point is in is loose there; null where it is the only one. */

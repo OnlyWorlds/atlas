@@ -101,6 +101,7 @@ describe('a list is laid along point by point', () => {
     const deep = '1. Ship\n   1. Hold\n      - rope\n   2. Deck\n2. Crew';
     expect(both(deep, deep.replace('- rope', '- rope\n      - oil'), deep.replace('- rope', '- rope, old').replace('2. Deck', '2. Mast\n   3. Deck')))
       .toEqual(['1. Ship\n   1. Hold\n      - rope, old\n      - oil\n   2. Mast\n   3. Deck\n2. Crew', false]);
+    expect(both('- a\n  - x', '- a\n  - x\n\n  More.', '- a\n  - x\n  - y')).toEqual(['- a\n  - x\n  - y\n\n  More.', false]);
     // The same point under it changed by both: that one twice, and the line.
     expect(both('- Supplies\n  - rope\n  - salt', '- Supplies\n  - rope, new\n  - salt', '- Supplies\n  - rope, old\n  - salt')).toEqual(['- Supplies\n  - rope, new\n  - rope, old\n  - salt', true]);
     // The point itself, too: then it is two points, as with nothing under it.

@@ -17,7 +17,7 @@
  */
 import { asOneList, together, type Piece } from './page-pieces';
 import { inOneOrder, lineOf, withLf, type Paragraph } from './page-text';
-import { readUnits, tightAfter, unitsOf, type TextUnit } from './page-units';
+import { contentOf, readUnits, tightAfter, unitsOf, withContent, type TextUnit } from './page-units';
 
 /** What each block of the page wrote when the text was opened, or last written: those before it, its own, those after. */
 export interface OpenBase { before: readonly string[]; own: string; after: readonly string[] }
@@ -39,6 +39,9 @@ const LETTERS = 2_000_000;
 /** How much of two paragraphs is the same at least, for one to be the other changed. */
 const ALIKE = 0.3;
 
+/** Points under points that are laid along for themselves; what is deeper goes with the one it is under. */
+const LEVELS = 12;
+
 /** What became of the paragraphs of a text in another. */
 export interface Fate {
   /** Where each stands in the other text: as it was or changed, in the order both have. -1: it isn't there. */
@@ -52,6 +55,9 @@ function alike(a: string, b: string): number {
   // The mark two points share is no likeness.
   if (a.startsWith('- ') && b.startsWith('- ')) return alike(a.slice(2), b.slice(2));
   if (/^1[.)] /.test(a) && a.slice(0, 3) === b.slice(0, 3)) return alike(a.slice(3), b.slice(3));
+  // A point with more under it is still that point.
+  const line = a.indexOf('\n') < 0 ? a : a.slice(0, a.indexOf('\n'));
+  if (line && line.length < Math.max(a.length, b.length) && b.startsWith(line) && (b.length === line.length || b[line.length] === '\n')) return 0.9;
   const [short, long] = [Math.min(a.length, b.length), Math.max(a.length, b.length)];
   let head = 0;
   while (head < short && a.charCodeAt(head) === b.charCodeAt(head)) head++;
@@ -126,10 +132,11 @@ function pairUp(xs: readonly number[], ys: readonly number[], was: readonly Para
   return left;
 }
 
-export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = ''): Merged {
+export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '', level = 0): Merged {
   const ids = new Map<string, number>();
   const idOf = (says: string): number => { let id = ids.get(says); if (id === undefined) ids.set(says, id = ids.size); return id; };
-  const own = readUnits(base.own);
+  const ownText = withLf(base.own);
+  const own = unitsOf(ownText);
   const before = base.before.flatMap(readUnits);
   const page = [...before, ...own, ...base.after.flatMap(readUnits)];
   const first = before.length;
@@ -150,6 +157,8 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
   let [from, end] = [-1, -1];
   for (let i = 0; i < n; i++) { const j = they.to[first + i]; if (j >= 0) { if (from < 0) from = j; end = j + 1; } }
   if (from < 0) [from, end] = [0, 0];
+  // What is under one point is that point's, whole.
+  if (level > 0) [from, end] = [0, there.length];
   /** What each of theirs is to the open text: the paragraph it was, or -1 for one they put there. */
   const was = new Int32Array(there.length).fill(-1);
   const movedFrom = new Int32Array(there.length).fill(-1);
@@ -207,6 +216,17 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
     if (me.moved[i] >= 0) drop[me.moved[i]] = 1;
     else if (away >= 0 && j >= 0 && !same(own[i], here[j])) both = true;
   }
+  /** A point both changed, but not both in its own words, put together with what is under it by the same rule; else null. */
+  const anew = new Map<number, string>();
+  const inOnePoint = (i: number, j: number, at: number): string | null => {
+    if (!own[i].list || own[i].list !== there[j].list || own[i].list !== here[at].list || level >= LEVELS) return null;
+    const [was, is, typedIn] = [contentOf(ownText, own[i]), contentOf(now, there[j]), contentOf(typed, here[at])];
+    const [a, b, c] = [was, is, typedIn].map(p => unitsOf(p.text)[0]);
+    if (!a || !b || !c || a.list || b.list || c.list || (!same(a, b) && !same(a, c) && !same(b, c))) return null;
+    const under = mergeOpen({ before: [], own: was.text, after: [] }, is.text, typedIn.text, '', level + 1);
+    both ||= under.both;
+    return withContent(typed, here[at], under.text, typedIn.pad || is.pad);
+  };
   let last = 0;
   let shift = 0;
   let inRow = { at: -1, j: -1, first: -1 };
@@ -221,6 +241,8 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
       const at = me.to[i];
       if (at < 0) put(after[i], j);
       else if (!same(here[at], there[j])) {
+        const one = inOnePoint(i, j, at);
+        if (one !== null) { anew.set(at, one); continue; }
         both = true;
         // Points in a row that both changed: all of theirs, then all of mine, and each still reads as one.
         const goesOn = here[at].list && here[at].list === there[j].list && inRow.at === at && inRow.j === j && here[at - 1].list === here[at].list;
@@ -250,9 +272,10 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
   for (let j = 0; j <= here.length; j++) {
     const goes = j < here.length && drop[j] === 1;
     const list = puts.get(j) ?? [];
-    if (list.length > 0 || goes) at.push({ at: j, drop: goes, from: pieces.length, to: pieces.length + list.length });
+    const other = anew.get(j);
+    if (list.length > 0 || goes || other !== undefined) at.push({ at: j, drop: goes || other !== undefined, from: pieces.length, to: pieces.length + list.length + (other === undefined ? 0 : 1) });
     for (const k of list) pieces.push({ unit: there[k], j: k, of: there, whole: now, text: now.slice(there[k].from, there[k].to), at: j, ...(goes ? { stead: j } : {}) });
-    if (j < here.length && !goes) pieces.push({ unit: here[j], j, at: j, of: here, whole: typed, text: typed.slice(here[j].from, here[j].to) });
+    if (j < here.length && !goes) pieces.push({ unit: here[j], j, at: j, of: here, whole: typed, text: other ?? typed.slice(here[j].from, here[j].to) });
   }
   if (at.length === 0) return { stood, marked, text: mine, both, edits: [] };
   asOneList(pieces, here, j => drop[j] === 1 && !puts.get(j)?.some(k => there[k].list === here[j].list));

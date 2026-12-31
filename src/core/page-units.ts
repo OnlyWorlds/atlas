@@ -102,4 +102,18 @@ export function withMark(text: string, unit: TextUnit, mark: string): string {
   return [line, ...rest.map(l => (!l.startsWith(' ') ? l : wider > 0 ? ' '.repeat(wider) + l : l.slice(Math.min(-wider, Math.max(0, indentOf(l) - 1)))))].join('\n');
 }
 
+/** What a point holds, as a text of its own: its line without the mark, and what is under it moved out; `pad` is how far in it was. */
+export function contentOf(text: string, unit: TextUnit): { text: string; pad: number } {
+  const [line, ...under] = text.slice(unit.from, unit.to).split('\n');
+  const pad = indentOf(under.find(l => l.trim()) ?? '');
+  const head = line.slice(line.indexOf(unit.mark) + unit.mark.length).trimStart();
+  return { text: [head, ...under.map(l => l.slice(Math.min(pad, indentOf(l))))].join('\n'), pad };
+}
+
+/** A point's text again, holding `content`, what is under its line `pad` in. */
+export function withContent(text: string, unit: TextUnit, content: string, pad: number): string {
+  const start = text.slice(unit.from, text.indexOf(unit.mark, unit.from) + unit.mark.length);
+  return `${start} ${content.split('\n').map((l, i) => (i > 0 && l.trim() ? ' '.repeat(Math.max(pad, start.length + 1)) + l : l)).join('\n')}`;
+}
+
 export const readUnits = (text: string): TextUnit[] => unitsOf(withLf(text));

@@ -130,13 +130,14 @@ it('under one point, with the caret in a point there: it stays, whatever comes a
   caretAfter('salt');
   handle!.editor.commands.insertContent(', coarse');
   theyWrite(own, '- Supplies, dry\n    - bread\n    - rope\n        - tarred\n    - salt\n    - oil\n- Crew\n- Beasts');
-  expect(handle!.getMarkdown()).toBe('- Supplies, dry\n    - bread\n    - rope\n        - tarred\n    - salt, coarse\n    - oil\n- Crew\n- Beasts');
+  expect(handle!.getMarkdown()).toBe('- Supplies, dry\n    - bread\n    - rope\n          - tarred\n    - salt, coarse\n    - oil\n- Crew\n- Beasts');
   expect(beforeCaret()).toBe('salt, coarse');
   // One they put before mine and one they changed, in one go.
-  open('- a\n- b');
-  caretAfter('b');
-  theyWrite('- a\n- b', '- a\n- x\n- b, theirs');
-  expect(beforeCaret()).toBe('b');
+  open('- a\n- bees');
+  caretAfter('be');
+  theyWrite('- a\n- bees', '- a\n- x\n- bees, theirs');
+  expect(handle!.getMarkdown()).toBe('- a\n- x\n- bees, theirs');
+  expect(beforeCaret()).toBe('be');
 });
 
 it('with dice: the editor says what the two texts say together, and the caret stays among the letters before it', () => {

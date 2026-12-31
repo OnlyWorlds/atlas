@@ -7,6 +7,7 @@ import type { Editor, JSONContent } from '@tiptap/core';
 import { Fragment, type Node as ProseNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import type { MergeEdit } from '../core/page-merge';
+import { inOneOrder } from '../core/page-text';
 import { readUnits } from '../core/page-units';
 import { convertLinkMarksToChips } from './writing-workspace-load';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
@@ -98,8 +99,13 @@ function putBetween(tr: Transaction, left: Block | null, right: Block | null, ne
 /** One point of a list: changed, taken away, or with others put before it. */
 function changePoint(tr: Transaction, block: Block, edit: MergeEdit, next: readonly ProseNode[]): void {
   const pos = block.points![edit.at - block.from];
-  const one = next.length === 1 && next[0].type === block.node.type && next[0].childCount === 1 ? next[0].firstChild! : null;
-  if (edit.drop && one) { become(tr, block.node.child(edit.at - block.from), pos, [one]); return; }
+  // The last of what is put for a point is what it became; the others come before it.
+  const points = next.length === 1 && next[0].type === block.node.type ? next[0] : null;
+  if (edit.drop && points) {
+    become(tr, block.node.child(edit.at - block.from), pos, [points.lastChild!]);
+    if (points.childCount > 1) tr.insert(pos, points.content.cut(0, points.content.size - points.lastChild!.nodeSize));
+    return;
+  }
   if (edit.drop) {
     const list = tr.doc.resolve(pos).parent;
     // The last of its points goes with its list; what is put there instead comes between the blocks beside it.
@@ -137,21 +143,48 @@ function takeAway(tr: Transaction, block: Block): void {
 /** One block of the editor becomes others: where it is one of the same kind, only what differs changes. */
 function become(tr: Transaction, node: ProseNode, pos: number, next: readonly ProseNode[]): void {
   const one = next.length === 1 ? next[0] : null;
-  if (one && (one.type === node.type || (one.isTextblock && node.isTextblock)) && one.type.spec.code === node.type.spec.code) {
-    const start = node.content.findDiffStart(one.content);
-    if (start !== null) {
-      let { a, b } = node.content.findDiffEnd(one.content)!;
-      // The same letters at both ends of what differs are counted once.
-      const over = start - Math.min(a, b);
-      if (over > 0) { a += over; b += over; }
-      tr.replace(pos + 1 + start, pos + 1 + a, one.slice(start, b));
-    }
-    if (!node.sameMarkup(one)) tr.setNodeMarkup(pos, one.type, one.attrs);
-    const made = tr.doc.nodeAt(pos);
-    if (!made?.eq(one)) tr.replaceWith(pos, pos + (made?.nodeSize ?? 0), one);
+  if (!one || (one.type !== node.type && !(one.isTextblock && node.isTextblock)) || one.type.spec.code !== node.type.spec.code) {
+    tr.replaceWith(pos, pos + node.nodeSize, next);
     return;
   }
-  tr.replaceWith(pos, pos + node.nodeSize, next);
+  if (node.isTextblock) becomeText(tr, node, pos, one); else becomeBlocks(tr, node, pos, one);
+  if (!node.sameMarkup(one)) tr.setNodeMarkup(pos, one.type, one.attrs);
+  const made = tr.doc.nodeAt(pos);
+  if (!made?.eq(one)) tr.replaceWith(pos, pos + (made?.nodeSize ?? 0), one);
+}
+
+/** From the first letter that differs to the last. */
+function becomeText(tr: Transaction, node: ProseNode, pos: number, one: ProseNode): void {
+  const start = node.content.findDiffStart(one.content);
+  if (start === null) return;
+  let { a, b } = node.content.findDiffEnd(one.content)!;
+  // The same letters at both ends of what differs are counted once.
+  const over = start - Math.min(a, b);
+  if (over > 0) { a += over; b += over; }
+  tr.replace(pos + 1 + start, pos + 1 + a, one.slice(start, b));
+}
+
+/** What a point holds, or a list: each block of it on its own, found again by its first line. */
+function becomeBlocks(tr: Transaction, node: ProseNode, pos: number, one: ProseNode): void {
+  const [was, is] = [node, one].map(n => Array.from({ length: n.childCount }, (_, i) => n.child(i)));
+  const ids = new Map<string, number>();
+  const idOf = (n: ProseNode): number => { const key = `${n.type.name} ${n.isTextblock ? '' : n.firstChild?.textContent ?? ''}`; let id = ids.get(key); if (id === undefined) ids.set(key, id = ids.size); return id; };
+  const to = inOneOrder(was.map(idOf), is.map(idOf));
+  const places: number[] = [];
+  let at = pos + 1;
+  for (const child of was) { places.push(at); at += child.nodeSize; }
+  for (let i = was.length, j = is.length; i > 0 || j > 0;) {
+    // Back to the one before that both have, with what stands between in each.
+    let k = i - 1;
+    while (k >= 0 && to[k] < 0) k--;
+    const l = k >= 0 ? to[k] : -1;
+    const [mine, theirs] = [was.slice(k + 1, i), is.slice(l + 1, j)];
+    if (mine.length === theirs.length) for (let n = mine.length - 1; n >= 0; n--) become(tr, mine[n], places[k + 1 + n], [theirs[n]]);
+    else if (mine.length > 0) tr.replaceWith(places[k + 1], places[i - 1] + was[i - 1].nodeSize, theirs);
+    else if (theirs.length > 0) tr.insert(i < was.length ? places[i] : pos + node.nodeSize - 1, theirs);
+    if (k >= 0 && !was[k].eq(is[l])) become(tr, was[k], places[k], [is[l]]);
+    [i, j] = [k < 0 ? 0 : k, k < 0 ? 0 : l];
+  }
 }
 
 /** What the editor would write of a text, were it opened with it; null for one it can't hold. */
