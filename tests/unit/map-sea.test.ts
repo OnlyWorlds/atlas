@@ -19,13 +19,19 @@ describe('which Map may be offered the sea', () => {
 
 describe('which Map wears it', () => {
   it('one whose colour is exactly this water, trimmed and in any case of letters', () => {
-    for (const c of ['#0c2531', '#0C2531', '  #0c2531\n']) expect([isSeaColour(c), wearsSea({ background_color: c }), hasIslands({ background_color: c })]).toEqual([true, true, true]);
-    for (const c of [...odd, undefined, null, '']) expect([isSeaColour(c), wearsSea({ background_color: c })], JSON.stringify(c)).toEqual([false, false]);
+    for (const c of ['#0c2531', '#0C2531', '  #0c2531\n']) expect([isSeaColour(c), wearsSea({ background_color: c }, []), hasIslands({ background_color: c }, [])]).toEqual([true, true, true]);
+    for (const c of [...odd, undefined, null, '']) expect([isSeaColour(c), wearsSea({ background_color: c }, [])], JSON.stringify(c)).toEqual([false, false]);
   });
   it('under a picture it is only a colour; under a style the water stays and the areas are the style\'s', () => {
-    expect(wearsSea({ background_color: SEA_COLOUR, image_url: 'https://x.y/z.png' })).toBe(false);
-    expect(wearsSea({ background_color: SEA_COLOUR, image_media_id: 'm1' })).toBe(false);
-    expect([wearsSea({ background_color: SEA_COLOUR, atlas_map_style: 'ink' }), hasIslands({ background_color: SEA_COLOUR, atlas_map_style: 'ink' })]).toEqual([true, false]);
+    expect(wearsSea({ background_color: SEA_COLOUR, image_url: 'https://x.y/z.png' }, [])).toBe(false);
+    expect(wearsSea({ background_color: SEA_COLOUR, image_media_id: 'm1' }, [])).toBe(false);
+    expect([wearsSea({ background_color: SEA_COLOUR, atlas_map_style: 'ink' }, []), hasIslands({ background_color: SEA_COLOUR, atlas_map_style: 'ink' }, [])]).toEqual([true, false]);
+  });
+  it('none laid out over another Map\'s ground, unless that ground shows nothing', () => {
+    const map = { id: 'm', type: 'map', width: 120, height: 70, background_color: SEA_COLOUR, x_layout: { method: 'trail-by-place', settings: { ground: { map: 'g', width: 100, height: 50 }, margin: 10 } } };
+    const ground = (image_url: string) => [map, { id: 'g', type: 'map', name: 'Ground', width: 100, height: 50, image_url }] as never;
+    expect([wearsSea(map, ground('https://x.y/g.webp')), hasIslands(map, ground('https://x.y/g.webp'))]).toEqual([false, false]);
+    expect(wearsSea(map, ground(''))).toBe(true);
   });
 });
 

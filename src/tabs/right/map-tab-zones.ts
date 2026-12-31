@@ -56,7 +56,7 @@ export function syncZones(entry: MapTabCacheEntry): void {
   const style = mapStyleOf(thisMap);
   const preset = style && thisMap && pickMapImageSource(thisMap).kind !== 'flat' ? overPicture(style) : style;
   // On the sea its plain areas are islands (DESIGN_MAPS.md §3.11); no style, so nothing else changes its look.
-  const sea = !!thisMap && hasIslands(thisMap);
+  const sea = !!thisMap && hasIslands(thisMap, state.data.elements);
 
   const waters = new Set<string>();
   for (const zone of onThisMap) {

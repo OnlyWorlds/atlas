@@ -122,7 +122,7 @@ export async function applyMapBackground(
       ? map.background_color.trim()
       : undefined;
     // The sea has no edge: its water goes on round the canvas, and no frame parts the two.
-    const sea = wearsSea(map);
+    const sea = wearsSea(map, getState().data.elements);
     const around = sea ? SEA_COLOUR : '#0a0a0a';
     container.style.backgroundColor = around;
     const leafEl = container.querySelector('.leaflet-container') as HTMLElement | null;

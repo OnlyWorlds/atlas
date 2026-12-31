@@ -6,6 +6,8 @@
  * Pure: no DOM, no Leaflet, no state. The press is `map-after-bar.ts`, the drawing `ZoneOverlay` by `map-tab-zones.ts`.
  */
 import { mapStyleOf, zoneKindOf, type InkTreatment } from '../../core/map-ink';
+import type { Element, WorldMap } from '../../core/types';
+import { layoutUnderlayFor } from './layout-underlay';
 import { pickMapImageSource } from './map-image-source';
 
 /** The water a press writes, and open water where it is drawn. */
@@ -26,14 +28,14 @@ export function mayTakeSea(map: SeaFields): boolean {
   return pickMapImageSource(map).kind === 'flat' && !isChosen(map.background_color) && !isChosen(map.atlas_map_style);
 }
 
-/** Its canvas is water to the pane's edge. */
-export function wearsSea(map: SeaFields): boolean {
-  return pickMapImageSource(map).kind === 'flat' && isSeaColour(map.background_color);
+/** Its canvas is water to the pane's edge. Not where it is laid out over another Map's ground: that is what one sees on it. */
+export function wearsSea(map: SeaFields, elements: readonly Element[]): boolean {
+  return isSeaColour(map.background_color) && pickMapImageSource(map).kind === 'flat' && !layoutUnderlayFor(map as WorldMap, elements);
 }
 
 /** Its plain areas are islands too: a style draws its zones itself. */
-export function hasIslands(map: SeaFields): boolean {
-  return wearsSea(map) && !mapStyleOf(map);
+export function hasIslands(map: SeaFields, elements: readonly Element[]): boolean {
+  return wearsSea(map, elements) && !mapStyleOf(map);
 }
 
 /** An area whose kind is water, a lake or a sea: no land, but it lies among the land by its size. */
