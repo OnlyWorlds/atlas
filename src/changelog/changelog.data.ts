@@ -78,6 +78,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'On a page somebody else built, an element\'s card used to be a line of text in brackets. It is a small card now, where one element alone has that name. Maps, charts, collections and circles are still shown as their line.',
         tags: ['sharing'],
       },
+      {
+        id: 'quieter-zoom-buttons',
+        title: 'The zoom buttons on a map are dark',
+        body: 'They were pure white, and brighter than anything on a dark map. Cancel and Done beside the line over a map no longer look switched off.',
+        tags: ['maps', 'fix'],
+      },
     ],
   },
   {
