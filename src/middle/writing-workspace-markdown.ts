@@ -210,13 +210,15 @@ function serializeBlock(node: JSONContent, ctx: SerializeContext): void {
 }
 
 const BESIDE_A_SIGN = new Set(['bulletList', 'orderedList', 'codeBlock', 'blockquote', 'heading']);
-const isEmptyLine = (node: JSONContent | undefined): boolean => node?.type === 'paragraph' && !node.content?.length;
-/** A point with no words whose list, code, quote or heading stands beside its sign. */
-const holdsOnly = (item: JSONContent | undefined): boolean => isEmptyLine(item?.content?.[0]) && BESIDE_A_SIGN.has(item?.content?.[1]?.type ?? '');
+const isList = (node: JSONContent | undefined): boolean => node?.type === 'bulletList' || node?.type === 'orderedList';
+/** Read as a rule, three dashes in a row whatever is between them. */
+const RULE = /^[ \t]*(?:-[ \t]*){3,}(?:\n|$)/;
+/** Begins with a line of dashes alone, which makes a heading of words right above it. */
+const DASHES = /^[ \t]*-[- \t]*(?:\n|$)/;
 
 function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolean): void {
   if (!Array.isArray(node.content)) return;
-  const even = ctx.form.whole;
+  const { whole: even, beside } = ctx.form;
   const indent = even ? '' : '  '.repeat(ctx.listDepth);
   let counter = ordered ? (node.attrs?.start ?? 1) : 0;
 
@@ -228,33 +230,28 @@ function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolea
     const under = even ? ' '.repeat(marker.length + 1) : indent + '  ';
 
     if (Array.isArray(item.content)) {
-      // First block of a listItem renders inline on the same line as the marker.
-      const innerCtx: SerializeContext = {
-        listDepth: ctx.listDepth + 1,
-        orderedCounters: ctx.orderedCounters,
-        out: [],
-        form: ctx.form,
-      };
-      // What a point holds stands beside its sign where no words do, as it is typed.
-      const wordless = ctx.form.beside && holdsOnly(item);
-      const blocks = wordless ? item.content.slice(1) : item.content;
-      blocks.forEach((child, ci) => {
-        if (even && ci > 0 && !wordless && (child.type === 'bulletList' || child.type === 'orderedList')) {
-          // Four in, further where the number is long; under a list beside the sign it would be that list's own.
-          const sub: SerializeContext = { ...innerCtx, out: [] };
-          serializeBlock(child, sub);
-          const further = ' '.repeat(Math.max(4 - under.length, 0));
-          innerCtx.out.push(sub.out.join('').split('\n').map(line => (line ? further + line : line)).join('\n'));
-        } else serializeBlock(child, innerCtx);
-        const next = blocks[ci + 1];
-        // A paragraph would run on in what stands before it, and so would a list that doesn't begin at one.
-        const apart = even && next && (next.type === 'paragraph' || next.type === child.type || (next.type === 'orderedList' && (next.attrs?.start ?? 1) !== 1)
-          // A line that is a dash alone makes a heading of the words above it.
-          || (ctx.form.beside && next.type === 'bulletList' && isEmptyLine(next.content?.[0]?.content?.[0]) && !holdsOnly(next.content?.[0])));
-        if (next) innerCtx.out.push(apart ? '\n\n' : '\n');
+      const blocks = item.content;
+      const texts = blocks.map(child => {
+        const sub: SerializeContext = { listDepth: ctx.listDepth + 1, orderedCounters: ctx.orderedCounters, out: [], form: ctx.form };
+        serializeBlock(child, sub);
+        return sub.out.join('');
       });
+      // What a point with no words of its own holds stands beside its sign, as it is typed: words after an empty line would
+      // be outside of it. But "- - -" is a rule.
+      const wordless = beside && blocks[0]?.type === 'paragraph' && texts[0] === '' && (BESIDE_A_SIGN.has(blocks[1]?.type ?? '') || (blocks[1]?.type === 'paragraph' && texts[1] !== '')) && !RULE.test(`${marker} ${texts[1]}`);
+      let innerText = '';
+      for (let ci = wordless ? 1 : 0; ci < blocks.length; ci++) {
+        const [child, next] = [blocks[ci], blocks[ci + 1]];
+        // A list stands four in, further where the number is long; under a list beside the sign it would be that list's own.
+        const further = even && ci > 0 && !wordless && isList(child) ? ' '.repeat(Math.max(4 - under.length, 0)) : '';
+        innerText += further ? texts[ci].split('\n').map(line => (line ? further + line : line)).join('\n') : texts[ci];
+        if (!next) continue;
+        // A paragraph would run on in what stands before it, and so would a list that doesn't begin at one.
+        const apart = even && (next.type === 'paragraph' || next.type === child.type || (next.type === 'orderedList' && (next.attrs?.start ?? 1) !== 1)
+          || (beside && texts[ci] !== '' && DASHES.test(texts[ci + 1])));
+        innerText += apart ? '\n\n' : '\n';
+      }
       // Add the inner content with continuation indentation for wrapped lines.
-      const innerText = innerCtx.out.join('');
       // For multi-block list items, subsequent blocks need indentation prefix.
       const lines = innerText.split('\n');
       ctx.out.push(lines[0]);
