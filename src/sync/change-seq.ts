@@ -69,6 +69,10 @@ export async function patchOver(
     return { landed: await client.updateElement(type, id, body, { ifMatch: seq }) };
   } catch (err) {
     if (!isMoved(err)) throw err;
-    return { moved: preconditionCurrent(err) ?? await client.getElement(type, id) };
+    const moved = preconditionCurrent(err) ?? await client.getElement(type, id);
+    // Refused, and yet at the counter sent: not the server's answer about a move (something between the two
+    // spoke). A failure, said and tried again as any is, never a change to meet.
+    if (moved && changeSeqOf(moved) === seq) throw err;
+    return { moved };
   }
 }
