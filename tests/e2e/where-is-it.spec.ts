@@ -131,6 +131,10 @@ for (const size of SIZES) test.describe(size.name, () => {
     const [map] = await held(page, 'map');
     expect([map.name, map.width < map.height, Math.min(map.width, map.height), Math.max(map.width, map.height) <= 4000]).toEqual(['Grey Shoal', true, 2000, true]);
 
+    // All of it in view, and as large as its pane takes.
+    const [pane, scale] = [(await canvas(page).boundingBox())!, Math.pow(2, (await view(page))[2] / 100)];
+    expect(Math.max((map.width * scale) / pane.width, (map.height * scale) / pane.height)).toBeGreaterThan(0.95);
+
     const shore = await island(page);
     await hand.drag(shore);
     await expect(field(page)).toBeVisible();
@@ -177,13 +181,14 @@ for (const size of SIZES) test.describe(size.name, () => {
   test(`left before drawing, the question stands and the same map opens; Later puts it off${size.tag}`, async ({ page }) => {
     await firstThree(page);
     const hand = size.touch ? await finger(page) : mouse(page);
-    for (let i = 0; i < 2; i++) {
+    for (const way of ['back', 'shut', 'back'] as const) {
       await hand.press(question(page).locator('[data-act="draw"]'));
       await expect(strip(page)).toBeVisible();
       await settled(page);
-      await page.goBack();
-      if (size.touch) await expect(strip(page)).toHaveCount(0);
-      else await page.locator('[data-tab-kind="context"]').click();
+      // By Back, and by shutting the map, which leaves the address the map's.
+      if (way === 'back') await page.goBack();
+      if (!size.touch) await page.locator('[data-tab-kind="context"]').click();
+      else if (way === 'shut') await page.evaluate(async () => { (await import('/src/layout/narrow-layout.ts' as string)).closeDrawers(); });
       await expect(strip(page)).toHaveCount(0);
       await expect(question(page)).toBeVisible();
       expect((await held(page, 'map')).length).toBe(1);
@@ -283,7 +288,8 @@ test.describe('a finger', () => {
     await page.keyboard.press('Enter');
     await expect(says(page)).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect.poll(() => view(page)).toEqual(before);
+    // The same zoom, and the middle where it was to a pixel (six of the map's units), which a map keeps to itself.
+    await expect.poll(async () => { const now = await view(page); return [now[2] === before[2], Math.abs(now[0] - before[0]) <= 7, Math.abs(now[1] - before[1]) <= 7]; }).toEqual([true, true, true]);
   });
 });
 
@@ -325,6 +331,10 @@ test('while one draws, a Pin takes no press: a stroke may begin on it', async ({
   await settled(page);
   const at = await middle(pin);
   await page.click('[data-action="draw-polygon"]');
+  // What a finger that rests sends on a phone, and a right button here: it asks for no new Pin.
+  for (const by of [0, 60]) await page.mouse.click(at[0] + by, at[1] - by, { button: 'right' });
+  await page.waitForTimeout(300);
+  await expect(page.locator('.atlas-modal-overlay')).toHaveCount(0);
   await strip(page).locator('[data-action="trace"]').click();
   await mouse(page).drag([at, [at[0] + 90, at[1] + 10], [at[0] + 80, at[1] + 90], [at[0] - 20, at[1] + 100]]);
   await expect(field(page)).toBeVisible();

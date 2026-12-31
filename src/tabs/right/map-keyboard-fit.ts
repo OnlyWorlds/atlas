@@ -25,6 +25,10 @@ export function fitAboveKeyboard(map: L.Map, field: HTMLElement, bar: HTMLElemen
   const vv = window.visualViewport;
   const height = (): number => vv?.height ?? window.innerHeight;
   let tall = { w: window.innerWidth, h: height() };
+  // The view to give back: read when the field takes the caret, before the page gets shorter. The map answers to that
+  // by itself, a frame later or sooner, and moves by a pixel.
+  const viewNow = (): { center: L.LatLng; zoom: number } => ({ center: map.getCenter(), zoom: map.getZoom() });
+  let rest = viewNow();
   let open: { h: number; center: L.LatLng; zoom: number; maxBounds: L.LatLngBoundsExpression | undefined } | null = null;
   let stopped = false;
   let giveUp: ReturnType<typeof setTimeout> | null = null;
@@ -58,9 +62,9 @@ export function fitAboveKeyboard(map: L.Map, field: HTMLElement, bar: HTMLElemen
   const look = (): void => {
     const now = { w: window.innerWidth, h: height() };
     if (!open) {
-      if (now.w !== tall.w || now.h > tall.h) tall = now;
+      if (now.w !== tall.w || now.h > tall.h) { tall = now; rest = viewNow(); }
       else if (document.activeElement === field && tall.h - now.h > KEYBOARD_PX) {
-        open = { h: now.h, center: map.getCenter(), zoom: map.getZoom(), maxBounds: map.options.maxBounds };
+        open = { h: now.h, ...rest, maxBounds: map.options.maxBounds };
         // The map's own bounds would hold a shape at its edge behind the keyboard.
         map.setMaxBounds(undefined as never);
         fit();
@@ -72,15 +76,16 @@ export function fitAboveKeyboard(map: L.Map, field: HTMLElement, bar: HTMLElemen
     open.h = now.h;
     fit();
   };
+  const focused = (): void => { if (!open) rest = viewNow(); look(); };
   function off(): void {
     if (giveUp !== null) clearTimeout(giveUp);
     vv?.removeEventListener('resize', look);
     window.removeEventListener('resize', look);
-    field.removeEventListener('focus', look);
+    field.removeEventListener('focus', focused);
   }
   vv?.addEventListener('resize', look);
   window.addEventListener('resize', look);
-  field.addEventListener('focus', look);
+  field.addEventListener('focus', focused);
 
   return {
     stop: () => {

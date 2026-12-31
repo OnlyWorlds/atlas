@@ -104,7 +104,9 @@ export function installPlacementHintWatcher(): void {
       const name = armedElementName();
       const finger = lastWasFinger();
       if (placement.elementId === null) renderBanner(`${finger ? 'Tap' : 'Click'} where a Location stands`, true);
-      else if (name) renderBanner(finger ? `Tap where ${inText(name)} is` : `Click the map to place ${inText(name)}`, false);
+      // The tour's own steps quote the line as it has always been.
+      else if (name && finger && !document.body.classList.contains('atlas-touring')) renderBanner(`Tap where ${inText(name)} is`, false);
+      else if (name) renderBanner(`${finger ? 'Tap' : 'Click'} the map to place ${inText(name)}`, false);
       // The next click belongs on the map, and below 1100px the map is in
       // the right drawer: open it, or the armed pin has nowhere to go.
       if (isNarrow()) openDrawer('right');

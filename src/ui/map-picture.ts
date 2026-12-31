@@ -8,6 +8,7 @@ import type { FolderStore } from '../store/folder-store';
 import type { WorldMap } from '../core/types';
 import { PICTURE_MAX_BYTES, megabytes } from '../sync/media-upload';
 import { readImageDimsFromFile, type ImageDims } from './image-dims';
+// view-only-ok: written through by the New map form and Home's question, both closed on a view-only world (conv. 149).
 
 export const NOT_A_PICTURE = "That file can't be read as a picture.";
 

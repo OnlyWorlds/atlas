@@ -9,6 +9,7 @@ import type { Zone } from '../../core/types';
 import type { Point } from '../../visualization/leaflet-2d/ZoneGeometry';
 import { supertypeForNewZone } from '../../core/zone-shape-word';
 import type { DrawMode } from './zone-stroke';
+// view-only-ok: only a drawing keeps a shape, and none begins on a view-only world (zone-drawing.ts, conv. 149).
 
 export interface ShapeToKeep {
   mapId: string;

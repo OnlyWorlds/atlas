@@ -311,6 +311,13 @@ describe('the bar after it', () => {
     expect([bar(), acts()]).toEqual(['The inn is on the map.', ['Draw more', 'Open its page']]);
     expect(placedFromBar(placement)).toBe(false);
   });
+  it('the tour keeps the line its steps were written beside', async () => {
+    const id = await withInn();
+    document.body.classList.add('atlas-touring');
+    patchSlice('ui', { ...getState().ui, pinPlacement: { elementId: id } });
+    expect($('.atlas-map-placement-hint-text')!.textContent).toBe('Tap the map to place The inn');
+    document.body.classList.remove('atlas-touring');
+  });
   it('let go without a press, the bar that offered it stands again; the map left, neither does', async () => {
     await withInn();
     await keepIt();

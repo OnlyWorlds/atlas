@@ -22,6 +22,7 @@ import { getActiveDraft, startDrawing } from '../tabs/right/zone-drawing';
 import { smallMapImageHint } from './image-dims';
 import { NOT_A_PICTURE, readPicture, tooLarge, writeMapPicture } from './map-picture';
 import { toastManager } from './toast-manager';
+// view-only-ok: its doors stand only where the grid acts, never on a view-only world (core/map-question.ts, conv. 149).
 
 /** Air round a map that fills its pane, for its edge to be seen. */
 const EDGE_PX = 6;
