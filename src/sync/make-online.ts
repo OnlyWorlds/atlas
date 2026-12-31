@@ -35,6 +35,7 @@ import type { OwApiClient, BulkItem } from './sync-engine';
 import { isHostBlocked, isHostRefusal, REPLACED_HELD_LINE } from './sync-engine';
 import { patchOver, SENDS_PER_ROUND } from './change-seq';
 import { heldStory, storyOf } from '../core/page-base';
+import { notingSends } from './page-sends';
 import { isKnownOf } from './known-of';
 import { isHiddenMark } from '../core/hidden-mark';
 import { stampWordOf } from '../core/door-trail';
@@ -322,10 +323,11 @@ export async function clearForeignBaselines(folder: FolderStore, elements: reado
  */
 export async function mergeLocalIntoApi(
   folder: FolderStore,
-  adapter: OwApiClient,
+  client: OwApiClient,
   policy: MergePolicy,
   optsOrProgress?: MergeOpts | ((p: MergeProgress) => void)
 ): Promise<MergeResult> {
+  const adapter = notingSends(client, folder);
   // Back-compat: callers can still pass a progress callback as the 4th arg.
   const opts: MergeOpts = typeof optsOrProgress === 'function'
     ? { onProgress: optsOrProgress }
