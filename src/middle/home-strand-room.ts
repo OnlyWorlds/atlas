@@ -21,7 +21,8 @@
  *       date is given); dated (the timeline's own parse of `start_date`), "Its year puts it on the
  *       timeline in [Charts]." (its place there). It changes words, and goes on its × only.
  *     Location: while no map in the world holds anything, "[Draw its map] or [bring a picture] to put it
- *       on." (the acts of "Where is it all?"'s two doors, `home-map-question.ts`, at any time); a map,
+ *       on." (the acts of "Where is it all?"'s two doors, `home-map-question.ts`; not drawn while that question
+ *       stands below); a map,
  *       "[Pin it on a map]." (the map `mapFor` names, opened with the
  *       location's page, the pin readied as +pin readies it, so the next press on the map places it;
  *       on a narrow window the right drawer); gone once a
@@ -61,7 +62,7 @@ import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 import { getTierForNarrative, getWritingLabels, isWritingInitialized } from './writing-helpers';
 import { gridActsIn } from './home-grow';
 import { navigateWithMap } from '../tabs/right/map-open';
-import { mapMayBegin, pressBringPicture, pressDrawMap } from './home-map-question';
+import { mapMayBegin, mapQuestionOf, pressBringPicture, pressDrawMap } from './home-map-question';
 import { flightKey, memory, type StrandContext } from './home-strand-model';
 import { act, quietPanel, redrawAfter } from './home-strand-acts';
 import { fileStoryToWrite } from '../ui/strand-write';
@@ -192,6 +193,7 @@ export function lineFacts(slot: StrandSlot, el: Element, c: StrandContext): Line
   } else if (slot === 'location') {
     f.acts = gridActsIn(c.worldId);
     f.hasMap = !mapMayBegin(c);
+    f.asked = mapQuestionOf(c) !== null;
     f.placed = placedOn(el.id, c.byId);
   }
   return f;

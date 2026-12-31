@@ -62,6 +62,8 @@ export interface LineFacts {
   acts?: boolean;
   /** Location: some map is in this reader's view that it can be put on; none, the first one is begun (`mayBeginMap`). */
   hasMap?: boolean;
+  /** Location: "Where is it all?" stands on this Home. */
+  asked?: boolean;
   /** Location: a settled pin places it on a map in this reader's view. */
   placed?: boolean;
 }
@@ -105,7 +107,8 @@ export function strandLine(f: LineFacts, rec: StrandLines): LinePiece[] | null {
         ? [{ text: 'Its year puts it on the timeline in ' }, { link: 'charts', text: 'Charts' }, { text: '.' }]
         : [{ text: 'Give it a date to place it on the timeline in ' }, { link: 'charts', text: 'Charts' }, { text: '.' }];
     case 'location':
-      if (!f.acts || f.placed) return null;
+      // "Where is it all?" asks the same with the same two doors, right below: one thing isn't asked twice.
+      if (!f.acts || f.placed || (f.asked && !f.hasMap)) return null;
       return f.hasMap
         ? [{ link: 'pin-map', text: 'Pin it on a map' }, { text: '.' }]
         : [{ link: 'draw-map', text: 'Draw its map' }, { text: ' or ' }, { link: 'bring-picture', text: 'bring a picture' }, { text: ' to put it on.' }];
