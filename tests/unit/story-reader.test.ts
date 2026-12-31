@@ -162,7 +162,7 @@ describe('a letter typed in a story takes nothing out of it', () => {
 });
 
 describe('which blocks stand as typed', () => {
-  const plain = ['paragraph', 'a hard break', 'heading', 'an underlined heading', 'bullets', 'numbers', 'numbers that all say one', 'ticks',
+  const plain = ['paragraph', 'a hard break', 'heading', 'an underlined heading', 'bullets', 'numbers', 'letters as a list', 'numbers that all say one', 'ticks',
     'ticks far apart', 'numbered ticks', 'quote', 'rule', 'fenced code', 'indented code', 'link', 'bare addresses', 'a chip', 'a chip at a moment',
     'picture', 'HTML with a form', 'entities', 'a list of headings', 'front matter', 'escapes'];
 
@@ -171,7 +171,7 @@ describe('which blocks stand as typed', () => {
   });
 
   it('every other, whole and byte for byte', () => {
-    for (const name of ['years as a list', 'letters as a list', 'a list from nought', 'a link with a title', 'a link with a space in its address',
+    for (const name of ['years as a list', 'a list from nought', 'a link with a title', 'a link with a space in its address',
       'a definition', 'a picture in a link', 'a picture in bold', 'a table', 'a table of signs', 'a table of bare marks', 'an underline', 'an address in the text', 'a comment', 'a comment of many lines', 'a comment in a line',
       'an empty comment', 'HTML with none', 'pluses', 'an entity of an entity', 'code in tildes that holds a fence']) {
       const typed = typedOf(KINDS[name]);
@@ -181,8 +181,9 @@ describe('which blocks stand as typed', () => {
     }
   });
 
-  it('the whole story, where the Markdown reader itself fails on it', () => {
-    expect(kept('One.\n\n> c. \nTwo.')).toEqual(['One.\n\n> c. \nTwo.']);
+  it('one the editor kit\'s own reader of lists failed on is read like any other', () => {
+    expect(kept('One.\n\n> c. \nTwo.')).toEqual([]);
+    expect(serializeDocToMarkdown(readStory('One.\n\n> c. \nTwo.'))).toMatch(/^One\.\n\n> c\.\s+(> )?Two\.$/);
   });
 
   it('two with no blank line between them are one; an empty line parts them', () => {

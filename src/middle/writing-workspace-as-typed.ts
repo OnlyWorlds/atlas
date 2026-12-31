@@ -9,6 +9,7 @@ import { AS_TYPED, isKeptBlock } from '../core/kept-as-typed';
 
 const CLASS = 'atlas-as-typed';
 
+interface ListToken { type: string; tokens?: ListToken[]; items?: ListToken[] }
 interface Attribute { parseHTML?: (el: HTMLElement) => unknown }
 
 const withKept = (codeBlock: AnyExtension): AnyExtension => (codeBlock as AnyExtension & { extend(config: object): AnyExtension }).extend({
@@ -35,8 +36,23 @@ const withKept = (codeBlock: AnyExtension): AnyExtension => (codeBlock as AnyExt
   },
 });
 
+/**
+ * A numbered list is read by `marked`, as a list of bullets is. The kit's own reading of one takes the white space off the
+ * first line under a point and not off the next, so of two points side by side there the second came under the first.
+ * What a point says is a paragraph to it: of `marked`'s own piece of text it takes the letters and leaves what is bold.
+ */
+const withOwnIndent = (list: AnyExtension): AnyExtension => {
+  const own = (list as unknown as { config: { parseMarkdown(token: ListToken, helpers: unknown): unknown } }).config;
+  const asParagraph = (t: ListToken): ListToken => (t.type === 'text' && t.tokens ? { ...t, type: 'paragraph' } : t);
+  return (list as AnyExtension & { extend(config: object): AnyExtension }).extend({
+    markdownTokenizer: null,
+    parseMarkdown: (token: ListToken, helpers: unknown) =>
+      own.parseMarkdown({ ...token, items: token.items?.map(item => ({ ...item, tokens: item.tokens?.map(asParagraph) })) }, helpers),
+  });
+};
+
 export const EditorKit = StarterKit.extend({
   addExtensions() {
-    return (this.parent?.() ?? []).map(e => (e.name === 'codeBlock' ? withKept(e) : e));
+    return (this.parent?.() ?? []).map(e => (e.name === 'codeBlock' ? withKept(e) : e.name === 'orderedList' ? withOwnIndent(e) : e));
   },
 });

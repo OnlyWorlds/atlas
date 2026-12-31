@@ -69,7 +69,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'years-in-a-list',
         title: 'Years that start the lines of a list stay those years',
-        body: 'A list of 1066, 1215 and 1346 was saved as 1066, 1067 and 1068, and one that began with a, b and c got numbers. Such a list is kept as typed too.',
+        body: 'A list of 1066, 1215 and 1346 was saved as 1066, 1067 and 1068. Such a list is kept as typed too. One that begins with a, b and c got numbers, and now stands as the lines you typed.',
+        tags: ['writing', 'fix'],
+      },
+      {
+        id: 'points-under-points',
+        title: 'Points under a point stay side by side',
+        body: 'When a text was opened from its file, two points under a numbered point became one under the other, and a third level of bullets turned into plain text with dashes. Each level now comes back where you put it.',
         tags: ['writing', 'fix'],
       },
     ],
