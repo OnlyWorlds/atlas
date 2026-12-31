@@ -124,6 +124,21 @@ it('in a list, a point at a time: the caret stays in its own, whatever comes abo
   expect(handle!.getMarkdown()).toBe('');
 });
 
+it('under one point, with the caret in a point there: it stays, whatever comes above and below it', () => {
+  const own = '- Supplies\n    - rope\n    - salt\n- Crew';
+  open(own);
+  caretAfter('salt');
+  handle!.editor.commands.insertContent(', coarse');
+  theyWrite(own, '- Supplies, dry\n    - bread\n    - rope\n        - tarred\n    - salt\n    - oil\n- Crew\n- Beasts');
+  expect(handle!.getMarkdown()).toBe('- Supplies, dry\n    - bread\n    - rope\n        - tarred\n    - salt, coarse\n    - oil\n- Crew\n- Beasts');
+  expect(beforeCaret()).toBe('salt, coarse');
+  // One they put before mine and one they changed, in one go.
+  open('- a\n- b');
+  caretAfter('b');
+  theyWrite('- a\n- b', '- a\n- x\n- b, theirs');
+  expect(beforeCaret()).toBe('b');
+});
+
 it('with dice: the editor says what the two texts say together, and the caret stays among the letters before it', () => {
   let a = 7;
   const roll = (n: number): number => { a = (Math.imul(a, 1103515245) + 12345) & 0x7fffffff; return (a >>> 8) % n; };
@@ -138,6 +153,8 @@ it('with dice: the editor says what the two texts say together, and the caret st
       const points = theirs[i]?.split(/\n(?! )/) ?? [];
       if (points.length > 1 && roll(4) > 0) {
         const k = roll(points.length + 1);
+        // Now and then under a point, in the middle or at its end.
+        if (k < points.length && roll(3) === 0) { const under = points[k].split('\n'); under.splice(1 + roll(under.length), 0, `    - ${line()}`); points[k] = under.join('\n'); theirs[i] = points.join('\n'); continue; }
         const added = `${points[0].startsWith('1') ? '1.' : '-'} ${line()}`;
         if (k === points.length || roll(3) === 0) points.splice(k, 0, added); else if (roll(3) === 0) points.splice(k, 1); else points[k] += ` ${words[roll(6)]}`;
         theirs[i] = points.map((p, n) => p.replace(/^\d+/, String(n + 1))).join('\n');

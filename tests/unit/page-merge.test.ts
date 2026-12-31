@@ -94,6 +94,18 @@ describe('a list is laid along point by point', () => {
     expect(both(own, own.replace('tarred', 'dry'), own.replace('Coarse', 'Fine'))).toEqual([own.replace('tarred', 'dry').replace('Coarse', 'Fine'), false]);
     expect(both('- rope\n- salt', '- rope, tarred\n- salt', '- rope, dry\n- salt\n- oil')).toEqual(['- rope, tarred\n- rope, dry\n- salt\n- oil', true]);
   });
+  it('what both write under one point is laid along under it, level by level', () => {
+    expect(both('- Supplies\n- Crew', '- Supplies\n  - rope\n- Crew', '- Supplies\n    - oil\n- Crew')).toEqual(['- Supplies\n    - rope\n    - oil\n- Crew', false]);
+    expect(both('- Supplies\n  - rope\n  - salt', '- Supplies, dry\n  - rope\n  - salt, coarse\n  - oil', '- Supplies\n  - bread\n  - rope\n  - salt'))
+      .toEqual(['- Supplies, dry\n  - bread\n  - rope\n  - salt, coarse\n  - oil', false]);
+    const deep = '1. Ship\n   1. Hold\n      - rope\n   2. Deck\n2. Crew';
+    expect(both(deep, deep.replace('- rope', '- rope\n      - oil'), deep.replace('- rope', '- rope, old').replace('2. Deck', '2. Mast\n   3. Deck')))
+      .toEqual(['1. Ship\n   1. Hold\n      - rope, old\n      - oil\n   2. Mast\n   3. Deck\n2. Crew', false]);
+    // The same point under it changed by both: that one twice, and the line.
+    expect(both('- Supplies\n  - rope\n  - salt', '- Supplies\n  - rope, new\n  - salt', '- Supplies\n  - rope, old\n  - salt')).toEqual(['- Supplies\n  - rope, new\n  - rope, old\n  - salt', true]);
+    // The point itself, too: then it is two points, as with nothing under it.
+    expect(both('- Supplies\n  - rope', '- Supplies, dry\n  - rope', '- Supplies, wet\n  - rope')).toEqual(['- Supplies, dry\n  - rope\n- Supplies, wet\n  - rope', true]);
+  });
   it('points in a row that both wrote anew: all of theirs, then all of mine, so each reads whole', () => {
     expect(both('1. go\n2. turn\n3. stop', '1. Walk to the gate\n2. Knock twice\n3. stop', '1. Take the boat\n2. Row at night\n3. stop'))
       .toEqual(['1. Walk to the gate\n2. Knock twice\n3. Take the boat\n4. Row at night\n5. stop', true]);
@@ -141,11 +153,12 @@ function dice(seed: number): (n: number) => number {
   };
 }
 
-for (const kind of ['paragraph', 'point', 'numbered point', 'point with more under it']) it(`with dice: each ${kind} as whoever changed it left it, once; both versions of one both changed; nothing else`, () => {
+for (const kind of ['paragraph', 'point', 'numbered point', 'point with more under it', 'point under a point']) it(`with dice: each ${kind} as whoever changed it left it, once; both versions of one both changed; nothing else`, () => {
   /** A list of them, numbered as an editor does, or paragraphs apart. */
   const apart = kind === 'paragraph' ? '\n\n' : '\n';
-  const together = (units: string[]): string => units.map((u, i) => (kind === 'paragraph' ? u : `${kind === 'numbered point' ? `${i + 1}.` : '-'} ${u}${kind.includes('under') ? `\n  - more of ${u}` : ''}`)).join(apart);
-  const taken = (text: string): string[] => unitsOf(text).map(u => (kind === 'paragraph' ? u.says : u.says.replace(/^\S+ /, '').split('\n')[0]));
+  const within = (text: string): string => (kind === 'point under a point' ? ['- All', ...text.split('\n').filter(Boolean).map(l => `  ${l}`), '- End'].join('\n') : text);
+  const together = (units: string[]): string => within(units.map((u, i) => (kind === 'paragraph' ? u : `${kind === 'numbered point' ? `${i + 1}.` : '-'} ${u}${kind.includes('under') ? `\n  - more of ${u}` : ''}`)).join(apart));
+  const taken = (text: string): string[] => unitsOf(kind === 'point under a point' ? text.split('\n').slice(1, -1).map(l => l.slice(2)).join('\n') : text).map(u => (kind === 'paragraph' ? u.says : u.says.replace(/^\S+ /, '').split('\n')[0]));
   for (let seed = 1; seed <= 3000; seed++) {
     const roll = dice(seed);
     const own = Array.from({ length: 1 + roll(7) }, (_, i) => `Paragraph number ${i} of the page as it was.`);
@@ -169,7 +182,8 @@ for (const kind of ['paragraph', 'point', 'numbered point', 'point with more und
     const m = mergeOpen(alone(together(own)), together(they.text), mine);
     // What they put before or after the whole text stands beside it, in the page.
     const [head, tail] = m.stood ? together(they.text).split(m.stood) : [together(they.text), ''];
-    const all = [head, m.text, tail].flatMap(taken);
+    const all = kind === 'point under a point' ? taken(m.text) : [head, m.text, tail].flatMap(taken);
+    if (kind === 'point under a point') expect(m.stood, `seed ${seed}`).toBe(together(they.text));
     if (kind === 'numbered point') expect(unitsOf(m.text).map(u => u.number), `seed ${seed}`).toEqual(unitsOf(m.text).map((_, k) => k + 1));
     if (kind !== 'paragraph') expect(m.text, `seed ${seed}`).not.toContain('\n\n');
     const times = (p: string): number => all.filter(x => x === p).length;
@@ -187,7 +201,7 @@ for (const kind of ['paragraph', 'point', 'numbered point', 'point with more und
     if (conflict) expect(m.both, at).toBe(true);
     // Another paragraph where one was taken away reads as that one, changed: only then may more be said.
     else if (people.every(p => p.gone.size + p.moved.size === 0)) expect(m.both, at).toBe(false);
-    expect(edited(mine, m.edits), at).toEqual(taken(m.text));
+    if (kind !== 'point under a point') expect(edited(mine, m.edits), at).toEqual(taken(m.text));
   }
 });
 
