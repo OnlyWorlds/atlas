@@ -25,6 +25,11 @@ function staysApart(editor: Editor, way: -1 | 1): boolean {
   if (way < 0 && $from.index($from.depth - 1) === 0) return false;
   const next = Selection.findFrom(state.doc.resolve(way < 0 ? $from.before() : $from.after()), way, true);
   if (!next) return false;
+  // A rule between the two is what the key is for.
+  let ruled = false;
+  const [from, to] = way < 0 ? [next.to, $from.before()] : [$from.after(), next.from];
+  state.doc.nodesBetween(from, to, (node, pos) => { if (node.isBlock && node.isLeaf && pos >= from && pos < to) ruled = true; });
+  if (ruled) return false;
   const beside = next.$from.parent;
   const [first, second] = way < 0 ? [beside, $from.parent] : [$from.parent, beside];
   if (first.type.name !== 'codeBlock' || second.type.name === 'codeBlock') return false;
@@ -75,7 +80,9 @@ const NUMBERED = /^( {0,3})(\d{1,9}[.)])(?=[ \t]|$)/;
  * many write it under "1.", and how Atlas wrote code and quotes there before 1.162.1. Null where nothing is moved.
  */
 function underItsNumber(src: string): string | null {
-  if (!NUMBERED.test(src)) return null;
+  const first = NUMBERED.exec(src);
+  if (!first) return null;
+  const sign = first[2].slice(-1);
   const lines = src.split('\n');
   let moved = false;
   let empty = false;
@@ -87,12 +94,12 @@ function underItsNumber(src: string): string | null {
     if (!line.trim()) { empty = true; continue; }
     const at = line.length - line.trimStart().length;
     const point = NUMBERED.exec(line);
-    if (point && (n === 0 || at < base + 2)) [base, words, by] = [at, at + point[2].length + 1, -1];
+    if (point && (n === 0 || (at < base + 2 && point[2].endsWith(sign)))) [base, words, by] = [at, at + point[2].length + 1, -1];
     else if (line[0] === '\t') by = Math.max(by, 0);
     else if (at >= base + 2) {
       if (by < 0) by = Math.max(0, words - at);
       if (by > 0) { lines[n] = ' '.repeat(by) + line; moved = true; }
-    } else if (empty || /^(?:[-+*]\s|#{1,6}\s|>|```|~~~)/.test(line.trimStart())) break;
+    } else if (empty || point || /^(?:[-+*]\s|#{1,6}\s|>|```|~~~|<|(?:-[ \t]*){3,}$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$)/.test(line.trimStart())) break;
     empty = false;
   }
   // Its own lines alone: all that comes after is read once, by whoever asked.
@@ -112,9 +119,11 @@ const withOwnIndent = (list: AnyExtension): AnyExtension => {
         const list = further === null ? undefined : lexer.blockTokens(further)[0];
         if (list?.type !== 'list') return undefined;
         // Of the same lines, as they were typed.
-        const lines = list.raw.split('\n').length;
-        const typed = src.split('\n').slice(0, lines).join('\n');
-        return { ...list, raw: list.raw.endsWith('\n') ? typed : typed.trimEnd() };
+        const read = list.raw.split('\n');
+        const typed = src.split('\n', read.length);
+        // The last of them ends with the list's own last letter, or is the one after it, of which nothing was read.
+        typed[read.length - 1] = read[read.length - 1] ? typed[read.length - 1].trimEnd() : '';
+        return { ...list, raw: typed.join('\n') };
       },
     },
     parseMarkdown: (token: ListToken, helpers: unknown) =>
