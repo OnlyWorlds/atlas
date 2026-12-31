@@ -79,6 +79,26 @@ describe('code and a comment with an empty line in them are one, whatever stands
   });
 });
 
+it('a paragraph right under a list, what its last point holds two in: a save with nothing typed changes nothing', () => {
+  const held = ['', '\n  1. b', '\n  1. b\n     ```\n     c\n     ```', '\n  1. b\n    ```\n    c\n    ```', '\n  - b\n    ~~~\n    c\n    ~~~', '\n  ```\n  c\n  ```', '\n  > q', '\n  * b\n  > q'];
+  for (const [first, last] of [['- x', '- a'], ['* x', '* a'], ['1. x', '2. a']]) for (const under of held) {
+    const list = `${first}\n${last}${last === '- a' ? under : under.replace(/\n {2}/g, `\n${' '.repeat(last.length - 1)}`)}`;
+    const text = `${list}\nText`;
+    const p = open(text);
+    p.save();
+    expect(p.story).toBe(text);
+    p.typeAfter('x', 'Q').save();
+    expect(p.story).toBe(text.replace('x', 'xQ'));
+    // Put together so, by somebody who took out what stood between.
+    const q = open(`${list}\n\nGone.\n\nText`);
+    q.typeAfter('x', 'Q').theyWrite(text).save();
+    const once = q.story;
+    q.save();
+    expect(q.story, once).toBe(once);
+    q.editor.state.doc.check();
+  }
+});
+
 it('words the editor writes otherwise, changed by both, with a new line after mine: there twice, and that is said', () => {
   for (const [was, words] of [['__wolves__ *run*', 'run'], ['Wolves\n---', 'Wolves']]) {
     const [text, said] = both(`One.\n\n${was}\n\nEnd.`, `One.\n\n${was.replace(words, `${words} theirs`)}\n\nEnd.`, p => p.typeAfter(words, ' mine').enter().type('New'));

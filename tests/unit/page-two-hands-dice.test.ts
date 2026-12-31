@@ -54,6 +54,8 @@ class Dice {
       () => this.list(2, () => '-', gap), () => this.list(2, () => '*', gap), () => this.list(2, i => `${i + 1}.`, gap), () => this.list(1, i => `${i + 1})`, gap), () => this.list(1, i => `${i + 3}.`, gap), () => this.list(0, () => '1.', '\n'),
       () => this.years(), () => this.years(), () => this.code(), () => this.code(), () => this.quote(), () => `<!-- ${this.word()}\n\n${this.word()} -->`, () => `<!-- ${this.word()}\n\n\`\`\`\n${this.word()} -->`,
       () => `${this.row()}\n|---|:-:|\n${this.row()}\n${this.row()}`, () => `[${this.word()}]: https://a.test/x "${this.word()}"`, () => `${this.word()}\n- ${this.word()}\n- ${this.word()}`, () => `${this.word()}\n${this.code()}\n${this.word()}`,
+      // Right under a list's last point, with no empty line between.
+      () => `${this.list(2, () => '-', '\n')}\n${this.word()} ${this.word()}`, () => `${this.list(1, i => `${i + 1}.`, '\n')}\n${this.word()}`,
     ])();
   }
   text(): string {
@@ -108,7 +110,13 @@ function theyChange(dice: Dice, story: string, theirs: Set<string>): { story: st
     if (at === undefined) break;
     const w = dice.word();
     const line = lines[at];
-    const how = dice.roll(9);
+    const how = dice.roll(10);
+    if (how === 9) {
+      // An empty line taken out, no code or comment parted by it: what stood under it may go on in what stands before.
+      const close = unitsOf(their).map(u => their.slice(u.from, u.to));
+      if (close.length > 1) { const k = 1 + dice.roll(close.length - 1); their = their.replace(`${close[k - 1]}\n\n${close[k]}`, () => `${close[k - 1]}\n${close[k]}`); }
+      continue;
+    }
     const mark = /^( *(?:[-*]|\d+[.)]) )/.exec(line)?.[1];
     if (how === 0 && /^\d{3,}\. /.test(line)) lines[at] = line.replace(/^\d+/, year => String(+year + 1));
     else if (how === 1) { lines.push('', w); theirs.add(w); } else if (how === 2) { lines.unshift(w, ''); theirs.add(w); } else if (how < 5 && mark) { lines.splice(at, 0, mark + w); theirs.add(w); } else if (how === 5) {
@@ -191,6 +199,9 @@ it('of two, no word is lost, nothing is left open, what stands twice is said, an
         p.theyWrite(their.story);
         const twice = p.save();
         both ||= twice;
+        const once = p.story;
+        p.save();
+        expect(p.story, `run ${run}\n${log.join('\n')}\n-- met\n${once}\n-- saved again, with nothing typed`).toBe(once);
         came.clear();
         for (const w of wordsOf(p.says())) if (theirs.has(w)) came.add(w);
         expect(missing([...all, ...theirs], p.story, gone), `run ${run}\n${log.join('\n')}\n-- met\n${p.story}`).toEqual([]);
