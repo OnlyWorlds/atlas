@@ -67,6 +67,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['onboarding', 'fix'],
       },
       {
+        id: 'an-export-leads-to-bring',
+        title: 'An export from another app leads straight to the page that opens it',
+        body: 'Drop an export from Kanka, World Anvil, LegendKeeper, Campfire or Notion into Bring in, and the link goes to bring.onlyworlds.com, at that app. Open a world file says so too, where it used to say that the file has no world.json.',
+        tags: ['import'],
+      },
+      {
         id: 'old-time-fields-stay',
         title: 'A world that comes with a calendar keeps its time fields',
         body: 'Opening Charts in a world with a calendar emptied the old names and lengths of its time units, even when Atlas had not made that calendar from them. Now it does so only for a calendar it made from them.',

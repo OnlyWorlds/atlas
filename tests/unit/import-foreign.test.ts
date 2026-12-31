@@ -1,7 +1,7 @@
 /** Notes and other apps' exports brought to the import: told apart by what is in them, and answered with what one can do. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
-import { exportLine, foreignFile, foreignText, foreignZip, NOTES_LINE } from '../../src/import/foreign';
+import { bringUrl, exportLine, foreignFile, foreignText, foreignZip, NOTES_LINE } from '../../src/import/foreign';
 
 const app = (a: string) => ({ kind: 'export', app: a });
 const NOTES = { kind: 'notes' };
@@ -56,4 +56,23 @@ describe('a zip', () => {
 it('the lines hold the words their press is made of', () => {
   expect(NOTES_LINE).toContain('copy our prompt');
   expect(exportLine('Kanka')).toBe("This looks like a Kanka export. Atlas can't open it yet; here's how it becomes a world.");
+});
+
+it('each app has its own line at Bring', () => {
+  expect(['Kanka', 'World Anvil', 'LegendKeeper', 'Campfire', 'Notion'].map(bringUrl)).toEqual(['kanka', 'world-anvil', 'legendkeeper', 'campfire', 'notion'].map(a => `https://bring.onlyworlds.com/${a}`));
+});
+
+it('picked as a world file, another app\'s export is said for what it is and leads to Bring', async () => {
+  const { openWorldFileFrom } = await import('../../src/ui/open-world-file');
+  const said: unknown[][] = [];
+  const toasts = { show: (...a: unknown[]) => said.push(a), info: (...a: unknown[]) => said.push(a), error: (...a: unknown[]) => said.push(['error', ...a]) };
+  const file = (name: string, b: Uint8Array): File => ({ name, size: b.length, arrayBuffer: async () => b.slice().buffer }) as unknown as File;
+  const zip = (files: Record<string, Uint8Array>, name: string) => file(name, zipSync(files));
+  await openWorldFileFrom(zip({ 'campaign.json': strToU8('{}'), 'settings/a.json': strToU8('{}') }, 'campaign_1.zip'), toasts as never);
+  expect(said[0][0]).toBe("This looks like a Kanka export. Atlas can't open it yet.");
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+  (said[0][3] as { actions: Array<{ run(): void }> }).actions[0].run();
+  expect(opened).toHaveBeenCalledWith('https://bring.onlyworlds.com/kanka', '_blank', 'noopener');
+  await openWorldFileFrom(zip({ 'notes/one.md': strToU8('x') }, 'notes.zip'), toasts as never);
+  expect(said[1][0]).toBe(NOTES_LINE);
 });

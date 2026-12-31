@@ -57,7 +57,7 @@ import { forPointer } from '../core/pointer';
 import { appWords } from '../core/app-words';
 import { buildNamesIndex } from '../import/names-index';
 import { WORLD_FILE_MAX_BYTES } from '../store/world-tree';
-import { EXPORTS_DOCS_URL, exportLine, foreignFile, foreignText, NOTES_LINE, type Foreign } from '../import/foreign';
+import { bringUrl, exportLine, foreignFile, foreignText, NOTES_LINE, type Foreign } from '../import/foreign';
 import { mountImportNames, namesById, nothingOpen, type NamesOpen } from './import-names';
 import { mountPairs, noPairsOpen, type PairsOpen, type PairsView } from './import-pairs';
 import { addToHtml, worldsToAddTo } from './import-into';
@@ -523,7 +523,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       return;
     }
     const a = document.createElement('a');
-    a.href = EXPORTS_DOCS_URL;
+    a.href = bringUrl(f.app);
     a.target = '_blank';
     a.rel = 'noopener';
     put(exportLine(f.app), "here's how it becomes a world", a);
