@@ -79,6 +79,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['sharing'],
       },
       {
+        id: 'lists-inside-lists-drawn',
+        title: 'A list inside a list is drawn inside it',
+        body: 'On a published page, in the compiled view and on element cards, points under a point stood on one level with it.',
+        tags: ['writing', 'fix'],
+      },
+      {
         id: 'quieter-zoom-buttons',
         title: 'The zoom buttons on a map are dark',
         body: 'They were pure white, and brighter than anything on a dark map. Cancel and Done beside the line over a map no longer look switched off.',

@@ -67,7 +67,7 @@ describe('blocks', () => {
   it('lists keep every line (S1), interrupt a paragraph (S2), keep a start (S3)', () => {
     expect(draw('- a\n- b')).toBe('<ul><li>a</li><li>b</li></ul>');
     expect(draw('- a\ncontinued\nMore text')).toBe('<ul><li>a\ncontinued\nMore text</li></ul>');
-    expect(draw('- a\n  - sub\n- b')).toBe('<ul><li>a</li><li>sub</li><li>b</li></ul>');
+    expect(draw('- a\n  - sub\n- b')).toBe('<ul><li>a<ul><li>sub</li></ul></li><li>b</li></ul>');
     expect(draw('1. one\n   still one\n2. two')).toBe('<ol><li>one\nstill one</li><li>two</li></ol>');
     expect(draw('- a\n- b\n\nAfter the list')).toBe('<ul><li>a</li><li>b</li></ul><p>After the list</p>');
     expect(draw('Traits:\n- brave\n- loyal')).toBe('<p>Traits:</p><ul><li>brave</li><li>loyal</li></ul>');
