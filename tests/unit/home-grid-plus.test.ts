@@ -243,3 +243,13 @@ describe('Place asks who may act at the press', () => {
     expect(mayPlace('w', uuid(1), uuid(2))).toBe(false);
   });
 });
+
+it('an area that is only on the map is a line under the squares, and none of them', () => {
+  world([keep, ada, E(7, 'map', 'M'), E(8, 'zone', 'The law'), E(9, 'marker', '', { map_id: uuid(7), zone_id: uuid(8), x: 1, y: 1 })]);
+  const home = drawn();
+  expect([...home.querySelectorAll('[data-grid-id]')].map(c => c.getAttribute('data-grid-id')).sort()).toEqual([uuid(1), uuid(2)]);
+  expect(home.querySelector('[data-role="grow-only-on-map"]')?.textContent).toBe('1 area is only on the map.');
+  document.body.innerHTML = '';
+  world([keep, ada]);
+  expect(drawn().querySelector('[data-role="grow-only-on-map"]')).toBeNull();
+});
