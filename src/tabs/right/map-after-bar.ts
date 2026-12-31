@@ -6,9 +6,13 @@
  * Where the world's strand holds a Location that is on no map yet, the bar begins with it: **Put The inn on it** arms
  * the placement every Pin has (`ui.pinPlacement`), **It is The inn** gives the Location the area just drawn as its
  * Zone. Neither is done by itself.
+ *
+ * Where a Location's Pin lies inside an area, the bar asks one thing more, once for that area: "What is The island?"
+ * (§3.10). Its two answers stand alone until one is pressed, or the bar goes; then the bar's own acts are back.
  */
 import { getState, patchSlice, subscribe } from '../../core/state';
 import { getActiveStore } from '../../core/active-store';
+import { sameName } from '../../core/area-question';
 import { inText } from '../../core/bidi';
 import { markEscapeOwned } from '../../core/escape-mark';
 import { linkIdOf } from '../../core/guide';
@@ -22,6 +26,7 @@ import { isKeptHere, refreshElementsAfterWrite } from '../../sync/sync-attach';
 import { showProblem } from '../../ui/problem-fixes';
 import { sayQuietly } from '../../ui/say-quietly';
 import type { ToastManager } from '../../ui/toast-manager';
+import { askedOn, holdArea, makeSomewhere, onlyAnArea, type AreaAsked } from './map-area-question';
 import { barSlotOf } from './map-bar-slot';
 import { mapShows, whenMapLeft } from './map-left';
 import { openOnMap } from './map-open';
@@ -38,12 +43,11 @@ export interface BarFacts {
   area: { id: string; name: string } | null;
   /** How Draw more begins: as the last one was drawn. */
   draw: { mode: DrawMode; trace: boolean };
+  /** What is asked of an area with a Location in it, in the place of the acts. */
+  asks?: AreaAsked | null;
 }
 
 export type BarAct = 'put' | 'is' | 'draw' | 'page';
-
-/** As the search of what to put on a map compares them (`element-picker-modal.ts`). */
-const sameName = (a: string, b: string): boolean => a.trim() !== '' && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * The bar's acts in their order, and which of them a narrow one keeps in sight: the first and Draw more, the rest
@@ -83,16 +87,19 @@ export function closeMapBar(): void {
   b?.root.remove();
 }
 
-/** The bar for a shape just kept. `shore`: it was asked for as one ("Draw its map"). */
-export function showKeptBar(entry: MapTabCacheEntry, toasts: ToastManager, k: { zoneId: string; name: string; mode: DrawMode; trace: boolean; shore: boolean; focus: boolean }): void {
+/** The bar for a shape just kept, by the name it was given: what somebody drew from "Draw its map" may be a forest. */
+export function showKeptBar(entry: MapTabCacheEntry, toasts: ToastManager, k: { zoneId: string; name: string; mode: DrawMode; trace: boolean; focus: boolean }): void {
+  // Kept under the name of the strand's Location, which is on no map: "It is The inn" stands first, whoever else is in it.
+  const put = locationToPut(entry.worldId);
+  const asks = put?.zoneless && sameName(put.name, k.name) ? null : askedOn(entry, { area: k.zoneId });
   showMapBar(entry, toasts, {
-    says: k.shore ? 'The shore is on the map.' : onTheMap(k.name),
-    page: k.zoneId, area: k.mode === 'polygon' ? { id: k.zoneId, name: k.name } : null, draw: { mode: k.mode, trace: k.trace },
+    says: onTheMap(k.name),
+    page: k.zoneId, area: k.mode === 'polygon' ? { id: k.zoneId, name: k.name } : null, draw: { mode: k.mode, trace: k.trace }, asks,
   }, k.focus);
 }
 
-/** `focus`: the press that brought it held the focus, so the bar takes it on. */
-export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts, focus = false): void {
+/** `focus`: the press that brought it held the focus, so the bar takes it on. `said`: its words were heard already. */
+export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts, focus = false, said = false): void {
   closeMapBar();
   // Its tab closed meanwhile, somebody draws there again, or a placement has the one line there is room for.
   if (mapTabCache.get(entry.mapId) !== entry || getActiveDraft()?.mapId === entry.mapId || getState().ui.pinPlacement) return;
@@ -102,7 +109,21 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   root.setAttribute('data-role', 'map-bar');
   const says = document.createElement('p');
   says.className = 'atlas-map-bar-says';
-  says.textContent = f.says;
+  let heard = f.says;
+  const fact = document.createElement('span');
+  fact.textContent = f.says;
+  says.append(fact);
+  if (f.asks && !f.asks.rest) {
+    const { name } = f.asks.zone;
+    const asks = document.createElement('strong');
+    const whole = `What is ${inText(name)}?`;
+    asks.textContent = `What is ${inText(cutName(name))}?`;
+    // Drawn cut, it is said whole, as a word on Home's grid is.
+    if (asks.textContent !== whole) { asks.title = whole; asks.setAttribute('role', 'img'); asks.setAttribute('aria-label', whole); }
+    says.append(' ', asks);
+    heard = `${f.says} ${whole}`;
+  }
+  root.classList.toggle('is-asking', !!f.asks);
   const acts = document.createElement('div');
   acts.className = 'atlas-map-bar-acts';
   const x = button('', 'close', closeMapBar);
@@ -122,7 +143,7 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   draw();
   slot.appendChild(root);
   // Heard from the page's own polite region: one that comes in with its words already in it is read by nobody.
-  sayQuietly(f.says);
+  if (!said) sayQuietly(heard);
 
   let downAt: { x: number; y: number } | null = null;
   const down = (e: PointerEvent): void => { downAt = { x: e.clientX, y: e.clientY }; };
@@ -158,6 +179,7 @@ function button(label: string, act: string, run: () => void): HTMLButtonElement 
 }
 
 function fillActs(into: HTMLElement, entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts, narrow: boolean): void {
+  if (f.asks) { into.replaceChildren(...answers(entry, toasts, f, f.asks)); return; }
   const loc = locationToPut(entry.worldId);
   const name = loc ? inText(nameOrUnnamed(loc.el)) : '';
   const { shown, behind } = barActs(f, loc, narrow);
@@ -234,7 +256,73 @@ export function placedFromBar(placement: { elementId: string }): boolean {
 
 function showPlaced(entry: MapTabCacheEntry, toasts: ToastManager, back: BarFacts, id: string): void {
   const el = getState().data.elements.find(e => e.id === id);
-  showMapBar(entry, toasts, { says: onTheMap(el ? nameOrUnnamed(el, { start: true }) : 'It'), page: id, area: null, draw: back.draw });
+  showMapBar(entry, toasts, { says: onTheMap(el ? nameOrUnnamed(el, { start: true }) : 'It'), page: id, area: null, draw: back.draw, asks: askedOn(entry, { location: id }) });
+}
+
+/** A Pin put down from anywhere else, which a toast says. True: it lies in an area to be asked about, so the bar says it. */
+export function askAfterPin(entry: MapTabCacheEntry, toasts: ToastManager, id: string): boolean {
+  if (!askedOn(entry, { location: id })) return false;
+  showPlaced(entry, toasts, { says: '', page: id, area: null, draw: { mode: 'polygon', trace: true } }, id);
+  return bar?.entry === entry;
+}
+
+// ---- What is The island? ----
+
+/** Longer than this a name is cut in the question and its answer, so that what follows it always stands. */
+const NAME_MOST = 32;
+function cutName(name: string): string {
+  const letters = [...name];
+  return letters.length > NAME_MOST ? `${letters.slice(0, NAME_MOST - 1).join('').trimEnd()}…` : name;
+}
+
+function answers(entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts, q: AreaAsked): HTMLButtonElement[] {
+  const answer = (label: string, act: string, run: () => void): HTMLButtonElement => {
+    const b = button('', act, run);
+    const words = document.createElement('span');
+    words.textContent = label;
+    b.append(words);
+    return b;
+  };
+  const label = (name: string): string => `Somewhere one can go. ${inText(name)} is in it`;
+  const somewhere = answer(label(cutName(q.location.name)), 'somewhere', () => { void beSomewhere(entry, toasts, f, q); });
+  if (somewhere.textContent !== label(q.location.name)) { somewhere.title = label(q.location.name); somewhere.setAttribute('aria-label', somewhere.title); }
+  if (q.rest) return [somewhere];
+  return [somewhere, answer('Only an area on the map', 'only-area', () => {
+    const had = bar?.root.contains(document.activeElement) ?? false;
+    onlyAnArea(entry.worldId, q.zone.id);
+    showMapBar(entry, toasts, { ...f, asks: null }, had, true);
+  })];
+}
+
+async function beSomewhere(entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts, q: AreaAsked): Promise<void> {
+  const root = bar?.root;
+  const store = getState().active?.worldId === entry.worldId ? getActiveStore() : null;
+  if (!store || !root || root.getAttribute('aria-busy') === 'true') return;
+  // Held until the list is read again: before that the map would still ask.
+  const done = holdArea(entry.worldId, q.zone.id);
+  if (!done) return;
+  const had = root.contains(document.activeElement);
+  root.setAttribute('aria-busy', 'true');
+  for (const b of root.querySelectorAll('button')) b.disabled = true;
+  const { island, inIt, err } = await makeSomewhere(store, entry, q);
+  if (err) showProblem(err, { doing: island ? 'putting the one Location in the other' : 'making the area a Location', toasts });
+  let here = true;
+  try {
+    here = (await refreshElementsAfterWrite(store)) !== null;
+  } catch (e) {
+    // What was written stands, and the bar says it.
+    showProblem(e, { doing: 'reading the world again', toasts });
+  } finally {
+    done();
+  }
+  if (!here || bar?.root !== root) return;
+  if (!island) { if (err) showMapBar(entry, toasts, f, had, true); else closeMapBar(); return; }
+  const it = nameOrUnnamed(island, { start: true });
+  const is = `${inText(it)} is a Location`;
+  showMapBar(entry, toasts, {
+    says: inIt ? `${inText(q.location.name)} is in ${inText(nameOrUnnamed(island))} now. ${is}.` : err ? `${is} now. ${inText(q.location.name)} is not in it yet.` : `${is}.`,
+    page: island.id, area: null, draw: f.draw, asks: err ? { ...q, rest: island.id } : null,
+  }, had);
 }
 
 // ---- It is The inn ----

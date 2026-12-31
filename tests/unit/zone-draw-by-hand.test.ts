@@ -13,7 +13,8 @@ import { escapeOwned } from '../../src/core/escape-mark';
 import { defaultRegistry, type Element } from '../../src/core/types';
 import { installPlacementHintWatcher } from '../../src/tabs/right/map-placement-hint';
 import { mapTabCache, type MapTabCacheEntry } from '../../src/tabs/right/map-tab-cache';
-import { barActs, closeMapBar, placedFromBar } from '../../src/tabs/right/map-after-bar';
+import { askAfterPin, barActs, closeMapBar, placedFromBar } from '../../src/tabs/right/map-after-bar';
+import { holdArea } from '../../src/tabs/right/map-area-question';
 import { togglePutting } from '../../src/tabs/right/map-put-location';
 import { cancelDrawing, disposeDraftForMap, getActiveDraft, placeMarkerAt, startDrawing, undoLast } from '../../src/tabs/right/zone-drawing';
 
@@ -21,7 +22,7 @@ import { cancelDrawing, disposeDraftForMap, getActiveDraft, placeMarkerAt, start
 // A desk's width: the map stands beside the page, in no drawer.
 Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
 const W = 'w1';
-const toasts = { info: vi.fn(), success: vi.fn(), error: vi.fn(), show: vi.fn() } as never;
+const toasts = { info: vi.fn(), success: vi.fn(), error: vi.fn(), show: vi.fn(), problem: vi.fn() } as never;
 let store: FsFolderStore, entry: MapTabCacheEntry, map: L.Map, box: HTMLElement, mapId: string;
 let now = 0;
 let hand = 'touch';
@@ -532,5 +533,178 @@ describe('the bar after it', () => {
     patchSlice('ui', { ...getState().ui, rightActiveIndex: 0 });
     await wait(5);
     expect(bar()).toBeNull();
+  });
+});
+
+describe('What is The island?', () => {
+  type Rec = Record<string, unknown>;
+  const ANSWERS = ['Somewhere one can go. The inn is in it', 'Only an area on the map'];
+  const locations = async (): Promise<Rec[]> => (await store.listElements('location')) as unknown as Rec[];
+  const make = (name: string, more: Rec = {}): Promise<Element> => store.createElement('location', { name, ...more } as Partial<Element>);
+  const pinIn = async (id: string): Promise<void> => { await store.createPin({ map_id: mapId, element_id: id, element_type: 'location', x: 1000, y: 1500 }); await refresh(); };
+  const draw = async (name = 'The island', mode: 'polygon' | 'line' = 'polygon'): Promise<void> => {
+    startDrawing(entry, mode, toasts); stroke(island()); field().value = name; press(act('keep'));
+    await vi.waitFor(() => expect(bar()).not.toBeNull());
+  };
+  /** The inn, there first, and the island drawn round it. */
+  const drawnRound = async (more: Rec = {}): Promise<string> => { const inn = await make('The inn', more); await pinIn(inn.id); await draw(); return inn.id; };
+  const answer = (a: 'somewhere' | 'only-area'): void => press(`[data-role="map-bar"] [data-act="${a}"]`);
+  const QUESTION = 'The island is on the map. What is The island?';
+  const DONE = 'The inn is in The island now. The island is a Location.';
+
+  it('is asked of an area drawn round a Location, and by itself writes nothing', async () => {
+    await drawnRound();
+    expect([bar(), acts()]).toEqual([QUESTION, ANSWERS]);
+    expect((await locations()).map(l => [l.name, l.zone ?? null, l.parent_location ?? null])).toEqual([['The inn', null, null]]);
+  });
+  it('Somewhere one can go: a Location by the area\'s name and with its Zone, no kind guessed, and the inn in it', async () => {
+    const inn = await drawnRound();
+    $('[data-act="somewhere"]')!.focus();
+    answer('somewhere');
+    expect([...document.querySelectorAll<HTMLButtonElement>('[data-role="map-bar"] button')].every(b => b.disabled)).toBe(true);
+    await vi.waitFor(() => expect(bar()).toBe(DONE));
+    const [zone] = await store.listZones();
+    const all = await locations();
+    const made = all.find(l => l.id !== inn)!;
+    expect([all.length, made.name, made.zone, made.supertype ?? null, all.find(l => l.id === inn)!.parent_location]).toEqual([2, 'The island', zone.id, null, made.id]);
+    expect(acts()).toEqual(['Draw more', 'Open its page']);
+    expect($('[data-role="map-bar"] [data-act="draw"]')).toBe(document.activeElement);
+    // The area is a Location now: another one put in it is no question.
+    const well = await make('The well'); await pinIn(well.id);
+    expect(askAfterPin(entry, toasts, well.id)).toBe(false);
+  });
+  it('a Pin put down in it asks the same, from the bar and from anywhere else', async () => {
+    const inn = await make('The inn');
+    await draw();
+    expect(bar()).toBe('The island is on the map.');
+    closeMapBar();
+    await pinIn(inn.id);
+    expect(askAfterPin(entry, toasts, inn.id)).toBe(true);
+    expect([bar(), acts()]).toEqual(['The inn is on the map. What is The island?', ANSWERS]);
+  });
+  it('Only an area writes nothing, brings the bar\'s acts back, and is remembered for that area alone', async () => {
+    const inn = await drawnRound();
+    answer('only-area');
+    expect([bar(), acts()]).toEqual(['The island is on the map.', ['Draw more', 'Open its page']]);
+    expect(await locations()).toHaveLength(1);
+    const [zone] = await store.listZones();
+    expect(getState().registry.worlds[0].strand_lines).toEqual({ hidden: [`area:${zone.id}`], opened: [] });
+    closeMapBar();
+    expect(askAfterPin(entry, toasts, inn)).toBe(false);
+    await draw('The reef');
+    expect(bar()).toBe('The reef is on the map. What is The reef?');
+  });
+  it('the second write fails: the bar says what is missing, and the same press makes no second island', async () => {
+    const inn = await drawnRound();
+    const real = store.updateElementWith.bind(store);
+    store.updateElementWith = () => Promise.reject(new Error('disk full'));
+    answer('somewhere');
+    await vi.waitFor(() => expect(bar()).toBe('The island is a Location now. The inn is not in it yet.'));
+    expect(acts()).toEqual([ANSWERS[0]]);
+    expect(await locations()).toHaveLength(2);
+    answer('somewhere');
+    await vi.waitFor(() => expect($('[data-role="map-bar"]')!.getAttribute('aria-busy')).toBeNull());
+    expect(await locations()).toHaveLength(2);
+    store.updateElementWith = real;
+    answer('somewhere');
+    await vi.waitFor(() => expect(bar()).toBe(DONE));
+    const all = await locations();
+    expect([all.length, all.find(l => l.id === inn)!.parent_location]).toEqual([2, all.find(l => l.id !== inn)!.id]);
+  });
+  it('the first write fails: nothing is made and the question stands', async () => {
+    await drawnRound();
+    const real = store.createElement.bind(store);
+    store.createElement = () => Promise.reject(new Error('disk full'));
+    answer('somewhere');
+    await vi.waitFor(() => expect($('[data-role="map-bar"]')!.getAttribute('aria-busy')).toBeNull());
+    store.createElement = real;
+    expect([bar(), acts(), (await locations()).length]).toEqual([QUESTION, ANSWERS, 1]);
+  });
+  it('one Location of the name is taken, not one that lies in the inn', async () => {
+    const isle = await make('the Island');
+    const inn = await drawnRound();
+    answer('somewhere');
+    await vi.waitFor(() => expect(bar()).toBe('The inn is in the Island now. the Island is a Location.'));
+    const [zone] = await store.listZones();
+    expect((await locations()).map(l => [l.id, l.zone ?? null, l.parent_location ?? null]).sort()).toEqual([[isle.id, zone.id, null], [inn, null, isle.id]].sort());
+  });
+  it('one that lies in the inn is left alone, and a new one is made', async () => {
+    const inn = await make('The inn');
+    const model = await make('The island', { parent_location: inn.id });
+    await pinIn(inn.id); await draw();
+    answer('somewhere');
+    await vi.waitFor(() => expect(bar()).toBe(DONE));
+    const all = await locations();
+    expect([all.length, all.find(l => l.id === model.id)!.zone ?? null, all.find(l => l.id === inn.id)!.parent_location === model.id]).toEqual([3, null, false]);
+  });
+  it('asked of the folder once more at the press: what no longer holds writes nothing, and the bar goes', async () => {
+    const changes: Array<[string, (inn: string, zone: string) => Promise<unknown>]> = [
+      ['the inn lies in another', inn => store.updateElement(inn, { parent_location: 'elsewhere' } as Partial<Element>)],
+      ['the area is a Location', (_, zone) => make('Skerrow', { zone })],
+      ['the Pin was moved out', async () => store.updateElement((await store.listPins())[0].id, { x: 5, y: 5 } as Partial<Element>)],
+      ['the Pin is gone', async () => store.deleteElement((await store.listPins())[0].id)],
+      ['the area is gone', (_, zone) => store.deleteElement(zone)],
+      ['the inn is hidden', inn => store.updateElement(inn, { hidden: true } as never)],
+    ];
+    for (const [why, change] of changes) {
+      for (const e of await store.listElements()) if (e.id !== mapId) await store.deleteElement(e.id);
+      await refresh();
+      const inn = await drawnRound();
+      expect(bar(), why).toBe(QUESTION);
+      const [zone] = await store.listZones();
+      await change(inn, zone.id);
+      const before = JSON.stringify(await locations());
+      answer('somewhere');
+      await vi.waitFor(() => expect(bar(), why).toBeNull());
+      expect(JSON.stringify(await locations()), why).toBe(before);
+    }
+  });
+  it('one write at a time for an area, whatever becomes of its bar: no second island', async () => {
+    await drawnRound();
+    const slow = store.createElement.bind(store);
+    let go = (): void => {};
+    const gate = new Promise<void>(r => { go = r; });
+    store.createElement = (async (...a: Parameters<typeof slow>) => { if (a[0] === 'location') await gate; return slow(...a); }) as typeof slow;
+    answer('somewhere');
+    closeMapBar();
+    const well = await slow('location', { name: 'The well' });
+    await pinIn(well.id);
+    expect(askAfterPin(entry, toasts, well.id)).toBe(false);
+    const [zone] = await store.listZones();
+    expect(holdArea(W, zone.id)).toBeNull();
+    go();
+    await vi.waitFor(async () => expect((await locations()).filter(l => l.zone === zone.id)).toHaveLength(1));
+    await vi.waitFor(() => { const free = holdArea(W, zone.id); expect(free).not.toBeNull(); free!(); });
+    expect((await locations()).map(l => l.name).sort()).toEqual(['The inn', 'The island', 'The well']);
+  });
+  it('a long name is cut in the question and the answer, and said whole', async () => {
+    const slot = document.createElement('div');
+    slot.className = 'atlas-guide-slot';
+    document.body.append(slot);
+    const [inn, isle] = [`The inn ${'n'.repeat(200)}`, `The island ${'s'.repeat(200)}`];
+    const at = await make(inn); await pinIn(at.id); await draw(isle);
+    const asks = $('[data-role="map-bar"] strong')!;
+    const first = $('[data-act="somewhere"]')!;
+    expect(asks.textContent).toBe(`What is ${isle.slice(0, 31)}…?`);
+    expect(first.textContent).toBe(`Somewhere one can go. ${inn.slice(0, 31)}… is in it`);
+    expect([asks.title, asks.getAttribute('aria-label')]).toEqual([`What is ${isle}?`, `What is ${isle}?`]);
+    expect([first.title, first.getAttribute('aria-label')]).toEqual([`Somewhere one can go. ${inn} is in it`, `Somewhere one can go. ${inn} is in it`]);
+    expect($('[data-role="said-quietly"]')!.textContent).toBe(`${isle} is on the map. What is ${isle}?`);
+  });
+  it('not of a line, not where the strand\'s own Location bears the name, not of a world one only looks at', async () => {
+    const well = await make('The well'); await pinIn(well.id);
+    await draw('The road', 'line');
+    expect(bar()).toBe('The road is on the map.');
+    const inn = await make('The inn');
+    patchSlice('active', { worldId: W, meta: { id: W, name: 'Grey Shoal', x_strand: { character: null, location: inn.id } } } as never); await refresh();
+    await draw('The inn');
+    expect([bar(), acts()[0]]).toEqual(['The inn is on the map.', 'It is The inn']);
+    patchSlice('registry', { ...getState().registry, worlds: [{ id: W, name: 'Grey Shoal', state: 'local-only', demo: true }] } as never);
+    expect(askAfterPin(entry, toasts, well.id)).toBe(false);
+  });
+  it('a name is words, never markup', async () => {
+    const inn = await make('<b>inn</b>'); await pinIn(inn.id); await draw('<img src=x>');
+    expect(bar()).toContain('What is <img src=x>?');
+    expect($('[data-role="map-bar"] img, [data-role="map-bar"] b')).toBeNull();
   });
 });

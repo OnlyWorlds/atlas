@@ -36,6 +36,7 @@ import { applyMapBackground, forgetBackground, refreshCachedBackgrounds } from '
 import { buildCanvasToolbar, wireCanvasToolbar } from './map-tab-toolbar';
 import { openPin, pinNamedUnder, wireMapInteractions } from './map-tab-interactions';
 import { openOnMap } from './map-open';
+import { locationShownBy } from '../../core/area-question';
 import { watchWhoIsPut } from './standing-pins';
 import { watchEmptyLine } from './map-empty-line';
 import { renderStaleMapPane } from './map-tab-stale';
@@ -301,7 +302,8 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
         // A pin's name over the zone is what was pressed.
         // While a zone is being shaped a name is only lettering: the press is the zone's.
         const named = isEditing() ? null : pinNamedUnder(entry, ev.originalEvent);
-        if (named) openPin(named); else openOnMap(zoneId);
+        // An area that is a Location's own is that Location: its page opens, never the Zone's bare one.
+        if (named) openPin(named); else openOnMap(locationShownBy(zoneId, getState().data.elements)?.id ?? zoneId);
       });
       // Double click → enter edit mode (DESIGN_ZONES.md §3.1, S4). Leaflet's
       // native dblclick already suppresses the preceding click; the single-

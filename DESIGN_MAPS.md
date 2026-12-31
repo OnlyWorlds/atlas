@@ -451,13 +451,36 @@ A Map with no picture and nothing on it shows one quiet line in its middle: "Not
 
 ### 3.9 The bar after something came onto the map (1.158.0)
 
-`src/tabs/right/map-after-bar.ts`, in the drawing strip's place (DESIGN_ZONES §2.5). After a kept shape: "The shore is on the map." for the first area of a map somebody was asked to draw on Home, else "<name> is on the map.", since a road or a forest is no shore; then Draw more, Open its page, ×. After a picture brought from Home: "The map is here."
+`src/tabs/right/map-after-bar.ts`, in the drawing strip's place (DESIGN_ZONES §2.5). After a kept shape: "<name> is on the map.", from Home's door too, since what somebody draws there may be a forest; then Draw more, Open its page, ×. After a picture brought from Home: "The map is here."
 - **The strand's Location** (`locationToPut`): where the world's strand holds one that is on no map, by a Pin or by its Zone (`isOnSomeMap`), and this person may change it, the bar begins with it. **Put The inn on it** arms the placement every Pin has. **It is The inn**, for an area just drawn and a Location with no Zone, writes that one link, compared inside the write. Where the area was kept under the Location's own name, trimmed and whatever its capitals, that comes first and Put moves behind it: the island just drawn is the island. Then the bar says "The inn is on the map.", and no toast says it as well.
 - Armed from here, the placement is let go with the map, or when the window loses focus; let go without a press on the map, the bar that offered it stands again.
 - **It goes** with the next press on the map or its drawing tools, or when the map is left. Moving and zooming the map is looking at it.
-- In a pane under 520 px it has two rows and never more: the first act and Draw more in sight, the rest behind ⋯ (`barActs`).
+- In a pane under 520 px it has two rows and never more: the first act and Draw more in sight, the rest behind ⋯ (`barActs`). Only the question of §3.10 takes a row for each answer.
 
 **Guards**: `tests/unit/zone-draw-by-hand.test.ts`, `tests/e2e/where-is-it.spec.ts`.
+
+### 3.10 What is The island? (1.159.0)
+
+**Why**: two strangers drew the island round their inn, and on Home's Picture the two stood joined to nothing. What one draws is a Zone, an area that means something; a Pin inside its outline is only where two things are drawn. An island is somewhere one can stand, a Location, and its shore is what the Zone is good for. Only the person can say which of the two they drew.
+
+**The question** (`src/core/area-question.ts`, pure; asked by `src/tabs/right/map-area-question.ts`): once a Location's Pin lies inside an area, the bar of §3.9 says "The inn is on the map. **What is The island?**" with two answers in the place of its acts, of one weight, each said whole.
+- **Somewhere one can go. The inn is in it** writes a Location with the area's name and the area as its `zone`, with no supertype, since "Island" would be our guess; then the inn's `parent_location`, compared inside the write, only where it has none. The bar says "The inn is in The island now. The island is a Location."
+- **Only an area on the map** writes nothing and is remembered for that area in this browser (`area:<zone id>` beside the strand's lines, so a re-key moves it). The bar's own acts are back.
+
+**Where it stands**: the Pin lies inside the outline (`insideOutline`), whichever of the two was there first, and whether the Pin came from the bar or any other way that puts one Pin down (the toast gives way to the bar). Not while a row of Locations is laid out ("Put a Location here" stays armed, and there is one line at a time).
+- Not for a line, an area with no name, one that is some Location's Zone, one the map hides, or one answered "Only an area". Closed without an answer, it may be asked again when something next comes into that area.
+- Not for a Location that is proposed or hidden, lies in another one, bears the area's own name (then it is that Location, and "It is The inn" stands first), or may not be changed by this person. Never in the tour, the demo or a view-only world.
+- In several areas, about the smallest. Several Locations in one area: about the strand's, else the one last touched.
+
+**No twin, no ring** (`namesake`, `mayHold`): a Location of that name is taken only where exactly one has it, it has no Zone, it is neither proposed nor hidden (the Picture draws neither, so the area would stand there for nobody), this person may change it, whoever made it, and it does not lie in the inn at any step up. Else a new one is made. A way up that is a ring already ends, and takes nobody in.
+
+**At the press** the same question is asked of the folder once more: where it no longer holds (the Pin was moved out, the area is gone or somebody's Zone by now), nothing is written and the bar goes. One write runs at a time for an area (`holdArea`), held outside the bar, which a press on the map takes away: until it is through and the list is read again, that area is not asked about.
+
+**A long name** is cut to 32 letters in the question and the first answer, so that the question mark and "is in it" always stand; the title and a screen reader have it whole.
+
+**A write that fails**: where the second write failed, the bar says "The island is a Location now. The inn is not in it yet." with the first answer alone, for the rest; it finds the Location made before and makes no other. **Known**: a reload between the two writes, or closing that bar, leaves the inn outside the island, and nothing asks again, since the area is a Location by then. The inn's page has the link.
+
+**Guards**: `tests/unit/area-question.test.ts`, `tests/unit/zone-draw-by-hand.test.ts`, `tests/e2e/where-is-it.spec.ts`.
 
 ---
 

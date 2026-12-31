@@ -16,6 +16,9 @@
  *   While the block draws, the hand-over threshold is `HAND_OVER_PX` plus
  *   the block's height, and the cheap exit counts the block's rows.
  *
+ *   A Zone no link leads to is only on the map, and one that is a drawn Location's own is that Location's
+ *   (`zonesOffPicture`): neither is a square. What else links to such a Zone is a line to its Location.
+ *
  *   A plain tie (`core/plain-tie.ts`) between two squares is a line with its word on it, and no square. The words
  *   are placed as the grid is drawn, so in a hidden pane once it is shown, and again when the fonts have come.
  */
@@ -23,6 +26,7 @@
 import { worldGraph } from '@onlyworlds/sdk';
 import type { Element } from '../core/types';
 import { gridOf, slotCell, strandPinsOf, STRAND_COLS, type Grid, type GridPins } from '../core/home-grid';
+import { onlyOnMapLine, zonesOffPicture } from '../core/on-map';
 import { drawnWord, headOf, lineText, lineWords, nameWithin, pairKey, plainTiesOf, tieSaid, tiesByPair } from '../core/plain-tie';
 import { looseIds, MAP_SPACE_TYPES as MAP_SPACE } from '../core/world-links';
 import { drawGrid, geometryFor, gridHeight, withoutPlusLine, type GridGeometry, type GridTie, type PlusSquare } from './home-grid-view';
@@ -51,6 +55,8 @@ export interface GridInput {
   /** Rows the strand's block takes (0: no block), and how many squares are pinned in it. */
   blockRows: number;
   pinned: number;
+  /** What the picture leaves out because it is only on a map, in words; null: nothing. */
+  onlyOnMap: string | null;
 }
 
 /** The hand-over's height at a geometry: past it the grid gives way. While the block draws, the block's height is added. */
@@ -75,9 +81,10 @@ export function cheapHeight(input: Pick<GridInput, 'count' | 'blockRows' | 'pinn
  * guide card's grid); a slot whose element is not a node of this read leaves its cell empty.
  */
 export function gridInput(lore: readonly Element[], all: readonly Element[], pins: GridPins | null = null): GridInput | null {
-  // No grid of this many fits the height at any width (eight columns, five lines): the graph is not read.
+  // No grid of this many fits the height at any width (eight columns, five lines): the graph is not read. Which Zones
+  // are left out is known only after it, so they count then.
   const content = lore.filter(e => !MAP_SPACE.has(e.type));
-  if (content.filter(e => e.type !== 'relation').length > TOO_MANY) return null;
+  if (content.filter(e => e.type !== 'relation' && e.type !== 'zone').length > TOO_MANY) return null;
   let graph: ReturnType<typeof worldGraph>;
   try {
     graph = worldGraph({ elements: lore as unknown as object[] } as Parameters<typeof worldGraph>[0], { rung: 'owner' });
@@ -88,14 +95,24 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
   // A tie is a line only between two squares; with an end the grid leaves out it is a square, as any Relation is.
   const isNode = new Set(graph.nodes.map(n => n.id));
   const plain = plainTiesOf(lore).filter(t => isNode.has(t.id) && isNode.has(t.a) && isNode.has(t.b));
-  if (content.length - plain.length > TOO_MANY) return null;
   const asLine = new Set(plain.map(t => t.id));
   const byPair = tiesByPair(plain);
-  const own = graph.edges.filter(e => !asLine.has(e.source));
+  const { alone, standsFor } = zonesOffPicture(all, isNode);
+  const lone = alone.filter(z => isNode.has(z.id));
+  const leftOut = new Set([...lone.map(z => z.id), ...standsFor.keys()]);
+  if (content.length - plain.length - content.filter(e => leftOut.has(e.id)).length > TOO_MANY) return null;
+  const own = graph.edges.filter(e => !asLine.has(e.source) && !standsFor.has(e.source) && !standsFor.has(e.target));
   const joined = new Set(own.map(e => pairKey(e.source, e.target)));
+  // What links to a Location's own Zone, or is linked from it, is joined to the Location that stands for it.
+  for (const e of graph.edges) {
+    const [source, target] = [standsFor.get(e.source) ?? e.source, standsFor.get(e.target) ?? e.target];
+    if ((source === e.source && target === e.target) || source === target || joined.has(pairKey(source, target))) continue;
+    joined.add(pairKey(source, target));
+    own.push({ ...e, source, field: '', target });
+  }
   // One line for the pair, unless a link of the two's own draws it already.
   const edges = [...own, ...[...byPair].filter(([key]) => !joined.has(key)).map(([, [{ a, b }]]) => ({ source: a, field: '', target: b, index: 0 }))];
-  const nodes = graph.nodes.filter(n => !asLine.has(n.id)).map(n => ({ id: n.id, type: n.type, created_at: (byId.get(n.id) as { created_at?: unknown } | undefined)?.created_at }));
+  const nodes = graph.nodes.filter(n => !asLine.has(n.id) && !leftOut.has(n.id)).map(n => ({ id: n.id, type: n.type, created_at: (byId.get(n.id) as { created_at?: unknown } | undefined)?.created_at }));
   const loose = looseIds(all);
   const memo = new Map<number, Grid>();
   const pinnedNow = strandPinsOf(nodes, pins);
@@ -125,6 +142,7 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
     ids: nodes.map(n => n.id),
     blockRows,
     pinned: pinnedNow.size,
+    onlyOnMap: onlyOnMapLine(lone),
   };
 }
 

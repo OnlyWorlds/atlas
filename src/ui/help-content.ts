@@ -57,6 +57,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       "once the world holds more than its strand, press Strand beside the picture to see it: a story or something that happened, a Character and a Location, each saying how it belongs to the others, and a press there changes that; an older strand shows its story, the Event in it, its Character and where they are; a part's name opens its page (a story kept in a room opens there, and its menu has Open its page), and its ⋯ menu holds Edit here, the room that edits it (Edit in the writing room, Write it in the writing room for a story with no supertype, Edit in Charts, or Pin it on a map, Create a map while the world has none), Use another and, outside an older strand, Clear the strand; Picture and Strand keep your place on Home",
       import.meta.env.VITE_ATLAS_SHELL ? appWords('help.strandLine') : "a short line above a story, an Event, a Character or a Location of the strand takes you where it can grow, its link in the words: the writing room, the timeline in Charts, a map, the Character's page; it goes once you have opened that room or page, or pinned the Location, or on its ×, in this browser only; a story with no supertype, such as one begun on onlyworlds.com, has Write it instead: it gives the story your first writing label and opens it in the writing room",
       "on the Picture the strand's parts stand first, in the same places every time, with everything else beside and below them",
+      'an area or a path that nothing is linked to is only on the map: the Picture leaves it out and counts it underneath',
     ],
   },
   element: {
@@ -194,6 +195,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       },
       'start your first map from Home: the line over your Location offers to draw its map or to bring a picture, and so does Home once your world has its first three',
       'begin on an empty map with its own line: draw on it, or put a Location there',
+      'say what an area is, once a Location stands in it: somewhere one can go, which makes the area a Location too and puts the other in it, or only an area on the map',
       'give a map a style from its page (Ink on parchment, Modern atlas, Hatched): a zone whose subtype names its kind, such as Landmass, Range, Forest or River, is drawn as one, and Plain brings back the usual look; the zones themselves never change',
       'nest maps under a parent map or a location, and switch between them from the map list',
       {

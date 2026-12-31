@@ -126,10 +126,10 @@ export const THREE_TEXT: Record<ThreeSlot, string> = { opener: 'About it', chara
 
 export const KIND_QUESTION = 'Is it more like...';
 export const KIND_CHOICES: ReadonlyArray<{ kind: OpenerKind; line: string; under: string }> = [
-  { kind: 'narrative', line: 'A story or account.', under: 'subjective, wide as you like, such as The coming of the Greeks' },
-  { kind: 'event', line: "A moment in the world's history.", under: 'objective, bounded in time, like Founding of Naxos' },
+  { kind: 'narrative', line: 'A story somebody tells.', under: "as long as you like, such as The winter the ferry didn't come" },
+  { kind: 'event', line: 'Something that happened.', under: 'with a beginning and an end, such as The ferry goes down' },
 ];
-export const KIND_HELP = "Did it happen at a set time? Then it's an Event. Is it a story someone tells? Then it's a Narrative.";
+export const KIND_HELP = "Did it happen? Then it's an Event. Is it a story somebody tells about it? Then it's a Narrative.";
 
 export const START_QUESTION = 'What do you want to start with?';
 /** The three ways to begin, in the order they stand: a door's title and the words under it, and its name once it is one of a row. */

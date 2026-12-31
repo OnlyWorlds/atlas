@@ -478,6 +478,13 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
     return wireActs(host, worldId, input, section, say);
   });
   section.append(picture.section, sayLine);
+  if (input.onlyOnMap) {
+    const p = document.createElement('p');
+    p.className = 'atlas-home-grow-recap';
+    p.setAttribute('data-role', 'grow-only-on-map');
+    p.textContent = input.onlyOnMap;
+    section.appendChild(p);
+  }
   // The newest element linked to nothing in the world, said once (the dim squares are the list);
   // one whose arrival cannot be read is never the newest.
   const loose = latestArrivalOf(input.ids.filter(id => input.names.isLoose(id))

@@ -25,6 +25,7 @@ import { ToastManager } from '../../ui/toast-manager';
 import { ElementCreateModal } from '../../ui/element-create-modal';
 import { openOnMap } from './map-open';
 import { buildPinTooltipHtml } from './map-tab-tooltip';
+import { lastWasFinger } from '../../core/last-pointer';
 import { clampToCanvas, mapOnScreen } from './map-tab-pin-drag';
 import { pressedBesideMap } from './map-edge';
 import { handMarkFor } from '../../core/layout-recipe';
@@ -34,11 +35,13 @@ import { showWhoIsThere } from './standing-pins';
 import { setLayerHidden } from './map-layer-switches';
 import { putLocationAt, reportPinFailure, writePinAt } from './map-put-location';
 import { startDrawing, placeMarkerAt, getActiveDraft } from './zone-drawing';
-import { placedFromBar } from './map-after-bar';
+import { askAfterPin, placedFromBar } from './map-after-bar';
 import { isEditing, getEditingMapId, isMidDragSuppression } from './zone-edit-mode';
 
-/** A Pin stands: on a touch screen with how to move it, long enough to read. */
-const sayPinPlaced = (toasts: ToastManager): void => toasts.success(pinPlacedLine(), isCoarsePointer() ? HOW_TO_MOVE_MS : undefined);
+/** A Pin stands: on a touch screen with how to move it, long enough to read. In an area to be asked about, the bar says it. */
+const sayPinPlaced = (entry: MapTabCacheEntry, toasts: ToastManager, elementId: string): void => {
+  if (!askAfterPin(entry, toasts, elementId)) toasts.success(pinPlacedLine(), isCoarsePointer() ? HOW_TO_MOVE_MS : undefined);
+};
 
 export interface MapInteractionDeps {
   entry: MapTabCacheEntry;
@@ -170,7 +173,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       if (!here) return; // the world switched during the write: the push and the toast belong to the world on screen now
       setLayerHidden(entry, 'pins', false); // one just placed is seen
       requestPushIfLinked();
-      if (!placedFromBar(placement)) sayPinPlaced(toasts);
+      if (!placedFromBar(placement)) sayPinPlaced(entry, toasts, placement.elementId);
       // (The bespoke `notifyTourPinPlaced()` call was removed: the
       // tour bar subscribes to core state now, so the `patchSlice('data')`
       // above re-renders it like any other world change. That coupling was
@@ -205,6 +208,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
 
   // Pin hover → floating tooltip.
   manager.on('pin-hover', (ev) => {
+    if (lastWasFinger()) return; // a finger hovers over nothing: the browser says so after a tap, and nothing would ever take the box away
     const pin = getState().data.elements.find((e): e is Pin => e.type === 'pin' && e.id === ev.pin.id);
     const el = pin ? getState().data.elements.find(e => e.id === pin.element_id) : null;
     if (!el) return;
@@ -255,7 +259,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       onCreated: async (elementId, elementType) => {
         try {
           await writePin(elementId, elementType);
-          sayPinPlaced(toasts);
+          sayPinPlaced(entry, toasts, elementId);
         } catch (err) {
           reportPinFailure(err, toasts, 'contextual pin create failed');
         }
@@ -263,7 +267,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
       onPlaceExisting: async (elementId, elementType) => {
         try {
           await writePin(elementId, elementType);
-          sayPinPlaced(toasts);
+          sayPinPlaced(entry, toasts, elementId);
         } catch (err) {
           reportPinFailure(err, toasts, 'place existing pin failed');
         }
@@ -374,7 +378,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
         ...(bake ?? {}),
       });
       await refreshElementsAfterWrite(store);
-      sayPinPlaced(toasts);
+      sayPinPlaced(entry, toasts, payload.id);
     } catch (err) {
       reportPinFailure(err, toasts, 'drag-drop create pin failed');
     }

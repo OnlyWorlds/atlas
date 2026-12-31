@@ -230,7 +230,7 @@ When a stroke lands as a shape, or at Done, Finish or Enter, the strip becomes "
 
 ### 2.7 After Keep, and Cancel
 
-No page opens, on a wide window either, and the new Zone isn't selected: the bar after it (DESIGN_MAPS.md §3.9) says what is on the map and offers what may come next.
+No page opens, on a wide window either, and the new Zone isn't selected: the bar after it (DESIGN_MAPS.md §3.9) says what is on the map and offers what may come next. Where a Location's Pin lies inside a new area, it asks first what the area is (§3.10 there).
 
 Cancel (× on a finger's strip) drops the drawing and asks nothing: nothing of it was written.
 
