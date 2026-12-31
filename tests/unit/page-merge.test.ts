@@ -81,6 +81,44 @@ describe('the page round the open text', () => {
   });
 });
 
+describe('a list is laid along point by point', () => {
+  const both = (own: string, theirs: string, mine: string) => { const m = mergeOpen(alone(own), theirs, mine); return [m.text, m.both]; };
+  it('what two people add to one list is in it once, theirs first, with nobody told', () => {
+    expect(both('- rope\n- salt', '- rope\n- salt\n- oil', '- rope\n- salt\n- a lamp')).toEqual(['- rope\n- salt\n- oil\n- a lamp', false]);
+    expect(both('- rope\n- salt', '- oil\n- rope\n- salt', '- rope\n- bread\n- salt')).toEqual(['- oil\n- rope\n- bread\n- salt', false]);
+    expect(both('We need:', 'We need:\n- oil', 'We need:\n\n- a lamp')).toEqual(['We need:\n\n- oil\n- a lamp', false]);
+  });
+  it('a point is its line with what is indented under it', () => {
+    const own = '- rope\n  - ten yards\n  - tarred\n- salt\n\n  Coarse.\n- oil';
+    expect(both(own, own.replace('tarred', 'dry'), own.replace('Coarse', 'Fine'))).toEqual([own.replace('tarred', 'dry').replace('Coarse', 'Fine'), false]);
+    expect(both('- rope\n- salt', '- rope, tarred\n- salt', '- rope, dry\n- salt\n- oil')).toEqual(['- rope, tarred\n- rope, dry\n- salt\n- oil', true]);
+  });
+  it('a number changed by a point above is no change, and the numbers of what is put together run on', () => {
+    expect(both('1. rope\n2. salt\n3. oil', '1. bread\n2. rope\n3. salt\n4. oil', '1. rope\n2. salt\n3. a lamp\n4. oil')).toEqual(['1. bread\n2. rope\n3. salt\n4. a lamp\n5. oil', false]);
+    expect(both('1. rope\n2. salt\n3. oil', '1. salt\n2. oil', '1. rope\n2. salt\n3. oil, much')).toEqual(['1. salt\n2. oil, much', false]);
+    expect(both('1. a\n1. b', '1. a\n1. x\n1. b', '1. a\n1. b\n1. y')).toEqual(['1. a\n1. x\n1. b\n1. y', false]);
+    const nested = (n: number): string => Array.from({ length: n }, (_, i) => `${i + 1}. p${i}\n${i > 8 ? '    ' : '   '}- q${i}`).join('\n');
+    expect(both(nested(9), `1. new\n${nested(9).replace(/^\d/gm, d => String(+d + 1)).replace('10. p8\n   -', '10. p8\n    -')}`, `${nested(9)}\n10. mine`)[0])
+      .toBe(`1. new\n${nested(9).replace(/^\d/gm, d => String(+d + 1)).replace('10. p8\n   -', '10. p8\n    -')}\n11. mine`);
+  });
+  it('a tight list stays tight, a loose one loose, and one mark goes through it', () => {
+    expect(both('- a\n\n- b', '- a\n\n- x\n\n- b', '- a\n\n- b\n\n- y')).toEqual(['- a\n\n- x\n\n- b\n\n- y', false]);
+    // An editor writes a loose list tight, and every mark as "-": none of it is a change of a point.
+    expect(both('* a\n\n* b', '* a\n\n* b, theirs\n\n* x', '- a, mine\n- b\n- y')).toEqual(['- a, mine\n- b, theirs\n- x\n- y', false]);
+  });
+  it('beside a paragraph with no empty line between, the two are told apart', () => {
+    expect(both('We need\n- rope\n- salt', 'We still need\n- rope\n- salt', 'We need\n- rope\n- salt\n- oil')).toEqual(['We still need\n- rope\n- salt\n- oil', false]);
+    // No list: a year at a line's start, a rule, an underlined heading, code.
+    for (const own of ['It was in\n1984. Then', 'Head\n---\n\n* * *', '```\n- a\n- b\n```']) expect(both(own, own.replace(/a|t/, 'T'), `${own} x`)[1]).toBe(true);
+  });
+  it('what they put before or after a list is in it, and before a paragraph it is a block of its own', () => {
+    const base: OpenBase = { before: ['We need'], own: '- rope\n- salt', after: [D] };
+    expect(mergeOpen(base, joined('We need', '- oil\n- rope\n- salt\n- bread', D), '- rope\n- salt')).toMatchObject({ stood: '- oil\n- rope\n- salt\n- bread', text: '- oil\n- rope\n- salt\n- bread' });
+    const m = mergeOpen(base, joined('We need\n- rope\n- salt', 'New.', D), '- rope\n- salt\n- oil', 'MARK');
+    expect(m.marked).toBe(joined('We need', 'MARK', D));
+  });
+});
+
 it('a line\'s end is no change, and what lies between their paragraphs and mine is kept', () => {
   const own = joined(A, '```\nx\n\n\n\ny\n```', C);
   expect(mergeOpen(alone(own), own.replace(/\n/g, '  \r\n'), joined(own, 'Mine.'))).toMatchObject({ text: joined(own, 'Mine.'), edits: [] });
