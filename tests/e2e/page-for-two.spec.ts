@@ -172,6 +172,43 @@ test('what both of them still need is one list, and she writes on in her point',
   await expect(page.locator('.atlas-share-both-texts')).toHaveCount(0);
 });
 
+test('two tabs: a card made small in one stays so when a text open in the other is saved', async ({ page, context }) => {
+  const id = await adasPage(page);
+  const other = await context.newPage();
+  // A world is open in one tab, unless its owner takes it over in a second, which leaves the first as it was.
+  other.on('dialog', d => { void d.accept(); });
+  await other.goto('/');
+  await other.waitForFunction(() => Boolean((window as any).__atlasTestApi));
+  await other.evaluate(async world => {
+    const { activateWorld } = await import('/src/sidebar/worlds-sidebar.ts' as string);
+    const { toastManager } = await import('/src/ui/toast-manager.ts' as string);
+    await activateWorld(world, toastManager);
+  }, await page.evaluate(() => (window as any).__atlasTestApi.getState().active.worldId));
+  await other.evaluate(hash => { window.location.hash = hash; }, new URL(page.url()).hash);
+  await expect(blocks(other)).toHaveCount(3);
+  await openText(page, 1);
+  await expect(page.locator('.atlas-share-prose-rich .ProseMirror')).toBeFocused();
+  await pressUntilEnd(page);
+
+  await blocks(other).nth(2).getByRole('button', { name: 'Edit block' }).click();
+  await other.getByRole('button', { name: 'Compact' }).click();
+  await other.locator('.atlas-share-block-done').click();
+  const card = (tab: Page) => tab.evaluate(async id => (await (window as any).__atlasTestApi.getActiveStore().getElement(id)).atlas_page_blocks.find((b: any) => b.kind === 'element-card').variant, id);
+  await expect.poll(() => card(other)).toBe('compact');
+
+  await page.keyboard.type(' Nor does she.');
+  await page.locator('.atlas-share-block-done').click();
+  await expect.poll(() => story(page, id)).toContain('Nor does she.');
+  expect(await card(page)).toBe('compact');
+  await expect(blocks(page).nth(2).locator('.atlas-share-card')).toHaveClass(/is-compact/);
+
+  // And a text saved in one is in the other's next save.
+  await other.locator('.atlas-share-block-add-btn', { hasText: 'heading' }).click();
+  await other.fill('input.atlas-share-heading-input', 'Reward');
+  await other.keyboard.press('Enter');
+  await expect.poll(() => story(other, id)).toBe('# Barovia\n\nThe mists never lift. Nor does she.\n\n[ Strahd \u00b7 element card ]\n\n# Reward');
+});
+
 test('with nothing typed Ada\'s open text becomes his, and the caret stays where it was', async ({ page }) => {
   const id = await adasPage(page);
   await blocks(page).nth(1).locator('.atlas-share-block-content').click();
