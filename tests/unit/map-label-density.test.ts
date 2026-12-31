@@ -65,6 +65,12 @@ describe('chooseVisibleLabels', () => {
     expect(chosen.has('other')).toBe(false);
   });
 
+  it('a name whose edge falls exactly on a pin\'s touches it: another side', () => {
+    const next = { id: 'p2', box: box(100, 100, 12.8, 12.8) };
+    expect(chooseVisibleLabels([cand('a', box(80, 112.8), { boxes: [box(80, 112.8), box(200, 100)] })], VIEW, [next]).get('a')).toBe(1);
+    expect(chooseVisibleLabels([cand('a', box(80, 113), { boxes: [box(80, 113), box(200, 100)] })], VIEW, [next]).get('a')).toBe(0);
+  });
+
   it('a heavy label never covers another pin: it takes a clear side or is culled (show\'s rule)', () => {
     const icon = { id: 'p1', box: box(100, 100, 32, 32) };
     const heavy = cand('a', box(110, 110), { owner: 'x', weight: 1000, pri: 0 });

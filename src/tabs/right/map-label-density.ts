@@ -79,6 +79,8 @@ export interface Obstacle { id: string; box: Box }
  *  the next reads as one word (the charts finding, same number). */
 const LABEL_PAD_PX = 4;
 
+const HAIR_PX = 0.1;
+
 function overlaps(a: Box, b: Box): boolean {
   return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 }
@@ -120,7 +122,9 @@ export function chooseVisibleLabels(
   const away = new Set<string>();
   const clearOf = (piece: Box, owner: string | undefined): boolean => {
     const pb = padded(piece);
-    return !placed.some(b => overlaps(pb, b)) && !onScreen.some(o => o.id !== owner && overlaps(pb, o.box));
+    // Pins stand so that a name's edge can fall exactly on the next one's: touching is covering, however a browser rounds it.
+    const touch: Box = { ...pb, y0: pb.y0 - HAIR_PX, y1: pb.y1 + HAIR_PX };
+    return !placed.some(b => overlaps(pb, b)) && !onScreen.some(o => o.id !== owner && overlaps(touch, o.box));
   };
   for (const c of sorted) {
     if (c.boxes.length === 0) continue;
