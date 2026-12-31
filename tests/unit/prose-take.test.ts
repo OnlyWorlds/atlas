@@ -5,6 +5,7 @@
 import { afterEach, describe, it, expect } from 'vitest';
 import { mountWorkspaceEditor, type WorkspaceEditorHandle } from '../../src/middle/writing-workspace-editor';
 import { takeEdits } from '../../src/middle/prose-take';
+import { readUnits } from '../../src/core/page-units';
 import { mergeOpen } from '../../src/core/page-merge';
 
 let handle: WorkspaceEditorHandle | null = null;
@@ -14,6 +15,7 @@ afterEach(() => { handle?.destroy(); handle = null; });
 function open(markdown: string): WorkspaceEditorHandle {
   handle?.destroy();
   updates = 0;
+  document.body.replaceChildren();
   const target = document.createElement('div');
   document.body.appendChild(target);
   handle = mountWorkspaceEditor({ target, initialMarkdown: markdown, initialJson: null, onUpdate: () => { updates++; } } as never);
@@ -75,7 +77,7 @@ describe('the open editor takes what they changed', () => {
     open(TEXT);
     caretAfter('at home.');
     handle!.editor.commands.splitBlock();
-    expect(takeEdits(handle!.editor, [{ at: 3, put: ['Theirs.'], drop: false }])).toBe(true);
+    expect(takeEdits(handle!.editor, [{ at: 3, put: 'Theirs.', drop: false }])).toBe(true);
     handle!.editor.commands.insertContent('Mine.');
     expect(handle!.getMarkdown()).toBe(`${TEXT}\n\nTheirs.\n\nMine.`);
   });
@@ -92,11 +94,30 @@ describe('the open editor takes what they changed', () => {
   });
   it('taken away whole, an empty text is left', () => {
     open(TEXT);
-    expect(takeEdits(handle!.editor, [0, 1, 2].map(at => ({ at, put: [], drop: true })))).toBe(true);
+    expect(takeEdits(handle!.editor, [0, 1, 2].map(at => ({ at, put: '', drop: true })))).toBe(true);
     expect(handle!.getMarkdown()).toBe('');
-    expect(takeEdits(handle!.editor, [{ at: 0, put: ['One.', 'Two.'], drop: false }])).toBe(true);
+    expect(takeEdits(handle!.editor, [{ at: 0, put: 'One.\n\nTwo.', drop: false }])).toBe(true);
     expect(handle!.getMarkdown()).toBe('One.\n\nTwo.');
   });
+});
+
+it('in a list, a point at a time: the caret stays in its own, whatever comes above, below, between or goes', () => {
+  const own = 'We need\n\n- rope\n    - ten yards\n- salt\n- oil';
+  open(own);
+  caretAfter('salt');
+  handle!.editor.commands.insertContent(', coarse');
+  theyWrite(own, 'We need\n\n- bread\n- rope\n    - ten yards\n    - tarred\n- salt\n- lamp\n\nSoon.');
+  expect(handle!.getMarkdown()).toBe('We need\n\n- bread\n- rope\n    - ten yards\n    - tarred\n- salt, coarse\n- lamp');
+  expect(beforeCaret()).toBe('salt, coarse');
+  const steps = '1. go\n2. turn\n3. stop\n4. rest';
+  open(steps);
+  caretAfter('sto');
+  theyWrite(steps, '1. go\n2. turn\n\nThen wait.\n\n3. stop\n4. rest');
+  expect(handle!.getMarkdown()).toBe('1. go\n2. turn\n\nThen wait.\n\n3. stop\n4. rest');
+  expect(beforeCaret()).toBe('sto');
+  open('- only');
+  theyWrite('- only', 'x\n\ny');
+  expect(handle!.getMarkdown()).toBe('');
 });
 
 it('with dice: the editor says what the two texts say together, and the caret stays among the letters before it', () => {
@@ -105,12 +126,18 @@ it('with dice: the editor says what the two texts say together, and the caret st
   const words = ['mist', 'wolf', 'road', 'count', 'night', 'home'];
   const line = (): string => Array.from({ length: 4 + roll(5) }, () => words[roll(6)]).join(' ');
   for (let run = 0; run < 150; run++) {
-    const block = (): string => [() => `${line()}.`, () => `${line()}.`, () => `${roll(2) ? '#' : '##'} ${line()}`, () => `- ${line()}\n- ${line()}`][roll(4)]();
+    const block = (): string => [() => `${line()}.`, () => `${line()}.`, () => `${roll(2) ? '#' : '##'} ${line()}`, () => `- ${line()}\n- ${line()}`, () => `- ${line()}\n    - ${line()}\n    - ${line()}\n- ${line()}\n- ${line()}`, () => `1. ${line()}\n2. ${line()}\n3. ${line()}`][roll(6)]();
     const own = Array.from({ length: 1 + roll(6) }, block);
     const theirs = own.slice();
     for (let n = 1 + roll(3); n > 0; n--) {
       const i = roll(theirs.length + 1);
-      if (i === theirs.length || roll(3) === 0) theirs.splice(i, 0, block());
+      const points = theirs[i]?.split(/\n(?! )/) ?? [];
+      if (points.length > 1 && roll(4) > 0) {
+        const k = roll(points.length + 1);
+        const added = `${points[0].startsWith('1') ? '1.' : '-'} ${line()}`;
+        if (k === points.length || roll(3) === 0) points.splice(k, 0, added); else if (roll(3) === 0) points.splice(k, 1); else points[k] += ` ${words[roll(6)]}`;
+        theirs[i] = points.map((p, n) => p.replace(/^\d+/, String(n + 1))).join('\n');
+      } else if (i === theirs.length || roll(3) === 0) theirs.splice(i, 0, block());
       else if (roll(4) === 0) theirs.splice(i, 1);
       else theirs[i] = `${theirs[i]} ${words[roll(6)]}`;
     }
@@ -124,6 +151,9 @@ it('with dice: the editor says what the two texts say together, and the caret st
     expect(takeEdits(handle!.editor, merged.edits), `run ${run}`).toBe(true);
     const [said, now] = [handle!.getMarkdown(), beforeCaret()];
     expect(now, `run ${run}`).toBe(before);
-    expect(said.split(/\n+/), `run ${run}`).toEqual(merged.text.split(/\n+/).filter(Boolean));
+    const [read, wanted] = [readUnits(said), readUnits(merged.text)];
+    expect(read.map(u => u.says), `run ${run}`).toEqual(wanted.map(u => u.says));
+    // Two lists one right after the other are one to the editor: their numbers are its own.
+    if (!wanted.some((u, i) => u.list === '1.' && u.number === 1 && wanted[i - 1]?.list === '1.')) expect(read.map(u => u.number), `run ${run}`).toEqual(wanted.map(u => u.number));
   }
 });

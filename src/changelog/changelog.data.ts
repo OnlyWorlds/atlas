@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'both-texts-are-here',
         title: 'Two people can write in one text of a page at once',
-        body: 'What somebody else changes in the text you have open on a page appears in it while you write, and your cursor stays where it is. Where you both changed the same paragraph or heading, both are kept, theirs first, and a line says so.',
+        body: 'What somebody else changes in the text you have open on a page appears in it while you write, and your cursor stays where it is. Points you both add to a list make one list. Where you both changed the same paragraph, point or heading, both are kept, theirs first, and a line says so.',
         tags: ['sharing', 'sync'],
       },
       {

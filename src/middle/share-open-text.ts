@@ -4,7 +4,7 @@
  * (`core/page-merge.ts`). The room draws and saves; the editor is changed by `merged.edits`.
  */
 import { blockText, lineOf, paragraphsOf, saysSame, withLf } from '../core/page-text';
-import { inForms, learnForms, mergeOpen, type Merged } from '../core/page-merge';
+import { inForms, learnForms, learnPoints, mergeOpen, type Merged } from '../core/page-merge';
 import { blocksOf, pageRefsFor, parsePageBlocks, type PageBlock, type ProseBlock } from '../core/sharing';
 import type { Element } from '../core/types';
 
@@ -20,6 +20,8 @@ export interface OpenText {
   bases: TextBase[];
   /** `learnForms`. */
   forms: Map<string, string>;
+  /** `learnPoints`. */
+  points: Map<string, string>;
   /** They put a card's or a map's line in it: text while it is open, a block of its own once it is closed. */
   lines: boolean;
 }
@@ -29,7 +31,7 @@ const isOpen = (at: OpenText) => (b: PageBlock): b is ProseBlock => b.id === at.
 
 export function openText(page: Element, blocks: PageBlock[], blockId: string): OpenText {
   const base = { story: storyOf(page), blocks };
-  return { pageId: page.id, blockId, first: base, bases: [base], forms: new Map(), lines: false };
+  return { pageId: page.id, blockId, first: base, bases: [base], forms: new Map(), points: new Map(), lines: false };
 }
 
 /** The blocks as they stand round the open text. */
@@ -62,7 +64,7 @@ export function meetPage(at: OpenText, now: Element, written: string, elements: 
   const mark = `open:${at.blockId}`;
   const texts = base.blocks.map(b => blockText(b, nameOf));
   const i = base.blocks.findIndex(isOpen(at));
-  const merged = mergeOpen({ before: texts.slice(0, i), own: texts[i] ?? '', after: texts.slice(i + 1) }, storyOf(now), mine, mark);
+  const merged = mergeOpen({ before: texts.slice(0, i), own: texts[i] ?? '', after: texts.slice(i + 1) }, storyOf(now), mine, mark, at.points);
   // The page is read with a mark where the open text stands in it, so the rest is laid round that place and no other.
   const list = (here ? held : base.blocks).map((b): PageBlock => (b.id === at.blockId ? { id: b.id, kind: 'prose', markdown: merged.stood && mark, richtextJson: null } : b));
   const refs = here ? (now as Record<string, unknown>).atlas_page_refs : pageRefsFor(list);
@@ -76,7 +78,7 @@ export function meetPage(at: OpenText, now: Element, written: string, elements: 
 /** What was met is what the open text is made from now. */
 export function nowFrom(at: OpenText, met: MetText): void {
   at.bases = [met.base];
-  if (met.merged?.edits.some(e => e.put.some(text => paragraphsOf(withLf(text)).some(p => lineOf(p.says))))) at.lines = true;
+  if (met.merged?.edits.some(e => paragraphsOf(withLf(e.put)).some(p => lineOf(p.says)))) at.lines = true;
 }
 
 /** The page's blocks with the open text in its place, as it is saved. */
@@ -95,4 +97,8 @@ export function asClosed(at: OpenText, page: Element, blocks: PageBlock[], story
   return blocksOf({ ...page, story, atlas_page_blocks: list, atlas_page_refs: pageRefsFor(list) } as Element, elements);
 }
 
-export { learnForms };
+/** How the editor writes what stands in the page (`learnForms`, `learnPoints`). */
+export function learnWritten(at: OpenText, stands: string, written: string): void {
+  learnForms(at.forms, stands, written);
+  learnPoints(at.points, stands, written);
+}

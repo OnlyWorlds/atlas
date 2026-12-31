@@ -149,6 +149,29 @@ test('Bram has the whole page as one text: a word of hers changes that word, and
   await expect(page.locator('.atlas-share-both-texts')).toHaveCount(0);
 });
 
+test('what both of them still need is one list, and she writes on in her point', async ({ page }) => {
+  const id = await adasPage(page);
+  const page_ = (...points: string[]) => `# Barovia\n\nWe still need\n\n${points.map(p => `- ${p}`).join('\n')}\n\n[ Strahd \u00b7 element card ]`;
+  await comesDown(page, id, page_('rope', 'salt'));
+  await openText(page, 1);
+  const open = page.locator('.atlas-share-prose-rich .ProseMirror');
+  await expect(open).toBeFocused();
+  await pressUntilEnd(page);
+  // Under a list the editor keeps an empty paragraph: her point is one line up.
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('a lam');
+  await comesDown(page, id, page_('bread', 'rope, ten yards', 'salt', 'oil'));
+  await expect(open.locator('li')).toHaveText(['bread', 'rope, ten yards', 'salt', 'oil', 'a lam']);
+  await page.keyboard.type('p');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('nails');
+  await page.locator('.atlas-share-block-done').click();
+  await expect.poll(() => story(page, id)).toBe(page_('bread', 'rope, ten yards', 'salt', 'oil', 'a lamp', 'nails'));
+  await expect(page.locator('.atlas-share-both-texts')).toHaveCount(0);
+});
+
 test('with nothing typed Ada\'s open text becomes his, and the caret stays where it was', async ({ page }) => {
   const id = await adasPage(page);
   await blocks(page).nth(1).locator('.atlas-share-block-content').click();

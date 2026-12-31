@@ -46,7 +46,7 @@ import {
 } from '../core/sharing';
 import { saysSame } from '../core/page-text';
 import { sayQuietly } from '../ui/say-quietly';
-import { asClosed, blocksRound, isNews, learnForms, meetPage, nowFrom, openText, withOpen, type MetText, type OpenText } from './share-open-text';
+import { asClosed, blocksRound, isNews, learnWritten, meetPage, nowFrom, openText, withOpen, type MetText, type OpenText } from './share-open-text';
 import { addPageContents } from './share-page-contents';
 import { renderBlockView, renderPayloadPage, populatedCardFields, setBuilderCharts } from './share-page-render';
 import { mountAgentMarkSlot } from './element-agent-mark';
@@ -507,7 +507,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     const editor = editorOf(at);
     if (met.merged && met.merged.edits.length > 0 && editor) {
       if (!editor.take(met.merged.edits)) showProse?.({ id: at.blockId, kind: 'prose', markdown: met.text }, editor.caret());
-      learnForms(at.forms, met.text, editorOf(at)!.getMarkdown());
+      learnWritten(at, met.text, editorOf(at)!.getMarkdown());
     }
     if (met.merged?.both) bothAt = at.blockId;
   }
@@ -924,7 +924,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       const now = page && blocksHere(page).find((b): b is ProseBlock => b.id === block.id && b.kind === 'prose');
       if (page && now) text = openText(page, blocksHere(page), block.id);
       showProse(now ?? block);
-      if (text) learnForms(text.forms, (now ?? block).markdown, proseMount!.getMarkdown());
+      if (text) learnWritten(text, (now ?? block).markdown, proseMount!.getMarkdown());
     }).catch(err => {
       console.error('[share-room] editor chunk failed to load', err);
       host.innerHTML = '';

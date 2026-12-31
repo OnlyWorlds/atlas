@@ -3,9 +3,10 @@
  * the page's blocks, the other its text alone, and either may be the one who types.
  */
 import { describe, it, expect } from 'vitest';
-import { asClosed, isNews, learnForms, meetPage, nowFrom, openText, withOpen, type OpenText } from '../../src/middle/share-open-text';
-import { inForms } from '../../src/core/page-merge';
+import { asClosed, isNews, learnWritten, meetPage, nowFrom, openText, withOpen, type OpenText } from '../../src/middle/share-open-text';
+import { inForms, learnForms } from '../../src/core/page-merge';
 import { blocksOf, compilePageStory, pageBlocksPatch, type PageBlock } from '../../src/core/sharing';
+import { unitsOf } from '../../src/core/page-units';
 import type { Element } from '../../src/core/types';
 
 const WORLD = [{ id: 'e-1', type: 'character', name: 'Strahd' }, { id: 'e-2', type: 'character', name: 'Ireena' }, { id: 'm', type: 'map', name: 'Valley' }] as unknown as Element[];
@@ -45,8 +46,27 @@ it('a page with no text says nothing: the open text and the blocks round it stan
   expect(storyOf(save(at, empty, 'Two, mine.').page)).toBe('# One\n\nTwo, mine.');
 });
 
+it('a list nobody else touched is saved as the editor writes it where it is typed in, and as it stood where it is not', () => {
+  const stood = '* rope\n* salt\n\nThen\n\n+ oil\n+ lamp';
+  const at = openText(page({ story: stood }), [prose('p', stood)], 'p');
+  learnWritten(at, stood, '- rope\n- salt\n\nThen\n\n- oil\n- lamp');
+  expect(storyOf(save(at, page({ story: stood }), '- rope\n- salt\n\nThen, mine\n\n- oil\n- lamp\n- nails').page)).toBe('* rope\n* salt\n\nThen, mine\n\n- oil\n- lamp\n- nails');
+  // The other changed a point of each meanwhile: none of mine but the one I typed is a change.
+  const other = openText(page({ story: stood }), [prose('p', stood)], 'p');
+  learnWritten(other, stood, '- rope\n- salt\n\nThen\n\n- oil\n- lamp');
+  const both = save(other, page({ story: stood.replace('salt', 'salt, coarse').replace('oil', 'oil, much') }), '- rope\n- salt\n\nThen\n\n- oil\n- lamp\n- nails');
+  expect([both.text, both.both]).toEqual(['* rope\n* salt, coarse\n\nThen\n\n- oil, much\n- lamp\n- nails', false]);
+});
+
 describe('with dice', () => {
-  function run(seed: number, moves: boolean): void {
+  /** The paragraphs and points of a text, and one text of them again: points of one list with nothing between. */
+  const partsOf = (text: string): string[] => unitsOf(text).map(u => text.slice(u.from, u.to));
+  const oneOf = (parts: string[]): string => parts.map((p, i) => {
+    const [mine, before] = [unitsOf(p)[0].list, i > 0 ? unitsOf(parts[i - 1])[0].list : ''];
+    // A list stands right under the paragraph before it.
+    return (i === 0 ? '' : mine && (mine === before || (mine === '-' && !before && !parts[i - 1].startsWith('['))) ? '\n' : '\n\n') + p;
+  }).join('');
+  function run(seed: number, moves: boolean, lists: boolean): void {
     let a = seed;
     const roll = (n: number): number => {
       a = (a + 0x6d2b79f5) | 0;
@@ -58,10 +78,14 @@ describe('with dice', () => {
     const removed = new Set<string>();
     const drop = (text: string): void => { for (const w of text.match(/w\d+\./g) ?? []) removed.add(w); };
     const word = (): string => `w${++made}.`;
-    const paragraph = (): string => `Here is what ${word()} says of the valley and of all who live in it`;
+    const sentence = (): string => `Here is what ${word()} says of the valley and of all who live in it`;
+    const paragraph = (): string => {
+      const kind = lists ? roll(4) : 0;
+      return kind === 1 || kind === 2 ? `- ${sentence()}${roll(4) ? '' : `\n    - ${sentence()}`}` : kind === 3 ? `${1 + roll(9)}. ${sentence()}` : sentence();
+    };
     const wrote = new Set<string>();
     const writes = (text: string): void => { for (const w of text.match(/w\d+\./g) ?? []) wrote.add(w); };
-    const start: PageBlock[] = [{ id: 'h', kind: 'heading', text: `Part ${word()}`, level: 1 }, prose('p', `${paragraph()}\n\n${paragraph()}\n\n${paragraph()}`), card('c', 'e-1'), prose('q', paragraph()), { id: 'v', kind: 'map', mapId: 'm', pinIds: ['x'] }];
+    const start: PageBlock[] = [{ id: 'h', kind: 'heading', text: `Part ${word()}`, level: 1 }, prose('p', oneOf([paragraph(), paragraph(), paragraph(), ...(lists ? [paragraph(), paragraph()] : [])])), card('c', 'e-1'), prose('q', paragraph()), { id: 'v', kind: 'map', mapId: 'm', pinIds: ['x'] }];
     const people = [page(pageBlocksPatch(start, nameOf)), page({ story: compilePageStory(start, nameOf) })];
     let both = false;
     for (let sitting = 0; sitting < 3; sitting++) {
@@ -75,11 +99,11 @@ describe('with dice', () => {
       for (let step = 0; step < 6; step++) {
         const act = roll(5);
         if (act < 2) {
-          const parts = typed.split('\n\n').filter(Boolean);
+          const parts = partsOf(typed);
           const i = roll(parts.length + 1);
           if (i === parts.length || roll(3) === 0) parts.splice(i, 0, paragraph());
           else if (roll(4) === 0 && !parts[i].startsWith('[ ')) { drop(parts[i]); parts.splice(i, 1); } else if (!parts[i].startsWith('[ ')) parts[i] = parts[i].replace(/(w\d+\.)/, `$1 ${word()}`);
-          typed = parts.join('\n\n');
+          typed = oneOf(parts);
           writes(typed);
         } else if (act < 4) {
           // The other saves meanwhile.
@@ -90,11 +114,11 @@ describe('with dice', () => {
           if (!b || what === 0) theirs.splice(i, 0, prose(`n${made}`, paragraph()));
           else if (what === 1) theirs.splice(i, 0, card(`k${seed}-${sitting}-${step}`, 'e-2'));
           else if (what === 2 && moves) { theirs.splice(i, 1); theirs.splice(roll(theirs.length + 1), 0, b); } else if (what === 3 && theirs.length > 3) { drop(b.kind === 'prose' ? b.markdown : b.kind === 'heading' ? b.text : ''); theirs.splice(i, 1); } else if (b.kind === 'prose') {
-            const parts = b.markdown.split('\n\n');
+            const parts = partsOf(b.markdown);
             const k = roll(parts.length + 1);
             if (k === parts.length || roll(3) === 0) parts.splice(k, 0, roll(5) ? paragraph() : '[ Ireena · element card ]');
             else parts[k] = parts[k].replace(/(w\d+\.)/, `$1 ${word()}`);
-            theirs[i] = { ...b, markdown: parts.join('\n\n') };
+            theirs[i] = { ...b, markdown: oneOf(parts) };
           }
           people[1 - me] = page({ ...people[1 - me], ...pageBlocksPatch(theirs, nameOf) });
           people[me] = page({ ...people[me], story: storyOf(people[1 - me]) });
@@ -124,9 +148,9 @@ describe('with dice', () => {
     }
   }
   it('no word either wrote and nobody removed is lost, and none stands twice unless both changed its paragraph', () => {
-    for (let seed = 1; seed <= 1500; seed++) run(seed, false);
+    for (let seed = 1; seed <= 1500; seed++) { run(seed, false, false); run(seed, false, true); }
   });
   it('nor is one lost where whole blocks are moved', () => {
-    for (let seed = 1; seed <= 1500; seed++) run(seed, true);
+    for (let seed = 1; seed <= 1500; seed++) { run(seed, true, false); run(seed, true, true); }
   });
 });

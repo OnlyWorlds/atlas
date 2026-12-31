@@ -1,60 +1,73 @@
 /**
- * What somebody else changed in an open text, made in its editor (`core/page-merge.ts` says what): each paragraph they
- * put in or took away on its own, and in one they changed the letters that differ alone. The caret and all that is
- * typed stay where they are, and undo takes back only what was typed here.
+ * What somebody else changed in an open text, made in its editor (`core/page-merge.ts` says what): each paragraph and
+ * each point of a list they put in or took away on its own, and in one they changed only from its first letter that
+ * differs to its last. The caret and all that is typed stay where they are, and undo takes back only what was typed here.
  */
 import type { Editor, JSONContent } from '@tiptap/core';
-import type { Node as ProseNode } from '@tiptap/pm/model';
+import { Fragment, type Node as ProseNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import type { MergeEdit } from '../core/page-merge';
-import { paragraphsOf } from '../core/page-text';
+import { readUnits } from '../core/page-units';
 import { convertLinkMarksToChips } from './writing-workspace-load';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
 
-/** False, and nothing is changed, where the paragraphs are not to be told apart in the editor. */
+/** A block of the editor and the units it writes (`from` of them stand before it); a list's are its points, by where they begin. */
+interface Block { node: ProseNode; pos: number; from: number; count: number; points: number[] | null; gone: boolean }
+
+/** False, and nothing is changed, where the units are not to be told apart in the editor. */
 export function takeEdits(editor: Editor, edits: readonly MergeEdit[]): boolean {
   const { doc, schema } = editor.state;
   const written = (node: ProseNode): string => serializeDocToMarkdown({ type: 'doc', content: [node.toJSON() as JSONContent] });
   const read = (markdown: string): ProseNode[] =>
-    (convertLinkMarksToChips(editor.markdown!.parse(markdown)).content ?? []).map(json => schema.nodeFromJSON(json));
+    (markdown ? convertLinkMarksToChips(editor.markdown!.parse(markdown)).content ?? [] : []).map(json => schema.nodeFromJSON(json));
 
-  /** Each block of the editor: where it is, and its paragraphs (`from` of them stand before it). */
-  const blocks: { node: ProseNode; pos: number; from: number; count: number }[] = [];
+  const blocks: Block[] = [];
   let total = 0;
   doc.forEach((node, pos) => {
-    const count = paragraphsOf(written(node)).length;
-    blocks.push({ node, pos, from: total, count });
+    const count = readUnits(written(node)).length;
+    const points: number[] = [];
+    if (node.type.name === 'bulletList' || node.type.name === 'orderedList') node.forEach((_, at) => points.push(pos + 1 + at));
+    if (count > 0) blocks.push({ node, pos, from: total, count, points: points.length === count ? points : null, gone: false });
     total += count;
   });
-  if (total !== paragraphsOf(serializeDocToMarkdown(editor.getJSON())).length || edits.some(e => e.at + (e.drop ? 1 : 0) > total)) return false;
+  if (total !== readUnits(serializeDocToMarkdown(editor.getJSON())).length || edits.some(e => e.at + (e.drop ? 1 : 0) > total)) return false;
 
-  const byPlace = new Map(edits.map(e => [e.at, e]));
   const tr = editor.state.tr;
+  // From the end, so what is still to change stands where it stood.
+  const todo = edits.slice().sort((a, b) => a.at - b.at);
   try {
-    for (const { node, pos, from, count } of blocks.slice().reverse()) {
-      if (count === 0) continue;
-      const end = pos + node.nodeSize;
-      // What comes after its last paragraph stands right after it: before an empty one the caret may be in.
-      const next = byPlace.get(from + count);
-      if (next && next.put.length > 0 && !next.drop) tr.insert(end, next.put.flatMap(read));
-      const inside = Array.from({ length: count }, (_, k) => byPlace.get(from + k)).filter((e): e is MergeEdit => !!e && (e.drop || e.at > from));
-      if (inside.length === 0) continue;
-      if (count === 1) {
-        become(tr, node, pos, inside[0].put.flatMap(read));
-        continue;
+    for (let k = blocks.length - 1; k >= -1; k--) {
+      const block = blocks[k] as Block | undefined;
+      const left = blocks[k] ?? null;
+      const right = blocks[k + 1] ?? null;
+      const stop = block ? block.from + block.count : 0;
+      // Between this block and the next one.
+      const beside = todo[todo.length - 1];
+      if (beside && beside.at === stop) { todo.pop(); putBetween(tr, left, right, read(beside.put)); }
+      if (!block) break;
+      const inside: MergeEdit[] = [];
+      while (todo.length > 0 && (todo[todo.length - 1].at > block.from || (todo[todo.length - 1].at === block.from && todo[todo.length - 1].drop))) inside.push(todo.pop()!);
+      if (block.points) for (const edit of inside) changePoint(tr, block, edit, read(edit.put));
+      else if (inside.length > 0) {
+        const text = written(block.node);
+        const parts: string[] = [];
+        readUnits(text).forEach((unit, n) => {
+          const edit = inside.find(e => e.at === block.from + n);
+          if (edit?.put) parts.push(edit.put);
+          if (!edit?.drop) parts.push(text.slice(unit.from, unit.to));
+        });
+        const next = read(parts.join('\n\n'));
+        const goesOn = (one: ProseNode | undefined, list: Block | null): boolean => !!list?.points && !list.gone && one?.type === list.node.type;
+        if (next.length > 0 && !goesOn(next[0], blocks[k - 1] ?? null) && !goesOn(next[next.length - 1], right)) become(tr, block.node, block.pos, next);
+        else {
+          if (next.length > 0) putBetween(tr, blocks[k - 1] ?? null, right, next);
+          takeAway(tr, block);
+        }
       }
-      const text = written(node);
-      const own = paragraphsOf(text);
-      const parts: string[] = [];
-      own.forEach((p, k) => {
-        const e = byPlace.get(from + k);
-        if (e && (k > 0 || e.drop)) parts.push(...e.put);
-        if (!e?.drop) parts.push(text.slice(p.from, p.to));
-      });
-      become(tr, node, pos, parts.length > 0 ? read(parts.join('\n\n')) : []);
+      // What comes before its first point, which is gone or another now, stands between it and the block before.
+      const first = inside.find(e => e.at === block.from && block.points && e.put && block.gone);
+      if (first) putBetween(tr, blocks[k - 1] ?? null, right, read(first.put));
     }
-    const head = byPlace.get(0);
-    if (head && !head.drop && head.put.length > 0) tr.insert(0, head.put.flatMap(read));
   } catch (err) {
     console.warn('[prose-take] drawn anew instead', err);
     return false;
@@ -64,10 +77,67 @@ export function takeEdits(editor: Editor, edits: readonly MergeEdit[]): boolean 
   return true;
 }
 
-/** One block of the editor becomes others: where it is one of the same kind, only the letters that differ change. */
+/** Blocks parted into those that go on in the list on their left, those between, and those that belong to the list on their right. */
+function parted(next: readonly ProseNode[], left: ProseNode | null, right: ProseNode | null): [Fragment, ProseNode[], Fragment] {
+  let [from, to] = [0, next.length];
+  let [head, tail] = [Fragment.empty, Fragment.empty];
+  while (left && from < to && next[from].type === left.type) head = head.append(next[from++].content);
+  while (right && to > from && next[to - 1].type === right.type) tail = next[--to].content.append(tail);
+  return [head, next.slice(from, to), tail];
+}
+
+function putBetween(tr: Transaction, left: Block | null, right: Block | null, next: readonly ProseNode[]): void {
+  const [head, middle, tail] = parted(next, left?.points ? left.node : null, right?.points && !right.gone ? right.node : null);
+  const end = left ? left.pos + left.node.nodeSize : 0;
+  if (tail.size > 0) tr.insert(tr.mapping.map(right!.pos) + 1, tail);
+  // Right after the last block that says something: before an empty one the caret may be in.
+  if (middle.length > 0) tr.insert(end, middle);
+  if (head.size > 0) tr.insert(end - 1, head);
+}
+
+/** One point of a list: changed, taken away, or with others put before it. */
+function changePoint(tr: Transaction, block: Block, edit: MergeEdit, next: readonly ProseNode[]): void {
+  const pos = block.points![edit.at - block.from];
+  const one = next.length === 1 && next[0].type === block.node.type && next[0].childCount === 1 ? next[0].firstChild! : null;
+  if (edit.drop && one) { become(tr, block.node.child(edit.at - block.from), pos, [one]); return; }
+  if (edit.drop) {
+    const list = tr.doc.resolve(pos).parent;
+    // The last of its points goes with its list; what is put there instead comes between the blocks beside it.
+    if (list.childCount === 1) { takeAway(tr, block); return; }
+    tr.delete(pos, pos + list.child(tr.doc.resolve(pos).index()).nodeSize);
+  }
+  const at = tr.doc.resolve(pos);
+  const [head, middle, tail] = parted(next, block.node, block.node);
+  if (middle.length === 0) { if (head.size > 0) tr.insert(pos, head); return; }
+  if (tail.size > 0) tr.insert(pos, tail);
+  const after = tr.doc.resolve(pos);
+  const begins = at.index() === 0 && head.size === 0;
+  if (begins) { tr.insert(pos - 1, middle); return; }
+  if (after.index() >= after.parent.childCount) tr.insert(pos + 1, middle);
+  else {
+    // Between two of its points: two lists, the second going on where the first ended.
+    const start = (block.node.attrs.start as number | undefined) ?? 1;
+    if (after.index() === 0) tr.insert(pos, head);
+    const cut = after.index() === 0 ? pos + head.size : pos;
+    tr.split(cut);
+    if (block.node.type.name === 'orderedList') tr.setNodeMarkup(cut + 1, undefined, { ...block.node.attrs, start: start + edit.at - block.from + (edit.drop && head.size > 0 ? 1 : 0) });
+    tr.insert(cut + 1, middle);
+    if (after.index() === 0) return;
+  }
+  if (head.size > 0) tr.insert(pos, head);
+}
+
+function takeAway(tr: Transaction, block: Block): void {
+  block.gone = true;
+  const pos = tr.mapping.map(block.pos);
+  if (tr.doc.childCount > 1) tr.delete(pos, pos + tr.doc.nodeAt(pos)!.nodeSize);
+  else tr.replaceWith(0, tr.doc.content.size, tr.doc.type.schema.nodes.paragraph.create());
+}
+
+/** One block of the editor becomes others: where it is one of the same kind, only what differs changes. */
 function become(tr: Transaction, node: ProseNode, pos: number, next: readonly ProseNode[]): void {
   const one = next.length === 1 ? next[0] : null;
-  if (one && one.isTextblock && node.isTextblock && one.type.spec.code === node.type.spec.code) {
+  if (one && (one.type === node.type || (one.isTextblock && node.isTextblock)) && one.type.spec.code === node.type.spec.code) {
     const start = node.content.findDiffStart(one.content);
     if (start !== null) {
       let { a, b } = node.content.findDiffEnd(one.content)!;
@@ -77,9 +147,9 @@ function become(tr: Transaction, node: ProseNode, pos: number, next: readonly Pr
       tr.replace(pos + 1 + start, pos + 1 + a, one.slice(start, b));
     }
     if (!node.sameMarkup(one)) tr.setNodeMarkup(pos, one.type, one.attrs);
+    const made = tr.doc.nodeAt(pos);
+    if (!made?.eq(one)) tr.replaceWith(pos, pos + (made?.nodeSize ?? 0), one);
     return;
   }
-  if (next.length > 0) tr.replaceWith(pos, pos + node.nodeSize, next);
-  else if (tr.doc.childCount > 1) tr.delete(pos, pos + node.nodeSize);
-  else tr.delete(pos + 1, pos + 1 + node.content.size);
+  tr.replaceWith(pos, pos + node.nodeSize, next);
 }

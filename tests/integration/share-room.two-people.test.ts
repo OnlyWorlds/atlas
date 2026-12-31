@@ -11,6 +11,7 @@ import { patchSlice } from '../../src/core/state';
 import { flushBeforeLeavingWorld } from '../../src/core/leave-flush';
 import { defaultRegistry } from '../../src/core/types';
 import { pageBlocksPatch, type PageBlock } from '../../src/core/sharing';
+import { unitsOf } from '../../src/core/page-units';
 import type { MergeEdit } from '../../src/core/page-merge';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
 import type { WorldRegistryEntry, Element } from '../../src/core/types';
@@ -28,9 +29,9 @@ vi.mock('../../src/middle/share-editor', () => ({
     return {
       refresh: () => {}, getMarkdown: () => editor.text, getJson: () => ({ type: 'doc' }),
       take: (edits: MergeEdit[]) => {
-        const paragraphs = editor.text.split(/\n\n+/).filter(Boolean);
-        for (const e of edits.slice().reverse()) paragraphs.splice(e.at, e.drop ? 1 : 0, ...e.put);
-        editor.text = paragraphs.join('\n\n');
+        const units = unitsOf(editor.text).map(u => editor.text.slice(u.from, u.to));
+        for (const e of edits.slice().reverse()) units.splice(e.at, e.drop ? 1 : 0, ...(e.put ? [e.put] : []));
+        editor.text = units.map((u, i) => (i === 0 ? '' : u.startsWith('- ') && units[i - 1].startsWith('- ') ? '\n' : '\n\n') + u).join('');
         editor.took++;
         return true;
       },
@@ -140,6 +141,17 @@ describe('a page open while somebody else changes it', () => {
     expect(editor.text).toBe('The mists, theirs.\n\nMine, longer.');
     await done();
     expect(await story()).toBe(START.replace('The mists.', 'The mists, theirs.\n\nMine, longer.'));
+    expect(host.querySelector('.atlas-share-both-texts')).toBeNull();
+  });
+
+  it('what both of us still need is one list', async () => {
+    await comesDown(START.replace('The mists.', 'We need\n\n- rope\n- salt'));
+    await openBlock('We need');
+    editor.type('We need\n\n- rope\n- salt\n- a lamp');
+    await comesDown(START.replace('The mists.', 'We need\n\n- rope\n- salt, coarse\n- oil'));
+    expect(editor.text).toBe('We need\n\n- rope\n- salt, coarse\n- oil\n- a lamp');
+    await done();
+    expect(await story()).toBe(START.replace('The mists.', 'We need\n\n- rope\n- salt, coarse\n- oil\n- a lamp'));
     expect(host.querySelector('.atlas-share-both-texts')).toBeNull();
   });
 

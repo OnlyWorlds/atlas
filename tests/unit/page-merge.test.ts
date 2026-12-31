@@ -4,6 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { mergeOpen, type OpenBase } from '../../src/core/page-merge';
+import { unitsOf } from '../../src/core/page-units';
 
 const joined = (...paragraphs: string[]): string => paragraphs.join('\n\n');
 const alone = (own: string): OpenBase => ({ before: [], own, after: [] });
@@ -12,14 +13,14 @@ const merge = (theirs: string[], mine: string[], own = [A, B, C, D]) => mergeOpe
 const said = (theirs: string[], mine: string[], own?: string[]) => { const m = merge(theirs, mine, own); return [m.text.split('\n\n'), m.both]; };
 /** The edits, made on mine, give the text: what the open editor is changed by. */
 const edited = (mine: string, edits: ReturnType<typeof mergeOpen>['edits']): string[] => {
-  const paragraphs = mine.split(/\n\n+/).filter(Boolean);
+  const units = unitsOf(mine);
   const out: string[] = [];
-  for (let j = 0; j <= paragraphs.length; j++) {
+  for (let j = 0; j <= units.length; j++) {
     const e = edits.find(x => x.at === j);
-    if (e) out.push(...e.put);
-    if (j < paragraphs.length && !e?.drop) out.push(paragraphs[j]);
+    if (e) out.push(...unitsOf(e.put).map(u => u.says));
+    if (j < units.length && !e?.drop) out.push(units[j].says);
   }
-  return out.join('\n\n').split('\n\n').filter(Boolean);
+  return out.map(says => (/^(-|1\.) /.test(says) ? says.replace(/^\S+ /, '').split('\n')[0] : says));
 };
 
 describe('a paragraph one of the two changed, added, moved or removed', () => {
@@ -93,6 +94,10 @@ describe('a list is laid along point by point', () => {
     expect(both(own, own.replace('tarred', 'dry'), own.replace('Coarse', 'Fine'))).toEqual([own.replace('tarred', 'dry').replace('Coarse', 'Fine'), false]);
     expect(both('- rope\n- salt', '- rope, tarred\n- salt', '- rope, dry\n- salt\n- oil')).toEqual(['- rope, tarred\n- rope, dry\n- salt\n- oil', true]);
   });
+  it('points in a row that both wrote anew: all of theirs, then all of mine, so each reads whole', () => {
+    expect(both('1. go\n2. turn\n3. stop', '1. Walk to the gate\n2. Knock twice\n3. stop', '1. Take the boat\n2. Row at night\n3. stop'))
+      .toEqual(['1. Walk to the gate\n2. Knock twice\n3. Take the boat\n4. Row at night\n5. stop', true]);
+  });
   it('a number changed by a point above is no change, and the numbers of what is put together run on', () => {
     expect(both('1. rope\n2. salt\n3. oil', '1. bread\n2. rope\n3. salt\n4. oil', '1. rope\n2. salt\n3. a lamp\n4. oil')).toEqual(['1. bread\n2. rope\n3. salt\n4. a lamp\n5. oil', false]);
     expect(both('1. rope\n2. salt\n3. oil', '1. salt\n2. oil', '1. rope\n2. salt\n3. oil, much')).toEqual(['1. salt\n2. oil, much', false]);
@@ -109,13 +114,13 @@ describe('a list is laid along point by point', () => {
   it('beside a paragraph with no empty line between, the two are told apart', () => {
     expect(both('We need\n- rope\n- salt', 'We still need\n- rope\n- salt', 'We need\n- rope\n- salt\n- oil')).toEqual(['We still need\n- rope\n- salt\n- oil', false]);
     // No list: a year at a line's start, a rule, an underlined heading, code.
-    for (const own of ['It was in\n1984. Then', 'Head\n---\n\n* * *', '```\n- a\n- b\n```']) expect(both(own, own.replace(/a|t/, 'T'), `${own} x`)[1]).toBe(true);
+    expect(['It was in\n1984. Then', 'Head\n---\n\n* * *', '```\n- a\n- b\n\n- c\n```\n\n- d', 'x\n1. a\n2. b\n# H', '- a\n  ```\n- b\n  ```\n- c'].map(text => unitsOf(text).map(u => u.list))).toEqual([[''], ['', ''], ['', '', '-'], ['', '1.', '1.', ''], ['-', '-']]);
   });
   it('what they put before or after a list is in it, and before a paragraph it is a block of its own', () => {
     const base: OpenBase = { before: ['We need'], own: '- rope\n- salt', after: [D] };
     expect(mergeOpen(base, joined('We need', '- oil\n- rope\n- salt\n- bread', D), '- rope\n- salt')).toMatchObject({ stood: '- oil\n- rope\n- salt\n- bread', text: '- oil\n- rope\n- salt\n- bread' });
     const m = mergeOpen(base, joined('We need\n- rope\n- salt', 'New.', D), '- rope\n- salt\n- oil', 'MARK');
-    expect(m.marked).toBe(joined('We need', 'MARK', D));
+    expect(m.marked).toBe(joined('We need', 'MARK', 'New.', D));
   });
 });
 
@@ -136,7 +141,11 @@ function dice(seed: number): (n: number) => number {
   };
 }
 
-it('with dice: each paragraph as whoever changed it left it, once; both versions of one both changed; nothing else', () => {
+for (const kind of ['paragraph', 'point', 'numbered point', 'point with more under it']) it(`with dice: each ${kind} as whoever changed it left it, once; both versions of one both changed; nothing else`, () => {
+  /** A list of them, numbered as an editor does, or paragraphs apart. */
+  const apart = kind === 'paragraph' ? '\n\n' : '\n';
+  const together = (units: string[]): string => units.map((u, i) => (kind === 'paragraph' ? u : `${kind === 'numbered point' ? `${i + 1}.` : '-'} ${u}${kind.includes('under') ? `\n  - more of ${u}` : ''}`)).join(apart);
+  const taken = (text: string): string[] => unitsOf(text).map(u => (kind === 'paragraph' ? u.says : u.says.replace(/^\S+ /, '').split('\n')[0]));
   for (let seed = 1; seed <= 3000; seed++) {
     const roll = dice(seed);
     const own = Array.from({ length: 1 + roll(7) }, (_, i) => `Paragraph number ${i} of the page as it was.`);
@@ -156,11 +165,13 @@ it('with dice: each paragraph as whoever changed it left it, once; both versions
       return { text, changed, gone, moved, added };
     });
     const [they, me] = people;
-    const mine = joined(...me.text);
-    const m = mergeOpen(alone(joined(...own)), joined(...they.text), mine);
+    const mine = together(me.text);
+    const m = mergeOpen(alone(together(own)), together(they.text), mine);
     // What they put before or after the whole text stands beside it, in the page.
-    const [head, tail] = m.stood ? joined(...they.text).split(m.stood) : [joined(...they.text), ''];
-    const all = joined(head.trim(), m.text, tail.trim()).split('\n\n').filter(Boolean);
+    const [head, tail] = m.stood ? together(they.text).split(m.stood) : [together(they.text), ''];
+    const all = [head, m.text, tail].flatMap(taken);
+    if (kind === 'numbered point') expect(unitsOf(m.text).map(u => u.number), `seed ${seed}`).toEqual(unitsOf(m.text).map((_, k) => k + 1));
+    if (kind !== 'paragraph') expect(m.text, `seed ${seed}`).not.toContain('\n\n');
     const times = (p: string): number => all.filter(x => x === p).length;
     const at = `seed ${seed}`;
     let conflict = false;
@@ -169,14 +180,14 @@ it('with dice: each paragraph as whoever changed it left it, once; both versions
       if (t !== undefined) expect(times(t), at).toBe(1);
       if (i !== undefined) expect(times(i), at).toBe(1);
       // Moved and changed in one go it reads as another paragraph: both are there, each where it was put.
-      if (t !== undefined && i !== undefined && they.moved.size + me.moved.size === 0) { conflict = true; expect(all.indexOf(i), at).toBe(all.indexOf(t) + 1); }
+      if (t !== undefined && i !== undefined && they.moved.size + me.moved.size === 0) { conflict = true; if (kind === 'paragraph') expect(all.indexOf(i), at).toBe(all.indexOf(t) + 1); else expect(all.indexOf(i), at).toBeGreaterThan(all.indexOf(t)); }
       expect(times(p), at).toBe(t !== undefined || i !== undefined || they.gone.has(p) || me.gone.has(p) ? 0 : 1);
     }
     for (const p of [...they.added, ...me.added]) expect(times(p), at).toBe(1);
     if (conflict) expect(m.both, at).toBe(true);
     // Another paragraph where one was taken away reads as that one, changed: only then may more be said.
     else if (people.every(p => p.gone.size + p.moved.size === 0)) expect(m.both, at).toBe(false);
-    expect(edited(mine, m.edits), at).toEqual(m.text.split('\n\n').filter(Boolean));
+    expect(edited(mine, m.edits), at).toEqual(taken(m.text));
   }
 });
 
