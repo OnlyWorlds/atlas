@@ -1,0 +1,162 @@
+/**
+ * What somebody else changed in a text while it is open (`src/core/page-merge.ts`, DESIGN_SHARING.md #74): paragraph
+ * by paragraph, the text as it was opened, the page of now and what is typed.
+ */
+import { describe, it, expect } from 'vitest';
+import { mergeOpen, type OpenBase } from '../../src/core/page-merge';
+
+const joined = (...paragraphs: string[]): string => paragraphs.join('\n\n');
+const alone = (own: string): OpenBase => ({ before: [], own, after: [] });
+const [A, B, C, D] = ['The mists never lift.', 'Wolves run on the road.', 'The count is at home.', 'Nobody comes at night.'];
+const merge = (theirs: string[], mine: string[], own = [A, B, C, D]) => mergeOpen(alone(joined(...own)), joined(...theirs), joined(...mine));
+const said = (theirs: string[], mine: string[], own?: string[]) => { const m = merge(theirs, mine, own); return [m.text.split('\n\n'), m.both]; };
+/** The edits, made on mine, give the text: what the open editor is changed by. */
+const edited = (mine: string, edits: ReturnType<typeof mergeOpen>['edits']): string[] => {
+  const paragraphs = mine.split(/\n\n+/).filter(Boolean);
+  const out: string[] = [];
+  for (let j = 0; j <= paragraphs.length; j++) {
+    const e = edits.find(x => x.at === j);
+    if (e) out.push(...e.put);
+    if (j < paragraphs.length && !e?.drop) out.push(paragraphs[j]);
+  }
+  return out.join('\n\n').split('\n\n').filter(Boolean);
+};
+
+describe('a paragraph one of the two changed, added, moved or removed', () => {
+  const [A2, B2, C2] = ['The mists never lift, ever.', 'Wolves run on the old road.', 'The count is not at home.'];
+  it('stands, whoever it was, with nothing doubled and nobody told', () => {
+    expect(said([A2, B, C, D], [A, B, C2, D])).toEqual([[A2, B, C2, D], false]);
+    expect(said([A, B, 'New.', C, D], [A, B2, C, D])).toEqual([[A, B2, 'New.', C, D], false]);
+    expect(said([A, C, D], [A, B, C, D, 'Mine.'])).toEqual([[A, C, D, 'Mine.'], false]);
+    expect(said([D, A, B, C], [A, B, C2, D])).toEqual([[A, B, C2], false]); // moved over the text: it stands before it, see below
+    expect(said([A, C, B, D], [A2, B, C, D])).toEqual([[A2, C, B, D], false]);
+    expect(said([A, B2, C, D], [A, C, B, D])).toEqual([[A, C, B2, D], false]);
+    expect(said([A, B, C, D], [A, D])).toEqual([[A, D], false]);
+  });
+  it('one I moved and they moved stays where I have it; one I changed and they moved stays once, as I have it', () => {
+    expect(said([A, C, B, D], [B, A, C, D])).toEqual([[B, A, C, D], false]);
+    expect(said([A, C, B, D], [A, B2, C, D])).toEqual([[A, B2, C, D], false]);
+  });
+});
+
+describe('both', () => {
+  it('changed one differently: theirs first, mine right after it, and that is said', () => {
+    expect(said([A, 'Wolves run on the ice.', C, D], [A, 'Wolves sleep on the road.', C, D])).toEqual([[A, 'Wolves run on the ice.', 'Wolves sleep on the road.', C, D], true]);
+    expect(said(['One.'], ['Two.'], ['Three.'])).toEqual([['One.', 'Two.'], true]);
+  });
+  it('added at one place: theirs first, then mine, and nothing is said', () => {
+    expect(said([A, 'Theirs.', B, C, D], [A, 'Mine.', B, C, D])).toEqual([[A, 'Theirs.', 'Mine.', B, C, D], false]);
+  });
+  it('made the same change: once', () => {
+    expect(said([A, 'New.', 'Wolves!', D], [A, 'New.', 'Wolves!', D])).toEqual([[A, 'New.', 'Wolves!', D], false]);
+    expect(said([A, 'New.', B, C, D], [A, 'New.', 'Mine.', B, C, D])).toEqual([[A, 'New.', 'Mine.', B, C, D], false]);
+  });
+  it('one removed what the other changed: the changed one stays', () => {
+    expect(said([A, C, D], [A, 'Wolves run on the ice.', C, D])).toEqual([[A, 'Wolves run on the ice.', C, D], false]);
+    expect(said([A, 'Wolves run on the ice.', C, D], [A, C, D])).toEqual([[A, 'Wolves run on the ice.', C, D], false]);
+  });
+});
+
+describe('the page round the open text', () => {
+  const base: OpenBase = { before: ['# Barovia', A], own: joined(B, C), after: ['[ Strahd · element card ]', D] };
+  const page = (...own: string[]): string => joined('# Barovia', A, ...own, '[ Strahd · element card ]', D);
+  it('what they changed there is no part of it, and what they put before or after it stands beside it', () => {
+    const m = mergeOpen(base, page('Before.', B, C, 'After.').replace('Barovia', 'The Domain').replace(D, 'Somebody comes.'), joined(B, C, 'Mine.'));
+    expect(m).toEqual({ stood: joined(B, C), text: joined(B, C, 'Mine.'), both: false, edits: [] });
+  });
+  it('what they changed in it is, and a neighbour of the same words is not taken for it', () => {
+    const m = mergeOpen({ ...base, before: [...base.before, C] }, page(C, B, 'New.', 'The count is out.').replace(D, C), joined('Wolves!', C));
+    expect(m).toMatchObject({ stood: joined(B, 'New.', 'The count is out.'), text: joined('Wolves!', 'New.', 'The count is out.'), both: false });
+  });
+  it('gone whole, what I did not touch goes and what I wrote stays', () => {
+    expect(mergeOpen(base, page(), joined(B, 'The count is at home, asleep.', 'New.'))).toMatchObject({ stood: '', text: joined('The count is at home, asleep.', 'New.'), both: false });
+    expect(mergeOpen(base, page(), joined(B, C))).toMatchObject({ stood: '', text: '' });
+  });
+  it('a text begun empty stays mine alone', () => {
+    expect(mergeOpen({ ...base, own: '' }, page('Theirs.'), 'Mine.')).toEqual({ stood: '', text: 'Mine.', both: false, edits: [] });
+  });
+});
+
+it('a line\'s end is no change, and what lies between their paragraphs and mine is kept', () => {
+  const own = joined(A, '```\nx\n\n\n\ny\n```', C);
+  expect(mergeOpen(alone(own), own.replace(/\n/g, '  \r\n'), joined(own, 'Mine.'))).toMatchObject({ text: joined(own, 'Mine.'), edits: [] });
+  expect(mergeOpen(alone(joined(A, C)), own, joined(A, C, 'Mine.')).text).toBe(joined(own, 'Mine.'));
+});
+
+/** Seeded dice (mulberry32). */
+function dice(seed: number): (n: number) => number {
+  let a = seed;
+  return n => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n);
+  };
+}
+
+it('with dice: each paragraph as whoever changed it left it, once; both versions of one both changed; nothing else', () => {
+  for (let seed = 1; seed <= 3000; seed++) {
+    const roll = dice(seed);
+    const own = Array.from({ length: 1 + roll(7) }, (_, i) => `Paragraph number ${i} of the page as it was.`);
+    const people = [0, 1].map(who => {
+      let text = own.slice();
+      const changed = new Map<string, string>();
+      const gone = new Set<string>();
+      const moved = new Set<string>();
+      const added: string[] = [];
+      for (let n = roll(4); n > 0; n--) {
+        const i = roll(text.length + 1);
+        const was = text[i];
+        const act = roll(4);
+        if (act === 0 || !was) { const p = `Added ${n} by ${who}!`; added.push(p); text.splice(i, 0, p); } else if (!own.includes(was) || moved.has(was)) continue;
+        else if (act === 1) { const p = was.replace('page', `page of ${who}`); changed.set(was, p); text[i] = p; } else if (act === 2) { gone.add(was); text = text.filter(p => p !== was); } else { moved.add(was); text.splice(i, 1); text.splice(roll(text.length + 1), 0, was); }
+      }
+      return { text, changed, gone, moved, added };
+    });
+    const [they, me] = people;
+    const mine = joined(...me.text);
+    const m = mergeOpen(alone(joined(...own)), joined(...they.text), mine);
+    // What they put before or after the whole text stands beside it, in the page.
+    const [head, tail] = m.stood ? joined(...they.text).split(m.stood) : [joined(...they.text), ''];
+    const all = joined(head.trim(), m.text, tail.trim()).split('\n\n').filter(Boolean);
+    const times = (p: string): number => all.filter(x => x === p).length;
+    const at = `seed ${seed}`;
+    let conflict = false;
+    for (const p of own) {
+      const [t, i] = [they.changed.get(p), me.changed.get(p)];
+      if (t !== undefined) expect(times(t), at).toBe(1);
+      if (i !== undefined) expect(times(i), at).toBe(1);
+      if (t !== undefined && i !== undefined) { conflict = true; expect(all.indexOf(i), at).toBe(all.indexOf(t) + 1); }
+      const touched = they.moved.has(p) || me.moved.has(p);
+      const left = t !== undefined || i !== undefined ? 0 : they.gone.has(p) || me.gone.has(p) ? 0 : 1;
+      // One that was moved by one and changed or removed by the other: neither is lost.
+      if (touched) expect(times(p), at).toBeLessThanOrEqual(1);
+      else expect(times(p), at).toBe(left);
+      if (touched && !they.gone.has(p) && !me.gone.has(p) && t === undefined && i === undefined) expect(times(p), at).toBe(1);
+    }
+    for (const p of [...they.added, ...me.added]) expect(times(p), at).toBe(1);
+    if (conflict) expect(m.both, at).toBe(true);
+    // Another paragraph where one was taken away reads as that one, changed: only then may more be said.
+    else if (people.every(p => p.gone.size + p.moved.size === 0)) expect(m.both, at).toBe(false);
+    expect(edited(mine, m.edits), at).toEqual(m.text.split('\n\n').filter(Boolean));
+  }
+});
+
+it('of any length: 500 paragraphs in under 10 ms, 40,000 without a stall', () => {
+  const page = (n: number, word = (i: number) => `Paragraph ${i} of the page, and some words more.`): string[] => Array.from({ length: n }, (_, i) => word(i));
+  const timed = (own: string[], theirs: string[], mine: string[]): number => {
+    let best = Infinity;
+    for (let i = 0; i < 3; i++) { const at = performance.now(); mergeOpen(alone(joined(...own)), joined(...theirs), joined(...mine)); best = Math.min(best, performance.now() - at); }
+    return best;
+  };
+  const small = page(500);
+  expect(timed(small, small.map((p, i) => (i % 50 ? p : `${p} Theirs.`)), small.map((p, i) => (i % 70 ? p : `${p} Mine.`)))).toBeLessThan(10);
+  const big = page(40_000);
+  const alike = page(40_000, () => 'la');
+  for (const [own, theirs, mine] of [
+    [big, big.map((p, i) => (i % 500 ? p : `${p} Theirs.`)), big.map((p, i) => (i % 700 ? p : `${p} Mine.`))],
+    [big, page(40_000, i => `x${i}`), page(40_000, i => `y${i}`)], [big, big.slice().reverse(), ['Mine.', ...big]],
+    [alike, ['x', ...alike, 'x'], ['y', ...alike.slice(1), 'y']], [alike, page(40_000, i => (i % 3 ? 'la' : 'lo')), page(40_000, i => (i % 5 ? 'la' : 'le'))],
+    [['a'.repeat(1_000_000)], [`${'a'.repeat(500_000)}b${'a'.repeat(500_000)}`], [`${'a'.repeat(1_000_000)}c`]],
+  ]) expect(timed(own, theirs, mine)).toBeLessThan(1500);
+});
