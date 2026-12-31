@@ -34,6 +34,8 @@ import type { Element, ElementType, PerElementFailure } from '../core/types';
 import type { OwApiClient, BulkItem } from './sync-engine';
 import { isHostBlocked, isHostRefusal, REPLACED_HELD_LINE } from './sync-engine';
 import { patchOver, SENDS_PER_ROUND } from './change-seq';
+import { heldStory, storyOf } from '../core/page-base';
+import { notingSends } from './page-sends';
 import { isKnownOf } from './known-of';
 import { isHiddenMark } from '../core/hidden-mark';
 import { stampWordOf } from '../core/door-trail';
@@ -321,10 +323,11 @@ export async function clearForeignBaselines(folder: FolderStore, elements: reado
  */
 export async function mergeLocalIntoApi(
   folder: FolderStore,
-  adapter: OwApiClient,
+  client: OwApiClient,
   policy: MergePolicy,
   optsOrProgress?: MergeOpts | ((p: MergeProgress) => void)
 ): Promise<MergeResult> {
+  const adapter = notingSends(client, folder);
   // Back-compat: callers can still pass a progress callback as the 4th arg.
   const opts: MergeOpts = typeof optsOrProgress === 'function'
     ? { onProgress: optsOrProgress }
@@ -453,7 +456,7 @@ export async function mergeLocalIntoApi(
         // something to paper over with a second id move here.
         throw new Error(`the server gave it a different id (${response.id})`);
       }
-      await folder.stampServerUpdatedAt(c.local.id, c.type, response.updated_at, s.sent, stampWordOf(response));
+      await folder.stampServerUpdatedAt(c.local.id, c.type, response.updated_at, s.sent, stampWordOf(response), { story: heldStory(s.body, response) });
       counts.creates++;
     } catch (err) {
       failures.push({ element_id: c.local.id, type: c.type, operation: 'create', message: errText(err), ...serverOf(err), ...namedOf(err), ...kindFaultFrom(err) });
@@ -523,7 +526,7 @@ export async function mergeLocalIntoApi(
           // A stamp that throws (a file gone corrupt) is that element's
           // failure, never the whole merge's.
           try {
-            await folder.stampServerUpdatedAt(batch[i].dec.local.id, batch[i].dec.type, echo, batch[i].sent);
+            await folder.stampServerUpdatedAt(batch[i].dec.local.id, batch[i].dec.type, echo, batch[i].sent, undefined, { story: storyOf(batch[i].item.element) });
             counts.creates++;
           } catch (err) {
             failures.push({
@@ -728,7 +731,7 @@ export async function mergeLocalIntoApi(
         // The edit that beat the response keeps its text; the baseline still
         // moves to the server's time, lifted past it (sync-stamp), so the
         // element reads dirty and the next round PATCHes the newer text.
-        if (!landed) await folder.stampServerUpdatedAt(m.id, m.type, response.updated_at, s.sent, stampWordOf(response));
+        if (!landed) await folder.stampServerUpdatedAt(m.id, m.type, response.updated_at, s.sent, stampWordOf(response), { story: heldStory(s.body, response) });
         counts.updates++;
       } else {
         // Policy c: the server's record wins, and the local rich text goes
