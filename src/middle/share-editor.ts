@@ -32,6 +32,9 @@ import type { ToastManager } from '../ui/toast-manager';
 import type { Element } from '../core/types';
 import type { JSONContent } from '@tiptap/core';
 import { currentLore } from '../core/parlor-room';
+import type { MergeEdit } from '../core/page-merge';
+import { caretPlace, putCaret, type CaretPlace } from './prose-caret';
+import { takeEdits, writtenBy } from './prose-take';
 
 export interface ShareEditorOptions {
   /** Prose host — the editor takes over this element (already carries the prose CSS class). */
@@ -50,7 +53,16 @@ export interface ShareEditorHandle {
   refresh(elements: Element[]): void;
   getMarkdown(): string;
   getJson(): JSONContent;
-  focus(): void;
+  /** The caret at the start, or among the letters it was among (`caret`). */
+  focus(at?: CaretPlace): void;
+  /** Where the caret is, null while the focus is elsewhere. */
+  caret(): CaretPlace | null;
+  /** What somebody else changed in this text, made in it with the caret and all that is typed where they are, so that it says `text`; false: draw it anew. */
+  take(edits: readonly MergeEdit[], text: string): boolean;
+  /** What it would write of a text, were it opened with it. */
+  writes(markdown: string): string | null;
+  /** Something is held that another text would take: a word being composed, a menu, a picker or a dialog. */
+  busy(): boolean;
   destroy(): void;
 }
 
@@ -256,7 +268,26 @@ export function mountShareEditor(opts: ShareEditorOptions): ShareEditorHandle {
     },
     getMarkdown: () => editorHandle.getMarkdown(),
     getJson: () => editorHandle.getJson(),
-    focus: () => editorHandle.editor.commands.focus(),
+    focus: (at) => {
+      const { editor } = editorHandle;
+      if (at === undefined) { editor.commands.focus(); return; }
+      putCaret(editor, at);
+      // At once, not a frame later as the editor's own command does: a key pressed between would be the page's.
+      editor.view.focus();
+    },
+    caret: () => (editorHandle.editor.view.hasFocus() ? caretPlace(editorHandle.editor) : null),
+    take: (edits, text) => {
+      const { view } = editorHandle.editor;
+      const line = (): number => view.coordsAtPos(view.state.selection.head).top;
+      const was = line();
+      if (!takeEdits(editorHandle.editor, edits, text)) return false;
+      // What came above it moves no line one is writing in.
+      roomRoot.scrollTop += line() - was;
+      return true;
+    },
+    writes: (markdown) => writtenBy(editorHandle.editor, markdown),
+    busy: () => editorHandle.editor.view.composing
+      || document.querySelector('.atlas-mention-popover, .atlas-prose-context-menu, .atlas-modal-overlay') !== null,
     destroy: () => {
       roomRoot.removeEventListener('contextmenu', onContextMenu);
       dismissMenu();

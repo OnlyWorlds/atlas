@@ -52,7 +52,7 @@ import { BASELINE_UNKNOWN, hasNoBaseline, isBaselineUnknown, readableBaseline } 
 import { copyDiff, narratorMayBeFilled, theirsOf } from './same-copy';
 import { numberFieldsFor } from '../editor/field-schema';
 import { KIND_WAITS_MESSAGE, KindFaultError, kindFailure, kindFaultOf } from './kind-fault';
-import { changeSeqOf, preconditionCurrent } from './change-seq';
+import { changeSeqOf, isMoved, patchOver, preconditionCurrent, SENDS_PER_ROUND, type ServedElement } from './change-seq';
 import type {
   Conflict,
   Element,
@@ -150,7 +150,7 @@ export interface ChangesPage {
  */
 export interface OwApiClient {
   createElement(type: ElementType, body: Record<string, unknown>): Promise<{ id: string; updated_at: string } & Record<string, unknown>>;
-  /** PATCH; `opts.ifMatch` is keel's `If-Match` (a 412 with the live element as `current` when it moved; conv. 192, M6). */
+  /** PATCH; `opts.ifMatch` is keel's `If-Match` (a 412 with the live element as `current` when it moved; conv. 192, M6), sent by every update that read a copy with a counter (`patchOver`). */
   updateElement(type: ElementType, id: string, body: Record<string, unknown>, opts?: { ifMatch?: number }): Promise<{ id: string; updated_at: string } & Record<string, unknown>>;
   deleteElement(type: ElementType, id: string): Promise<void>;
   /** keel's hide (conv. 173). Absent: a mark added after the element went online stays here only. */
@@ -746,6 +746,11 @@ export class SyncEngine {
     return hiddenHeldOf(creates);
   }
 
+  /** Elements that kept changing on OnlyWorlds while this round sent them: unsent, no conflict and no failure. */
+  private roundMoving: string[] = [];
+  /** Elements whose send was refused and then failed: no conflict is told of them, by this round's pull either. */
+  private roundUntold: string[] = [];
+
   /** Ids keel refused to hide for this key this session (conv. 173): never asked again until the role moves. */
   private hideRefused = new Set<string>();
   private hideRefusedRole: string | null = null;
@@ -950,6 +955,19 @@ export class SyncEngine {
     if (busy.length === 0 || this.stopped || this.busyRounds > 5) return;
     this.scheduleTransientRetry(undefined);
     for (const f of busy) f.retry_armed = true;
+  }
+
+  /** A review row takes OnlyWorlds' copy as it is now, for the person to choose again. */
+  private async bringRowUpToDate(local: Element, live: ServedElement): Promise<void> {
+    const fields = copyDiff(local, stripServerOnlyFields(live), local.type);
+    await this.folder.updateSyncState(s => ({
+      conflicts: s.conflicts.map(c => c.element_id !== local.id ? c : { ...c, server_updated_at: live.updated_at, fields }),
+    }));
+  }
+
+  /** An edit left because its element kept changing goes again by itself, without waiting for the next edit. */
+  private armMovingRetry(): void {
+    if (this.roundMoving.length > 0 && !this.stopped) this.scheduleTransientRetry(undefined);
   }
 
   private settleThrownRound(err: unknown): void {
@@ -1241,11 +1259,18 @@ export class SyncEngine {
           readSeq = changeSeqOf(live);
         }
       }
+      // An ordinary row: OnlyWorlds' copy is read, so the send can name it.
+      const over = local.server_updated_at && (!noBaseline || isHiddenMark(local)) ? await this.client.getElement(local.type, id) : null;
+      if (!noBaseline) readSeq = changeSeqOf(over);
+      // Changed there since the row was drawn: what the person chose over is not what stands there now.
+      if (!noBaseline && over && !conflict.proposal && stampOrder(over.updated_at, conflict.server_updated_at) !== 0) {
+        await this.bringRowUpToDate(local, over);
+        throw new PlainError(CHANGED_WHILE_OPEN);
+      }
       // conv. 173: keeping mine sends the edit, so a mark keel does not hold goes
       // as its hide first, by a role read now; a role that cannot be read sends nothing.
       if (local.server_updated_at && isHiddenMark(local)) {
-        const remote = await this.client.getElement(local.type, id);
-        if (remote && !isHiddenMark(remote)
+        if (over && !isHiddenMark(over)
           && await this.hideOnline(local.type, id, await this.ownRole(true)) === 'role-unknown') {
           throw new PlainError('OnlyWorlds did not say what this key may do, so nothing was sent. Try again in a moment.');
         }
@@ -1272,6 +1297,15 @@ export class SyncEngine {
         if (current) {
           if (await this.refreshHeldRow(local, current)) return;
           throw new PlainError(CHANGED_WHILE_OPEN);
+        }
+        // An ordinary row's 412: the answer was about another copy than the one there now, so
+        // nothing was written and the row, brought up to date, asks again.
+        if (!noBaseline && isMoved(err)) {
+          const live = preconditionCurrent(err) ?? await this.client.getElement(local.type, id);
+          // Not moved after all: a failure like any other, never a row that asks for ever.
+          if (live && changeSeqOf(live) === readSeq) throw err;
+          if (live) await this.bringRowUpToDate(local, live);
+          throw new PlainError(CHANGED_MEANWHILE);
         }
         // Keep mine on a reviewed world proposes again (conv. 163, P5): the
         // conflict goes and the new proposal waits for the keeper.
@@ -2311,6 +2345,7 @@ export class SyncEngine {
       ...keptFields(pushResult),
     };
     if (!result.auth_blocked) this.armBusyRetry(result.failures, !!result.transient_blocked);
+    if (!result.auth_blocked && !result.transient_blocked) this.armMovingRetry();
     this.onSyncResult('push', result);
     return result;
   }
@@ -2435,7 +2470,7 @@ export class SyncEngine {
       return result;
     }
     this.setState({ kind: 'syncing', phase: 'pull' });
-    const handledIds = new Set(pushResult.conflicts.map(c => c.element_id));
+    const handledIds = new Set([...pushResult.conflicts.map(c => c.element_id), ...this.roundMoving, ...this.roundUntold]);
     let pullResult: SyncResult;
     try {
       pullResult = await this.pullPhase(handledIds);
@@ -2444,6 +2479,7 @@ export class SyncEngine {
       // The push half ran to its end: its held files still get their retry
       // (before 1.124.22 the push armed it itself, ahead of the pull).
       this.armBusyRetry([...meta.failures, ...pushResult.failures]);
+      this.armMovingRetry();
       this.settleThrownRound(err);
       throw err;
     }
@@ -2472,7 +2508,7 @@ export class SyncEngine {
     } else {
       this.settleIdle(nowIso());
     }
-    if (!result.auth_blocked) this.armBusyRetry(result.failures);
+    if (!result.auth_blocked) { this.armBusyRetry(result.failures); this.armMovingRetry(); }
     this.onSyncResult('sync', result);
     return result;
   }
@@ -3150,6 +3186,8 @@ export class SyncEngine {
     this.roundHiddenRefused = [];
     this.roundHiddenShown = [];
     this.roundHeldRows = [];
+    this.roundMoving = [];
+    this.roundUntold = [];
     const stateAtStart = await this.folder.readSyncState();
     const keptAtStart = new Set(stateAtStart.kept_outside_view ?? []);
     // conv. 192, R5 (scoped to these rows, S4): a review row for a copy with no record of what
@@ -3477,79 +3515,98 @@ export class SyncEngine {
           // server-side delete. `getElement` returns null on 404 (adapter
           // catches it); a null remote with a non-null local baseline means
           // the server lost this element — route to server_deletes for review.
-          const remote = await this.client.getElement(current.type, current.id);
+          let remote = await this.client.getElement(current.type, current.id);
           const baseline = current.server_updated_at!;
+          /** This edit's conflict, once met: a later refusal brings it up to date, never a second one. */
+          let conflict: Conflict | null = null;
 
-          if (!remote) {
-            // Server doesn't have this element anymore (deleted via web app,
-            // admin, another atlas instance, or never landed despite a local
-            // baseline). PATCH would 404 — skip it. Add to server_deletes;
-            // the review modal will offer keep + re-push (clears baseline)
-            // or delete-locally. A guest's 404 is kept instead (conv. 151).
-            if (await keepsOn404(current.id)) continue;
-            serverDeletesDetected.push({
-              id: current.id,
-              type: current.type,
-              detected_at: nowIso(),
-              name: current.name,
-            });
-            console.info('[atlas:sync] push detected server-side delete', {
-              id: current.id, type: current.type,
-            });
-            continue;
-          }
-
-          // By instant (conv. 190). A baseline that cannot be read gives no way to tell keel's
-          // move from ours: held for review whatever the policy, never written over keel's copy.
-          // Once at most: Keep mine's push writes a readable baseline (R4b).
-          const moveOrder = stampOrder(remote.updated_at, baseline);
-          const serverMoved = moveOrder === null || moveOrder === 1;
-
-          let skipPush = false;
-          if (serverMoved) {
-            const conflict: Conflict = {
-              element_id: current.id,
-              type: current.type,
-              detected_at: nowIso(),
-              local_updated_at: current.local_updated_at,
-              server_updated_at: remote.updated_at,
-              fields: copyDiff(current, stripServerOnlyFields(remote), current.type),
-            };
-            conflicts.push(conflict);
-            this.onConflict(conflict);
-            if (this.policy === 'pause-and-review') {
-              // Keep local change on disk; do NOT push. Baseline stays.
-              skipPush = true;
-            } else if (moveOrder === null || stampOrder(current.local_updated_at, baseline) === null) {
-              // Nor can a local stamp that cannot be read say this copy is the newer: never over keel's move.
-              skipPush = true;
-              reviewHeld.push(conflict);
+          // Every PATCH names the copy just read (`patchOver`). Refused (412), the element moved after the read:
+          // both changed, with the copy the refusal brought, and the policy decides again.
+          for (let sends = 1; ; sends++) {
+            if (!remote) {
+              // Server doesn't have this element anymore (deleted via web app,
+              // admin, another atlas instance, or never landed despite a local
+              // baseline). PATCH would 404 — skip it. Add to server_deletes;
+              // the review modal will offer keep + re-push (clears baseline)
+              // or delete-locally. A guest's 404 is kept instead (conv. 151).
+              if (await keepsOn404(current.id)) break;
+              serverDeletesDetected.push({
+                id: current.id,
+                type: current.type,
+                detected_at: nowIso(),
+                name: current.name,
+              });
+              console.info('[atlas:sync] push detected server-side delete', {
+                id: current.id, type: current.type,
+              });
+              break;
             }
-            // local-wins: fall through and push our version anyway.
-          }
 
-          if (!skipPush) {
+            // By instant (conv. 190). A baseline that cannot be read gives no way to tell keel's
+            // move from ours: held for review whatever the policy, never written over keel's copy.
+            // Once at most: Keep mine's push writes a readable baseline (R4b).
+            const moveOrder = stampOrder(remote.updated_at, baseline);
+            const serverMoved = sends > 1 || moveOrder === null || moveOrder === 1;
+
+            const fields = serverMoved ? copyDiff(current, stripServerOnlyFields(remote), current.type) : [];
+            // Refused, and what came in between says the same words: nothing to choose, it is sent over that copy.
+            if (serverMoved && (sends === 1 || conflict || fields.length > 0)) {
+              const now: Conflict = {
+                element_id: current.id,
+                type: current.type,
+                detected_at: nowIso(),
+                local_updated_at: current.local_updated_at,
+                server_updated_at: remote.updated_at,
+                fields,
+              };
+              if (conflict) conflicts[conflicts.indexOf(conflict)] = now;
+              else { conflicts.push(now); this.onConflict(now); }
+              conflict = now;
+              // Keep local change on disk; do NOT push. Baseline stays.
+              if (this.policy === 'pause-and-review') break;
+              if (moveOrder === null || stampOrder(current.local_updated_at, baseline) === null) {
+                // Nor can a local stamp that cannot be read say this copy is the newer: never over keel's move.
+                reviewHeld.push(now);
+                break;
+              }
+              // local-wins: fall through and push our version anyway.
+            }
+
             // conv. 173: a mark the file gained while keel shows the element goes as keel's hide FIRST,
             // so the edit never reaches members between the two; the PATCH's answer then carries it.
-            // A role not read this round holds the edit for the next.
+            // A role not read this round holds the edit for the next. The hide moves no counter.
             if (isHiddenMark(current) && !isHiddenMark(remote)
               && await this.hideOnline(current.type, current.id) === 'role-unknown') {
               roleUnknown.push(current.id);
               console.info('[atlas:sync] push: a mark to send and the key\'s role unknown — left for the next round', { id: current.id });
-              continue;
+              break;
             }
             const body = this.outgoing(current);
             sentStamp = current.local_updated_at;
-            const response = await this.client.updateElement(current.type, current.id, body);
+            /** Nothing was replaced, so no conflict is told. */
+            const untold = (): void => { this.roundUntold.push(current.id); if (conflict) conflicts.splice(conflicts.indexOf(conflict), 1); };
+            const sent = await patchOver(this.client, current.type, current.id, body, remote)
+              .catch((err: unknown) => { if (sends > 1) untold(); throw err; });
+            if ('moved' in sent) {
+              if (this.stopped) { untold(); break; }
+              if (sends < SENDS_PER_ROUND) { remote = sent.moved; continue; }
+              // It moved every time. Nothing was replaced, so nothing is said: the edit stays unsent and a
+              // round of its own comes for it.
+              untold();
+              this.roundMoving.push(current.id);
+              console.info('[atlas:sync] push: it kept changing on OnlyWorlds — left for the next round', { id: current.id });
+              break;
+            }
+            const response = sent.landed;
             // The body sent carried `current.local_updated_at`; an edit that
             // landed while this request was in flight keeps the element dirty
             // (it used to be stamped clean and never uploaded).
             // keel takes the mark on a create only: its answer says whether it shows the element,
             // and a mark taken out here comes back with it, since keel keeps hiding it (conv. 173).
             // OnlyWorlds has the edit: a refusal to note it here stays dirty, and the next round sends it again.
-            if (!await this.localStep(failures, current.id, current.type, 'update', 'note_edit',
-              () => this.folder.stampServerUpdatedAt(current.id, current.type, response.updated_at, current.local_updated_at ?? '', stampKeptOf(response)))) continue;
-            updates++;
+            if (await this.localStep(failures, current.id, current.type, 'update', 'note_edit',
+              () => this.folder.stampServerUpdatedAt(current.id, current.type, response.updated_at, current.local_updated_at ?? '', stampKeptOf(response)))) updates++;
+            break;
           }
         }
       } catch (err) {
@@ -5403,6 +5460,9 @@ export const VIEW_ONLY_KEEP_THIS = 'This world is view-only here, so this copy c
 
 /** M6: Keep this copy met a change made on OnlyWorlds while the review was open. */
 export const CHANGED_WHILE_OPEN = 'This element changed on OnlyWorlds while the review was open, so nothing was sent. The row now shows the OnlyWorlds copy as it is: choose again.';
+
+/** Keep this copy on an ordinary row met a change made on OnlyWorlds as it was sent. */
+export const CHANGED_MEANWHILE = 'This element changed on OnlyWorlds just now, so nothing was sent. Choose again.';
 
 /** What `settleCopy` decided for a copy with no record of what OnlyWorlds held (conv. 192). */
 type SettleResult =

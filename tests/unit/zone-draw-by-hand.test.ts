@@ -801,6 +801,73 @@ describe('the green', () => {
   });
 });
 
+describe('the sand of a track', () => {
+  let offered: string[] = [];
+  const line = async (name: string, mode: 'line' | 'polygon' = 'line'): Promise<Record<string, unknown>> => {
+    cancelDrawing();
+    startDrawing(entry, mode, toasts);
+    stroke(island());
+    field().value = name;
+    press(act('keep'));
+    await vi.waitFor(() => expect([bar(), getActiveDraft()]).toEqual([`${name.trim() || 'New line'} is on the map.`, null]));
+    offered = acts();
+    const zone = (await store.listZones()).find(z => z.name === (name.trim() || 'New line'))! as never as Record<string, unknown>;
+    await store.deleteZone(zone.id as string); await refresh();
+    return zone;
+  };
+  const sand = async (name: string, mode?: 'line' | 'polygon') => (await line(name, mode)).atlas_color ?? null;
+
+  it('is written with a line that is a track by its name, in the write that makes it, and nothing is said of it', async () => {
+    const made: unknown[] = [];
+    const [make, change, changeWith] = [store.createZone.bind(store), vi.spyOn(store, 'updateElement'), vi.spyOn(store, 'updateElementWith')];
+    store.createZone = async d => { made.push((d as Record<string, unknown>).atlas_color); return make(d); };
+    for (const name of ['The track', ' goat PATH ', 'The long way', 'The old road']) expect([name, await sand(name)]).toEqual([name, '#d8cda6']);
+    expect([made, change.mock.calls.length, changeWith.mock.calls.length]).toEqual([Array(4).fill('#d8cda6'), 0, 0]);
+    expect(offered).toEqual(['Draw more', 'Open its page']);
+  });
+  it('not with another name, none, or an area', async () => {
+    for (const name of ['The river', 'Broadway', '']) expect('atlas_color' in await line(name)).toBe(false);
+    expect(await sand('The long way', 'polygon')).toBeNull();
+  });
+  it('not where a world style rule says its colour, width or stroke, by its subtype or as a line; one of another kind, or of a label, holds nothing back', async () => {
+    const rules = (...all: object[]) => patchSlice('styles', { version: 1, rules: all.map(r => ({ type: 'zone', ...r })) } as never);
+    const asRoute = async (): Promise<unknown> => {
+      cancelDrawing();
+      startDrawing(entry, 'line', toasts);
+      stroke(island());
+      field().value = 'The road';
+      press(act('more'));
+      await vi.waitFor(() => expect($('[data-modal="zone-create"]')).not.toBeNull());
+      $<HTMLInputElement>('[data-role="zone-create-subtype"]')!.value = 'Route';
+      press('[data-modal="zone-create"] [data-action="create"]');
+      await vi.waitFor(() => expect([bar(), getActiveDraft()]).toEqual(['The road is on the map.', null]));
+      const zone = (await store.listZones()).find(z => z.name === 'The road')! as never as Record<string, unknown>;
+      expect(zone.subtype).toBe('Route');
+      await store.deleteZone(zone.id as string); await refresh();
+      return zone.atlas_color ?? null;
+    };
+    try {
+      rules({ subtype: 'Route', color: '#aa0000' }); expect([await asRoute(), await sand('The road')]).toEqual([null, '#d8cda6']);
+      rules({ supertype: 'Line', color: '#aa0000' }); expect([await asRoute(), await sand('The road')]).toEqual([null, null]);
+      for (const says of [{ weight: 5 }, { dash: 'dotted' }]) { rules({ supertype: 'line', ...says }); expect([says, await sand('The road')]).toEqual([says, null]); }
+      rules({ subtype: 'Route', label_priority: true }, { subtype: 'River', color: '#0000aa' }); expect(await asRoute()).toBe('#d8cda6');
+    } finally { rules(); }
+  });
+  it('not on a Map with a picture or a style, nor in the demo or the tour; the sea is no picture', async () => {
+    const set = async (more: Record<string, unknown>): Promise<void> => { await store.updateElement(mapId, more as Partial<Element>); await refresh(); };
+    for (const has of [{ image_url: 'https://x.y/z.png' }, { image_media_id: 'm' }, { atlas_map_style: 'ink' }, { atlas_map_style: 'later' }]) {
+      await set(has); expect([has, await sand('The track')]).toEqual([has, null]);
+      await set({ [Object.keys(has)[0]]: null });
+    }
+    await set({ background_color: '#0c2531' }); expect(await sand('The track')).toBe('#d8cda6');
+    const { registry } = getState();
+    patchSlice('registry', { ...registry, worlds: [{ ...registry.worlds[0], demo: true }] } as never); expect(await sand('The track')).toBeNull();
+    patchSlice('registry', registry); expect(await sand('The track')).toBe('#d8cda6');
+    localStorage.setItem('atlas_tour_v1', JSON.stringify({ active: true }));
+    try { expect(await sand('The track')).toBeNull(); } finally { localStorage.removeItem('atlas_tour_v1'); }
+  });
+});
+
 describe('What is The island?', () => {
   type Rec = Record<string, unknown>;
   const ANSWERS = ['Somewhere one can go. The inn is in\u00a0it', 'Only an area on the map'];

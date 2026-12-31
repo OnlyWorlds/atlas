@@ -11,6 +11,7 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { readOwHref, type OwHrefLink } from '@onlyworlds/sdk';
+import { PICTURE } from '../core/kept-as-typed';
 import { isChipLink } from '../core/ow-links';
 
 export function convertLinkMarksToChips(doc: JSONContent): JSONContent {
@@ -50,6 +51,31 @@ function walk(node: JSONContent): JSONContent {
     return { ...node, content: newContent };
   }
   return node;
+}
+
+const HOLDS_BLOCKS = new Set(['doc', 'blockquote', 'listItem']);
+const isPicture = (node: JSONContent): boolean => node.type === 'elementChip' && node.attrs?.type === PICTURE;
+const IN_A_LINE = new Set(['text', 'elementChip', 'hardBreak']);
+
+/**
+ * A document in the order the editor asks for, or a key pressed near the fault throws and does nothing: a picture alone
+ * on its line stands in a paragraph, and a point begins with one, an empty one where it was typed with a list, code or a
+ * quote first, as an empty quote does. For what the reader makes of a story, and for a rich text saved before 1.164.0.
+ */
+export function inOrder(node: JSONContent): JSONContent {
+  // Another tool's rich text, or a damaged one: what is no node is left to the editor.
+  if (!node || typeof node !== 'object' || (node.content && !Array.isArray(node.content)) || node.content?.some(child => !child || typeof child !== 'object')) return node;
+  if (!HOLDS_BLOCKS.has(node.type ?? '')) return node.content ? { ...node, content: node.content.map(inOrder) } : node;
+  const content: JSONContent[] = [];
+  let line: JSONContent[] | null = null;
+  for (const child of node.content ?? []) {
+    if (!IN_A_LINE.has(child.type ?? '')) { line = null; content.push(inOrder(child)); continue; }
+    // Two pictures side by side stood on a line each: on one, white space is between them.
+    if (!line || (isPicture(child) && isPicture(line[line.length - 1]))) content.push({ type: 'paragraph', content: line = [] });
+    line.push(child);
+  }
+  if (node.type === 'listItem' ? content[0]?.type !== 'paragraph' : content.length === 0) content.unshift({ type: 'paragraph' });
+  return { ...node, content };
 }
 
 function chipLinkOf(href: unknown): OwHrefLink | null {

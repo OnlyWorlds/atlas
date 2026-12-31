@@ -16,7 +16,7 @@ import type { Schema } from '@tiptap/pm/model';
 import { AS_TYPED, PICTURE } from '../core/kept-as-typed';
 import { EditorKit } from './writing-workspace-as-typed';
 import { ElementChip } from './writing-workspace-element-chip';
-import { convertLinkMarksToChips } from './writing-workspace-load';
+import { convertLinkMarksToChips, inOrder } from './writing-workspace-load';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
 import { lookAt, losesSomething, type StoryToken } from './story-loss';
 
@@ -85,7 +85,7 @@ function readBlock(token: StoryToken, steps: Steps, schema: Schema): JSONContent
     const nodes = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
     if (nodes.length === 0) return null;
     // Through the editor's schema: as its own document gives it back.
-    const json = schema.nodeFromJSON(convertLinkMarksToChips({ type: 'doc', content: nodes })).toJSON() as JSONContent;
+    const json = schema.nodeFromJSON(inOrder(convertLinkMarksToChips({ type: 'doc', content: nodes }))).toJSON() as JSONContent;
     return losesSomething(token, found, serializeDocToMarkdown(json), text => steps.createLexer().lex(text)) ? null : json.content ?? null;
   } catch {
     return null;
@@ -97,9 +97,17 @@ const endsApart = (raw: string): boolean => /\n[ \t]*\n[ \t]*$/.test(raw);
 
 /** The story as the editor's document, what the editor can't show standing in it as typed. */
 export function readStory(markdown: string): JSONContent {
+  const content = readBlocks(markdown);
+  // The editor keeps a line to write on after anything but a paragraph; put here, it is no change to undo.
+  if (content.length > 0 && content[content.length - 1].type !== 'paragraph') content.push({ type: 'paragraph' });
+  return { type: 'doc', content };
+}
+
+/** Its blocks alone, as a part of an open text is read (`prose-take.ts`). */
+export function readBlocks(markdown: string): JSONContent[] {
   const { steps, schema } = reader();
   const story = markdown.replace(/\r\n|\r/g, '\n');
-  const whole: JSONContent = { type: 'doc', content: [...asTyped(story), { type: 'paragraph' }] };
+  const whole = asTyped(story);
   const before = steps.activeParseLexer;
   const lexer = steps.createLexer();
   steps.activeParseLexer = lexer;
@@ -127,10 +135,7 @@ export function readStory(markdown: string): JSONContent {
       else if (raw.trim()) keep(raw);
     }
     if (story.slice(at).trim()) keep(story.slice(at));
-    const content = steps.parseTokens(read, true);
-    // The editor keeps a line to write on after anything but a paragraph; put here, it is no change to undo.
-    if (content.length > 0 && content[content.length - 1].type !== 'paragraph') content.push({ type: 'paragraph' });
-    return { type: 'doc', content };
+    return steps.parseTokens(read, true);
   } catch {
     // `marked` itself fails on a few (a quote that ends in an empty lettered point).
     return whole;

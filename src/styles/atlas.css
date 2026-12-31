@@ -13139,6 +13139,21 @@ td.atlas-writing-setup-promote-count {
   cursor: pointer;
 }
 
+/* Over the text that holds what two people wrote in one place, for a heading between the two. In sight all along a long
+   text, whose caret may be far below its top. */
+.atlas-share-both-texts {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--atlas-bg);
+  margin: 0 10px;
+  padding: 4px 0 4px 10px;
+  border-left: 2px solid var(--atlas-accent);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--atlas-text);
+}
+
 .atlas-share-block-heading {
   margin: 0;
   color: var(--atlas-text);
@@ -14047,6 +14062,7 @@ a.atlas-share-map-pin { cursor: pointer; }
 
 .atlas-share-block-edit-actions {
   display: flex;
+  gap: 8px;
   justify-content: flex-end;
   margin-top: 4px;
 }

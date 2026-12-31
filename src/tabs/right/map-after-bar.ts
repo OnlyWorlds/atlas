@@ -297,14 +297,20 @@ function liesInAnother(zone: string, map: string, elements: Element[]): boolean 
   return lies.so;
 }
 
+/** Whether a look may be given in this world: not in the demo, the tour or a view-only one. */
+export function mayGiveLook(worldId: string): boolean {
+  const { active, registry } = getState();
+  return active?.worldId === worldId && !worldIsViewOnly() && !isTourFlagActive() && registry.worlds.find(w => w.id === worldId)?.demo !== true;
+}
+
 /** What a press on the ground does as the Map and the area are now; null where none is offered. */
 function groundAct(entry: MapTabCacheEntry, f: BarFacts): GroundAct | null {
   const s = getState();
   const { elements } = s.data;
-  if (!f.ground || f.asks || s.active?.worldId !== entry.worldId || worldIsViewOnly() || isTourFlagActive()) return null;
+  if (!f.ground || f.asks || !mayGiveLook(entry.worldId)) return null;
   const world = s.registry.worlds.find(w => w.id === entry.worldId);
   const map = elements.find((e): e is WorldMap => e.type === 'map' && e.id === entry.mapId);
-  if (!map || world?.demo === true) return null;
+  if (!map) return null;
   const { made } = f.ground;
   const zone = elements.find(e => e.type === 'zone' && e.id === f.ground!.zone);
   const may = (el: Element | undefined): el is Element => !!el && mayChange(world, el);

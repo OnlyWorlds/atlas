@@ -28,7 +28,7 @@ const SAME = '00000000-0000-4000-8000-00000000e003'; // a page with one id on bo
 
 const localPage = (id: string) => ({
   id, type: 'narrative', name: id === SAME ? 'Notes' : 'Home', subtype: 'page',
-  story: '# Local\n\nlocal text',
+  story: '# Local\n\nlocal text\n\n[ Alice · element card ]',
   atlas_page_intent: 'show',
   atlas_page_blocks: [
     { id: 'b1', kind: 'heading', text: 'Local', level: 1 },
@@ -97,7 +97,7 @@ describe('policy c on a page: the local blocks go with the local text (A9)', () 
     const page = (await s.getElement(N))! as unknown as Record<string, unknown>;
     expect(blocksOf(page as never).map(b => b.id)).toEqual(['b1', 'b2', 'b3']);
     expect(page.atlas_page_refs).toEqual([A]);
-    expect(srv(server, 'narrative').get(N)?.story).toBe('# Local\n\nlocal text');
+    expect(srv(server, 'narrative').get(N)?.story).toBe('# Local\n\nlocal text\n\n[ Alice · element card ]');
   });
 
   it('policy c on a narrative that is not a page leaves its atlas fields alone', async () => {

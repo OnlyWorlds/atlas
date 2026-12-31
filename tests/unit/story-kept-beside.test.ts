@@ -7,16 +7,19 @@ import type { JSONContent } from '@tiptap/core';
 import { mountWorkspaceEditor, type WorkspaceEditorHandle } from '../../src/middle/writing-workspace-editor';
 import { readStory } from '../../src/middle/story-reader';
 import { pastStoriesOf, serializeDocToMarkdown } from '../../src/middle/writing-workspace-markdown';
+import { PICTURE } from '../../src/core/kept-as-typed';
+import { storyOutranksSidecar } from '../../src/middle/story-sidecar';
+import { inOrder } from '../../src/middle/writing-workspace-load';
 import { refusesLink } from '../../src/middle/prose-link-existing';
 
 const KIRA = '[Kira](ow://character/0193a1c2-7d3e-7f00-8a11-00000000c0de)';
 let h: WorkspaceEditorHandle | null = null;
 afterEach(() => { h?.destroy(); h = null; });
-function open(story: string): WorkspaceEditorHandle {
+function open(story: string, json: JSONContent | null = null): WorkspaceEditorHandle {
   h?.destroy();
   const target = document.createElement('div');
   document.body.replaceChildren(target);
-  return h = mountWorkspaceEditor({ target, initialMarkdown: story, initialJson: null, onUpdate: () => {} } as never);
+  return h = mountWorkspaceEditor({ target, initialMarkdown: story, initialJson: json, onUpdate: () => {} } as never);
 }
 /** The caret, or a selection, by the block's place and the offset in it. */
 function select(from: [number, number], to = from): void {
@@ -212,6 +215,103 @@ describe('comes back as it was typed', () => {
   it('a line with nothing but a &nbsp; is no block of its own', () => {
     expect(readStory('One.\n\n&nbsp;\n\nTwo.').content!.every(n => n.type === 'paragraph')).toBe(true);
   });
+});
+
+describe('a picture alone on its line, and a point that begins with a list', () => {
+  const MILL = '![mill](https://x.test/m.png)';
+  const atWord = (word: string): number => { let at = -1; h!.editor.state.doc.descendants((node, pos) => { if (node.isText && node.text === word) at = pos; }); return at; };
+  /** Before 1.164.0 a picture alone was kept loose between the paragraphs, and saved so. */
+  const loose: JSONContent = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'before' }] }, { type: 'elementChip', attrs: { id: null, type: PICTURE, label: MILL } }, { type: 'paragraph', content: [{ type: 'text', text: 'after' }] }] };
+
+  it('Enter, Backspace and a letter do what they do anywhere, beside it too', () => {
+    const stories: Array<[string, JSONContent | null]> = [[`before\n\n${MILL}\n\nafter`, null], [`${MILL}\n\nafter`, null], [`- ${MILL}\n- after`, null], [`> ${MILL}\n>\n> after`, null], [`1. one\n\n   ${MILL}\n\n   after`, null], [`before\n\n${MILL}\n\nafter`, loose]];
+    for (const [story, json] of stories) for (const key of ['Enter', 'Backspace', 'x']) {
+      const what = `${key} in ${JSON.stringify(story)}${json ? ', as it was saved' : ''}`;
+      open(story, json);
+      expect(h!.getMarkdown(), what).toBe(story);
+      h!.editor.commands.setTextSelection(atWord('after'));
+      if (key === 'x') h!.editor.commands.insertContent('x'); else press(key);
+      expect(() => h!.editor.state.doc.check(), what).not.toThrow();
+      expect(h!.getMarkdown(), what).not.toBe(story);
+      expect(h!.getMarkdown(), what).toContain(MILL);
+    }
+    // Put into an open text the same way.
+    open('x').setContent(loose, '');
+    expect(() => h!.editor.state.doc.check()).not.toThrow();
+  });
+  it('a point that begins with a list takes a new point by Enter', () => {
+    for (const [story, wanted] of [['1. 1. a', '1. 1. a\n   2. b'], ['- - a', '- - a\n  - b'], ['1. - a', '1. - a\n   - b'], ['- 1. a', '- 1. a\n  2. b'], ['1. 1. a\n2. c', '1. 1. a\n   2. b\n2. c']]) {
+      open(story);
+      expect(h!.getMarkdown()).toBe(story);
+      h!.editor.commands.setTextSelection(atWord('a') + 1);
+      press('Enter');
+      h!.editor.commands.insertContent('b');
+      expect(h!.getMarkdown(), story).toBe(wanted);
+    }
+  });
+  it('words on the line under the sign are the point\'s, two pictures stay on a line each, empty points make no rule', () => {
+    for (const [story, wanted] of [['1. a\n2.\n   Then she went.\n3. c', '1. a\n2. Then she went.\n3. c'], [`-\n  ${KIRA} left`, `- ${KIRA} left`], [`-\n  ${MILL}`, `- ${MILL}`], ['-\n  - a', '- - a'],
+      [`${MILL}\n\n${MILL}`, `${MILL}\n\n${MILL}`], [`- ${MILL}\n\n  ${MILL}`, `- ${MILL}\n\n  ${MILL}`], ['- a\n\n  ---', '- a\n\n  ---'], ['- 1. a\n\n     ---', '- 1. a\n\n     ---'], ['- [ ] a\n\n  ---', '- [ ] a\n\n  ---']]) expect(twice(story), story).toEqual([wanted, wanted]);
+    const picture = loose.content![1];
+    open('', { type: 'doc', content: [picture, picture] });
+    expect(h!.getMarkdown()).toBe(`${MILL}\n\n${MILL}`);
+    const point = (...content: JSONContent[]): JSONContent => ({ type: 'listItem', content: [{ type: 'paragraph' }, ...content] });
+    const list = (...content: JSONContent[]): JSONContent => ({ type: 'bulletList', content });
+    const kira: JSONContent = { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Kira lives' }] }] };
+    for (const deep of [list(point(list(point(list(point(), kira))))), list(point(list(point(list(point()))))), list(point(list(point(list(point(list(point(), kira))))))), list(kira, point(list(point(list(point(), kira)))))]) {
+      const story = serializeDocToMarkdown({ type: 'doc', content: [deep] });
+      expect(readStory(story).content![0], story).toEqual(deep);
+    }
+  });
+  it('under words no point is lost for having none: a rule alone in it, or nothing', () => {
+    for (const story of ['10. w\n\n    1. ---', '- 1. a\n\n  b\n\n  1. ---', '- w\n\n  1.\n  2. b', '- w\n\n  -\n  - b', '1. ---\n2. b', '- w\n  1. b', '- a\n  - > x\n  - b']) {
+      const read = readStory(story);
+      expect(readStory(serializeDocToMarkdown(read)), story).toEqual(read);
+    }
+    const ruled = readStory('10. w\n\n    1. ---');
+    expect(serializeDocToMarkdown(ruled)).toBe('10. w\n    1. ---');
+    // As 1.164.0 wrote it: still its own save.
+    expect(storyOutranksSidecar(ruled, '10. w\n    1.\n       ---')).toBe(false);
+  });
+  it('a damaged rich text is no reason to throw', () => {
+    for (const bad of [{ type: 'doc', content: [null, { type: 'paragraph' }] }, { type: 'doc', content: [{ type: 'paragraph', content: 'abc' }] }, { type: 'doc', content: [{ type: 'listItem', content: [null] }] }]) expect(() => inOrder(bad as unknown as JSONContent), JSON.stringify(bad)).not.toThrow();
+  });
+  it('an empty point under words is no heading of them, and one saved so before is still its own save', () => {
+    const point = (...content: JSONContent[]): JSONContent => ({ type: 'listItem', content });
+    const words = (text?: string): JSONContent => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', text }] } : {}) });
+    const doc: JSONContent = { type: 'doc', content: [{ type: 'bulletList', content: [point(words('a'), { type: 'bulletList', content: [point(words()), point(words('b'))] })] }] };
+    const story = serializeDocToMarkdown(doc);
+    expect(readStory(story).content![0]).toEqual(doc.content![0]);
+    expect(pastStoriesOf(doc)).toContain('- a\n    -\n    - b');
+    expect(storyOutranksSidecar(doc, '- a\n    -\n    - b')).toBe(false);
+  });
+  it('a bullet with a list two in and a second paragraph keeps its bold and its links', () => {
+    for (const lead of ['**Kira**', KIRA]) expect(serializeDocToMarkdown(readStory(`- ${lead}\n  1. One\n    - a\n\n  more`))).toBe(`- ${lead}\n    1. One\n        - a\n\n  more`);
+  });
+  it('with dice: whatever a story holds, it opens as a document the editor allows, and is saved the same the second time', () => {
+    let a = 77;
+    const roll = (n: number): number => { a = (Math.imul(a, 1103515245) + 12345) & 0x7fffffff; return (a >>> 8) % n; };
+    const line = (): string => ['word', MILL, `${MILL} word`, KIRA, '**bold**', `${MILL} ${MILL}`, ''][roll(7)];
+    const block = (deep: number): string => {
+      const under = (sign: string, text: string): string => text.split('\n').map((l, i) => (i === 0 ? sign : l && ' '.repeat(sign.length)) + l).join('\n');
+      const kind = roll(deep > 2 ? 3 : 7);
+      if (kind < 3) return line();
+      if (kind === 3) return block(deep + 1).split('\n').map(l => `> ${l}`.trimEnd()).join('\n');
+      if (kind === 4) return '```\ncode\n```';
+      const sign = kind === 5 ? '- ' : '1. ';
+      return Array.from({ length: 1 + roll(3) }, () => under(sign, Array.from({ length: 1 + roll(2) }, () => block(deep + 1)).join('\n\n'))).join('\n');
+    };
+    const { schema } = open('x').editor;
+    for (let run = 0; run < 250; run++) {
+      const story = Array.from({ length: 1 + roll(3) }, () => block(0)).join('\n\n');
+      if (!story.trim()) continue;
+      expect(() => schema.nodeFromJSON(readStory(story)).check(), `run ${run}\n${story}`).not.toThrow();
+      // Beside an empty point an empty line may come or go.
+      const [once, again] = twice(story).map(text => text.replace(/\n[> ]*(?=\n)/g, ''));
+      expect(again, `run ${run}\n${story}`).toBe(once);
+      expect(once.split(MILL).length, `run ${run}\n${story}`).toBe(story.split(MILL).length);
+    }
+  }, 20_000);
 });
 
 it('marks as an earlier Atlas wrote them are still its own save', () => {

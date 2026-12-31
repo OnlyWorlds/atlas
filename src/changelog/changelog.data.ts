@@ -56,6 +56,80 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.165.0',
+    date: '2026-12-31',
+    theme: 'A track on the map',
+    entries: [
+      {
+        id: 'a-track-and-a-road',
+        title: 'A track you draw looks like a track',
+        body: 'Draw a line on a map with no picture and no style, and name it a track, a path or a way: it is a dashed line the color of sand, and a road is a whole one. It stays to be seen across a wood and on an island. The color is written once, when you keep the line, and you can pick another on its page. Where you chose a color, a width or a stroke for that kind of line in the zones panel, your choice stands, and lines you drew before stay as they are.',
+        tags: ['maps', 'onboarding'],
+      },
+      {
+        id: 'shaping-goes-on',
+        title: 'Shaping an area goes on when its look changes',
+        body: 'When an area became a wood, or a wood got another color, while you were shaping it, a press on one of its sides added no point any more. Now you go on where you were.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'saved-at-the-same-moment',
+        title: 'A change saved at the same moment as yours is seen',
+        body: 'Before Atlas sends an edit, it checks whether somebody else changed the element. A change that landed just after that check was written over without a word. Now OnlyWorlds refuses the edit, and Atlas treats it like any element you both changed.',
+        tags: ['sync'],
+      },
+      {
+        id: 'keep-this-copy-looks-again',
+        title: 'Keep this copy looks at OnlyWorlds once more',
+        body: 'When somebody changed the element again after it came up for review, Keep this copy wrote over that change unseen. Now nothing is sent, the review shows what stands there now, and you choose again.',
+        tags: ['sync', 'fix'],
+      },
+    ],
+  },
+  {
+    version: '1.164.0',
+    date: '2026-12-31',
+    theme: 'A page two people build',
+    entries: [
+      {
+        id: 'a-page-for-two',
+        title: 'What somebody else writes on your page is on it',
+        body: 'In a shared world, a paragraph or a heading another person changes on a page you built now shows on it, and your next save keeps it. Until now your page did not show it, and your next save took it out of the world. Your cards, maps and charts stay as you set them.',
+        tags: ['sharing', 'sync'],
+      },
+      {
+        id: 'both-texts-are-here',
+        title: 'What a sync brings into the text you are writing in',
+        body: 'When a sync brings what somebody else changed in the text you have open on a page, it appears in it, and your cursor stays where it is. Points you both add to a list make one list. Where you both changed the same paragraph, point or heading, both are kept, theirs first, and a line says so. When you both save a page before a sync has brought you the other one\'s words, Atlas still asks which copy to keep.',
+        tags: ['sharing', 'sync'],
+      },
+      {
+        id: 'a-card-on-their-page',
+        title: 'An element\'s card on a shared page is a card for everybody',
+        body: 'On a page somebody else built, an element\'s card used to be a line of text in brackets. It is a small card now, where one element alone has that name. Maps, charts, collections and circles are still shown as their line.',
+        tags: ['sharing'],
+      },
+      {
+        id: 'a-text-that-could-not-be-saved',
+        title: 'What you typed on a page stays when it could not be saved',
+        body: 'When a save failed at Done, the text closed and what you had typed was gone. Now it stays open with your words in it, and the next Done saves it.',
+        tags: ['sharing', 'fix'],
+      },
+      {
+        id: 'lists-inside-lists-drawn',
+        title: 'A list inside a list is drawn inside it',
+        body: 'On a published page, in the compiled view and on element cards, points under a point stood on one level with it.',
+        tags: ['writing', 'fix'],
+      },
+      {
+        id: 'enter-beside-a-picture',
+        title: 'Enter and Backspace work beside a picture again',
+        body: 'In a text with a picture alone on its line, Enter and Backspace in the paragraph after it did nothing. The same went for a point that begins with a list of its own, and an empty point under words could turn them into a heading for whoever read the text next.',
+        tags: ['writing', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.163.0',
     date: '2026-12-31',
     theme: 'A wood on the map',

@@ -106,33 +106,47 @@ function underItsNumber(src: string): string | null {
   return moved ? lines.slice(0, n).join('\n') : null;
 }
 
-const withOwnIndent = (list: AnyExtension): AnyExtension => {
+/**
+ * A list, what each point says read as a paragraph: `marked` has a point's words as a piece of text and what comes after
+ * a list in it as a paragraph, and the two side by side are no document the editor allows.
+ */
+const withParagraphs = (list: AnyExtension, more: object = {}): AnyExtension => {
   const own = (list as unknown as { config: { parseMarkdown(token: ListToken, helpers: unknown): unknown } }).config;
   const asParagraph = (t: ListToken): ListToken => (t.type === 'text' && t.tokens ? { ...t, type: 'paragraph' } : t);
+  // A point typed with a list, code or a quote first begins with an empty paragraph: without one Enter there throws, and "- 1. a" was read as words.
+  const begun = (own: ListToken[] = []): ListToken[] => {
+    // Words on the line under the sign are the point's own: the line's end before them says nothing.
+    const all = own.slice(Math.max(own.findIndex(t => t.type !== 'space'), 0));
+    return all.length === 0 || all[0].type === 'paragraph' || all[0].type === 'text' ? all : [{ type: 'paragraph', tokens: [] }, ...all];
+  };
   return (list as AnyExtension & { extend(config: object): AnyExtension }).extend({
-    markdownTokenizer: {
-      name: 'orderedList',
-      level: 'block',
-      start: () => -1,
-      tokenize: (src: string, _before: unknown, lexer: { blockTokens(text: string): Array<ListToken & { raw: string }> }) => {
-        const further = underItsNumber(src);
-        const list = further === null ? undefined : lexer.blockTokens(further)[0];
-        if (list?.type !== 'list') return undefined;
-        // Of the same lines, as they were typed.
-        const read = list.raw.split('\n');
-        const typed = src.split('\n', read.length);
-        // The last of them ends with the list's own last letter, or is the one after it, of which nothing was read.
-        typed[read.length - 1] = read[read.length - 1] ? typed[read.length - 1].trimEnd() : '';
-        return { ...list, raw: typed.join('\n') };
-      },
-    },
+    ...more,
     parseMarkdown: (token: ListToken, helpers: unknown) =>
-      own.parseMarkdown({ ...token, items: token.items?.map(item => ({ ...item, tokens: item.tokens?.map(asParagraph) })) }, helpers),
+      own.parseMarkdown({ ...token, items: token.items?.map(item => ({ ...item, tokens: begun(item.tokens?.map(asParagraph)) })) }, helpers),
   });
 };
 
+const withOwnIndent = (list: AnyExtension): AnyExtension => withParagraphs(list, {
+  markdownTokenizer: {
+    name: 'orderedList',
+    level: 'block',
+    start: () => -1,
+    tokenize: (src: string, _before: unknown, lexer: { blockTokens(text: string): Array<ListToken & { raw: string }> }) => {
+      const further = underItsNumber(src);
+      const list = further === null ? undefined : lexer.blockTokens(further)[0];
+      if (list?.type !== 'list') return undefined;
+      // Of the same lines, as they were typed.
+      const read = list.raw.split('\n');
+      const typed = src.split('\n', read.length);
+      // The last of them ends with the list's own last letter, or is the one after it, of which nothing was read.
+      typed[read.length - 1] = read[read.length - 1] ? typed[read.length - 1].trimEnd() : '';
+      return { ...list, raw: typed.join('\n') };
+    },
+  },
+});
+
 export const EditorKit = StarterKit.extend({
   addExtensions() {
-    return [Edges, ...(this.parent?.() ?? [])].map(e => (e.name === 'codeBlock' ? withKept(e) : e.name === 'orderedList' ? withOwnIndent(e) : e));
+    return [Edges, ...(this.parent?.() ?? [])].map(e => (e.name === 'codeBlock' ? withKept(e) : e.name === 'orderedList' ? withOwnIndent(e) : e.name === 'bulletList' ? withParagraphs(e) : e));
   },
 });

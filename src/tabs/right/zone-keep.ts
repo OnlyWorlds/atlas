@@ -18,6 +18,8 @@ export interface ShapeToKeep {
   name: string;
   supertype?: string;
   subtype?: string;
+  /** Its own colour, where its name gives it one (`map-track.ts`). */
+  color?: string;
 }
 
 export type KeepResult =
@@ -54,6 +56,7 @@ export async function keepShape(store: KeepStore, s: ShapeToKeep, before: readon
       subtype: s.subtype,
       shape: s.mode,
       atlas_shape: s.mode,
+      ...(s.color ? { atlas_color: s.color } : {}),
     } as Partial<Zone>);
     for (const [order, p] of s.points.entries()) {
       const id = newElementId();

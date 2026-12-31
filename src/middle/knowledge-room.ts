@@ -961,7 +961,7 @@ export function mountKnowledgeRoom(target: HTMLElement, toasts: ToastManager): (
         // open it instead of minting a duplicate every click (parked call
         // #2, settled 2026-07-03).
         const existing = listPages(getState().data.elements).find(p =>
-          blocksOf(p).some(b => b.kind === 'circle' && b.knowerId === knower.id));
+          blocksOf(p, getState().data.elements).some(b => b.kind === 'circle' && b.knowerId === knower.id));
         if (existing) {
           toasts.info(`Opened the existing page for this circle: ${quotedName(existing, { word: 'page' })}`);
           navigate(shareHash(worldId, existing.id));

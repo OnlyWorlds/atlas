@@ -13,10 +13,12 @@
 import { Editor, Extension } from '@tiptap/core';
 import { renderMentionSuggestion, type MentionSuggestionItem } from './writing-workspace-mention';
 import { EditorKit } from './writing-workspace-as-typed';
+import { UndoEnds } from './prose-undo';
 import { ElementChip } from './writing-workspace-element-chip';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
 import { countWords, markdownToPlainText } from './writing-word-count';
 import { readStory } from './story-reader';
+import { inOrder } from './writing-workspace-load';
 import { storyOutranksSidecar } from './story-sidecar';
 import {
   createSearchPlugin,
@@ -243,7 +245,7 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
   const openedFromStory = !!opts.storyOutranksStaleSidecar && !!initialJson && !isEmptyJsonDoc(initialJson)
     && storyOutranksSidecar(initialJson, initialMarkdown);
   if (initialJson && !isEmptyJsonDoc(initialJson) && !openedFromStory) {
-    initial = initialJson;
+    initial = inOrder(initialJson);
   } else if (initialMarkdown && initialMarkdown.trim().length > 0) {
     initial = readStory(initialMarkdown);
   } else {
@@ -258,6 +260,7 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
         // ow:// links get converted to chips post-parse so the link mark
         // only carries genuine outbound URLs.
       }) as any,
+      UndoEnds as any,
       // Search/find-replace plugin — exposed through editorHandle.search.
       Extension.create({
         name: 'atlasSearch',
@@ -430,7 +433,7 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
     getJson: () => editor.getJSON(),
     setContent: (json, markdown) => {
       if (json && !isEmptyJsonDoc(json)) {
-        editor.commands.setContent(json, { emitUpdate: false });
+        editor.commands.setContent(inOrder(json), { emitUpdate: false });
       } else if (markdown && markdown.trim().length > 0) {
         editor.commands.setContent(readStory(markdown), { emitUpdate: false });
       } else {

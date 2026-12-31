@@ -308,8 +308,8 @@ export const ATLAS_LOCAL_ONLY_FIELDS = [
   // narrative. Atlas-local; never pushed.
   'atlas_dismissed_suggestions',
   // Sharing page composition (DESIGN_SHARING.md, core/sharing.ts). Stored on
-  // Narrative elements with subtype 'page'. The blocks array is the page's
-  // source of truth; `atlas_page_refs` is the flat element-id mirror that
+  // Narrative elements with subtype 'page'. The blocks array is how this
+  // machine sets the page's text; `atlas_page_refs` is the flat element-id mirror that
   // keeps element-card bindings safe when ids change (the re-key kernel's
   // rekeyBody handles flat arrays and walks the blocks too; blocksOf() heals
   // nested ids from the mirror). Intent is the

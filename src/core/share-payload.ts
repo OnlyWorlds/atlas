@@ -32,6 +32,7 @@ import {
   type PageBlock, type PageIntent, type ElementCardBlock, type CircleBlock,
   type CollectionBlock, type MapBlock, type HeadingBlock, type ProseBlock, type PageTheme,
 } from './sharing';
+import { lineOf, onOneLine, paragraphsOf, withLf } from './page-text';
 import { knowledgeHeldBy } from './knowledge';
 import { handsOnAsProposed } from './review-mark';
 import { isHiddenMark } from './hidden-mark';
@@ -638,7 +639,7 @@ export function pageShares(payload: PagePayload, blocks: readonly PageBlock[], e
 
 /** `pageShares` for a page as the next Publish would send it: the payload built once, then read. */
 export function pageSharesOf(page: Element, elements: Element[], charts: ChartConfig[] = []): PageShares {
-  return pageShares(buildPagePayload(page, elements, charts), blocksOf(page), elements);
+  return pageShares(buildPagePayload(page, elements, charts), blocksOf(page, elements), elements);
 }
 
 /**
@@ -656,7 +657,7 @@ function leftOutBy(page: Element, elements: Element[], charts: ChartConfig[], ou
   const names = Object.entries(whole.elements)
     .filter(([id]) => !holdsKey(handed.elements, id) && out(byId.get(id)))
     .map(([, e]) => e.name);
-  for (const b of blocksOf(page)) {
+  for (const b of blocksOf(page, elements)) {
     if (b.kind !== 'map') continue;
     for (const pinId of b.pinIds) {
       const pin = byId.get(pinId);
@@ -724,11 +725,24 @@ function proposedPageLine(page: Element, elements: Element[], charts: ChartConfi
     : `${leftOut.length} proposed and not yet reviewed (${names}) are left out of the published page until a keeper accepts them.`;
 }
 
+/** A text without the lines that are a card's, a circle's or a map's of nothing but left out elements, as such a card itself is. */
+function withoutLeftOutLines(markdown: string, world: Element[]): string {
+  if (!markdown.includes(' ]')) return markdown;
+  const text = withLf(markdown);
+  /** Each name, and whether every element that has it is left out. */
+  const out = new Map<string, boolean>();
+  for (const e of world) if (e.name) { const name = onOneLine(e.name); out.set(name, (out.get(name) ?? true) && leftOutOfPage(e)); }
+  const all = paragraphsOf(text);
+  const stay = all.filter(p => !out.get(lineOf(p.says)?.name ?? ''));
+  return stay.length === all.length ? markdown : stay.map(p => text.slice(p.from, p.to)).join('\n\n');
+}
+
 function buildPayloadFrom(page: Element, elements: Element[], charts: ChartConfig[], world?: Element[]): PagePayload {
   const byId = new Map(elements.map(e => [e.id, e]));
   /** Every id the world holds, the left out too: what the scrub reads an id against (conv. 196). */
   const held = world ? new Map(world.map(e => [e.id, e])) : byId;
-  const blocks = blocksOf(page);
+  // The names of the whole world find the page's cards in its text; what is left out leaves with its element, below.
+  const blocks = blocksOf(page, world ?? elements);
 
   // Included set = card-bound elements + collection members that exist.
   // A card pointing at a missing element contributes nothing to `elements`
@@ -808,7 +822,9 @@ function buildPayloadFrom(page: Element, elements: Element[], charts: ChartConfi
   const payloadBlocks: PayloadBlock[] = blocks.map((b): PayloadBlock | null => {
     if (b.kind === 'prose') {
       // A block saved before 1.125.34 reads as its sidecar written now (`storyForReaders`).
-      return { id: b.id, kind: 'prose', markdown: scrubMarkdownForPayload(storyForReaders(b.markdown, b.richtextJson), includedIds, held) };
+      const markdown = world ? withoutLeftOutLines(storyForReaders(b.markdown, b.richtextJson), world) : storyForReaders(b.markdown, b.richtextJson);
+      if (!markdown.trim() && b.markdown.trim()) return null;
+      return { id: b.id, kind: 'prose', markdown: scrubMarkdownForPayload(markdown, includedIds, held) };
     }
     if (b.kind === 'circle') {
       const frozen = freezeCircleBlock(b, elements, byId);
@@ -837,7 +853,8 @@ function buildPayloadFrom(page: Element, elements: Element[], charts: ChartConfi
       // ticks that are filled and sendable; a compact card draws none).
       const entry = holdsKey(entries, b.elementId) ? entries[b.elementId] : undefined;
       if (!entry) return null;
-      return { ...b, fields: b.variant === 'full' ? [...new Set(b.fields)].filter(f => holdsKey(entry.fields, f)) : [] };
+      const { said: _said, ...sent } = b; // the name its line was saved under is this machine's own
+      return { ...sent, fields: b.variant === 'full' ? [...new Set(b.fields)].filter(f => holdsKey(entry.fields, f)) : [] };
     }
     // A heading is drawn as text, so no link in it survives, disclosed or not: each is its label. One that held
     // nothing else is gone.

@@ -191,7 +191,8 @@ describe('blocksOf — refs-mirror heal (id-swap correctness)', () => {
 
   it('pageBlocksPatch keeps blocks + refs + derived story in lockstep', () => {
     const patch = pageBlocksPatch(blocks, (id) => (id === 'old-a' ? 'Aralia' : null));
-    expect(patch.atlas_page_blocks).toBe(blocks);
+    // Each block with a line keeps the name that line has.
+    expect(patch.atlas_page_blocks).toEqual(blocks.map(b => (b.kind === 'element-card' ? { ...b, said: b.elementId === 'old-a' ? 'Aralia' : b.elementId } : b)));
     expect(patch.atlas_page_refs).toEqual(['old-a', 'old-b']);
     expect(patch.story).toContain('# Cast');
     expect(patch.story).toContain('[ Aralia · element card ]');
@@ -216,9 +217,11 @@ describe('blocksOf: a page with no blocks here reads its story', () => {
     expect(patch.story).toBe('# Wanted\n\nThe Kid, for crossing the river.\n\n## Reward');
   });
 
-  it('control: the page\'s own blocks win over its story, and no story gives no blocks', () => {
-    const own = el({ atlas_page_blocks: [{ id: 'h', kind: 'heading', text: 'Mine', level: 1 }], story: 'other text' });
-    expect(blocksOf(own).map(b => b.id)).toEqual(['h']);
+  it('control: the page\'s own blocks stand where its story says the same or nothing, and no story gives no blocks', () => {
+    for (const story of ['# Mine', '', undefined]) {
+      const own = el({ atlas_page_blocks: [{ id: 'h', kind: 'heading', text: 'Mine', level: 1 }], story });
+      expect(blocksOf(own).map(b => b.id)).toEqual(['h']);
+    }
     expect(blocksOf(el({ subtype: 'page', story: '   ' }))).toEqual([]);
     expect(blocksOf(el({ subtype: 'page', atlas_page_blocks: [], story: '' }))).toEqual([]);
   });
