@@ -79,6 +79,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['sharing'],
       },
       {
+        id: 'a-text-that-could-not-be-saved',
+        title: 'What you typed on a page stays when it could not be saved',
+        body: 'When a save failed at Done, the text closed and what you had typed was gone. Now it stays open with your words in it, and the next Done saves it.',
+        tags: ['sharing', 'fix'],
+      },
+      {
         id: 'lists-inside-lists-drawn',
         title: 'A list inside a list is drawn inside it',
         body: 'On a published page, in the compiled view and on element cards, points under a point stood on one level with it.',
