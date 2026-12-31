@@ -111,10 +111,10 @@ function namesOf(elements: readonly Element[]): Names {
 // The text, by paragraphs.
 // ---------------------------------------------------------------------------
 
-interface Paragraph { from: number; to: number; says: string }
+export interface Paragraph { from: number; to: number; says: string }
 
 /** The paragraphs of a text whose line ends are LF; what one says leaves out the white space at its lines' ends. */
-function paragraphsOf(text: string): Paragraph[] {
+export function paragraphsOf(text: string): Paragraph[] {
   const out: Paragraph[] = [];
   let lines: string[] = [];
   let [from, to] = [0, 0];
@@ -138,7 +138,7 @@ function paragraphsOf(text: string): Paragraph[] {
   return out;
 }
 
-const withLf = (text: string): string => (text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text);
+export const withLf = (text: string): string => (text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text);
 
 /** Whether two texts say the same, white space at their lines' ends and the number of empty lines aside. */
 export function saysSame(a: string, b: string): boolean {
@@ -148,7 +148,7 @@ export function saysSame(a: string, b: string): boolean {
 }
 
 /** A paragraph read as a block's line. */
-function lineOf(says: string): { kind: LineKind; name: string } | null {
+export function lineOf(says: string): { kind: LineKind; name: string } | null {
   if (says === CHART_LINE) return { kind: 'chart', name: '' };
   if (!says.startsWith('[ ') || !says.endsWith(' ]')) return null;
   for (const [kind, end] of LINE_ENDS) {
@@ -411,7 +411,7 @@ function placesOf(run: readonly number[], says: readonly number[]): number[] {
 }
 
 /** The blocks that stand in the text in the order they have here, with the most paragraphs between them: block, place. */
-function longestRun(units: readonly Unit[], says: readonly number[], exact: (u: Unit, j: number) => boolean): [number, number][] {
+function longestRun(units: readonly Unit[], says: readonly number[], exact: (u: Unit, j: number) => boolean, worth: (i: number) => number = i => long(units[i])): [number, number][] {
   const wide = says.length + 1;
   const stands = new Uint8Array(units.length * wide);
   units.forEach((u, i) => {
@@ -420,11 +420,11 @@ function longestRun(units: readonly Unit[], says: readonly number[], exact: (u: 
   });
   const best = new Int32Array((units.length + 1) * wide);
   for (let i = units.length - 1; i >= 0; i--) {
-    const n = long(units[i]);
+    const [n, w] = [long(units[i]), worth(i)];
     for (let j = says.length - 1; j >= 0; j--) {
       const here = i * wide + j;
       let most = Math.max(best[here + wide], best[here + 1]);
-      if (stands[here]) most = Math.max(most, n + best[here + wide + n]);
+      if (stands[here]) most = Math.max(most, w + best[here + wide + n]);
       best[here] = most;
     }
   }
@@ -432,11 +432,64 @@ function longestRun(units: readonly Unit[], says: readonly number[], exact: (u: 
   for (let i = 0, j = 0; i < units.length && j < says.length;) {
     const here = i * wide + j;
     const n = long(units[i]);
-    if (stands[here] && best[here] === n + best[here + wide + n]) { out.push([i, j]); i++; j += n; }
+    if (stands[here] && best[here] === worth(i) + best[here + wide + n]) { out.push([i, j]); i++; j += n; }
     else if (best[here] === best[here + wide]) i++;
     else j++;
   }
   return out;
+}
+
+/**
+ * For each of `a`, where it stands in `b`, or -1: the longest run both have in one order. What both begin and end with
+ * is set aside; what is left past `CELLS` is parted at what stands once in each. Of two that crossed, one in `first`
+ * (from, to) counts as the one that stayed.
+ */
+export function inOneOrder(a: readonly number[], b: readonly number[], first: readonly [number, number] = [0, 0]): Int32Array {
+  const to = new Int32Array(a.length).fill(-1);
+  let room = CELLS;
+  const lay = (from: number, end: number, at: number, stop: number, part: boolean): void => {
+    while (from < end && at < stop && a[from] === b[at]) to[from++] = at++;
+    while (from < end && at < stop && a[end - 1] === b[stop - 1]) to[--end] = --stop;
+    if (from === end || at === stop) return;
+    const cells = (end - from) * (stop - at);
+    if (cells <= room) {
+      room -= cells;
+      const units = a.slice(from, end).map((id): Unit => ({ block: ONE, text: '', says: [id], line: null, names: [] }));
+      for (const [i, j] of longestRun(units, b.slice(at, stop), () => false, i => (from + i >= first[0] && from + i < first[1] ? 1001 : 1000))) to[from + i] = at + j;
+      return;
+    }
+    if (!part) return;
+    let [i, j] = [from, at];
+    for (const [x, y] of onceInEach(a, b, from, end, at, stop)) { lay(i, x, j, y, false); to[x] = y; i = x + 1; j = y + 1; }
+    lay(i, end, j, stop, false);
+  };
+  lay(0, a.length, 0, b.length, true);
+  return to;
+}
+const ONE: PageBlock = { id: '', kind: 'prose', markdown: '' };
+
+/** What stands once in each part, as many as stand in one order. */
+function onceInEach(a: readonly number[], b: readonly number[], from: number, end: number, at: number, stop: number): [number, number][] {
+  const count = (list: readonly number[], first: number, last: number): Map<number, number> => {
+    const once = new Map<number, number>();
+    for (let i = first; i < last; i++) once.set(list[i], once.has(list[i]) ? -1 : i);
+    return once;
+  };
+  const [inA, inB] = [count(a, from, end), count(b, at, stop)];
+  const found: [number, number][] = [];
+  for (const [id, x] of inA) { const y = inB.get(id) ?? -1; if (x >= 0 && y >= 0) found.push([x, y]); }
+  // The longest rising run of their places: `ends[n]` ends the lowest run of n + 1.
+  const ends: number[] = [];
+  const before = new Int32Array(found.length).fill(-1);
+  found.forEach(([, y], k) => {
+    let [lo, hi] = [0, ends.length];
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (found[ends[mid]][1] < y) lo = mid + 1; else hi = mid; }
+    if (lo > 0) before[k] = ends[lo - 1];
+    ends[lo] = k;
+  });
+  const out: [number, number][] = [];
+  for (let k = ends.length > 0 ? ends[ends.length - 1] : -1; k >= 0; k = before[k]) out.push(found[k]);
+  return out.reverse();
 }
 
 /**

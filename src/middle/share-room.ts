@@ -14,7 +14,8 @@
  * through `pageBlocksPatch` so the refs mirror + the page's text stay in
  * lockstep with the blocks (core/sharing.ts). Somebody else may have written
  * on the page: `blocksOf` reads what they wrote, and an open text or heading
- * is written over no other text than the one it was made from (`writeOpen`).
+ * is written over no other text than the one it was made from: a heading by
+ * `writeHeading`, a text paragraph by paragraph (`meet`, `share-open-text.ts`).
  *
  * Publishing (S4, live): the Publish section drives publish / republish /
  * revoke through `sync/sharing-client.ts` (contract v0.3, slug-addressed
@@ -39,12 +40,13 @@ import { escapeText } from '../core/dom-utils';
 import {
   PAGE_SUBTYPE,
   isPageNarrative, listPages, pageIntentOf, blocksOf, blockSummary,
-  findUniquePageName, newBlockId, pageBlocksPatch, pagePubOf, pageContentSig, editedSincePublish,
+  findUniquePageName, newBlockId, pageBlocksPatch, pagePubOf, pageContentSig, editedSincePublish, compilePageStory,
   pageThemeOf, PAGE_THEME_ACCENTS, PAGE_THEME_FONTS, type PageTheme,
   type PageBlock, type HeadingBlock, type ProseBlock, type ElementCardBlock, type PagePubState,
 } from '../core/sharing';
 import { saysSame } from '../core/page-text';
 import { sayQuietly } from '../ui/say-quietly';
+import { asClosed, blocksRound, isNews, learnForms, meetPage, nowFrom, openText, withOpen, type MetText, type OpenText } from './share-open-text';
 import { addPageContents } from './share-page-contents';
 import { renderBlockView, renderPayloadPage, populatedCardFields, setBuilderCharts } from './share-page-render';
 import { mountAgentMarkSlot } from './element-agent-mark';
@@ -121,16 +123,19 @@ function pageInLine(page: Element | undefined, start = false): string {
 export const BOTH_TEXTS = 'Somebody changed this text while you were writing. Both are here.';
 
 /**
- * A text block or a heading while it is open. It may be written over a block that still says what this one was made
- * from (`stands`: as it was opened, or as it was last written here), and over nothing else.
+ * A heading while it is open. It may be written over a block that still says what this one was made from (`stands`: as
+ * it was opened, or as it was last written here), and over nothing else.
  */
-interface OpenBlock {
+interface OpenHeading {
   pageId: string;
   blockId: string;
   stands: string[];
   /** The blocks before it, where it goes back to if its own is gone. */
   after: string[];
 }
+
+/** After so long an open text asks again, where a word was being composed or a menu was open. */
+const BUSY_MS = 400;
 
 /** What a heading or a text block says. */
 const wordsOf = (b: PageBlock | undefined): string =>
@@ -267,10 +272,16 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       if (store && getActiveStore() !== store) return false;
       try {
         if (typeof patch === 'function') {
-          let ran = false;
-          await folder.updateElementWith(id, now => { ran = true; return patch(now) as Partial<Element> | null; });
+          let [ran, idle] = [false, false];
+          await folder.updateElementWith(id, now => {
+            ran = true;
+            const made = patch(now);
+            idle = made === null;
+            return made as Partial<Element> | null;
+          });
           // Gone, or not to be written: the store's own refusal.
           if (!ran) await folder.updateElement(id, {});
+          if (idle) return true;
         } else await folder.updateElement(id, patch as Partial<Element>);
         await refreshElementsAfterWrite(folder);
         requestPushIfLinked();
@@ -292,9 +303,9 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    * the file reads, so what somebody else wrote there since the screen was
    * drawn is in what is saved. Null changes nothing.
    */
-  function editBlocks(pageId: string, change: (blocks: PageBlock[]) => readonly PageBlock[] | null): Promise<boolean> {
+  function editBlocks(pageId: string, change: (blocks: PageBlock[], now: Element) => readonly PageBlock[] | null): Promise<boolean> {
     return patchPage(pageId, now => {
-      const next = change(blocksHere(now));
+      const next = change(blocksHere(now), now);
       return next && pageBlocksPatch(next, resolveName);
     });
   }
@@ -422,9 +433,11 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   let proseMountToken = 0;
   let pendingProseTimer: number | null = null;
   let pendingProseSnap: { markdown: string; json: JSONContent } | null = null;
-  /** The heading or text block that is open. */
-  let open: OpenBlock | null = null;
-  /** The block of mine that stands right after somebody else's text of it: the line is between the two. */
+  /** The heading that is open. */
+  let open: OpenHeading | null = null;
+  /** The text block that is open. */
+  let text: OpenText | null = null;
+  /** The block that holds what two people wrote in one place: the line stands over it, for a heading between the two. */
   let bothAt: string | null = null;
   /**
    * The open text block's markdown as the EDITOR serialised it at mount, then
@@ -441,29 +454,33 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     return typeof ms === 'number' && ms >= 200 ? ms : 1000;
   }
 
-  function scheduleProseSave(snap: { markdown: string; json: JSONContent }): void {
+  function scheduleProseSave(snap: { markdown: string; json: JSONContent }, ms = getSaveDebounceMs()): void {
     pendingProseSnap = snap;
     if (pendingProseTimer !== null) window.clearTimeout(pendingProseTimer);
     pendingProseTimer = window.setTimeout(() => {
       pendingProseTimer = null;
       void flushProseSave();
-    }, getSaveDebounceMs());
+    }, ms);
+  }
+
+  /** Both are there: said to who reads the page, and once more where it is no longer on the screen. */
+  function sayBoth(pageId: string): void {
+    if (mountedView === pageId && !disposed) sayQuietly(BOTH_TEXTS);
+    else toasts.info(BOTH_TEXTS);
   }
 
   /**
-   * Write what is open over the block it was made from. Where somebody else changed that block meanwhile theirs stays,
-   * and what is open is a block of its own right after it, or where it stood when its own is gone: the editor goes on
-   * in it, and a line says that both are here.
+   * Write the open heading over the block it was made from. Where somebody else changed that block meanwhile theirs
+   * stays, and mine is a block of its own right after it, or where it stood when its own is gone, with the line.
    */
-  async function writeOpen(at: OpenBlock, made: Pick<ProseBlock, 'kind' | 'markdown' | 'richtextJson'> | Pick<HeadingBlock, 'kind' | 'text' | 'level'>): Promise<boolean> {
+  async function writeHeading(at: OpenHeading, made: Pick<HeadingBlock, 'kind' | 'text' | 'level'>): Promise<boolean> {
     const words = wordsOf({ id: '', ...made });
     let both = false;
     const saved = await editBlocks(at.pageId, blocks => {
       const i = blocks.findIndex(b => b.id === at.blockId);
       const now = wordsOf(blocks[i]);
-      if (i >= 0 && [...at.stands, words].some(text => saysSame(text, now))) blocks[i] = { ...made, id: at.blockId };
+      if (i >= 0 && [...at.stands, words].some(said => saysSame(said, now))) blocks[i] = { ...made, id: at.blockId };
       else {
-        if (!words) return null; // emptied: there is nothing of mine to keep beside theirs
         both = true;
         const was = at.blockId;
         if (i >= 0) at.blockId = newBlockId();
@@ -477,25 +494,90 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       return blocks;
     });
     if (saved) at.stands = at.stands.slice(Math.max(0, at.stands.indexOf(words)));
-    if (saved && both) {
-      if (mountedView === at.pageId && !disposed) sayQuietly(BOTH_TEXTS);
-      else toasts.info(BOTH_TEXTS);
-    }
+    if (saved && both) sayBoth(at.pageId);
     return saved;
   }
 
-  /** Fold the pending prose snapshot into the block stack and save. */
-  async function flushProseSave(): Promise<void> {
+  /** The editor of the open text, while it is on the screen. */
+  const editorOf = (at: OpenText): ShareEditorHandle | null => (text === at ? proseMount : null);
+
+  /** What somebody else changed, met in the page's own lock, is put in the open editor. */
+  function takeIn(at: OpenText, met: MetText): void {
+    nowFrom(at, met);
+    const editor = editorOf(at);
+    if (met.merged && met.merged.edits.length > 0 && editor) {
+      if (!editor.take(met.merged.edits)) showProse?.({ id: at.blockId, kind: 'prose', markdown: met.text }, editor.caret());
+      learnForms(at.forms, met.text, editorOf(at)!.getMarkdown());
+    }
+    if (met.merged?.both) bothAt = at.blockId;
+  }
+
+  /**
+   * Save the open text, put together with what somebody else changed in the page since it was opened or last written.
+   * `closing`: nobody goes on in it. While a word is composed or a menu is open what they changed waits, and so does
+   * the save.
+   */
+  async function saveText(at: OpenText, snap: { markdown: string; json: JSONContent | null }, closing = false): Promise<boolean> {
+    let written = snap.markdown;
+    let [both, waits] = [false, false];
+    const saved = await editBlocks(at.pageId, (_, now) => {
+      const editor = editorOf(at);
+      if (editor) written = editor.getMarkdown();
+      const elements = getState().data.elements;
+      const met = meetPage(at, now, written, elements);
+      if (met.merged && !closing && editor?.busy()) { waits = true; return null; }
+      both = !!met.merged?.both;
+      if (met.merged) takeIn(at, met);
+      if (editor) written = editor === editorOf(at) ? editor.getMarkdown() : editorOf(at)!.getMarkdown();
+      const json = editorOf(at)?.getJson() ?? (met.merged?.edits.length ? null : snap.json);
+      let blocks = withOpen(at, met.base, met.text, json);
+      const story = compilePageStory(blocks, resolveName);
+      // Until it has landed, either may be what the file says.
+      at.bases = [met.base, { story, blocks }];
+      if (closing) blocks = asClosed(at, now, blocks, story, elements);
+      return blocks;
+    });
+    if (waits) { if (text === at) scheduleProseSave({ markdown: written, json: snap.json ?? { type: 'doc' } }, BUSY_MS); return false; }
+    if (saved) at.bases = at.bases.slice(-1);
+    if (saved && text === at) proseBaseline = written;
+    if (saved && both) sayBoth(at.pageId);
+    return saved;
+  }
+
+  /**
+   * The page says something else than the open text knows of: what they changed is put in the editor at once, and
+   * nothing is written. The file is asked, since the list may be older than a save.
+   */
+  async function meet(at: OpenText): Promise<void> {
+    let both = false;
+    await patchPage(at.pageId, now => {
+      const editor = editorOf(at);
+      if (!editor) return null;
+      if (editor.busy()) { window.setTimeout(() => { if (text === at) void meet(at); }, BUSY_MS); return null; }
+      const written = editor.getMarkdown();
+      const unsaved = pendingProseSnap !== null || written !== proseBaseline;
+      const met = meetPage(at, now, written, getState().data.elements);
+      if (!met.merged) return null;
+      takeIn(at, met);
+      both = met.merged.both;
+      if (unsaved) scheduleProseSave({ markdown: editorOf(at)!.getMarkdown(), json: editorOf(at)!.getJson() });
+      else proseBaseline = editorOf(at)!.getMarkdown();
+      return null;
+    });
+    if (text !== at) return;
+    renderRound(at.pageId);
+    if (both) sayBoth(at.pageId);
+  }
+
+  /** Save what is typed in the open text. */
+  async function flushProseSave(closing = false): Promise<void> {
     if (pendingProseTimer !== null) {
       window.clearTimeout(pendingProseTimer);
       pendingProseTimer = null;
     }
     const snap = pendingProseSnap;
     pendingProseSnap = null;
-    const at = open;
-    if (!snap || !at) return;
-    const saved = await writeOpen(at, { kind: 'prose', markdown: snap.markdown, richtextJson: snap.json });
-    if (saved && open === at) proseBaseline = snap.markdown;
+    if (snap && text) await saveText(text, snap, closing);
   }
 
   /** What the open text says and no save has put in the page yet, made the pending snapshot; false when there is nothing. */
@@ -518,8 +600,11 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     if (!at || !headingInput) return null;
     const made = { kind: 'heading' as const, text: headingInput.value.trim() || 'Heading', level: headingInput.dataset.level === '2' ? 2 as const : 1 as const };
     if (saysSame(wordsOf({ id: '', ...made }), at.stands[at.stands.length - 1])) return null;
-    return writeOpen(at, made);
+    return writeHeading(at, made);
   }
+
+  /** Closing it changes a block though nothing is typed: a line in it is a card's, or its text was taken away. */
+  const closesOtherwise = (at: OpenText): boolean => at.lines || (!proseMount?.getMarkdown().trim() && at.first.blocks.some(b => b.id === at.blockId && wordsOf(b) !== ''));
 
   /** Commit whatever's open (prose flush / heading input), then close the editor. */
   async function commitOpenEdit(): Promise<void> {
@@ -527,7 +612,8 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     await captureHeadingEdit();
     // The freshest content, even if no transaction fired since the last
     // debounce reset; a block nobody typed in is not written.
-    if (captureProse()) await flushProseSave();
+    if (captureProse()) await flushProseSave(true);
+    else if (text && proseMount && closesOtherwise(text)) await saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, true);
     teardownEditSession();
   }
 
@@ -540,6 +626,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     proseMount?.destroy();
     proseMount = null;
     open = null;
+    text = null;
     proseBaseline = null;
     showProse = null;
     editingBlockId = null;
@@ -550,12 +637,13 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    * Flush an open edit (prose OR heading), then tear down. For paths that
    * leave the detail view without an explicit commit (direct URL change, room
    * unmount). `flushProseSave` / `captureHeadingEdit` read their inputs and
-   * hold the open block (`OpenBlock`) before the first await, so the in-flight write completes correctly even though
+   * hold the open block (`OpenHeading`, `OpenText`) before the first await, so the in-flight write completes correctly even though
    * teardown follows synchronously.
    */
   function flushAndTeardown(pageId: string | null): void {
     if (pageId && pageId !== 'list') {
-      if (captureProse()) void flushProseSave();
+      if (captureProse()) void flushProseSave(true);
+      else if (text && proseMount && closesOtherwise(text)) void saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, true);
       else void captureHeadingEdit(); // null when no heading edit is open
     }
     teardownEditSession();
@@ -836,8 +924,9 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       // The block as it stands now: it may have changed while the editor was on its way.
       const page = elOf(pageId);
       const now = page && blocksHere(page).find((b): b is ProseBlock => b.id === block.id && b.kind === 'prose');
-      if (now && open) open.stands = [wordsOf(now)];
+      if (page && now) text = openText(page, blocksHere(page), block.id);
       showProse(now ?? block);
+      if (text) learnForms(text.forms, (now ?? block).markdown, proseMount!.getMarkdown());
     }).catch(err => {
       console.error('[share-room] editor chunk failed to load', err);
       host.innerHTML = '';
@@ -1425,8 +1514,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     const kept = blocksHost?.querySelector<HTMLElement>(':scope > .atlas-share-block.is-editing');
     const page = elOf(pageId);
     if (!kept || !page) return;
-    const blocks = blocksHere(page);
-    if (roundOf(blocks) === roundSig) return;
+    if (roundOf(text ? blocksRound(text) : blocksHere(page)) === roundSig) return;
     const top = kept.getBoundingClientRect().top;
     renderBlocks(pageId, kept);
     root.scrollTop += kept.getBoundingClientRect().top - top;
@@ -1437,7 +1525,8 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     if (!blocksHost) return;
     const page = elOf(pageId);
     if (!page) return;
-    const blocks = blocksHere(page);
+    // Round an open text the page is read with that text as it stands there, whatever it is part of.
+    const blocks = kept && text ? blocksRound(text) : blocksHere(page);
     roundSig = roundOf(blocks);
     const before = (i: number): string[] => blocks.slice(0, i).map(b => b.id);
     const at = blocks.findIndex(b => b.id === editingBlockId);
@@ -1515,9 +1604,8 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       }
 
       if (editingBlockId === block.id) {
-        if (block.kind === 'heading' || block.kind === 'prose') {
-          open = { pageId, blockId: block.id, stands: [wordsOf(block)], after: before(i) };
-        }
+        if (block.kind === 'heading') open = { pageId, blockId: block.id, stands: [wordsOf(block)], after: before(i) };
+        if (block.kind === 'prose') text = openText(page, blocks, block.id);
         if (block.kind === 'heading') row.appendChild(renderHeadingEditor(pageId, block));
         else if (block.kind === 'prose') row.appendChild(renderProseEditor(pageId, block));
         else if (block.kind === 'circle') row.appendChild(renderCircleEditor(pageId, block));
@@ -2733,23 +2821,18 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   }
 
   /**
-   * The open heading or text says something else in the page by now. With nothing typed since, it is shown; otherwise
-   * the next save meets it (`writeOpen`). A word being composed, a menu or a picker is left alone.
+   * The open heading says something else in the page by now. With nothing typed since, it is shown; otherwise the next
+   * save meets it (`writeHeading`).
    */
-  function showWhatCame(page: Element): void {
+  function showHeadingThatCame(page: Element): void {
     const at = open;
     const now = at && blocksHere(page).find(b => b.id === at.blockId);
-    if (!at || !now || at.stands.some(text => saysSame(text, wordsOf(now)))) return;
-    if (now.kind === 'heading') {
-      const input = blocksHost?.querySelector<HTMLInputElement>('.atlas-share-heading-input');
-      const was = at.stands[at.stands.length - 1];
-      if (!input || !saysSame(wordsOf({ id: '', kind: 'heading', text: input.value.trim() || 'Heading', level: input.dataset.level === '2' ? 2 : 1 }), was)) return;
-      input.value = now.text;
-      if (input.dataset.level !== String(now.level)) byData(blocksHost, '.atlas-share-heading-level', 'level', String(now.level))?.click();
-    } else if (now.kind === 'prose') {
-      if (!proseMount || !showProse || pendingProseSnap || proseMount.getMarkdown() !== proseBaseline || proseMount.busy()) return;
-      showProse(now, proseMount.caret());
-    } else return;
+    if (!at || now?.kind !== 'heading' || at.stands.some(said => saysSame(said, wordsOf(now)))) return;
+    const input = blocksHost?.querySelector<HTMLInputElement>('.atlas-share-heading-input');
+    const was = at.stands[at.stands.length - 1];
+    if (!input || !saysSame(wordsOf({ id: '', kind: 'heading', text: input.value.trim() || 'Heading', level: input.dataset.level === '2' ? 2 : 1 }), was)) return;
+    input.value = now.text;
+    if (input.dataset.level !== String(now.level)) byData(blocksHost, '.atlas-share-heading-level', 'level', String(now.level))?.click();
     at.stands = [wordsOf(now)];
   }
 
@@ -2757,8 +2840,8 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    * Same-view tick (detail): sync title; refresh chips inside a live prose
    * editor; re-render the block stack, round an open editor only where the
    * blocks changed (a pull, another device, somebody else's paragraph).
-   * Never clobber an open editor: what is typed in it is written over no
-   * other text than its own (`writeOpen`).
+   * Never clobber an open editor: what somebody else changed in its text is
+   * put beside what is typed (`meet`).
    */
   function refreshDetailData(pageId: string): void {
     const page = elOf(pageId);
@@ -2775,9 +2858,10 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
 
     if (previewMode) return; // static reader view — rebuilt on toggle, not per tick
     if (editingBlockId) {
-      showWhatCame(page);
+      showHeadingThatCame(page);
       proseMount?.refresh(getState().data.elements);
-      renderRound(pageId);
+      if (text && proseMount && isNews(text, page)) void meet(text);
+      else renderRound(pageId);
       return;
     }
     // Blocks render FROM world elements (map pins, card fields, circle

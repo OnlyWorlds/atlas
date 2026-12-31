@@ -1,0 +1,121 @@
+/**
+ * What somebody else changed, made in the open editor (`src/middle/prose-take.ts`): the caret and what is typed stay
+ * where they are, undo takes back only what was typed here, and every kind of block reads as the text says.
+ */
+import { afterEach, describe, it, expect } from 'vitest';
+import { mountWorkspaceEditor, type WorkspaceEditorHandle } from '../../src/middle/writing-workspace-editor';
+import { takeEdits } from '../../src/middle/prose-take';
+import { mergeOpen } from '../../src/core/page-merge';
+
+let handle: WorkspaceEditorHandle | null = null;
+let updates = 0;
+afterEach(() => { handle?.destroy(); handle = null; });
+
+function open(markdown: string): WorkspaceEditorHandle {
+  handle?.destroy();
+  updates = 0;
+  const target = document.createElement('div');
+  document.body.appendChild(target);
+  handle = mountWorkspaceEditor({ target, initialMarkdown: markdown, initialJson: null, onUpdate: () => { updates++; } } as never);
+  return handle;
+}
+/** The caret after the first `words` of the text. */
+function caretAfter(words: string): void {
+  let at = -1;
+  handle!.editor.state.doc.descendants((node, pos) => { const i = node.isText ? node.text!.indexOf(words) : -1; if (at < 0 && i >= 0) at = pos + i + words.length; });
+  handle!.editor.commands.setTextSelection(at);
+}
+const beforeCaret = (): string => { const { $from } = handle!.editor.state.selection; return $from.parent.textBetween(0, $from.parentOffset); };
+/** What they made of the page while the editor says what it says. */
+function theyWrite(was: string, theirs: string): boolean {
+  const mine = handle!.getMarkdown();
+  return takeEdits(handle!.editor, mergeOpen({ before: [], own: was, after: [] }, theirs, mine).edits);
+}
+
+describe('the open editor takes what they changed', () => {
+  const TEXT = 'The mists never lift.\n\nWolves run on the road.\n\nThe count is at home.';
+  it('round what is typed: the caret stays, nothing is told as typed, and undo takes back mine alone', () => {
+    open(TEXT);
+    caretAfter('Wolves run');
+    handle!.editor.commands.insertContent(' fast');
+    updates = 0;
+    expect(theyWrite(TEXT, TEXT.replace('never', 'seldom').replace('\n\nThe count', '\n\nNew.\n\nThe count').replace('home.', 'home, asleep.'))).toBe(true);
+    expect(handle!.getMarkdown()).toBe('The mists seldom lift.\n\nWolves run fast on the road.\n\nNew.\n\nThe count is at home, asleep.');
+    expect(beforeCaret()).toBe('Wolves run fast');
+    expect(updates).toBe(0);
+    handle!.editor.commands.undo();
+    expect(handle!.getMarkdown()).toBe('The mists seldom lift.\n\nWolves run on the road.\n\nNew.\n\nThe count is at home, asleep.');
+  });
+  it('in the paragraph the caret rests in, where nothing is typed: it stays among the letters it was among', () => {
+    open(TEXT);
+    caretAfter('Wolves run on');
+    theyWrite(TEXT, TEXT.replace('Wolves', 'Grey wolves').replace('road', 'old road'));
+    expect(beforeCaret()).toMatch(/^Grey wolves/);
+    open(TEXT);
+    caretAfter('Wolves run on');
+    theyWrite(TEXT, TEXT.replace('road', 'old road'));
+    expect(beforeCaret()).toBe('Wolves run on');
+  });
+  it('both in one paragraph: theirs before mine, the caret in mine; and in an empty one it stays there', () => {
+    open(TEXT);
+    caretAfter('The count is');
+    handle!.editor.commands.insertContent(' not');
+    theyWrite(TEXT, TEXT.replace('home', 'supper'));
+    expect(handle!.getMarkdown()).toBe(`${TEXT.replace('home', 'supper')}\n\nThe count is not at home.`);
+    expect(beforeCaret()).toBe('The count is not');
+    open(TEXT);
+    caretAfter('at home.');
+    handle!.editor.commands.splitBlock();
+    theyWrite(TEXT, `${TEXT}\n\nTheirs.`.replace('Wolves', 'Dogs'));
+    expect(beforeCaret()).toBe('');
+    handle!.editor.commands.insertContent('Mine.');
+    expect(handle!.getMarkdown()).toBe(`${TEXT.replace('Wolves', 'Dogs')}\n\nMine.`);
+  });
+  it('headings, lists, code, quotes, links and a line in brackets', () => {
+    const was = '# One\n\n- a\n- b\n\n1. x\n2. y\n\n```\nq\n\nr\n```\n\n> said\n\nLast.';
+    const now = '## One, two\n\n- a\n- c\n\n1. x\n2. z\n\n```\nq\n\ns\n```\n\n> said so\n\n[ Strahd · element card ]\n\nSee [Kira](ow://character/0192a000-0000-7000-8000-0000005b0001).\n\nLast.';
+    open(was);
+    const start = handle!.getMarkdown();
+    caretAfter('Last');
+    expect(takeEdits(handle!.editor, mergeOpen({ before: [], own: start, after: [] }, now, start).edits)).toBe(true);
+    const merged = handle!.getMarkdown();
+    expect(beforeCaret()).toBe('Last');
+    expect(merged).toBe(open(now).getMarkdown());
+  });
+  it('taken away whole, an empty text is left', () => {
+    open(TEXT);
+    expect(takeEdits(handle!.editor, [0, 1, 2].map(at => ({ at, put: [], drop: true })))).toBe(true);
+    expect(handle!.getMarkdown()).toBe('');
+    expect(takeEdits(handle!.editor, [{ at: 0, put: ['One.', 'Two.'], drop: false }])).toBe(true);
+    expect(handle!.getMarkdown()).toBe('One.\n\nTwo.');
+  });
+});
+
+it('with dice: the editor says what the two texts say together, and the caret stays among the letters before it', () => {
+  let a = 7;
+  const roll = (n: number): number => { a = (Math.imul(a, 1103515245) + 12345) & 0x7fffffff; return (a >>> 8) % n; };
+  const words = ['mist', 'wolf', 'road', 'count', 'night', 'home'];
+  const line = (): string => Array.from({ length: 4 + roll(5) }, () => words[roll(6)]).join(' ');
+  for (let run = 0; run < 150; run++) {
+    const block = (): string => [() => `${line()}.`, () => `${line()}.`, () => `${roll(2) ? '#' : '##'} ${line()}`, () => `- ${line()}\n- ${line()}`][roll(4)]();
+    const own = Array.from({ length: 1 + roll(6) }, block);
+    const theirs = own.slice();
+    for (let n = 1 + roll(3); n > 0; n--) {
+      const i = roll(theirs.length + 1);
+      if (i === theirs.length || roll(3) === 0) theirs.splice(i, 0, block());
+      else if (roll(4) === 0) theirs.splice(i, 1);
+      else theirs[i] = `${theirs[i]} ${words[roll(6)]}`;
+    }
+    const was = open(own.join('\n\n')).getMarkdown();
+    const texts: number[] = [];
+    handle!.editor.state.doc.descendants((node, pos) => { if (node.isTextblock) texts.push(pos + 1 + roll(node.content.size + 1)); });
+    handle!.editor.commands.setTextSelection(texts[roll(texts.length)]);
+    handle!.editor.commands.insertContent('MINE');
+    const [mine, before] = [handle!.getMarkdown(), beforeCaret()];
+    const merged = mergeOpen({ before: [], own: was, after: [] }, theirs.join('\n\n'), mine);
+    expect(takeEdits(handle!.editor, merged.edits), `run ${run}`).toBe(true);
+    const [said, now] = [handle!.getMarkdown(), beforeCaret()];
+    expect(now, `run ${run}`).toBe(before);
+    expect(said.split(/\n+/), `run ${run}`).toEqual(merged.text.split(/\n+/).filter(Boolean));
+  }
+});

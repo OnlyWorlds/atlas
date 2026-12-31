@@ -1,7 +1,8 @@
 /**
  * A page is open in the builder while somebody else's change to it comes down (DESIGN_SHARING.md #74): what they wrote
- * is shown round the open editor, whose row is never touched; an open text or heading is written over no other text
- * than the one it was made from. The text editor is a stand-in here, whose text the test sets.
+ * is shown round the open editor, whose row is never touched; in the open text it is put together with what is typed,
+ * paragraph by paragraph, and an open heading is written over no other than the one it was made from. The text editor
+ * is a stand-in here, whose text the test sets; `prose-take.test.ts` has the real one.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mountShareRoom, BOTH_TEXTS } from '../../src/middle/share-room';
@@ -10,12 +11,13 @@ import { patchSlice } from '../../src/core/state';
 import { flushBeforeLeavingWorld } from '../../src/core/leave-flush';
 import { defaultRegistry } from '../../src/core/types';
 import { pageBlocksPatch, type PageBlock } from '../../src/core/sharing';
+import type { MergeEdit } from '../../src/core/page-merge';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
 import type { WorldRegistryEntry, Element } from '../../src/core/types';
 import type { ToastManager } from '../../src/ui/toast-manager';
 import type { FsFolderStore } from '../../src/store/folder-store-fs';
 
-const editor = { text: '', busy: false, type: (_: string): void => {} };
+const editor = { text: '', busy: false, took: 0, type: (_: string): void => {} };
 vi.mock('../../src/middle/share-editor', () => ({
   mountShareEditor: (opts: { host: HTMLElement; initialMarkdown: string; onSnapshot: (s: unknown) => void }) => {
     editor.text = opts.initialMarkdown;
@@ -25,6 +27,13 @@ vi.mock('../../src/middle/share-editor', () => ({
     opts.host.appendChild(node);
     return {
       refresh: () => {}, getMarkdown: () => editor.text, getJson: () => ({ type: 'doc' }),
+      take: (edits: MergeEdit[]) => {
+        const paragraphs = editor.text.split(/\n\n+/).filter(Boolean);
+        for (const e of edits.slice().reverse()) paragraphs.splice(e.at, e.drop ? 1 : 0, ...e.put);
+        editor.text = paragraphs.join('\n\n');
+        editor.took++;
+        return true;
+      },
       focus: () => {}, caret: () => null, busy: () => editor.busy, destroy: () => { node.remove(); },
     };
   },
@@ -104,37 +113,84 @@ describe('a page open while somebody else changes it', () => {
     expect(host.querySelector('.atlas-share-both-texts')).toBeNull();
   });
 
-  it('the same text: theirs stays, mine is a block of its own right after it, the editor goes on in it, and a line says so', async () => {
+  it('the same paragraph: both in the open text, theirs first, at once, and a line says so', async () => {
     const row = await openBlock('The mists.');
     editor.type('The mists, mine.');
     await comesDown(START.replace('The mists.', 'The mists, theirs.'));
-    await flushBeforeLeavingWorld();
-    await settle();
-    const both = START.replace('The mists.', 'The mists, theirs.\n\nThe mists, mine.');
-    expect(await story()).toBe(both);
-    expect(rows()).toEqual(['Barovia', 'The mists, theirs.', 'line', 'open', 'card', 'The end.']);
+    expect(editor.text).toBe('The mists, theirs.\n\nThe mists, mine.');
+    expect(rows()).toEqual(['Barovia', 'line', 'open', 'card', 'The end.']);
     expect(host.querySelector('.atlas-share-both-texts')!.textContent).toBe(BOTH_TEXTS);
     expect(host.querySelector('.is-editing')).toBe(row);
-    // Typing goes on in mine, and theirs stays as it is.
-    editor.type('The mists, mine, and more.');
+    // What is typed goes on, and theirs stays as it is.
+    editor.type(`${editor.text} And more.`);
     await done();
-    expect(await story()).toBe(both.replace('mine.', 'mine, and more.'));
-    expect(rows()).toEqual(['Barovia', 'The mists, theirs.', 'line', 'The mists, mine, and more.', 'card', 'The end.']);
+    const both = START.replace('The mists.', 'The mists, theirs.\n\nThe mists, mine. And more.');
+    expect(await story()).toBe(both);
+    expect(rows()).toEqual(['Barovia', 'line', 'The mists, theirs.The mists, mine. And more.', 'card', 'The end.']);
     await openBlock('The end.');
     expect(host.querySelector('.atlas-share-both-texts')).toBeNull();
   });
 
-  it('what I wrote last may be written over, and nothing I wrote before that', async () => {
+  it('another paragraph of the same text: both changes, in one text, and no line', async () => {
     await openBlock('The mists.');
-    editor.type('One.');
+    editor.type('The mists.\n\nMine.');
     await flushBeforeLeavingWorld();
-    editor.type('Two.');
-    await flushBeforeLeavingWorld();
-    expect(await story()).toBe(START.replace('The mists.', 'Two.'));
-    editor.type('Three.');
-    await comesDown(START.replace('The mists.', 'One.'));
+    editor.type('The mists.\n\nMine, longer.');
+    await comesDown(START.replace('The mists.', 'The mists, theirs.\n\nMine.'));
+    expect(editor.text).toBe('The mists, theirs.\n\nMine, longer.');
     await done();
-    expect(await story()).toBe(START.replace('The mists.', 'One.\n\nThree.'));
+    expect(await story()).toBe(START.replace('The mists.', 'The mists, theirs.\n\nMine, longer.'));
+    expect(host.querySelector('.atlas-share-both-texts')).toBeNull();
+  });
+
+  it('what came between the last letter and the save is met in the file', async () => {
+    await openBlock('The mists.');
+    editor.type('Mine.');
+    await store.updateElement(pageId, { story: START.replace('The mists.', 'Theirs.').replace('The end.', 'The very end.') } as Partial<Element>);
+    await done();
+    expect(await story()).toBe(START.replace('The mists.', 'Theirs.\n\nMine.').replace('The end.', 'The very end.'));
+  });
+
+  it('where the page has no blocks the open text is all of it, and a word of theirs changes that word alone', async () => {
+    await store.updateElement(pageId, { atlas_page_blocks: undefined, atlas_page_refs: undefined, story: '# Barovia\n\nOne.\n\n* Two.\n\nThree.' } as unknown as Partial<Element>);
+    await list();
+    await settle();
+    await openBlock('One.');
+    editor.type('# Barovia\n\nOne.\n\n* Two.\n\nThree, mine.');
+    await comesDown('# Barovia\n\nOne, theirs.\n\n* Two.\n\nThree.\n\n[ Strahd · element card ]\n\nFour.');
+    expect(editor.text).toBe('# Barovia\n\nOne, theirs.\n\n* Two.\n\nThree, mine.');
+    expect(rows()).toEqual(['open', 'card', 'Four.']);
+    await done();
+    expect(await story()).toBe('# Barovia\n\nOne, theirs.\n\n* Two.\n\nThree, mine.\n\n[ Strahd · element card ]\n\nFour.');
+    expect(host.querySelector('.atlas-share-both-texts')).toBeNull();
+  });
+
+  it('a card they put in the middle of the open text is its line there, and a card once it is closed', async () => {
+    await openBlock('The mists.');
+    editor.type('The mists.\n\nMine.');
+    await flushBeforeLeavingWorld();
+    await comesDown(START.replace('The mists.', `The mists.\n\n${LINE}\n\nMine.`).replace(`Mine.\n\n${LINE}\n\n`, 'Mine.\n\n'));
+    expect(editor.text).toBe(`The mists.\n\n${LINE}\n\nMine.`);
+    await done();
+    expect(await story()).toBe(`# Barovia\n\nThe mists.\n\n${LINE}\n\nMine.\n\nThe end.`);
+    expect(rows()).toEqual(['Barovia', 'The mists.', 'card', 'Mine.', 'The end.']);
+    // It is the card it was, with the fields chosen for it.
+    expect(rowOf('The count.')).toBeTruthy();
+  });
+
+  it('its text is gone from the page: what I wrote stays where it stood, what I did not touch goes', async () => {
+    await openBlock('The mists.');
+    editor.type('The mists, mine.');
+    await comesDown(START.replace('The mists.\n\n', ''));
+    expect(rows()).toEqual(['Barovia', 'open', 'card', 'The end.']);
+    await done();
+    expect(await story()).toBe(START.replace('The mists.', 'The mists, mine.'));
+    await openBlock('The mists, mine.');
+    await comesDown(START.replace('The mists.\n\n', ''));
+    expect(editor.text).toBe('');
+    await done();
+    expect(rows()).toEqual(['Barovia', 'card', 'The end.']);
+    expect(await story()).toBe(START.replace('The mists.\n\n', ''));
   });
 
   it('the same heading: both, one after the other, with the line', async () => {
@@ -149,14 +205,16 @@ describe('a page open while somebody else changes it', () => {
     expect(rows().slice(0, 3)).toEqual(['Theirs', 'line', 'Mine']);
   });
 
-  it('its block is gone: mine is saved where it stood, with the line', async () => {
-    await openBlock('The mists.');
-    editor.type('The mists, mine.');
-    await comesDown(START.replace('The mists.\n\n', ''));
-    expect(rows()).toEqual(['Barovia', 'open', 'card', 'The end.']);
-    await done();
-    expect(await story()).toBe(START.replace('The mists.', 'The mists, mine.'));
-    expect(rows()).toEqual(['Barovia', 'line', 'The mists, mine.', 'card', 'The end.']);
+  it('a heading whose block is gone: mine is saved where it stood, with the line', async () => {
+    await openBlock('Barovia');
+    const input = host.querySelector<HTMLInputElement>('.atlas-share-heading-input')!;
+    input.value = 'Mine';
+    await comesDown(START.replace('# Barovia\n\n', ''));
+    expect(rows()).toEqual(['open', 'The mists.', 'card', 'The end.']);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle();
+    expect(await story()).toBe(START.replace('Barovia', 'Mine'));
+    expect(rows()).toEqual(['line', 'Mine', 'The mists.', 'card', 'The end.']);
   });
 
   it('with nothing typed theirs is shown, and closing it writes nothing', async () => {
@@ -206,7 +264,7 @@ describe('a page open while somebody else changes it', () => {
   it('left while theirs came: both are in the page, and the line is said on the way out', async () => {
     await openBlock('The mists.');
     editor.type('Mine.');
-    await comesDown(START.replace('The mists.', 'Theirs.'));
+    await store.updateElement(pageId, { story: START.replace('The mists.', 'Theirs.') } as Partial<Element>);
     window.location.hash = `#/w/${WID}/share`;
     await settle();
     expect(await story()).toBe(START.replace('The mists.', 'Theirs.\n\nMine.'));

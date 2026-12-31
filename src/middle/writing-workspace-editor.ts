@@ -361,7 +361,8 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
     const parsed = editor.getJSON();
     const converted = convertLinkMarksToChips(parsed);
     if (converted !== parsed) {
-      editor.commands.setContent(converted, { emitUpdate: false });
+      // No step of its own to undo: it would put the opened text back over what has come into it since.
+      editor.chain().setMeta('addToHistory', false).setContent(converted, { emitUpdate: false }).run();
     }
   }
 

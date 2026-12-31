@@ -72,36 +72,82 @@ test('a paragraph Bram added is on Ada\'s page, her card still a card, and her n
   await expect.poll(() => story(page, id)).toBe('# Barovia\n\nThe mists never lift.\n\nWolves on the road.\n\n[ Strahd · element card ]\n\n# Reward');
 });
 
+/** Open a block by its button, by keyboard: Safari focuses no button that is clicked. */
+const openText = async (page: Page, n: number) => {
+  await blocks(page).nth(n).getByRole('button', { name: 'Edit block' }).focus();
+  await page.keyboard.press('Enter');
+};
+/** The caret at the end of the text: the editor takes the focus a frame after it opens, its caret with it. */
+const pressUntilEnd = async (page: Page) => {
+  await page.waitForTimeout(150);
+  await page.keyboard.press('ControlOrMeta+End');
+};
+
 const LINE = 'Somebody changed this text while you were writing. Both are here.';
 
-for (const size of [{ name: 'desk', width: 1440, height: 900 }, { name: 'phone', width: 390, height: 844 }]) {
-  test(`the text Ada has open is changed meanwhile: both are there, with the line, and the caret stays in hers, ${size.name}`, async ({ page }) => {
+for (const size of [{ name: 'desk', width: 1440, height: 900 }, { name: 'desk @firefox', width: 1440, height: 900 }, { name: 'phone', width: 390, height: 844 }]) {
+  test(`what he changes in the text Ada has open is in it at once, and the caret stays in hers, ${size.name}`, async ({ page }) => {
     await page.setViewportSize({ width: size.width, height: size.height });
     const id = await adasPage(page);
-    await blocks(page).nth(1).locator('.atlas-share-block-content').click();
+    await openText(page, 1);
     const mine = page.locator('.atlas-share-prose-rich .ProseMirror');
-    await expect(mine).toBeVisible();
+    await expect(mine).toBeFocused();
     await mine.evaluate(node => { (node as HTMLElement).dataset.probe = 'same-node'; });
-    await page.keyboard.press('Control+End');
-    // His text comes inside the pause after which hers is saved.
-    await page.keyboard.type(' Nor does she');
-    await comesDown(page, id, '# Barovia\n\nThe mists lift at noon.\n\n[ Strahd · element card ]\n\nWolves on the road.');
-    // Another block just shows, at once; the text she is in waits for her save.
-    await expect(blocks(page)).toHaveCount(4);
-    await page.keyboard.type(', ever.');
+    await pressUntilEnd(page);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('She writes of the wolves');
+    // Another paragraph of the open text, one after it, and one elsewhere on the page.
+    await comesDown(page, id, '# Barovia\n\nThe mists seldom lift.\n\n[ Strahd \u00b7 element card ]\n\nHe leaves at night.');
+    await expect(mine.locator('p').first()).toHaveText('The mists seldom lift.');
+    await expect(blocks(page).last()).toContainText('He leaves at night.');
+    await page.keyboard.type(' on the road.');
+    await expect(page.locator('.ProseMirror[data-probe="same-node"] p')).toHaveText(['The mists seldom lift.', 'She writes of the wolves on the road.']);
+    await expect(page.locator('.atlas-share-both-texts')).toHaveCount(0);
+
+    // The very paragraph she is in: both, his first, and the line stands in sight.
+    await expect.poll(() => story(page, id)).toContain('on the road.');
+    await page.keyboard.type(' At dusk');
+    await comesDown(page, id, '# Barovia\n\nThe mists seldom lift.\n\nShe writes of the bats on the road.\n\n[ Strahd \u00b7 element card ]\n\nHe leaves at night.');
+    await page.keyboard.type(' they come.');
+    await expect(mine.locator('p')).toHaveText(['The mists seldom lift.', 'She writes of the bats on the road.', 'She writes of the wolves on the road. At dusk they come.']);
     await expect(page.locator('.atlas-share-both-texts')).toHaveText(LINE);
-    await page.keyboard.type(' Go.');
-    await expect(page.locator('.ProseMirror[data-probe="same-node"]')).toHaveText('The mists never lift. Nor does she, ever. Go.');
-    await page.locator('.atlas-share-block-done').click();
-    await expect.poll(() => story(page, id)).toBe('# Barovia\n\nThe mists lift at noon.\n\nThe mists never lift. Nor does she, ever. Go.\n\n[ Strahd · element card ]\n\nWolves on the road.');
-    // His, the line, hers, one under the other and inside the page.
-    const [his, line, hers] = await Promise.all([blocks(page).nth(1), page.locator('.atlas-share-both-texts'), blocks(page).nth(2)].map(async l => (await l.boundingBox())!));
-    expect(his.y + his.height).toBeLessThanOrEqual(line.y);
+    await expect(page.locator('.atlas-share-both-texts')).toBeInViewport();
+    await page.locator('.atlas-share-block-done').focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => story(page, id)).toBe('# Barovia\n\nThe mists seldom lift.\n\nShe writes of the bats on the road.\n\nShe writes of the wolves on the road. At dusk they come.\n\n[ Strahd \u00b7 element card ]\n\nHe leaves at night.');
+    const [line, hers] = await Promise.all([page.locator('.atlas-share-both-texts'), blocks(page).nth(1)].map(async l => (await l.boundingBox())!));
     expect(line.y + line.height).toBeLessThanOrEqual(hers.y);
     expect(line.x + line.width).toBeLessThanOrEqual(size.width);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(size.width);
   });
 }
+
+test('Bram has the whole page as one text: a word of hers changes that word, and his text is not there twice', async ({ page }) => {
+  const id = await adasPage(page);
+  const whole = Array.from({ length: 30 }, (_, i) => `Paragraph ${i} of the page.`);
+  await page.evaluate(async ({ id, text }) => {
+    const api = (window as any).__atlasTestApi;
+    const store = api.getActiveStore();
+    await store.updateElement(id, { atlas_page_blocks: undefined, atlas_page_refs: undefined, story: text });
+    api.patchData(await store.listElements());
+  }, { id, text: whole.join('\n\n') });
+  await expect(blocks(page)).toHaveCount(1);
+  await openText(page, 0);
+  const his = page.locator('.atlas-share-prose-rich .ProseMirror');
+  await expect(his).toBeFocused();
+  await pressUntilEnd(page);
+  await page.keyboard.type(' And so');
+  const top = () => his.locator('p').last().evaluate(p => p.getBoundingClientRect().top);
+  const was = await top();
+  await comesDown(page, id, ['Before it all.', ...whole.map((p, i) => (i === 3 ? 'Paragraph 3, as she has it.' : p)), 'After it all.'].join('\n\n').replace('Paragraph 9 of the page.', 'Paragraph 9 of the page.\n\nOne more of hers.'));
+  await expect(his.locator('p')).toHaveCount(31);
+  // The line he writes in stays where it is on the screen.
+  expect(Math.abs(await top() - was)).toBeLessThan(2);
+  await page.keyboard.type(' it ends.');
+  await page.locator('.atlas-share-block-done').click();
+  await expect.poll(() => story(page, id)).toBe(['Before it all.', ...whole.slice(0, 3), 'Paragraph 3, as she has it.', ...whole.slice(4, 10), 'One more of hers.', ...whole.slice(10, 29), 'Paragraph 29 of the page. And so it ends.', 'After it all.'].join('\n\n'));
+  await expect(page.locator('.atlas-share-both-texts')).toHaveCount(0);
+});
 
 test('with nothing typed Ada\'s open text becomes his, and the caret stays where it was', async ({ page }) => {
   const id = await adasPage(page);

@@ -28,13 +28,13 @@ describe('a paragraph one of the two changed, added, moved or removed', () => {
     expect(said([A2, B, C, D], [A, B, C2, D])).toEqual([[A2, B, C2, D], false]);
     expect(said([A, B, 'New.', C, D], [A, B2, C, D])).toEqual([[A, B2, 'New.', C, D], false]);
     expect(said([A, C, D], [A, B, C, D, 'Mine.'])).toEqual([[A, C, D, 'Mine.'], false]);
-    expect(said([D, A, B, C], [A, B, C2, D])).toEqual([[A, B, C2], false]); // moved over the text: it stands before it, see below
+    expect(said([D, A, B, C], [A, B, C2, D])).toEqual([[D, A, B, C2], false]);
     expect(said([A, C, B, D], [A2, B, C, D])).toEqual([[A2, C, B, D], false]);
     expect(said([A, B2, C, D], [A, C, B, D])).toEqual([[A, C, B2, D], false]);
     expect(said([A, B, C, D], [A, D])).toEqual([[A, D], false]);
   });
   it('one I moved and they moved stays where I have it; one I changed and they moved stays once, as I have it', () => {
-    expect(said([A, C, B, D], [B, A, C, D])).toEqual([[B, A, C, D], false]);
+    expect(said([A, D, B, C, 'End.'], [D, A, B, C, 'End.'], [A, B, C, D, 'End.'])).toEqual([[D, A, B, C, 'End.'], false]);
     expect(said([A, C, B, D], [A, B2, C, D])).toEqual([[A, B2, C, D], false]);
   });
 });
@@ -61,11 +61,15 @@ describe('the page round the open text', () => {
   const base: OpenBase = { before: ['# Barovia', A], own: joined(B, C), after: ['[ Strahd · element card ]', D] };
   const page = (...own: string[]): string => joined('# Barovia', A, ...own, '[ Strahd · element card ]', D);
   it('what they changed there is no part of it, and what they put before or after it stands beside it', () => {
-    const m = mergeOpen(base, page('Before.', B, C, 'After.').replace('Barovia', 'The Domain').replace(D, 'Somebody comes.'), joined(B, C, 'Mine.'));
-    expect(m).toEqual({ stood: joined(B, C), text: joined(B, C, 'Mine.'), both: false, edits: [] });
+    const m = mergeOpen(base, page('Before.', B, C, 'After.').replace('Barovia', 'The Domain').replace(D, 'Somebody comes.'), joined('Mine.', B, C));
+    expect(m).toMatchObject({ stood: joined(B, C), text: joined('Mine.', B, C), both: false, edits: [] });
+  });
+  it('what both added at its end: theirs first, and a card of theirs is a block of its own', () => {
+    expect(mergeOpen(base, page(B, C, 'Theirs.'), joined(B, C, 'Mine.'))).toMatchObject({ stood: joined(B, C, 'Theirs.'), text: joined(B, C, 'Theirs.', 'Mine.'), both: false });
+    expect(mergeOpen(base, page(B, C, '[ Ireena · element card ]', 'Theirs.'), joined(B, C, 'Mine.'))).toMatchObject({ stood: joined(B, C), text: joined(B, C, 'Mine.') });
   });
   it('what they changed in it is, and a neighbour of the same words is not taken for it', () => {
-    const m = mergeOpen({ ...base, before: [...base.before, C] }, page(C, B, 'New.', 'The count is out.').replace(D, C), joined('Wolves!', C));
+    const m = mergeOpen({ ...base, before: [...base.before, C] }, page(C, B, 'New.', 'The count is out.'), joined('Wolves!', C));
     expect(m).toMatchObject({ stood: joined(B, 'New.', 'The count is out.'), text: joined('Wolves!', 'New.', 'The count is out.'), both: false });
   });
   it('gone whole, what I did not touch goes and what I wrote stays', () => {
@@ -73,7 +77,7 @@ describe('the page round the open text', () => {
     expect(mergeOpen(base, page(), joined(B, C))).toMatchObject({ stood: '', text: '' });
   });
   it('a text begun empty stays mine alone', () => {
-    expect(mergeOpen({ ...base, own: '' }, page('Theirs.'), 'Mine.')).toEqual({ stood: '', text: 'Mine.', both: false, edits: [] });
+    expect(mergeOpen({ ...base, own: '' }, page('Theirs.'), 'Mine.')).toMatchObject({ stood: '', text: 'Mine.', both: false, edits: [] });
   });
 });
 
@@ -126,13 +130,9 @@ it('with dice: each paragraph as whoever changed it left it, once; both versions
       const [t, i] = [they.changed.get(p), me.changed.get(p)];
       if (t !== undefined) expect(times(t), at).toBe(1);
       if (i !== undefined) expect(times(i), at).toBe(1);
-      if (t !== undefined && i !== undefined) { conflict = true; expect(all.indexOf(i), at).toBe(all.indexOf(t) + 1); }
-      const touched = they.moved.has(p) || me.moved.has(p);
-      const left = t !== undefined || i !== undefined ? 0 : they.gone.has(p) || me.gone.has(p) ? 0 : 1;
-      // One that was moved by one and changed or removed by the other: neither is lost.
-      if (touched) expect(times(p), at).toBeLessThanOrEqual(1);
-      else expect(times(p), at).toBe(left);
-      if (touched && !they.gone.has(p) && !me.gone.has(p) && t === undefined && i === undefined) expect(times(p), at).toBe(1);
+      // Moved and changed in one go it reads as another paragraph: both are there, each where it was put.
+      if (t !== undefined && i !== undefined && they.moved.size + me.moved.size === 0) { conflict = true; expect(all.indexOf(i), at).toBe(all.indexOf(t) + 1); }
+      expect(times(p), at).toBe(t !== undefined || i !== undefined || they.gone.has(p) || me.gone.has(p) ? 0 : 1);
     }
     for (const p of [...they.added, ...me.added]) expect(times(p), at).toBe(1);
     if (conflict) expect(m.both, at).toBe(true);

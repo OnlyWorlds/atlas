@@ -13080,8 +13080,13 @@ td.atlas-writing-setup-promote-count {
   cursor: pointer;
 }
 
-/* Between somebody else's text and the one that was open while they changed it. */
+/* Over the text that holds what two people wrote in one place, for a heading between the two. In sight all along a long
+   text, whose caret may be far below its top. */
 .atlas-share-both-texts {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--atlas-bg);
   margin: 0 10px;
   padding-left: 10px;
   border-left: 2px solid var(--atlas-accent);

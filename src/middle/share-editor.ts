@@ -32,6 +32,8 @@ import type { ToastManager } from '../ui/toast-manager';
 import type { Element } from '../core/types';
 import type { JSONContent } from '@tiptap/core';
 import { currentLore } from '../core/parlor-room';
+import type { MergeEdit } from '../core/page-merge';
+import { takeEdits } from './prose-take';
 
 export interface ShareEditorOptions {
   /** Prose host — the editor takes over this element (already carries the prose CSS class). */
@@ -54,6 +56,8 @@ export interface ShareEditorHandle {
   focus(at?: number): void;
   /** Where the caret is, null while the focus is elsewhere. */
   caret(): number | null;
+  /** What somebody else changed in this text, made in it with the caret and all that is typed where they are; false: draw it anew. */
+  take(edits: readonly MergeEdit[]): boolean;
   /** Something is held that another text would take: a word being composed, a menu, a picker or a dialog. */
   busy(): boolean;
   destroy(): void;
@@ -269,6 +273,15 @@ export function mountShareEditor(opts: ShareEditorOptions): ShareEditorHandle {
       editor.view.focus();
     },
     caret: () => (editorHandle.editor.view.hasFocus() ? editorHandle.editor.state.selection.from : null),
+    take: (edits) => {
+      const { view } = editorHandle.editor;
+      const line = (): number => view.coordsAtPos(view.state.selection.head).top;
+      const was = line();
+      if (!takeEdits(editorHandle.editor, edits)) return false;
+      // What came above it moves no line one is writing in.
+      roomRoot.scrollTop += line() - was;
+      return true;
+    },
     busy: () => editorHandle.editor.view.composing
       || document.querySelector('.atlas-mention-popover, .atlas-prose-context-menu, .atlas-modal-overlay') !== null,
     destroy: () => {
