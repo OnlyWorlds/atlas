@@ -1,7 +1,7 @@
 /**
  * JSON → markdown serializer for the writing workspace.
  *
- * We use @tiptap/markdown to PARSE markdown into TipTap JSON on initial load.
+ * `story-reader.ts` PARSES markdown into TipTap JSON on initial load, by @tiptap/markdown.
  * We write our own SERIALIZER (JSON → markdown) because we need precise control
  * over our custom `elementChip` node — it must serialize as a markdown link
  * with the OW URL scheme: `[Display Name](ow://<type>/<uuid>)`.
@@ -9,6 +9,7 @@
  * Supported nodes (matches what StarterKit ships + our chip):
  *   - doc, paragraph, heading, blockquote, bulletList, orderedList, listItem,
  *     horizontalRule, hardBreak, text, codeBlock, elementChip
+ *   - what stands as typed (`core/kept-as-typed.ts`): written byte for byte
  *
  * Supported marks: bold, italic, strike, code (StarterKit defaults).
  *
@@ -18,6 +19,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { owLinkHref } from '../core/ow-links';
 import { escapeLinkLabel } from '@onlyworlds/sdk';
+import { isKeptBlock, isPicture } from '../core/kept-as-typed';
 
 /** How a chip's label is escaped in its link. */
 type ChipEscape = (label: string) => string;
@@ -36,10 +38,16 @@ interface StoryForm {
    * a run of tildes are escaped, and code is written with no escape, which a code span would show.
    */
   textKept: boolean;
+  /**
+   * What a point holds stands under its words, a list inside it four in, a second paragraph after an empty line;
+   * before, the third list in a row stood ten in and read as text, and code under a number fell out of its point.
+   * Marks within marks are written within each other, and a tag somebody typed is words.
+   */
+  whole: boolean;
 }
 
 /** The story as Atlas writes it now. */
-const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true };
+const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true, whole: true };
 
 /**
  * Every form Atlas shipped before today's, newest first. A scene saved in any of them and not since
@@ -47,10 +55,12 @@ const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true };
  * the serializer's bytes change.
  */
 const PAST_FORMS: readonly StoryForm[] = [
+  // 1.125.96 to 1.162.0: a list three deep or more was written too far in, what a numbered point holds not far enough, marks within marks side by side
+  { chipEscape: escapeLinkLabel, textKept: true, whole: false },
   // 1.125.36 to 1.125.95: a line starting "- ", "# ", "> " or "1. ", and "~~", were written as typed, and code was escaped
-  { chipEscape: escapeLinkLabel, textKept: false },
-  { chipEscape: ESCAPE_1125_34, textKept: false },
-  { chipEscape: OLD_CHIP_ESCAPE, textKept: false },
+  { chipEscape: escapeLinkLabel, textKept: false, whole: false },
+  { chipEscape: ESCAPE_1125_34, textKept: false, whole: false },
+  { chipEscape: OLD_CHIP_ESCAPE, textKept: false, whole: false },
 ];
 
 interface SerializeContext {
@@ -104,16 +114,27 @@ export function pastStoriesOf(sidecar: JSONContent): string[] {
 
 function serializeWith(doc: JSONContent, form: StoryForm): string {
   const ctx: SerializeContext = { listDepth: 0, orderedCounters: [], out: [], form };
+  // What is written so far, up to the last block kept as typed: no white space of that is touched.
+  let done = '';
+  const tidied = (): string => ctx.out.join('').replace(/[ \t]+\n/g, '\n');
   if (doc.type === 'doc' && Array.isArray(doc.content)) {
     for (let i = 0; i < doc.content.length; i++) {
-      serializeBlock(doc.content[i], ctx);
+      if (isKeptBlock(doc.content[i]?.type, doc.content[i]?.attrs)) {
+        done += tidied() + textOf(doc.content[i]);
+        ctx.out = [];
+      } else serializeBlock(doc.content[i], ctx);
       // Separate top-level blocks with a blank line, except after the last.
       if (i < doc.content.length - 1) ctx.out.push('\n\n');
     }
   } else {
     serializeBlock(doc, ctx);
   }
-  return ctx.out.join('').replace(/[ \t]+\n/g, '\n').trimEnd();
+  return done + tidied().trimEnd();
+}
+
+/** The text of a code block, or of a block kept as typed. */
+function textOf(node: JSONContent): string {
+  return (Array.isArray(node.content) ? node.content : []).map(n => (n.type === 'text' ? n.text ?? '' : '')).join('');
 }
 
 function serializeBlock(node: JSONContent, ctx: SerializeContext): void {
@@ -163,14 +184,10 @@ function serializeBlock(node: JSONContent, ctx: SerializeContext): void {
       break;
     }
     case 'codeBlock': {
+      // One moved into a quote or a list is written as it stands there too.
+      if (isKeptBlock(node.type, node.attrs)) { ctx.out.push(textOf(node)); break; }
       const lang = node.attrs?.language ?? '';
-      ctx.out.push('```' + lang + '\n');
-      if (Array.isArray(node.content)) {
-        for (const text of node.content) {
-          if (text.type === 'text') ctx.out.push(text.text ?? '');
-        }
-      }
-      ctx.out.push('\n```');
+      ctx.out.push('```' + lang + '\n', textOf(node), '\n```');
       break;
     }
     // Inline nodes appearing at block level shouldn't happen, but be defensive.
@@ -190,13 +207,16 @@ function serializeBlock(node: JSONContent, ctx: SerializeContext): void {
 
 function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolean): void {
   if (!Array.isArray(node.content)) return;
-  const indent = '  '.repeat(ctx.listDepth);
+  const even = ctx.form.whole;
+  const indent = even ? '' : '  '.repeat(ctx.listDepth);
   let counter = ordered ? (node.attrs?.start ?? 1) : 0;
 
   node.content.forEach((item, idx) => {
     if (item.type !== 'listItem') return;
     const marker = ordered ? `${counter++}.` : '-';
     ctx.out.push(indent + marker + ' ');
+    // As far in as its words, which a Markdown reader asks for.
+    const under = even ? ' '.repeat(marker.length + 1) : indent + '  ';
 
     if (Array.isArray(item.content)) {
       // First block of a listItem renders inline on the same line as the marker.
@@ -207,8 +227,17 @@ function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolea
         form: ctx.form,
       };
       item.content.forEach((child, ci) => {
-        serializeBlock(child, innerCtx);
-        if (ci < item.content!.length - 1) innerCtx.out.push('\n');
+        if (even && ci > 0 && (child.type === 'bulletList' || child.type === 'orderedList')) {
+          // Four in, further where the number is long.
+          const sub: SerializeContext = { ...innerCtx, out: [] };
+          serializeBlock(child, sub);
+          const further = ' '.repeat(Math.max(4 - under.length, 0));
+          innerCtx.out.push(sub.out.join('').split('\n').map(line => (line ? further + line : line)).join('\n'));
+        } else serializeBlock(child, innerCtx);
+        const next = item.content![ci + 1];
+        // A paragraph would run on in what stands before it, and so would a list that doesn't begin at one.
+        const apart = even && next && (next.type === 'paragraph' || next.type === child.type || (next.type === 'orderedList' && (next.attrs?.start ?? 1) !== 1));
+        if (next) innerCtx.out.push(apart ? '\n\n' : '\n');
       });
       // Add the inner content with continuation indentation for wrapped lines.
       const innerText = innerCtx.out.join('');
@@ -216,15 +245,55 @@ function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolea
       const lines = innerText.split('\n');
       ctx.out.push(lines[0]);
       for (let li = 1; li < lines.length; li++) {
-        ctx.out.push('\n' + indent + '  ' + lines[li]);
+        ctx.out.push('\n' + under + lines[li]);
       }
     }
     if (idx < node.content!.length - 1) ctx.out.push('\n');
   });
 }
 
+const SIGNS: Record<string, string> = { bold: '**', italic: '*', strike: '~~' };
+
+/**
+ * Marks that go on from one piece of text to the next stay open between them: "**a *very* old**", where each piece in
+ * signs of its own gave "**a *****very***** old**", which reads as something else. White space at the edge of a mark stands
+ * outside of its signs, which are read as signs only beside a letter. A link is written round each piece by itself, inside
+ * the signs: not every reader draws what is bold inside a link.
+ */
+function serializeRuns(nodes: JSONContent[], ctx: SerializeContext): void {
+  const open: string[] = [];
+  let space = '';
+  const close = (to: number): void => {
+    while (open.length > to) ctx.out.push(SIGNS[open.pop()!]);
+  };
+  const marksOf = (n: JSONContent | undefined): string[] =>
+    (!n || n.type === 'hardBreak' || isPicture(n.attrs) ? [] : n.marks ?? []).map(m => m.type).filter(type => SIGNS[type]);
+  nodes.forEach((node, i) => {
+    const marks = marksOf(node);
+    const stays = open.findIndex(m => !marks.includes(m));
+    if (stays >= 0) close(stays);
+    /** How many pieces from here on have it. */
+    const reach = (m: string): number => { let k = i; while (marksOf(nodes[k]).includes(m)) k++; return k; };
+    const fresh = marks.filter(m => !open.includes(m)).reverse().map(m => ({ m, to: reach(m) })).sort((a, b) => b.to - a.to);
+    const bare = { ...node, marks: (node.marks ?? []).filter(m => !SIGNS[m.type]) };
+    const words = node.type === 'text' && !bare.marks.some(m => m.type === 'code') ? node.text ?? '' : null;
+    const [, before, core, after] = words === null ? ['', '', '', ''] : /^(\s*)([^]*?)(\s*)$/.exec(words)!;
+    ctx.out.push(space, before);
+    space = after;
+    if (words !== null && !core) return;
+    for (const { m } of fresh) { open.push(m); ctx.out.push(SIGNS[m]); }
+    serializePieces([words === null ? bare : { ...bare, text: core }], ctx);
+  });
+  close(0);
+  ctx.out.push(space);
+}
+
 function serializeInline(nodes: JSONContent[] | undefined, ctx: SerializeContext): void {
   if (!Array.isArray(nodes)) return;
+  if (ctx.form.whole) serializeRuns(nodes, ctx); else serializePieces(nodes, ctx);
+}
+
+function serializePieces(nodes: JSONContent[], ctx: SerializeContext): void {
   for (const node of nodes) {
     if (node.type === 'text') {
       const text = node.text ?? '';
@@ -235,7 +304,9 @@ function serializeInline(nodes: JSONContent[] | undefined, ctx: SerializeContext
       const id = attrs.id ?? '';
       const type = attrs.type ?? 'character';
       const label = (attrs.label ?? id) as string;
-      if (id) {
+      if (isPicture(attrs)) {
+        ctx.out.push(label);
+      } else if (id) {
         const safeLabel = ctx.form.chipEscape(String(label));
         ctx.out.push(applyMarks(`[${safeLabel}](${owLinkHref(type, id)})`, node.marks));
       } else {
@@ -324,13 +395,17 @@ function escapeLineStart(line: string): string {
   return block ? line.slice(0, at) + '\\' + rest : line;
 }
 
+/** What somebody typed that the reader would take for HTML: a tag it has a form for, a comment, one of the four entities it reads. "<name>" is words already. */
+const TYPED_HTML = /<(?=!--|\/?(?:b|strong|i|em|s|del|strike|code|p|h[1-6]|ul|ol|li|blockquote|pre|br|hr|a)(?:\s[^<>]*)?\/?>)|&(?=(?:lt|gt|quot|amp);)/gi;
+
 function escapeInline(text: string, form: StoryForm): string {
   // Conservative escaping: only characters that would otherwise start
   // markdown syntax mid-paragraph. Avoid over-escaping which makes round-
   // trips visually noisy.
   const marks = text.replace(/([\\`*_])/g, '\\$1');
   // two tildes open a struck-out run; one alone ("~5 km") is written as typed
-  return form.textKept ? marks.replace(/~{2,}/g, run => '\\~'.repeat(run.length)) : marks;
+  const tildes = form.textKept ? marks.replace(/~{2,}/g, run => '\\~'.repeat(run.length)) : marks;
+  return form.whole ? tildes.replace(TYPED_HTML, '\\$&') : tildes;
 }
 
 function withFreshSub(ctx: SerializeContext): SerializeContext {

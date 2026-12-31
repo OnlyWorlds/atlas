@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.162.1',
+    date: '2026-12-31',
+    theme: 'Your text stays whole',
+    entries: [
+      {
+        id: 'kept-as-typed',
+        title: 'A table in your story no longer disappears when you type',
+        body: 'Until now, typing in a story that came from elsewhere took out what the writing room cannot show: tables, comments, the addresses of pictures, link definitions and the ticks of a list. They were gone from the file, and nothing said so. Now a table stands in the text as typed, under the words Kept as typed, and is saved as it was. The same holds for knowledge entries and the text of a page. What an earlier save took out does not come back by itself: put it in again from the original.',
+        tags: ['writing', 'fix'],
+      },
+      {
+        id: 'years-in-a-list',
+        title: 'Years that start the lines of a list stay those years',
+        body: 'A list of 1066, 1215 and 1346 was saved as 1066, 1067 and 1068. Such a list is kept as typed too. One that begins with a, b and c got numbers, and now stands as the lines you typed.',
+        tags: ['writing', 'fix'],
+      },
+      {
+        id: 'points-under-points',
+        title: 'Points under a point stay side by side',
+        body: 'When a text was opened from its file, two points under a numbered point became one under the other, and a third level of bullets turned into plain text with dashes. Each level now comes back where you put it.',
+        tags: ['writing', 'fix'],
+      },
+      {
+        id: 'bold-within-italics',
+        title: 'Italics inside bold come back as italics',
+        body: 'Bold words with italics among them, opened from the file, came back with asterisks around them, and more of them each time. A tag you typed as words, such as <br>, was gone the next time. Both now come back as you typed them.',
+        tags: ['writing', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.162.0',
     date: '2026-12-31',
     theme: 'A name for what you drew',

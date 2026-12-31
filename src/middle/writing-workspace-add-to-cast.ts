@@ -24,6 +24,7 @@ import { worldIsViewOnly } from '../core/view-only';
 import { getActiveStore } from '../core/active-store';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
 import { toastManager } from '../ui/toast-manager';
+import { refusesLink } from './prose-link-existing';
 
 export interface AddToCastDetail {
   id?: string;
@@ -44,6 +45,7 @@ export async function handleAddToCast(
     toastManager.info('Open the writing room first');
     return;
   }
+  if (refusesLink(editor)) return;
   const { from, to } = editor.state.selection;
   const hasSelection = from !== to;
   const label = (detail.name || '').trim() || '(unnamed)';

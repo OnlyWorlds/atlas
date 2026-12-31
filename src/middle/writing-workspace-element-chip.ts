@@ -12,10 +12,16 @@
  *      propagate without touching markdown). The chip's `label` attribute
  *      is treated as a manual-override only when `label !== element.name`.
  *
+ * A chip with no id may hold a picture as typed instead (`core/kept-as-typed.ts`):
+ * drawn as its alt text, never typed in, never a link, written back whole.
+ *
  * See DESIGN_WRITING.md v3.0 §Linking model + convention #48.
  */
 
 import { Mention } from '@tiptap/extension-mention';
+import { isPicture, PICTURE, pictureAlt } from '../core/kept-as-typed';
+
+const PICTURE_CLASS = 'atlas-kept-picture';
 
 // Reading an address (`ow://<type>/<uuid>`) is core/ow-links.ts's, on the SDK
 // (a TipTap-free home so the derive + knowledge modules can import it without
@@ -45,6 +51,10 @@ export const ElementChip = Mention.extend({
   },
 
   renderHTML({ HTMLAttributes, node }: any) {
+    if (isPicture(node.attrs)) {
+      const { 'data-type': type, 'data-label': source } = HTMLAttributes;
+      return ['span', { 'data-type': type, 'data-label': source, class: PICTURE_CLASS, contenteditable: 'false' }, pictureAlt(node.attrs.label)];
+    }
     return [
       'span',
       {
@@ -57,11 +67,11 @@ export const ElementChip = Mention.extend({
   },
 
   parseHTML() {
-    return [{ tag: 'span.atlas-element-chip' }];
+    return [{ tag: 'span.atlas-element-chip' }, { tag: `span.${PICTURE_CLASS}[data-type=${PICTURE}][data-label^="!["]` }];
   },
 
   renderText({ node }: any) {
-    // Used by editor.getText() — keep human-readable.
+    // Used by editor.getText() and a copy as plain text — keep human-readable.
     return node.attrs.label ?? node.attrs.id ?? '';
   },
 
@@ -84,6 +94,8 @@ export const ElementChip = Mention.extend({
         if (!nodeBefore || nodeBefore.type.name !== 'elementChip') return false;
         const label = (nodeBefore.attrs?.label ?? '') as string;
         const chipStart = pos - nodeBefore.nodeSize;
+        // A picture is no word that was typed: it goes whole.
+        if (isPicture(nodeBefore.attrs)) return editor.commands.deleteRange({ from: chipStart, to: pos });
         editor
           .chain()
           .insertContentAt({ from: chipStart, to: pos }, label || nodeBefore.attrs?.id || '')

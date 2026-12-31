@@ -28,26 +28,13 @@
  * closed.
  */
 
-import { Editor, type JSONContent } from '@tiptap/core';
-import StarterKit from '@tiptap/starter-kit';
-import { Markdown } from '@tiptap/markdown';
-import { ElementChip } from './writing-workspace-element-chip';
+import type { JSONContent } from '@tiptap/core';
 import { pastStoriesOf, serializeDocToMarkdown, storyForReaders } from './writing-workspace-markdown';
-import { convertLinkMarksToChips } from './writing-workspace-load';
+import { readStory } from './story-reader';
 
 /** `story` as the editor itself would write it back: parse, chips, serialize. */
 export function normalizeStoryMarkdown(markdown: string): string {
-  const editor = new Editor({
-    element: document.createElement('div'),
-    extensions: [StarterKit as never, Markdown, ElementChip as never],
-    content: markdown,
-    contentType: 'markdown',
-  });
-  try {
-    return serializeDocToMarkdown(convertLinkMarksToChips(editor.getJSON()));
-  } finally {
-    editor.destroy();
-  }
+  return serializeDocToMarkdown(readStory(markdown));
 }
 
 /** True when `story` holds text the sidecar does not: open `story`, not the sidecar. */
@@ -61,7 +48,7 @@ export function storyOutranksSidecar(sidecar: JSONContent | null | undefined, st
     const read = normalizeStoryMarkdown(story);
     if (read === fromSidecar) return false;
     // An earlier Atlas's save whose white space alone another tool touched: the same marks and words, and it
-    // parses as that save does. The words are compared too, since the parser drops some text (a table, a comment).
+    // parses as that save does. The words are compared too, since two stories can read alike.
     const bare = (text: string): string => text.replace(/\s+/g, '');
     return !pastStoriesOf(sidecar).some(past => bare(past) === bare(story) && normalizeStoryMarkdown(past) === read);
   } catch {

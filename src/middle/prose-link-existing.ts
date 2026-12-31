@@ -27,6 +27,25 @@ import { pickElement } from '../ui/element-picker-modal';
 import type { Element } from '../core/types';
 import type { WorkspaceEditorHandle } from './writing-workspace-editor';
 import { nameOrUnnamed } from '../core/type-words';
+import { isKeptBlock, isPicture } from '../core/kept-as-typed';
+
+/**
+ * The selection, or the caret, stands in a block kept as typed, which holds no link: a chip put there would split it.
+ * So does a picture in the selection: a link has words alone, and the picture's address would go. Said once, and nothing
+ * is done.
+ */
+export function refusesLink(editor: WorkspaceEditorHandle['editor']): boolean {
+  const { from, to } = editor.state.selection;
+  let [kept, picture] = [false, false];
+  editor.state.doc.nodesBetween(from, to, node => {
+    if (isKeptBlock(node.type.name, node.attrs)) kept = true;
+    if (node.type.name === 'elementChip' && isPicture(node.attrs)) picture = true;
+    return !kept;
+  });
+  if (kept) toastManager.info('Text that is kept as typed takes no links');
+  else if (picture) toastManager.info('A picture can\'t be part of a link');
+  return kept || picture;
+}
 
 export interface LinkExistingOptions {
   /** Called with the picked element's id after the chip lands (recents etc.). */
@@ -46,7 +65,7 @@ export async function linkSelectionToExisting(
 ): Promise<boolean> {
   const editor = getHandle()?.editor;
   // A view-only world's prose takes no chip (conv. 149).
-  if (!editor || worldIsViewOnly()) return false;
+  if (!editor || worldIsViewOnly() || refusesLink(editor)) return false;
   const { from, to } = editor.state.selection;
   if (from === to) return false;
   const selectedText = editor.state.doc.textBetween(from, to, ' ', ' ').trim();

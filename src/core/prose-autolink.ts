@@ -25,6 +25,7 @@ import { escapeLinkLabel, markdownLinkSpans, nameFinder, readOwHref, trimAndFold
 import type { Element } from './types';
 import { findOwLinks, isChipLink, namedId, owLinkHref } from './ow-links';
 import { labelFromSpan, readingOf, splitsEscape } from './markdown-link-label';
+import { isPicture } from './kept-as-typed';
 
 /**
  * The shortest name or alias `mentionTermsFor` lists (the `terms` of an
@@ -512,7 +513,7 @@ export function unlinkRichtext(doc: unknown): { doc: unknown; unlinked: number }
     if (!Array.isArray(node.content)) return;
     const next: RtNode[] = [];
     for (const child of node.content) {
-      if (child.type === 'elementChip') {
+      if (child.type === 'elementChip' && !isPicture(child.attrs)) {
         n++;
         const label = String(child.attrs?.label ?? '');
         // An empty label would be an invalid PM text node — drop the chip.
@@ -742,7 +743,8 @@ export function linkTermRichtext(
 
 /**
  * Chip every span of each text node to `target` in a sidecar doc. A text
- * node inside a web link is left alone; any other node is recursed into, and
+ * node inside a web link is left alone, and so is a code block (a block kept
+ * as typed is one); any other node is recursed into, and
  * a chip, which has no content, is never entered. Returns a new doc; the
  * input is never mutated.
  */
@@ -777,6 +779,8 @@ export function linkSpansRichtext(
     for (const child of n.content) {
       if (child.type === 'text' && typeof child.text === 'string' && child.text.length > 0 && !inWebLink(child)) {
         next.push(...splitOne(child));
+      } else if (child.type === CODE_BLOCK) {
+        next.push(child); // it holds no chip: the word would be gone from the story
       } else {
         transform(child);
         next.push(child);

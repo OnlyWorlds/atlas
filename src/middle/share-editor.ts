@@ -25,7 +25,7 @@ import { mountWorkspaceEditor, type WorkspaceEditorHandle } from './writing-work
 import { buildMentionItems } from './writing-workspace-mention-items';
 import { createChipPreview, type ChipPreviewController } from './writing-workspace-chip-preview';
 import { pushRecent } from './writing-workspace-recents';
-import { linkSelectionToExisting } from './prose-link-existing';
+import { linkSelectionToExisting, refusesLink } from './prose-link-existing';
 import { mountSelectionBubble, type SelectionBubbleController } from './prose-selection-bubble';
 import { ElementCreateModal } from '../ui/element-create-modal';
 import type { ToastManager } from '../ui/toast-manager';
@@ -103,7 +103,7 @@ export function mountShareEditor(opts: ShareEditorOptions): ShareEditorHandle {
   function openInlineCreate(): void {
     const editor = editorHandle.editor;
     const { from, to } = editor.state.selection;
-    if (from === to) return;
+    if (from === to || refusesLink(editor)) return;
     const selectedText = editor.state.doc.textBetween(from, to, ' ', ' ').trim();
     if (!selectedText) return;
     new ElementCreateModal(toasts, {
