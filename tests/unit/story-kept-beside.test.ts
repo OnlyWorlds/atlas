@@ -55,6 +55,25 @@ describe('at the edge of a block kept as typed, and of code', () => {
       }
     });
   }
+  it('nor inside a list or a quote, nor after one that ends in code', () => {
+    for (const [story, words] of [
+      [`- one\n  \`\`\`\n  code\n  \`\`\`\n\n  ${after}`, 'code'], [`> \`\`\`\n> code\n> \`\`\`\n>\n> ${after}`, 'code'], [`- one\n  \`\`\`\n  code\n  \`\`\`\n\n${after}`, 'code'],
+    ]) {
+      for (const key of ['Backspace', 'Delete']) {
+        const before = open(story).getMarkdown();
+        let [code, next] = [-1, -1];
+        h!.editor.state.doc.descendants((node, pos) => { if (node.type.name === 'codeBlock' && node.textContent === words) code = pos; else if (code >= 0 && next < 0 && node.type.name === 'paragraph') next = pos; });
+        h!.editor.commands.setTextSelection(key === 'Backspace' ? next + 1 : code + 1 + words.length);
+        press(key);
+        expect(h!.getMarkdown(), `${key} ${story}`).toBe(before);
+      }
+    }
+    // The first thing in a list still leaves the list.
+    open(`\`\`\`\ncode\n\`\`\`\n\n- ${KIRA} left`);
+    h!.editor.commands.setTextSelection(9);
+    press('Backspace');
+    expect(h!.getMarkdown()).toContain(KIRA);
+  });
   it('an empty line after it goes, and plain words join code as they did', () => {
     open('<!-- todo -->\n\nx'); select([1, 0], [1, 1]); press('Backspace'); press('Backspace');
     expect(h!.editor.state.selection.$from.parent.type.name).toBe('codeBlock');
@@ -135,6 +154,25 @@ describe('comes back as it was typed', () => {
       ['10. One\n   - a\n11. Two\n\nEnd', '10. One\n    - a\n11. Two\n\nEnd'],
       ['- x\n  1. One\n    - a\n    - b', '- x\n    1. One\n        - a\n        - b'],
     ]) expect(twice(story), story).toEqual([wanted, wanted]);
+  });
+  it('many lists of points two in are read in a moment, however many', () => {
+    const read = (n: number): number => { const story = '## C\n\n1. Kira\n  - goal\n  > said\n2. Tom\n\n'.repeat(n); const t = performance.now(); readStory(story); return performance.now() - t; };
+    read(5);
+    expect(read(400)).toBeLessThan(1500);
+    const deep = Array.from({ length: 12 }, (_, i) => `${'  '.repeat(i)}1. a`).join('\n');
+    const t = performance.now();
+    readStory(deep);
+    expect(performance.now() - t).toBeLessThan(500);
+  });
+  it('an apostrophe or a space an export wrote as a code stays as it came', () => {
+    expect(twice('It&#39;s rain, he&#x27;d said.')).toEqual(['It&#39;s rain, he&#x27;d said.', 'It&#39;s rain, he&#x27;d said.']);
+  });
+  it('a picture in what is bold stands beside the signs, and the text is read as prose again', () => {
+    open('See the ![mill](https://x.test/m.png) now');
+    h!.editor.chain().selectAll().toggleBold().run();
+    const story = h!.getMarkdown();
+    expect(story).toContain('![mill](https://x.test/m.png)');
+    expect(readStory(story).content!.map(n => n.type)).toEqual(['paragraph']);
   });
   it('a line with nothing but a &nbsp; is no block of its own', () => {
     expect(readStory('One.\n\n&nbsp;\n\nTwo.').content!.every(n => n.type === 'paragraph')).toBe(true);

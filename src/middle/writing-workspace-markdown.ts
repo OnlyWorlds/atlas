@@ -267,7 +267,7 @@ function serializeRuns(nodes: JSONContent[], ctx: SerializeContext): void {
     while (open.length > to) ctx.out.push(SIGNS[open.pop()!]);
   };
   const marksOf = (n: JSONContent | undefined): string[] =>
-    (!n || n.type === 'hardBreak' ? [] : n.marks ?? []).map(m => m.type).filter(type => SIGNS[type]);
+    (!n || n.type === 'hardBreak' || isPicture(n.attrs) ? [] : n.marks ?? []).map(m => m.type).filter(type => SIGNS[type]);
   nodes.forEach((node, i) => {
     const marks = marksOf(node);
     const stays = open.findIndex(m => !marks.includes(m));
@@ -395,8 +395,8 @@ function escapeLineStart(line: string): string {
   return block ? line.slice(0, at) + '\\' + rest : line;
 }
 
-/** What somebody typed that the reader would take for HTML: a tag it has a form for, a comment, an entity. "<name>" is words already. */
-const TYPED_HTML = /<(?=!--|\/?(?:b|strong|i|em|s|del|strike|code|p|h[1-6]|ul|ol|li|blockquote|pre|br|hr|a)(?:\s[^<>]*)?\/?>)|&(?=(?:lt|gt|quot|amp|nbsp|#\d{1,7}|#x[\da-f]{1,6});)/gi;
+/** What somebody typed that the reader would take for HTML: a tag it has a form for, a comment, one of the four entities it reads. "<name>" is words already. */
+const TYPED_HTML = /<(?=!--|\/?(?:b|strong|i|em|s|del|strike|code|p|h[1-6]|ul|ol|li|blockquote|pre|br|hr|a)(?:\s[^<>]*)?\/?>)|&(?=(?:lt|gt|quot|amp);)/gi;
 
 function escapeInline(text: string, form: StoryForm): string {
   // Conservative escaping: only characters that would otherwise start
