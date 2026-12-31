@@ -68,8 +68,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         id: 'both-texts-are-here',
-        title: 'Two people can write in one text of a page at once',
-        body: 'What somebody else changes in the text you have open on a page appears in it while you write, and your cursor stays where it is. Points you both add to a list make one list. Where you both changed the same paragraph, point or heading, both are kept, theirs first, and a line says so.',
+        title: 'What a sync brings into the text you are writing in',
+        body: 'When a sync brings what somebody else changed in the text you have open on a page, it appears in it, and your cursor stays where it is. Points you both add to a list make one list. Where you both changed the same paragraph, point or heading, both are kept, theirs first, and a line says so. When you both save a page before a sync has brought you the other one\'s words, Atlas still asks which copy to keep.',
         tags: ['sharing', 'sync'],
       },
       {
