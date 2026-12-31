@@ -1,0 +1,121 @@
+/**
+ * One text of a page, through the real editor, by one hand or by two (DESIGN_SHARING.md #74): what a list's numbers and
+ * signs say, code and comments with empty lines in them, what stands under a point, and undo.
+ */
+import { afterEach, describe, it, expect } from 'vitest';
+import { OpenPage } from '../fixtures/open-page';
+
+let page: OpenPage | null = null;
+afterEach(() => { page?.close(); page = null; });
+const open = (text: string): OpenPage => { page?.close(); return (page = new OpenPage(text)); };
+/** Typed alone, what the file says. */
+const alone = (text: string, act: (p: OpenPage) => unknown): string => { const p = open(text); act(p); p.save(); return p.story; };
+/** They write `their` while I do `act`: what the file says, and whether both texts are said to be there. */
+const both = (text: string, their: string, act: (p: OpenPage) => unknown): [string, boolean] => { const p = open(text); act(p); const said = p.theyWrite(their).save(); return [p.story, said]; };
+
+const YEARS = '1066. Hastings\n1215. Magna\n1348. Plague';
+const PLAIN = '1. Hastings\n2. Magna\n3. Plague';
+
+describe('a number that says something itself', () => {
+  it('is saved as it is typed', () => {
+    expect(alone(`Then:\n\n${YEARS}\n\nEnd`, p => p.replace('1215', '1216'))).toBe(`Then:\n\n${YEARS.replace('1215', '1216')}\n\nEnd`);
+    expect(alone(YEARS, p => p.replace('1066', '1067'))).toBe(YEARS.replace('1066', '1067'));
+    expect(alone(YEARS, p => p.replace('1215', '1').replace('1066', '2'))).toBe('2. Hastings\n1. Magna\n1348. Plague');
+    expect(alone(YEARS, p => p.replace('1066', '1').replace('1215', '2').replace('1348', '3'))).toBe(PLAIN);
+    expect(alone(YEARS, p => p.replace('1215.', '1215)'))).toBe(YEARS.replace('1215.', '1215)'));
+  });
+  it('stays as somebody else corrected it, and stands twice where both changed its point', () => {
+    const [was, now] = [YEARS, YEARS.replace('1215', '1216')].map(list => `${list}\n\nEnd`);
+    expect(both(was, now, p => p.typeAfter('End', ' mine'))).toEqual([`${now} mine`, false]);
+    expect(both(was, now, p => p.typeAfter('Plague', ' mine'))).toEqual([now.replace('Plague', 'Plague mine'), false]);
+    expect(both(was, now, p => p.typeAfter('Magna', ' mine'))).toEqual([now.replace('1216. Magna', '1216. Magna\n1215. Magna mine'), true]);
+    expect(both(was, now, p => p.replace('1215', '1217'))).toEqual([now.replace('1216. Magna', '1216. Magna\n1217. Magna'), true]);
+  });
+  it('and a list they make years of, or plain, or begin at another number, is as they made it', () => {
+    for (const [was, now] of [[PLAIN, YEARS], [YEARS, PLAIN], [PLAIN, '5. Hastings\n6. Magna\n7. Plague'], ['1215. Magna', '1216. Magna']]) {
+      expect(both(`${was}\n\nEnd`, `${now}\n\nEnd`, p => p.typeAfter('End', ' mine'))).toEqual([`${now}\n\nEnd mine`, false]);
+      const [text, said] = both(`${was}\n\nEnd`, `${now}\n\nEnd`, p => p.typeAfter('Magna', ' mine'));
+      expect(said).toBe(true);
+      for (const line of now.split('\n')) expect(text.split('\n')).toContain(line);
+      expect(text).toContain('Magna mine');
+    }
+  });
+});
+
+describe('the sign of a list\'s numbers', () => {
+  const LIST = '1) wolves\n2) ravens\n3) bats';
+  it('is the one the file has, for a point typed in and for a new one', () => {
+    for (const beast of ['wolves', 'ravens', 'bats']) expect(alone(LIST, p => p.typeAfter(beast, 'Q'))).toBe(LIST.replace(beast, `${beast}Q`));
+    expect(alone(LIST, p => p.caretAfter('wolves').enter().type('owls'))).toBe('1) wolves\n2) owls\n3) ravens\n4) bats');
+    expect(alone(LIST, p => p.caretAfter('bats').enter().type('owls'))).toBe(`${LIST}\n4) owls`);
+    expect(alone(`${YEARS}\n\n1) wolves`, p => p.typeAfter('wolves', 'Q'))).toBe(`${YEARS}\n\n1) wolvesQ`);
+    expect(alone('1. a\n2. b\n\n1) wolves\n2) ravens', p => p.typeAfter('ravens', 'Q'))).toBe('1. a\n2. b\n\n1) wolves\n2) ravensQ');
+  });
+  it('with somebody else\'s points in it too', () => {
+    expect(both(LIST, `1) owls\n${LIST.replace(/\d/g, d => String(+d + 1))}`, p => p.typeAfter('ravens', 'Q'))).toEqual(['1) owls\n2) wolves\n3) ravensQ\n4) bats', false]);
+    expect(both(LIST, '1. wolves\n2. owls\n3. ravens\n4. bats', p => p.typeAfter('ravens', 'Q'))).toEqual(['1) wolves\n2) owls\n3) ravensQ\n4) bats', false]);
+  });
+});
+
+describe('code and a comment with an empty line in them are one, whatever stands in them', () => {
+  const CODE = '```\na\n\nb\n```';
+  const text = (block: string): string => `Before\n\n${block}\n\nAfter.\n\n## Then`;
+  it('in a text', () => {
+    expect(both(text(CODE), text(CODE.replace('b', 'b theirs')), p => p.typeAfter('a\n\nb', ' mine'))).toEqual([text(`${CODE.replace('b', 'b theirs')}\n\n${CODE.replace('b', 'b mine')}`), true]);
+    expect(both(text(CODE), 'Before\n\nAfter.\n\n## Then', p => p.typeAfter('a\n\nb', ' mine'))).toEqual([text(CODE.replace('b', 'b mine')), false]);
+    const comment = '<!-- a\n\n- b\n\nc -->';
+    expect(both(text(comment), 'Before\n\nAfter.\n\n## Then', p => p.typeAfter('<!-- a', ' mine'))).toEqual([text(comment.replace('a', 'a mine')), false]);
+    expect(both(text(comment), text(comment.replace('c', 'c theirs')), p => p.typeAfter('<!-- a', ' mine'))).toEqual([text(`${comment.replace('c', 'c theirs')}\n\n${comment.replace('a', 'a mine')}`), true]);
+  });
+  it('and under a point, with an empty line before it or none, where the point\'s words are another\'s', () => {
+    const under = (block: string): string => `- wolves\n\n${block.replace(/^(?=.)/gm, '  ')}\n- ravens`;
+    for (const block of [CODE, '> said he', '<!-- a\n\nb -->']) {
+      const theirs = block.replace(/a|he/, '$& theirs');
+      expect(both(under(block), under(theirs), p => p.typeAfter('wolves', ' mine'))).toEqual([`- wolves mine\n${theirs.replace(/^(?=.)/gm, '  ')}\n- ravens`, false]);
+      const deep = (b: string): string => `- beasts\n${under(b).replace(/^(?=.)/gm, '    ')}\n- end`;
+      const [out, said] = both(deep(block), deep(theirs), p => p.typeAfter('ravens', ' mine'));
+      expect([out.replace(/\n\n(?= +(?:```|>|<!--))/, '\n'), said]).toEqual([deep(theirs).replace('wolves\n\n', 'wolves\n').replace('ravens', 'ravens mine'), false]);
+    }
+  });
+});
+
+it('words the editor writes otherwise, changed by both, with a new line after mine: there twice, and that is said', () => {
+  for (const [was, words] of [['__wolves__ *run*', 'run'], ['Wolves\n---', 'Wolves']]) {
+    const [text, said] = both(`One.\n\n${was}\n\nEnd.`, `One.\n\n${was.replace(words, `${words} theirs`)}\n\nEnd.`, p => p.typeAfter(words, ' mine').enter().type('New'));
+    expect(text).toContain(`${words} theirs`);
+    expect(text).toContain(`${words} mine`);
+    expect(said).toBe(true);
+  }
+});
+
+describe('undo and redo take back only what was typed here', () => {
+  const TEXT = 'One line.\n\nThe end.';
+  /** They write while I type; then undo, again and again, and redo: their word stands in the editor and in the file. */
+  const stands = (text: string, their: string, act: (p: OpenPage) => unknown): void => {
+    const p = open(text);
+    act(p);
+    p.theyWrite(their).save();
+    for (const step of ['undo', 'undo', 'undo', 'undo', 'redo', 'redo', 'redo', 'redo', 'redo'] as const) {
+      p.editor.commands[step]();
+      expect(p.says(), step).toContain('THEIRS');
+      p.save();
+      expect(p.story, step).toContain('THEIRS');
+    }
+  };
+  it('where theirs came in between what I parted, in a text and in a list', () => {
+    stands(TEXT, `${TEXT}\n\nTHEIRS.`, p => p.caretAfter('The end.').enter().type('Mine'));
+    stands(TEXT, 'One line.\n\nTHEIRS.\n\nThe end.', p => p.typeAfter('One line.', ' more').enter().type('Mine'));
+    stands('- one\n- two\n\nEnd', '- one\n- THEIRS\n- two\n\nEnd', p => p.caretAfter('one').enter().type('mine'));
+    stands('- one\n- two', '- one\n    - THEIRS\n- two', p => p.caretAfter('one').enter().type('mine'));
+  });
+  it('and what was typed after that is taken back still', () => {
+    const p = open(TEXT);
+    p.caretAfter('The end.').enter().type('Mine');
+    p.theyWrite(`${TEXT}\n\nTHEIRS.`).save();
+    p.typeAfter('One line.', ' later');
+    p.editor.commands.undo();
+    expect(p.says()).toBe(`${TEXT}\n\nTHEIRS.\n\nMine`);
+    p.editor.commands.redo();
+    expect(p.says()).toContain('One line. later');
+  });
+});
