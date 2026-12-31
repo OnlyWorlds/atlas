@@ -280,9 +280,12 @@ export class ZoneOverlay {
     const size = new Map(all.filter(e => e.shape.ink?.island).map(e => [e, polygonArea(e.shape.points)]));
     const ordered = [...[...size.keys()].sort((a, b) => size.get(b)! - size.get(a)!), ...all.filter(e => !size.has(e))];
     this.inkOrdered = true;
-    if (ordered.length === this.seaOrder.length && ordered.every((e, i) => e === this.seaOrder[i])) return;
-    this.seaOrder = ordered;
-    this.bringInOrder(ordered);
+    if (ordered.length !== this.seaOrder.length || ordered.some((e, i) => e !== this.seaOrder[i])) {
+      this.seaOrder = ordered;
+      this.bringInOrder(ordered);
+    }
+    // With the land, not after it: the browser then lays out one drawing, not two.
+    if (this.shoresOwed) this.drawShores();
   }
 
   private seaOrder: ZoneEntry[] = [];
@@ -291,7 +294,7 @@ export class ZoneOverlay {
   private shoresMoved(): void {
     if (this.shoresOwed) return;
     this.shoresOwed = true;
-    queueMicrotask(() => { this.shoresOwed = false; this.drawShores(); });
+    queueMicrotask(() => { if (this.shoresOwed) this.drawShores(); });
   }
 
   private shoresOwed = false;
@@ -303,6 +306,7 @@ export class ZoneOverlay {
    * and draws nothing itself; the bands are its uses, so they follow it wherever Leaflet puts it.
    */
   private drawShores(): void {
+    this.shoresOwed = false;
     const islands = [...this.entries.values()].filter(e => e.shape.ink?.island && e.visible && this.layerVisible);
     const bands = islands[0]?.shape.ink?.shore ?? [];
     if (this.disposed || bands.length === 0) {

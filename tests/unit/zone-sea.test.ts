@@ -90,6 +90,10 @@ describe('the sea', () => {
     over.removeZone('isle'); await soon();
     expect(outlines()).toBe(1);
   });
+  it('is drawn together with the land, so a map is laid out once', () => {
+    void wear(true);
+    expect(outlines()).toBe(3);
+  });
   it('moves nothing when nothing changed, and an island that comes takes its place', async () => {
     await wear(true);
     const g = box.querySelector('svg g')!;
