@@ -289,25 +289,72 @@ for (const own of ['public', 'private'] as const) {
   });
 }
 
-for (const [when, writes] of [['before a file of it lands', 0], ['while its files land', 4]] as const) {
-  test(`storage that fills up ${when} leaves the world open to read, and says so`, async ({ page }) => {
-    await playKeel(page);
-    await page.addInitScript((n) => {
-      const real = FileSystemFileHandle.prototype.createWritable;
-      let left = Infinity;
-      (window as any).__fillAfter = () => { left = n; };
-      FileSystemFileHandle.prototype.createWritable = function (...a: any) {
-        return left-- <= 0 ? Promise.reject(new DOMException('full', 'QuotaExceededError')) : real.apply(this, a);
-      };
-    }, writes);
-    await page.goto(`/#/open/${W1}/element/${FARIA}`);
-    await expect(ask(page).locator('[data-role="line"]')).toContainText('Open a view-only copy of "Monte Cristo" in this browser?');
-    await page.evaluate(() => (window as any).__fillAfter());
-    await ask(page).locator('[data-action="open"]').click();
-    await expect(page.locator('.ow-toast', { hasText: 'it is open to read. Nothing is kept' })).toBeVisible();
-    await expect.poll(() => new URL(page.url()).hash).toBe(`#/w/read-${W1}/element/${FARIA}`);
-    await expect(page.locator('.atlas-element-name').first()).toContainText('Abbe Faria');
-    await expect(page.locator('.ow-toast', { hasText: 'storage for Atlas is full' })).toHaveCount(0);
-    expect((await worldsHere(page)).rows).toEqual([`read-${W1}`]);
-  });
-}
+/** `createWritable` as a browser that is full from a press on `__fill` on: `after` more writes pass, and the next waits for `__say` before it fails. */
+const fillsUp = (page: Page, after: number) => page.addInitScript((n) => {
+  const real = FileSystemFileHandle.prototype.createWritable;
+  let left = Infinity;
+  const said = new Promise<void>(r => { (window as any).__say = r; });
+  (window as any).__fill = () => { left = n; };
+  FileSystemFileHandle.prototype.createWritable = async function (...a: any) {
+    if (left-- > 0) return real.apply(this, a);
+    if (n > 0) await said;
+    throw new DOMException('full', 'QuotaExceededError');
+  };
+}, after);
+
+test('storage that is full at Open leaves the world open to read, and says so', async ({ page }) => {
+  await playKeel(page);
+  await fillsUp(page, 0);
+  await page.goto(`/#/open/${W1}/element/${FARIA}`);
+  await expect(ask(page).locator('[data-role="line"]')).toContainText('Open a view-only copy of "Monte Cristo" in this browser?');
+  await page.evaluate(() => (window as any).__fill());
+  await ask(page).locator('[data-action="open"]').click();
+  await expect(page.locator('.ow-toast', { hasText: 'it is open to read. Nothing is kept' })).toBeVisible();
+  await expect.poll(() => new URL(page.url()).hash).toBe(`#/w/read-${W1}/element/${FARIA}`);
+  await expect(page.locator('.atlas-element-name').first()).toContainText('Abbe Faria');
+  await expect(page.locator('.ow-toast', { hasText: 'storage for Atlas is full' })).toHaveCount(0);
+  expect((await worldsHere(page)).rows).toEqual([`read-${W1}`]);
+});
+
+test('storage that fills up once the copy is open leaves its row, with the note typed meanwhile', async ({ page }) => {
+  await playKeel(page);
+  await fillsUp(page, 4);
+  await page.goto(`/#/open/${W1}`);
+  await ask(page).waitFor();
+  await page.evaluate(() => (window as any).__fill());
+  await ask(page).locator('[data-action="open"]').click();
+  await expect(page.locator('[data-role="copy-note"]')).toContainText('A view-only copy');
+  await page.locator('[data-action="open-notes"]').click();
+  await page.locator('.atlas-notes-textarea').fill('a thought of mine');
+  await page.locator('.atlas-notes-textarea').blur();
+  await page.evaluate(() => (window as any).__say());
+  await expect(page.locator('.ow-toast', { hasText: 'was not kept in this browser' })).toBeVisible();
+  await expect(page.locator('.ow-toast', { hasText: 'open to read' })).toHaveCount(0);
+  const rows = await page.evaluate(() => JSON.parse(localStorage.getItem('atlas_worlds_registry')!).worlds.map((w: any) => ({ name: w.name, notes: w.notes, cleared: !!w.cleared_at })));
+  expect(rows).toEqual([{ name: 'Monte Cristo', notes: 'a thought of mine', cleared: true }]);
+});
+
+test('storage that never answers holds up neither the ask nor Open', async ({ page }) => {
+  await playKeel(page);
+  await page.addInitScript(() => { navigator.storage.getDirectory = () => new Promise(() => {}); });
+  await page.goto(`/#/open/${W1}/element/${FARIA}`);
+  await page.waitForSelector('.atlas-shell');
+  await expect(ask(page).locator('[data-role="line"]')).toBeVisible({ timeout: 3_500 });
+  await ask(page).locator('[data-action="open"]').click();
+  await expect(page.locator('.atlas-element-name').first()).toContainText('Abbe Faria', { timeout: 5_000 });
+  await expect(page.locator('.ow-toast', { hasText: 'it is open to read. Nothing is kept' })).toBeVisible();
+  expect((await worldsHere(page)).rows).toEqual([`read-${W1}`]);
+});
+
+test('@private a public world of one\'s own pressed on the first screen opens to read', async ({ page }) => {
+  await playKeel(page, { own: 'public' });
+  await page.goto('/');
+  await page.waitForSelector('.atlas-shell');
+  await page.evaluate((token) => localStorage.setItem('atlas_worlds_registry', JSON.stringify({ version: 1, worlds: [], account_token: token, account_username: 'wren', saved_seq: Date.now() + 5 })), TOKEN);
+  await page.goto('about:blank');
+  await page.goto('/');
+  await page.locator(`[data-landing-world-id="${W1}"]`).click();
+  await expect(ask(page).locator('[data-role="line"]')).toHaveText(askLine('Monte Cristo'));
+  await ask(page).locator('[data-action="open"]').click();
+  await expect(page.locator('[data-role="copy-note"]')).toHaveText(READ_LINE);
+});

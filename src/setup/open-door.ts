@@ -24,11 +24,11 @@ import { findLinkedWorld, findWorldByServerId } from '../registry/registry';
 import { accountWorldsWhenFetched, openAccountWorld } from '../sync/account-worlds';
 import { activateWorld } from '../sidebar/worlds-sidebar';
 import { isTourFlagActive } from '../tour/tour-flag';
-import { parkedLandingFor, touchOpenLanding } from '../core/open-landing';
+import { clearOpenLanding, parkedLandingFor, touchOpenLanding } from '../core/open-landing';
 import { WAITS_FOR_SIGN_IN, type ToastManager } from '../ui/toast-manager';
 import type { AccountWorldRow, WorldRegistryEntry } from '../core/types';
 import { runPublicDoor, storageAnswer, type PublicDoorCtx } from './public-door';
-import { browserStorageDoorOpen, hasFolderMode, knownOpfsStatus } from '../core/capabilities';
+import { BROWSER_STORAGE_FULL_LINE, browserStorageDoorOpen, hasFolderMode, knownOpfsStatus } from '../core/capabilities';
 import { PublicAskModal } from '../ui/public-ask-modal';
 import { OpenSignInCard } from '../ui/open-sign-in-card';
 import { onlyWorldsSignInOffered } from '../ui/onlyworlds-sign-in-button';
@@ -119,7 +119,7 @@ async function openWorldById(id: string, toasts: ToastManager): Promise<void> {
     return;
   }
   // Nothing can be kept here, one's own world neither: a public one is read as anybody reads it.
-  if (!hasFolderMode() && await storageAnswer() !== 'ok') {
+  if (!hasFolderMode() && await storageAnswer('ok') !== 'ok') {
     if (row.public_read) await runPublicDoor(id, toasts, publicCtx(id, token, toasts));
     else sayNotHere(id, toasts);
     return;
@@ -147,9 +147,20 @@ function sayNotHere(id: string, toasts: ToastManager): void {
   }).open();
 }
 
+/** A world of the account pressed on the first screen of a window that can keep none: a public one opens to read, as its link does. */
+export async function openUnkeptWorld(row: AccountWorldRow, toasts: ToastManager): Promise<void> {
+  clearOpenLanding();
+  if (row.public_read) await runPublicDoor(row.id, toasts, publicCtx(row.id, getState().registry.account_token ?? null, toasts));
+  else toasts.info(knownOpfsStatus() === 'full' ? BROWSER_STORAGE_FULL_LINE : `This window keeps nothing, so "${row.name}" cannot open here. Open Atlas in a normal window.`, 12_000);
+}
+
 /** Signed out, a world the door cannot open: the id waits for the sign-in, and the card holds it (R1). */
 function saySignIn(id: string, toasts: ToastManager, name?: string): void {
-  if (!hasFolderMode() && !browserStorageDoorOpen()) { sayNotHere(id, toasts); return; }
+  if (!hasFolderMode() && !browserStorageDoorOpen()) {
+    // Storage said no only after the ask, which named a world anybody may read: asked again, as this window can open it.
+    if (name) void runPublicDoor(id, toasts, publicCtx(id, null, toasts)); else sayNotHere(id, toasts);
+    return;
+  }
   heldForSignIn = id;
   showSignInCard(toasts, name);
 }

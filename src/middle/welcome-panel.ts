@@ -11,7 +11,7 @@
 
 import { isCodeLoadError } from '../core/reload-offer';
 import { getActiveStore } from '../core/active-store';
-import { BROWSER_STORAGE_FULL_LINE, hasFolderMode, opfsStatus, NO_BROWSER_STORAGE_LINE } from '../core/capabilities';
+import { BROWSER_STORAGE_FULL_LINE, browserStorageDoorOpen, hasFolderMode, opfsStatus, NO_BROWSER_STORAGE_LINE } from '../core/capabilities';
 import { escapeText } from '../core/dom-utils';
 import { navigate, settingsHash, timelineHash } from '../core/router';
 import { getState, subscribe } from '../core/state';
@@ -142,7 +142,9 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
     const btn = target.closest<HTMLElement>('[data-landing-world-id]');
     if (!btn) return;
     const row = remoteAccountWorlds().find(r => r.id === btn.getAttribute('data-landing-world-id'));
-    if (row) void openAccountWorld(row, toastManager);
+    // Inside the press where the browser keeps worlds: that road asks for storage before its first wait.
+    if (row && (hasFolderMode() || browserStorageDoorOpen())) void openAccountWorld(row, toastManager);
+    else if (row) void import('../setup/open-door').then(m => m.openUnkeptWorld(row, toastManager));
   });
 
   async function render(): Promise<void> {

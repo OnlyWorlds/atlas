@@ -102,8 +102,17 @@ async function probeOnce(): Promise<ProbeAnswer> {
 let opfsStatusCache: Promise<OpfsStatus> | null = null;
 /** The last answer the probe settled on, for a synchronous reader (null until one has). */
 let opfsStatusKnown: OpfsStatus | null = null;
+/** When the question now open was put to storage. */
+let askedAt = 0;
+/** How long a question to storage is waited for where there is another road. */
+export const STORAGE_ANSWER_WAIT_MS = 1_500;
+/** What is left of that wait for the question now open: whoever comes later waits for the same answer, never as long again. */
+export function storageWaitLeft(): number {
+  return askedAt && opfsStatusKnown === null ? Math.max(0, askedAt + STORAGE_ANSWER_WAIT_MS - Date.now()) : STORAGE_ANSWER_WAIT_MS;
+}
 export function opfsStatus(): Promise<OpfsStatus> {
   if (!opfsStatusCache) {
+    askedAt = Date.now();
     let unsure = false;
     let noRoot = false;
     const probe = (async (): Promise<OpfsStatus> => {
@@ -159,6 +168,7 @@ export async function opfsUsable(): Promise<boolean> {
 export function __resetOpfsStatusForTests(): void {
   opfsStatusCache = null;
   opfsStatusKnown = null;
+  askedAt = 0;
 }
 
 /** The one plain line for a window that refuses browser storage. */

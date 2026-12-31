@@ -13,6 +13,7 @@
 
 import { escapeAttr, escapeText } from '../core/dom-utils';
 import type { AppState } from '../core/state';
+import { windowKeepsNothing } from '../core/capabilities';
 import { opensToWrite, remoteAccountWorlds } from '../sync/account-worlds';
 import { signInEndedMark } from '../sync/sign-in-ended';
 import { signInEndedHtml } from '../ui/sign-in-ended-ways';
@@ -58,7 +59,7 @@ export function landingAccountWorldsHtml(state: AppState): string {
     const what = opensToWrite(r) ? 'work on it' : 'read it';
     return `
       <li><button type="button" class="atlas-landing-world${opening ? ' is-opening' : ''}" data-landing-world-id="${escapeAttr(r.id)}"
-          title="${escapeAttr(r.name)}. ${shared ? 'Shared with you. ' : ''}Open: download this world to ${what} here">
+          title="${escapeAttr(r.name)}. ${shared ? 'Shared with you. ' : ''}Open${windowKeepsNothing() ? r.public_read ? ' to read' : 's in a normal window' : `: download this world to ${what} here`}">
         <span class="material-symbols-outlined" aria-hidden="true">${opening ? 'downloading' : 'cloud'}</span>
         <span class="atlas-landing-world-name">${escapeText(r.name)}</span>
         ${shared ? '<span class="atlas-world-state-chip">shared</span>' : ''}

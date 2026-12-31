@@ -9,13 +9,14 @@ import { http, HttpResponse } from 'msw';
 import { mswServer } from '../setup';
 import { getState, patchSlice } from '../../src/core/state';
 import { setOpenLanding } from '../../src/core/open-landing';
-import { publicReadLine } from '../../src/setup/public-door';
-import { openHeldForSignIn, runOpenLink, OPEN_NOT_HERE_FULL_LINE, OPEN_NOT_HERE_LINE } from '../../src/setup/open-door';
+import { publicAskLine, publicReadLine } from '../../src/setup/public-door';
+import { openHeldForSignIn, openUnkeptWorld, runOpenLink, OPEN_NOT_HERE_FULL_LINE, OPEN_NOT_HERE_LINE } from '../../src/setup/open-door';
 
 let status = 'refused';
+let door = false;
 vi.mock('../../src/core/capabilities', async orig => ({
   ...(await orig<typeof import('../../src/core/capabilities')>()),
-  opfsStatus: async () => status, knownOpfsStatus: () => status, browserStorageDoorOpen: () => false, hasFolderMode: () => false,
+  opfsStatus: async () => status, knownOpfsStatus: () => status, browserStorageDoorOpen: () => door, hasFolderMode: () => false,
 }));
 const W = '721d154b-43f3-4cc1-b7b4-7ea2b83c401e';
 const E = '01a1b17c-0000-7000-8000-000000000001';
@@ -32,7 +33,7 @@ const keel = (isPublic: boolean) => mswServer.use(http.get('*/api/v2/world*', ()
 const signedIn = () => patchSlice('registry', { ...before, account_token: 'ow_a_x', account_username: 'wren' });
 const own = (public_read: boolean) => rows.mockResolvedValue([{ id: W, name: 'Monte Cristo', role: 'owner', public_read, keys: [] }]);
 
-beforeEach(() => { status = 'refused'; vi.clearAllMocks(); patchSlice('registry', { ...before, worlds: [], account_token: undefined }); });
+beforeEach(() => { status = 'refused'; door = false; vi.clearAllMocks(); patchSlice('registry', { ...before, worlds: [], account_token: undefined }); });
 afterEach(() => { document.querySelectorAll<HTMLButtonElement>('[data-action="not-now"]').forEach(b => b.click()); patchSlice('registry', before); });
 
 describe('one\'s own world, signed in', () => {
@@ -53,6 +54,31 @@ describe('one\'s own world, signed in', () => {
     expect(line('open-not-here')).toBe(OPEN_NOT_HERE_LINE);
     modal('open-not-here')!.querySelector<HTMLButtonElement>('[data-action="open"]')!.click();
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/#/open/${W}/elements/${E}`);
+  });
+});
+
+describe('storage that says no only after the ask', () => {
+  it('its Sign in leads to the ask of such a window, never to "cannot open here"', async () => {
+    status = 'ok'; door = true; keel(true);
+    await runOpenLink(W, toasts as never);
+    expect(line('public-ask')).toBe(publicAskLine('Monte Cristo'));
+    status = 'refused'; door = false;
+    modal('public-ask')!.querySelector<HTMLButtonElement>('[data-action="sign-in"]')!.click();
+    await vi.waitFor(() => expect(line('public-ask')).toBe(publicReadLine('Monte Cristo', false)));
+    expect(modal('public-ask')!.querySelector('[data-action="sign-in"]')).toBeNull();
+    expect(modal('open-not-here')).toBeNull();
+    expect(openHeldForSignIn()).toBeNull();
+  });
+});
+
+describe('a world of the account pressed on the first screen', () => {
+  const row = (public_read: boolean) => ({ id: W, name: 'Monte Cristo', role: 'owner', public_read, keys: [] }) as never;
+  it('public: the ask to read; another: a normal window', async () => {
+    signedIn(); keel(true);
+    await openUnkeptWorld(row(true), toasts as never);
+    expect(line('public-ask')).toBe(publicReadLine('Monte Cristo', false));
+    await openUnkeptWorld(row(false), toasts as never);
+    expect(toasts.info).toHaveBeenCalledWith('This window keeps nothing, so "Monte Cristo" cannot open here. Open Atlas in a normal window.', 12_000);
   });
 });
 
