@@ -143,11 +143,13 @@ function withMarks(pieces: Piece[], places: readonly Place[], units: readonly Te
       if (piece.of === now) piece.text = asFarIn(piece.text, Math.max(0, typed.margin + units[near.stood].margin - written[near.wrote].margin));
       const typedSign = signOf(typed) !== signOf(written[near.wrote]);
       const sign = signOf(typedSign ? typed : units[near.stood]);
-      if (typed.list === '-') { if (typedSign) piece.unit = { ...piece.unit, own: true }; return; }
+      if (typed.list === '-') { if (typedSign) piece.unit = { ...piece.unit, own: typed.mark }; return; }
       const one = stood[near.stood]?.one && !wrote[near.wrote]?.one;
-      const number = one || (near === place && typed.number === written[near.wrote].number) ? units[near.stood].number : typed.number;
+      // Nor has the editor a form for years: the points of such a list keep theirs, and a new one has the number it was given.
+      const years = near === place && stood[near.stood]?.runs === false && wrote[near.wrote]?.runs;
+      const number = one || years || (near === place && typed.number === written[near.wrote].number) ? units[near.stood].number : typed.number;
       if (piece.unit.number !== number || signOf(piece.unit) !== sign) piece.text = withMark(piece.text, piece.unit, `${number}${sign}`);
-      piece.unit = { ...piece.unit, mark: `${number}${sign}`, number, own: true };
+      piece.unit = { ...piece.unit, mark: `${number}${sign}`, number, own: `${number}${sign}` };
     });
     from = to;
   }

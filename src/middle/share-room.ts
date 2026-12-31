@@ -46,7 +46,7 @@ import {
 } from '../core/sharing';
 import { saysSame } from '../core/page-text';
 import { sayQuietly } from '../ui/say-quietly';
-import { asClosed, blocksRound, isNews, learnWritten, meetPage, nowFrom, openText, withOpen, type MetText, type OpenText } from './share-open-text';
+import { asClosed, blocksRound, isNews, learnWritten, leftAs, meetPage, nowFrom, openText, withOpen, type MetText, type OpenText } from './share-open-text';
 import { addPageContents } from './share-page-contents';
 import { renderBlockView, renderPayloadPage, populatedCardFields, setBuilderCharts } from './share-page-render';
 import { mountAgentMarkSlot } from './element-agent-mark';
@@ -67,6 +67,7 @@ import { ToastManager } from '../ui/toast-manager';
 import { showProblem } from '../ui/problem-fixes';
 import type { JSONContent } from '@tiptap/core';
 import type { ShareEditorHandle } from './share-editor';
+import type { CaretPlace } from './prose-caret';
 import { makeEditableTitle, type EditableTitleHandle } from './editable-title';
 import { makeDrillInPrefix } from '../ui/drill-in';
 import { onLeaveWorld } from '../core/leave-flush';
@@ -135,8 +136,9 @@ interface OpenHeading {
 }
 
 /**
- * A text that was left and could not be written, by its page: it is open again, as it was typed, when somebody comes
- * back to the page, whatever else was open meanwhile. For as long as Atlas is.
+ * A text that was left and could not be written, by its page: as it was typed, with the page it was typed on, so what
+ * somebody else wrote meanwhile is told from it. It is open again when somebody comes back to the page, whatever else
+ * was open in between. For as long as Atlas is.
  */
 const unwritten = new Map<string, { at: OpenText; markdown: string; json: JSONContent }>();
 
@@ -452,7 +454,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    */
   let proseBaseline: string | null = null;
   /** Draw the open text block's editor from a block, its undo begun anew; the caret goes to `caret`, or null leaves the focus. */
-  let showProse: ((shown: ProseBlock, caret?: number | null) => void) | null = null;
+  let showProse: ((shown: ProseBlock, caret?: CaretPlace | null) => void) | null = null;
 
   /** Debounce window matches inline field edits (registry pref, default 1s). */
   function getSaveDebounceMs(): number {
@@ -507,6 +509,9 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     return saved;
   }
 
+  /** Texts that were left or given up: a save of one still on its way writes nothing, what was typed last is written by another. */
+  const overtaken = new WeakSet<OpenText>();
+
   /** The editor of the open text, while it is on the screen. */
   const editorOf = (at: OpenText): ShareEditorHandle | null => (text === at ? proseMount : null);
 
@@ -524,14 +529,18 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    * Save the open text, put together with what somebody else changed in the page since it was opened or last written.
    * While a word is composed or a menu is open what they changed waits, and so does the save; but as the page is left
    * (`leaving`) or the text closed (`closing`) it is written at once, and the editor alone goes without what they changed.
+   * With no editor on the screen any more, what is typed stays what it was, and the page it was typed on with it.
    */
-  async function saveText(at: OpenText, snap: { markdown: string; json: JSONContent | null }, last: '' | 'leaving' | 'closing' = ''): Promise<boolean> {
+  async function saveText(typed: OpenText, snap: { markdown: string; json: JSONContent | null }, last: '' | 'leaving' | 'closing' = ''): Promise<boolean> {
     let written = snap.markdown;
     let [both, waits] = [false, false];
+    let at = typed;
     const madeFrom = at.bases;
     let apart = false;
-    const saved = await editBlocks(at.pageId, (_, now) => {
-      const editor = editorOf(at);
+    const saved = await editBlocks(typed.pageId, (_, now) => {
+      if (overtaken.has(typed)) return null;
+      const editor = editorOf(typed);
+      if (!editor) at = leftAs(typed);
       if (editor) written = editor.getMarkdown();
       const elements = getState().data.elements;
       const met = meetPage(at, now, written, elements);
@@ -542,6 +551,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
         // The editor is still made from mine: what was put together comes to it as theirs, once it can.
         const own = withOpen(at, met.base, met.mine, null);
         const blocks = withOpen(at, met.base, met.text, null);
+        at.typedOn = madeFrom;
         at.bases = [{ story: compilePageStory(own, resolveName), blocks: own }];
         if (both) bothAt = at.blockId;
         return last === 'closing' ? asClosed(at, now, blocks, compilePageStory(blocks, resolveName), elements) : blocks;
@@ -557,9 +567,10 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       return blocks;
     });
     if (waits) { if (text === at) scheduleProseSave({ markdown: written, json: snap.json ?? { type: 'doc' } }, BUSY_MS); return false; }
+    at.typedOn = null;
     if (saved) at.bases = at.bases.slice(-1);
     else if (apart) at.bases = madeFrom;
-    if (saved && text === at) proseBaseline = written;
+    if (saved && text === at) { proseBaseline = written; discardOf()?.remove(); }
     if (saved && both) sayBoth(at.pageId);
     return saved;
   }
@@ -624,6 +635,25 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     return writeHeading(at, made);
   }
 
+  const discardOf = (): HTMLElement | null => blocksHost?.querySelector<HTMLElement>('.is-editing .atlas-share-block-discard') ?? null;
+
+  /** Beside Done, once the open text could not be written: a way to give it up, asked once. */
+  function offerDiscard(pageId: string): void {
+    const row = blocksHost?.querySelector<HTMLElement>('.is-editing .atlas-share-block-edit-actions');
+    if (!text || !row || discardOf()) return;
+    const discard = document.createElement('button');
+    discard.type = 'button';
+    discard.className = 'atlas-btn-ghost atlas-share-block-discard';
+    discard.textContent = 'Discard what you typed';
+    discard.addEventListener('click', () => {
+      if (!text || !window.confirm('Discard what you typed since this text was last saved? It cannot be brought back.')) return;
+      overtaken.add(text);
+      teardownEditSession();
+      renderBlocks(pageId);
+    });
+    row.prepend(discard);
+  }
+
   /** The commit that is on its way. */
   let committing: Promise<boolean> | null = null;
 
@@ -644,7 +674,10 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     // The freshest content, even if no transaction fired since the last
     // debounce reset, and what is typed while it is written; a block nobody typed in is not written.
     while (text === at && captureProse()) {
-      if (!await flushProseSave('closing')) return false;
+      if (!await flushProseSave('closing')) {
+        if (at && text === at) offerDiscard(at.pageId);
+        return false;
+      }
       closed = true;
     }
     // Another page was chosen meanwhile, and that closed it.
@@ -681,8 +714,9 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   function flushAndTeardown(pageId: string | null): void {
     if (pageId && pageId !== 'list') {
       if (text && proseMount && (captureProse() || text.lines.length)) {
-        const left = { at: text, markdown: proseMount.getMarkdown(), json: proseMount.getJson() };
-        void saveText(text, left, 'closing').then(saved => {
+        const left = { at: leftAs(text), markdown: proseMount.getMarkdown(), json: proseMount.getJson() };
+        overtaken.add(text);
+        void saveText(left.at, left, 'closing').then(saved => {
           if (saved) return;
           unwritten.set(pageId, left);
           // Somebody who came back before this was known finds it now.
@@ -697,7 +731,14 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   function openUnwritten(pageId: string): void {
     const left = unwritten.get(pageId);
     const page = elOf(pageId);
-    if (!left || !page || previewMode || viewOnly) return;
+    if (left && page && viewOnly) {
+      toasts.show('What you typed on this page was not saved, and this world is view-only now.', 'info', 0, {
+        actions: [{ label: 'Copy the text', run: () => { navigator.clipboard.writeText(left.markdown).catch(() => toasts.error('The text could not be copied.')); } }],
+        dedupeKey: `unwritten-${pageId}`,
+      });
+      return;
+    }
+    if (!left || !page || previewMode) return;
     if (blocksHere(page).some(b => b.id === left.at.blockId && b.kind === 'prose')) {
       editingBlockId = left.at.blockId;
       renderBlocks(pageId);
@@ -991,6 +1032,9 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
         showProse({ ...block, markdown: left.markdown, richtextJson: left.json });
         proseBaseline = null;
         scheduleProseSave(left);
+        offerDiscard(pageId);
+        // The page as it is by now is met like any change that comes down.
+        void meet(text);
         return;
       }
       showProse(now ?? block);
@@ -2800,6 +2844,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     // plain text, included ones chip/link.
     if (previewMode) {
       root.appendChild(addPageContents(renderPayloadPage(buildPagePayload(page, getState().data.elements, pageCharts))));
+      if (viewOnly) openUnwritten(pageId);
       return;
     }
 

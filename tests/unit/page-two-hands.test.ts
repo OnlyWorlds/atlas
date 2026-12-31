@@ -33,6 +33,14 @@ describe('a number that says something itself', () => {
     expect(both(was, now, p => p.typeAfter('Magna', ' mine'))).toEqual([now.replace('Magna', 'Magna mine'), false]);
     expect(both(was, now, p => p.replace('1215', '1217'))).toEqual([now.replace('1216. Magna', '1216. Magna\n1217. Magna'), true]);
   });
+  it('and years they make of a list I add a point to stand, my point with the number it was given', () => {
+    const more = '1066. Hastings\n2. Stamford\n1215. Magna\n1348. Plague';
+    expect(both(PLAIN, YEARS, p => p.caretAfter('Hastings').enter().type('Stamford'))).toEqual([more, false]);
+    const p = open(PLAIN);
+    p.theyWrite(YEARS).save();
+    p.typeAfter('Magna', ' Carta').save();
+    expect(p.story).toBe(YEARS.replace('Magna', 'Magna Carta'));
+  });
   it('and two of one year are no list that runs on', () => {
     expect(both('958. a\n958. b\n\nEnd', '958. a\n959. b\n\nEnd', p => p.typeAfter('End', ' mine'))).toEqual(['958. a\n959. b\n\nEnd mine', false]);
     expect(both('1. a\n1. b\n\nEnd', '1. a\n2. b\n\nEnd', p => p.typeAfter('End', ' mine'))).toEqual(['1. a\n1. b\n\nEnd mine', false]);
@@ -66,6 +74,14 @@ describe('code and a comment with an empty line in them are one, whatever stands
   it('in a text', () => {
     expect(both(text(CODE), text(CODE.replace('b', 'b theirs')), p => p.typeAfter('a\n\nb', ' mine'))).toEqual([text(`${CODE.replace('b', 'b theirs')}\n\n${CODE.replace('b', 'b mine')}`), true]);
     expect(both(text(CODE), 'Before\n\nAfter.\n\n## Then', p => p.typeAfter('a\n\nb', ' mine'))).toEqual([text(CODE.replace('b', 'b mine')), false]);
+    for (const tag of ['pre', 'script']) {
+      const raw = `<${tag}>\na\n\nb\n</${tag}>`;
+      const [, said] = both(text(raw), text(raw.replace('b\n', 'b theirs\n')), p => p.typeAfter('a\n\nb', ' mine'));
+      expect([tag, said]).toEqual([tag, true]);
+      const stays = page!.story;
+      expect(stays.split(tag === 'pre' ? /<\/pre>|\n```(?=\n)/ : '</script>').length, stays).toBeGreaterThanOrEqual(3);
+      expect(both(text(raw), 'Before\n\nAfter.\n\n## Then', p => p.typeAfter('a', ' mine'))[0]).toMatch(/^Before\n\n(?:<script>|```)\na mine\n\nb\n+(?:<\/script>|```)\n\nAfter/);
+    }
     const comment = '<!-- a\n\n- b\n\nc -->';
     expect(both(text(comment), 'Before\n\nAfter.\n\n## Then', p => p.typeAfter('<!-- a', ' mine'))).toEqual([text(comment.replace('a', 'a mine')), false]);
     expect(both(text(comment), text(comment.replace('c', 'c theirs')), p => p.typeAfter('<!-- a', ' mine'))).toEqual([text(`${comment.replace('c', 'c theirs')}\n\n${comment.replace('a', 'a mine')}`), true]);
@@ -158,6 +174,27 @@ it('words the editor writes otherwise, changed by both, with a new line after mi
   }
 });
 
+describe('where the editor is drawn anew the caret is among the same letters', () => {
+  /** The caret after `words`, the page theirs then: what stands before it in its line. */
+  const before = (text: string, their: string, words: string): string => {
+    const p = open(text);
+    p.caretAfter(words).theyWrite(their).save();
+    expect(p.redrawn).toBe(1);
+    const { $from } = p.editor.state.selection;
+    return $from.parent.textBetween(0, $from.parentOffset, '', ' ').split('\n').pop()!;
+  };
+  const LIST = 'One.\n\n1. Hastings, lost.\n2. Magna\n3. Plague\n\nThe end.';
+  const theirs = LIST.replace('1.', '1066.').replace('2.', '1215.').replace('3.', '1348.');
+  it('in a list that stands as typed now, at a line\'s end, and beside it', () => {
+    expect(before(LIST, theirs, 'Mag')).toBe('1215. Mag');
+    expect(before(LIST, theirs, 'lost.')).toBe('1066. Hastings, lost.');
+    expect(before(LIST, theirs, 'The e')).toBe('The e');
+  });
+  it('at the end of the line before, where its own is gone', () => {
+    expect(before(LIST, theirs.replace('\n1215. Magna', ''), 'Mag')).toBe('1066. Hastings, lost.');
+  });
+});
+
 describe('undo and redo take back only what was typed here', () => {
   const TEXT = 'One line.\n\nThe end.';
   /** They write while I type; then undo, again and again, and redo: their word stands in the editor and in the file. */
@@ -177,6 +214,23 @@ describe('undo and redo take back only what was typed here', () => {
     stands(TEXT, 'One line.\n\nTHEIRS.\n\nThe end.', p => p.typeAfter('One line.', ' more').enter().type('Mine'));
     stands('- one\n- two\n\nEnd', '- one\n- THEIRS\n- two\n\nEnd', p => p.caretAfter('one').enter().type('mine'));
     stands('- one\n- two', '- one\n    - THEIRS\n- two', p => p.caretAfter('one').enter().type('mine'));
+  });
+  it('and in a long sitting what one typed last is always taken back, though the history drops its oldest steps', () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `w${i}x line here.`);
+    const p = open(lines.join('\n\n'));
+    for (let i = 0; i < 110; i++) p.typeAfter(`w${(i * 7) % 39}x`, 'Q');
+    p.caretAfter('w39x line here.').enter().type('Mine');
+    p.theyWrite([...lines, 'THEIRS.'].join('\n\n')).save();
+    for (let i = 0; i < 60; i++) {
+      p.typeAfter(`w${(i * 7) % 39}x`, 'Z');
+      const typed = p.says();
+      p.editor.commands.undo();
+      expect(p.says(), `step ${i}`).not.toBe(typed);
+      p.editor.commands.redo();
+      expect(p.says(), `step ${i}`).toBe(typed);
+    }
+    for (let i = 0; i < 200; i++) p.editor.commands.undo();
+    expect(p.says()).toContain('THEIRS.');
   });
   it('and what was typed after that is taken back still', () => {
     const p = open(TEXT);

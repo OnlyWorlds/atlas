@@ -14051,6 +14051,7 @@ a.atlas-share-map-pin { cursor: pointer; }
 
 .atlas-share-block-edit-actions {
   display: flex;
+  gap: 8px;
   justify-content: flex-end;
   margin-top: 4px;
 }

@@ -3,8 +3,9 @@
  * may change the page: what the tests of a page two people write have in common.
  */
 import { mountWorkspaceEditor, type WorkspaceEditorHandle } from '../../src/middle/writing-workspace-editor';
+import { caretPlace, putCaret, type CaretPlace } from '../../src/middle/prose-caret';
 import { takeEdits, writtenBy } from '../../src/middle/prose-take';
-import { learnWritten, meetPage, nowFrom, openText, withOpen, type OpenText } from '../../src/middle/share-open-text';
+import { learnWritten, leftAs, meetPage, nowFrom, openText, withOpen, type OpenText } from '../../src/middle/share-open-text';
 import { compilePageStory, type PageBlock } from '../../src/core/sharing';
 import type { Element } from '../../src/core/types';
 
@@ -15,6 +16,8 @@ export class OpenPage {
   story: string;
   /** How often the editor was drawn anew. */
   redrawn = 0;
+  /** Where the caret was before the last of these, and where it is after it. */
+  caret: [CaretPlace, CaretPlace] | null = null;
 
   constructor(text: string) {
     this.story = text;
@@ -24,12 +27,12 @@ export class OpenPage {
   }
 
   private page(): Element { return { id: 'pg', type: 'narrative', subtype: 'page', name: 'P', story: this.story } as unknown as Element; }
-  private mount(text: string): void {
+  private mount(text: string, json: unknown = null): void {
     this.handle?.destroy();
     document.body.replaceChildren();
     const target = document.createElement('div');
     document.body.appendChild(target);
-    this.handle = mountWorkspaceEditor({ target, initialMarkdown: text, initialJson: null, onUpdate: () => {} } as never);
+    this.handle = mountWorkspaceEditor({ target, initialMarkdown: text, initialJson: json, onUpdate: () => {} } as never);
   }
   private learn(stands: string): void { learnWritten(this.at, stands, this.says(), md => writtenBy(this.editor, md)); }
 
@@ -65,12 +68,36 @@ export class OpenPage {
 
   /** Somebody else's page comes down. */
   theyWrite(story: string): this { this.story = story; return this; }
+  /**
+   * The page is left, and the write of it is refused after the file was `read`; somebody else's `story` comes down, and
+   * one comes back: the text is open again and meets the page. Whether both are said to be there then.
+   */
+  leaveAndComeBack(read: string, story: string): boolean {
+    const [left, typed] = [leftAs(this.at), this.says()];
+    this.story = read;
+    // The write that fails puts the two together, with no editor to take what is theirs.
+    const lost = leftAs(left);
+    const met = meetPage(lost, this.page(), typed, []);
+    if (met.merged) nowFrom(lost, met);
+    this.story = story;
+    this.at = left;
+    const json = this.editor.getJSON();
+    this.handle.destroy();
+    this.mount(typed, json);
+    return this.save();
+  }
   /** A save of the open text; whether both texts are said to be there. */
   save(): boolean {
     const met = meetPage(this.at, this.page(), this.says(), []);
     if (met.merged) {
       nowFrom(this.at, met);
-      if (met.merged.edits.length > 0 && !takeEdits(this.editor, met.merged.edits, met.text)) { this.redrawn++; this.mount(met.text); }
+      if (met.merged.edits.length > 0 && !takeEdits(this.editor, met.merged.edits, met.text)) {
+        this.redrawn++;
+        const was = caretPlace(this.editor);
+        this.mount(met.text);
+        putCaret(this.editor, was);
+        this.caret = [was, caretPlace(this.editor)];
+      }
     }
     this.learn(met.text);
     const blocks = withOpen(this.at, met.base, met.text, null);

@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mountShareRoom, BOTH_TEXTS } from '../../src/middle/share-room';
 import { setActiveStore } from '../../src/core/active-store';
-import { patchSlice } from '../../src/core/state';
+import { getState, patchSlice } from '../../src/core/state';
 import { flushBeforeLeavingWorld } from '../../src/core/leave-flush';
 import { defaultRegistry } from '../../src/core/types';
 import { pageBlocksPatch, type PageBlock } from '../../src/core/sharing';
@@ -391,6 +391,84 @@ describe('a page open while somebody else changes it', () => {
       store.updateElementWith = async () => { throw new Error('disk full'); };
       return () => { store.updateElementWith = write; };
     };
+    /** The write fails after the file was read, as a full disk does. */
+    const refuseLate = (): (() => void) => {
+      const write = store.updateElementWith.bind(store);
+      store.updateElementWith = async (id, mutate) => { mutate(structuredClone((await store.getElement(id))!)); throw new Error('disk full'); };
+      return () => { store.updateElementWith = write; };
+    };
+    const goTo = async (hash: string): Promise<void> => { window.location.hash = hash; await settle(); };
+    for (const how of ['a menu is open', 'the file is ahead of the list', 'it was met first']) it(`left when theirs had come and ${how}: theirs stays, and mine`, async () => {
+      await openBlock('The mists.');
+      editor.type('The mists.\n\nMine.');
+      const theirs = START.replace('The mists.', 'The mists, theirs.\n\nTheirs.');
+      const again = refuseLate();
+      if (how === 'the file is ahead of the list') await store.updateElement(pageId, { story: theirs } as Partial<Element>);
+      else { editor.busy = how === 'a menu is open'; await comesDown(theirs); }
+      await goTo(`#/w/${WID}/share`);
+      editor.busy = false;
+      again();
+      await list();
+      await goTo(`#/w/${WID}/share/${pageId}`);
+      await settle();
+      expect(editor.text).toContain('Theirs.');
+      await done();
+      expect(await story()).toBe(START.replace('The mists.', 'The mists, theirs.\n\nTheirs.\n\nMine.'));
+    });
+    it('and left while Done writes it, more typed meanwhile: once, and theirs with it', async () => {
+      await openBlock('The mists.');
+      editor.type('The mists, mine.');
+      await store.updateElement(pageId, { story: START.replace('The end.', 'The end.\n\nTheirs.').replace('The mists.', 'The mists.\n\nTheirs too.') } as Partial<Element>);
+      // The file is slow to be read: the page is left before Done's save gets to it.
+      const write = store.updateElementWith.bind(store);
+      store.updateElementWith = async (id, mutate) => { await new Promise(r => setTimeout(r, 60)); return write(id, mutate); };
+      host.querySelector<HTMLElement>('.is-editing .atlas-share-block-done')!.click();
+      await new Promise(r => setTimeout(r, 2));
+      editor.type('The mists, mine, late.');
+      await goTo(`#/w/${WID}/share`);
+      await new Promise(r => setTimeout(r, 150));
+      await settle();
+      expect(await story()).toBe(START.replace('The end.', 'The end.\n\nTheirs.').replace('The mists.', 'The mists, mine, late.\n\nTheirs too.'));
+    });
+    it('can be given up, asked once', async () => {
+      await openBlock('The mists.');
+      const again = refuse();
+      editor.type('The mists, mine.');
+      expect(host.querySelector('.atlas-share-block-discard')).toBeNull();
+      await done();
+      const asked = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      host.querySelector<HTMLElement>('.atlas-share-block-discard')!.click();
+      expect(rows()[1]).toBe('open');
+      asked.mockReturnValue(true);
+      host.querySelector<HTMLElement>('.atlas-share-block-discard')!.click();
+      await settle();
+      again();
+      expect([asked.mock.calls.length, rows()[1], await story()]).toEqual([2, 'The mists.', START]);
+      asked.mockRestore();
+      await goTo(`#/w/${WID}/share`);
+      await goTo(`#/w/${WID}/share/${pageId}`);
+      expect(rows()[1]).toBe('The mists.');
+    });
+    it('in a world that is view-only by the time one comes back, can be copied', async () => {
+      await openBlock('The mists.');
+      const again = refuse();
+      editor.type('The mists, mine.');
+      await goTo(`#/w/${WID}/share`);
+      again();
+      unmount();
+      const { registry } = getState();
+      patchSlice('registry', { ...registry, worlds: registry.worlds.map(w => ({ ...w, api: { read_only: true } })) } as never);
+      window.location.hash = `#/w/${WID}/share/${pageId}`;
+      unmount = mountShareRoom(host, toasts as unknown as ToastManager);
+      await settle();
+      const [sentence, , , more] = toasts.show.mock.calls.pop()!;
+      expect(sentence).toBe('What you typed on this page was not saved, and this world is view-only now.');
+      const copied = vi.fn(async () => {});
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: copied } });
+      more.actions[0].run();
+      vi.unstubAllGlobals();
+      expect(copied).toHaveBeenCalledWith('The mists, mine.');
+    });
     it('at Done stays open with what was typed in it, and the next Done writes it', async () => {
       await openBlock('The mists.');
       const again = refuse();

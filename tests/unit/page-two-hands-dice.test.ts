@@ -54,7 +54,7 @@ class Dice {
     return this.pick([
       () => `${this.word()} ${this.word()}`, () => `${this.word()} ${this.word()} ${this.word()}`, () => `__${this.word()}__ *${this.word()}*`, () => `## ${this.word()}`, () => `${this.word()} ${this.word()}\n---`, () => '***',
       () => this.list(2, () => '-', gap), () => this.list(2, () => '*', gap), () => this.list(2, i => `${i + 1}.`, gap), () => this.list(1, i => `${i + 1})`, gap), () => this.list(1, i => `${i + 3}.`, gap), () => this.list(0, () => '1.', '\n'),
-      () => this.years(), () => this.years(), () => this.code(), () => this.code(), () => this.quote(), () => `<!-- ${this.word()}\n\n${this.word()} -->`, () => `<!-- ${this.word()}\n\n\`\`\`\n${this.word()} -->`,
+      () => this.years(), () => this.years(), () => this.code(), () => this.code(), () => this.quote(), () => `<!-- ${this.word()}\n\n${this.word()} -->`, () => `<script>\n${this.word()}\n\n${this.word()}\n</script>`, () => `<!-- ${this.word()}\n\n\`\`\`\n${this.word()} -->`,
       () => `${this.row()}\n|---|:-:|\n${this.row()}\n${this.row()}`, () => `[${this.word()}]: https://a.test/x "${this.word()}"`, () => `${this.word()}\n- ${this.word()}\n- ${this.word()}`, () => `${this.word()}\n${this.code()}\n${this.word()}`,
       // Right under a list's last point, with no empty line between.
       () => `${this.list(2, () => '-', '\n')}\n${this.word()} ${this.word()}`, () => `${this.list(1, i => `${i + 1}.`, '\n')}\n${this.word()}`,
@@ -198,8 +198,10 @@ it('of two, no word is lost, nothing is left open, what stands twice is said, an
         // Each point with a number they gave it: one of its words has it still, whatever I did to the others.
         const dated = datesOf(p.story).flat();
         const dates = datesOf(their.story).filter(point => point.length > 0 && !point.some(d => dated.includes(d)));
-        p.theyWrite(their.story);
-        const twice = p.save();
+        // Now and then the page is left first, and the write refused; the file had theirs by then, or not yet.
+        const leaves = dice.roll(4) === 0;
+        if (leaves) log.push('-- left, refused, and back');
+        const twice = leaves ? p.leaveAndComeBack(dice.roll(2) ? their.story : p.story, their.story) : p.theyWrite(their.story).save();
         both ||= twice;
         const once = p.story;
         p.save();
@@ -210,6 +212,12 @@ it('of two, no word is lost, nothing is left open, what stands twice is said, an
         counts.met++;
         if (twice) counts.both++;
         if (p.redrawn > drawn) counts.redrawn++;
+        if (p.redrawn > drawn) {
+          // Among the same letters, where their line is still there.
+          const [was, is] = p.caret!;
+          const [line, now] = [was.lines[was.line], is.lines[is.line]];
+          if (line && is.lines.includes(line)) expect([now, is.before], `run ${run}\n${log.join('\n')}\n-- the caret\n${p.says()}`).toEqual([line, was.before]);
+        }
         drawn = p.redrawn;
         expect(dates.filter(point => !point.some(d => datesOf(p.story).flat().includes(d) || gone.has(d.split(' ').pop()!))), `run ${run}\n${log.join('\n')}\n-- met\n${p.story}`).toEqual([]);
         log.push(`-- met${twice ? ', both' : ''}\n${p.story}\n-- editor\n${p.says()}`);

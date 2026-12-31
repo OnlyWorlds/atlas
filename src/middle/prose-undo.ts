@@ -10,8 +10,11 @@ import { Extension } from '@tiptap/core';
 import { closeHistory, isHistoryTransaction, redo, redoDepth, undo, undoDepth } from '@tiptap/pm/history';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 
-/** How many of the oldest of what can be undone, and of what can be redone, stay as they are. */
-interface Ends { undo: number; redo: number }
+/**
+ * How many of the oldest of what can be undone, and of what can be redone, stay as they are; `steps` is how many could
+ * be undone before the last change, `typed` whether that one was a step of one's own.
+ */
+interface Ends { undo: number; redo: number; steps: number; typed: boolean }
 const key = new PluginKey<Ends>('atlasUndoEnds');
 
 const historyOf = (state: EditorState): Plugin | undefined => state.plugins.find(p => (p as unknown as { key: string }).key.startsWith('history$'));
@@ -55,15 +58,24 @@ function endOf(state: EditorState, places: Places, back: typeof undo, depth: (st
   return end;
 }
 
+/** The ends as they are at a state: past a length the history drops its oldest steps, and those that stay as they are are the oldest. */
+function endsAt(state: EditorState): Ends | undefined {
+  const ends = key.getState(state);
+  if (!ends) return undefined;
+  const steps = undoDepth(state) as number;
+  const dropped = ends.typed && steps < ends.steps ? ends.steps + 1 - steps : 0;
+  return { undo: Math.min(steps, Math.max(0, ends.undo - dropped)), redo: Math.min(redoDepth(state) as number, ends.redo), steps, typed: false };
+}
+
 /** `tr` brings in what somebody else wrote: it is no step of one's own, and undo and redo end before they would touch it. */
 export function bringsTheirs(state: EditorState, tr: Transaction): Transaction {
   // What is typed next is a step of its own, not one with what was typed before.
   closeHistory(tr.setMeta('addToHistory', false));
-  const [history, ends] = [historyOf(state), key.getState(state)];
+  const [history, ends] = [historyOf(state), endsAt(state)];
   if (!history || !ends) return tr;
   const bare = state.reconfigure({ plugins: [history] }).apply(tr);
   const places = putIn(tr);
-  return tr.setMeta(key, { undo: endOf(bare, places, undo, undoDepth, ends.undo), redo: endOf(bare, places, redo, redoDepth, ends.redo) });
+  return tr.setMeta(key, { ...ends, undo: endOf(bare, places, undo, undoDepth, ends.undo), redo: endOf(bare, places, redo, redoDepth, ends.redo) });
 }
 
 export const UndoEnds = Extension.create({
@@ -71,14 +83,12 @@ export const UndoEnds = Extension.create({
   addProseMirrorPlugins: () => [new Plugin<Ends>({
     key,
     state: {
-      init: () => ({ undo: 0, redo: 0 }),
-      apply: (tr, ends, before) => (tr.getMeta(key) as Ends | undefined)
-        // With nothing left to take back, what comes next is all one's own.
-        ?? (ends.undo + ends.redo === 0 ? ends : { undo: undoDepth(before) === 0 ? 0 : ends.undo, redo: redoDepth(before) === 0 ? 0 : ends.redo }),
+      init: () => ({ undo: 0, redo: 0, steps: 0, typed: false }),
+      apply: (tr, _, before) => (tr.getMeta(key) as Ends | undefined) ?? { ...endsAt(before)!, typed: tr.docChanged && !isHistoryTransaction(tr) },
     },
     filterTransaction: (tr, state) => {
       if (!isHistoryTransaction(tr)) return true;
-      const ends = key.getState(state)!;
+      const ends = endsAt(state)!;
       const { redo: again } = tr.getMeta(historyOf(state)!.spec.key!) as { redo: boolean };
       return again ? redoDepth(state) > ends.redo : undoDepth(state) > ends.undo;
     },

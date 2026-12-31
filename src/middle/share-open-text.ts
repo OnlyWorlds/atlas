@@ -19,6 +19,8 @@ export interface OpenText {
   first: TextBase;
   /** The page it was made from; and one a save is on its way with, which the file may or may not have. */
   bases: TextBase[];
+  /** While a save is on its way that put theirs in the file and not in the editor: the page the typed text was made from. */
+  typedOn: TextBase[] | null;
   /** How its editor writes what stands in it (`learnWritten`). */
   wording: Wording | null;
   /** What the editor was seen to write of a part of it. */
@@ -34,7 +36,7 @@ const isOpen = (at: OpenText) => (b: PageBlock): b is ProseBlock => b.id === at.
 
 export function openText(page: Element, blocks: PageBlock[], blockId: string): OpenText {
   const base = { story: storyOf(page), blocks };
-  return { pageId: page.id, blockId, first: base, bases: [base], wording: null, forms: new Map(), lines: [], aside: new Map() };
+  return { pageId: page.id, blockId, first: base, bases: [base], typedOn: null, wording: null, forms: new Map(), lines: [], aside: new Map() };
 }
 
 /** The blocks as they stand round the open text. */
@@ -88,6 +90,9 @@ function laidRound(at: OpenText, now: Element, base: TextBase, { stood, marked }
   const open = own(stood);
   return there.has(at.blockId) ? read.map(b => (isOpen(at)(b) ? open : b)) : [...read, open];
 }
+
+/** The open text with the page it was typed on, apart from what that one meets from here on: what is kept of one that was left. */
+export const leftAs = (at: OpenText): OpenText => ({ ...at, bases: (at.typedOn ?? at.bases).slice(), typedOn: null, lines: at.lines.slice(), aside: new Map(at.aside) });
 
 /** What was met is what the open text is made from now. */
 export function nowFrom(at: OpenText, met: MetText): void {

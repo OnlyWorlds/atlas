@@ -2,7 +2,7 @@
  * What two people write in, of a text (`page-merge.ts`): its paragraphs, and in a list its points, each with whatever is
  * indented under it. Pure, a fixed number of passes over the lines.
  *
- * Code between fences and an HTML comment are one from their first line to their last, whatever stands in them; they, a
+ * Code between fences, an HTML comment, `<pre>` and `<script>` are one from their first line to their last, whatever stands in them; they, a
  * quote, a heading and a rule are each one of their own, with an empty line beside them or none. A fence or a comment
  * that is never closed is read as any other line.
  *
@@ -22,8 +22,8 @@ export interface TextUnit extends Paragraph {
   /** It begins right under a paragraph's last line too; nothing goes on in it on the line after its last. */
   opens: boolean;
   ends: boolean;
-  /** Its number says something itself, and is in `says`. */
-  own?: boolean;
+  /** Its number says something itself: the mark it counts as, which is in `says`. */
+  own?: string;
 }
 
 const MARK = /^( {0,3})([-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
@@ -31,6 +31,8 @@ const MARK = /^( {0,3})([-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
 const FENCE = /^ {0,3}(?:(`{3,})[^`]*$|(~{3,}))/;
 const SHUT = /^ {0,3}(`{3,}|~{3,})$/;
 const COMMENT = /^ {0,3}<!--/;
+/** What stands in these has empty lines of its own too; it ends with their closing tag. */
+const RAW = /^ {0,3}<(pre|script|style|textarea)(?=[\s>]|$)/i;
 /** A line that begins a block of its own, wherever it stands. */
 const OTHER = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|<!--|`{3,}[^`]*$|~{3,})/;
 const isRule = (line: string): boolean => '-*_'.includes(line[line.length - 1]) && /^ {0,3}[-*_]/.test(line) && /^(?:-{3,}|\*{3,}|_{3,})$/.test(line.replace(/[ \t]/g, ''));
@@ -108,7 +110,7 @@ export function unitsOf(text: string): TextUnit[] {
     const sign = line.trimStart()[0];
     const special = '-*+_0123456789`~<>#='.includes(sign);
     // Code and a comment go to their last line.
-    const shut = sign === '`' || sign === '~' ? shuts.fence(line, end) : sign === '<' && COMMENT.test(line) ? shuts.comment(text.indexOf('<!--', from)) : -1;
+    const shut = sign === '`' || sign === '~' ? shuts.fence(line, end) : sign === '<' ? (COMMENT.test(line) ? shuts.comment(text.indexOf('<!--', from)) : shuts.raw(RAW.exec(line)?.[1].toLowerCase(), from)) : -1;
     if (shut >= 0) {
       begin(from, line, null, true, true);
       while (at <= shut) {
@@ -136,11 +138,14 @@ export function unitsOf(text: string): TextUnit[] {
 }
 
 /** Where code and comments end, looked for once in all: past the last sign of an end nothing is searched. */
-function shutsIn(text: string): { fence: (line: string, end: number) => number; comment: (from: number) => number } {
+function shutsIn(text: string): { fence: (line: string, end: number) => number; comment: (from: number) => number; raw: (tag: string | undefined, from: number) => number } {
   /** The lines that can be code's last, by their sign: where each ends, and the longest from there on. */
   let found: Record<string, { ends: number[]; long: number[]; most: number[] }> | null = null;
   /** The next end of a comment; -1: there is none any more. */
   let comment = 0;
+  /** The same of each tag. */
+  const raw = new Map<string, number>();
+  const endOfLine = (at: number): number => { const end = text.indexOf('\n', at); return end < 0 ? text.length : end; };
   return {
     fence: (line, end) => {
       const first = FENCE.exec(line);
@@ -168,8 +173,17 @@ function shutsIn(text: string): { fence: (line: string, end: number) => number; 
       // "<!-->" is one whole.
       if (comment >= 0 && comment < from + 2) comment = text.indexOf('-->', from + 2);
       if (comment < 0) return -1;
-      const end = text.indexOf('\n', comment);
-      return end < 0 ? text.length : end;
+      return endOfLine(comment);
+    },
+    raw: (tag, from) => {
+      if (!tag) return -1;
+      let at = raw.get(tag) ?? 0;
+      if (at >= 0 && at <= from) {
+        const shut = new RegExp(`</${tag}>`, 'gi');
+        shut.lastIndex = from;
+        raw.set(tag, at = shut.exec(text)?.index ?? -1);
+      }
+      return at < 0 ? -1 : endOfLine(at);
     },
   };
 }

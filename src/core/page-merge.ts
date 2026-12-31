@@ -153,6 +153,8 @@ function numbersSaid(was: readonly TextUnit[], others: readonly (readonly TextUn
   const top = (list: List): List => { let at = list; while (over.has(at)) at = over.get(at)!; if (at !== list) over.set(list, at); return at; };
   const saying = new Set<List>();
   const begun = new Map<number, number>();
+  /** In a list that ran on and does still, the marks its points had: a number a new point shifted is no change. */
+  const had = texts.map(() => new Map<number, string>());
   others.forEach((units, k) => {
     const fate = fateOf(was, units, idOf);
     was.forEach((unit, i) => {
@@ -161,6 +163,7 @@ function numbersSaid(was: readonly TextUnit[], others: readonly (readonly TextUn
       if (!a || !b) return;
       const [x, y] = [top(a), top(b)];
       if (x !== y) over.set(y, x);
+      if (a.runs && b.runs && (a.start === b.start || b.goesOn)) had[k + 1].set(j, unit.mark);
       if (b.first !== j || b.goesOn || b.start === unit.number) return;
       if (begun.has(i) && begun.get(i) !== b.start) saying.add(a);
       begun.set(i, b.start);
@@ -168,7 +171,11 @@ function numbersSaid(was: readonly TextUnit[], others: readonly (readonly TextUn
   });
   for (const of of lists) for (const list of of) if (list && !list.runs) saying.add(list);
   const own = new Set([...saying].map(top));
-  return texts.map((units, k) => units.map((unit, i) => (lists[k][i] && own.has(top(lists[k][i]!)) ? { ...unit, own: true, says: unit.mark + unit.says.slice(2) } : unit)));
+  return texts.map((units, k) => units.map((unit, i) => {
+    if (!lists[k][i] || !own.has(top(lists[k][i]!))) return unit;
+    const mark = had[k].get(i) ?? unit.mark;
+    return { ...unit, own: mark, says: mark + unit.says.slice(2) };
+  }));
 }
 
 /**
@@ -282,7 +289,7 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
     const [a, b, c] = [was, is, typedIn].map(p => unitsOf(p.text)[0]);
     if (!a || !b || !c || a.list || b.list || c.list || (!same(a, b) && !same(a, c) && !same(b, c))) return null;
     // A number that says something itself is as whoever changed it left it.
-    const [first, now1, mine1] = [own[i], there[j], here[at]].map(u => (u.own ? u.mark : ''));
+    const [first, now1, mine1] = [own[i], there[j], here[at]].map(u => u.own ?? '');
     if (first !== now1 && first !== mine1 && now1 !== mine1) return null;
     const under = mergeOpen({ before: [], own: was.text, after: [] }, is.text, typedIn.text, '', level + 1, [theyWrote > 1, iWrote > 1]);
     both ||= under.both;
