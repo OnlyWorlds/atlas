@@ -28,7 +28,6 @@ import { disposeGhostsForMap } from './ghost-pins';
 import { ToastManager } from '../../ui/toast-manager';
 import { drawnFrame } from './map-frame';
 import { navigate, elementHash } from '../../core/router';
-import { keepView } from './map-keep-view';
 import { mapTabCache, type MapTabCacheEntry } from './map-tab-cache';
 import { syncPins, refreshActiveMapPins, applyPinScale, refreshPinDates } from './map-tab-pins';
 import { scheduleLabelDensity } from './map-label-density';
@@ -352,7 +351,6 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
       if (!savedAtMount) {
         manager.fitToCanvas(20);
       }
-      keepView(lMapFinal);
     }
   })();
 

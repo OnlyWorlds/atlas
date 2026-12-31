@@ -261,29 +261,59 @@ test.describe('the way back', () => {
     await shut(page);
     await expect(page.locator('.atlas-room-nav-drawer-btn.is-right')).toBeFocused();
   });
+});
 
-  test('a phone turned, and a window dragged across 560: the map has its middle and its zoom', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await openMap(page, await world(page));
-    const view = () => page.evaluate(async () => {
-      const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
-      const m = [...mapTabCache.values()][0].manager.getMap(), c = m.getCenter();
-      return [Math.round(c.lat / 10), Math.round(c.lng / 10), m.getZoom()];
-    });
-    await page.evaluate(async () => { const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string); [...mapTabCache.values()][0].manager.getMap().setView([600, 1400], -1, { animate: false }); });
-    await settled(page);
-    const was = await view();
-    for (const [width, height] of [[844, 390], [390, 844], [561, 844], [560, 844], [390, 844]]) {
-      await page.setViewportSize({ width, height });
-      await expect.poll(async () => (await drawer(page).boundingBox())!.width).toBe(width <= 560 ? width : 420);
+test.describe('a Pin\'s button, after the pane has changed its width', () => {
+  /** Two Pins far apart; what is asked is which of the two the map shows once its flight is over. */
+  const pinned = async (page: Page) => {
+    const ids = await world(page);
+    await page.evaluate(async ({ map, inn, mara }) => {
+      const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+      await store.createPin({ map_id: map, element_id: inn, element_type: 'location', x: 400, y: 1500 });
+      await store.createPin({ map_id: map, element_id: mara, element_type: 'character', x: 1600, y: 500 });
+      api.patchData(await store.listElements());
+    }, ids);
+    await openMap(page, ids);
+    return ids;
+  };
+  const view = (page: Page) => page.evaluate(async () => {
+    const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
+    const m = [...mapTabCache.values()][0].manager.getMap(), c = m.getCenter();
+    return [Math.round(c.lat / 10), Math.round(c.lng / 10), m.getZoom()];
+  });
+  const press = (page: Page) => page.locator('[data-action="goto-pin"]').first().click();
+  const [INN, MARA] = [[150, 40, 1], [50, 160, 1]];
+
+  test('at a desk, the divider dragged while the Web was in front', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const ids = await pinned(page);
+    for (const [i, [id, there]] of ([[ids.mara, MARA], [ids.inn, INN], [ids.mara, MARA], [ids.inn, INN]] as const).entries()) {
+      await page.locator('.atlas-tab[data-tab-kind="context"]').click();
+      const d = (await page.locator('.atlas-shell > .atlas-divider').last().boundingBox())!;
+      const [x, by] = [d.x + d.width / 2, i < 2 ? 60 : -60];
+      await page.mouse.move(x, 400); await page.mouse.down(); await page.mouse.move(x + by / 2, 400); await page.mouse.move(x + by, 400); await page.mouse.up();
+      await go(page, `#/w/${ids.w}/element/${id}`);
       await settled(page);
-      expect([width, await view()]).toEqual([width, was]);
+      await press(page);
+      await page.waitForTimeout(900); // the flight, and whatever would undo it
+      expect([i, await view(page)]).toEqual([i, there]);
     }
-    // Near its edge a wide pane pushes the view, and the narrow one has it back all the same.
-    await page.evaluate(async () => { const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string); [...mapTabCache.values()][0].manager.getMap().setView([1000, 1520], -2, { animate: false }); });
+  });
+
+  test('on a phone turned while the Web was in front', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const ids = await pinned(page);
+    await go(page, `#/w/${ids.w}/element/${ids.mara}`);
     await settled(page);
-    const near = await view();
-    for (const width of [560, 561, 390]) { await page.setViewportSize({ width, height: 844 }); await settled(page); }
-    expect(await view()).toEqual(near);
+    await press(page);
+    await page.waitForTimeout(900);
+    expect(await view(page)).toEqual(MARA);
+    await page.locator('.atlas-tab[data-tab-kind="context"]').click();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await go(page, `#/w/${ids.w}/element/${ids.inn}`);
+    await settled(page);
+    await press(page);
+    await page.waitForTimeout(900);
+    expect(await view(page)).toEqual(INN);
   });
 });

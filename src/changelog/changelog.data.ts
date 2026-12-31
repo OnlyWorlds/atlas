@@ -72,12 +72,6 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'The maps, the Web and the family take the whole width now. The first button above them leads back to what lies underneath, and shows what that is: Home, an element, or a room such as Writing.',
         tags: ['maps', 'layout'],
       },
-      {
-        id: 'a-map-keeps-its-middle',
-        title: 'Turn your phone, and the map stays where you were',
-        body: 'Near the edge of a map, a turned phone or a wider window pushed the view aside, and it stayed there when you turned back. Now you get back what you were looking at.',
-        tags: ['maps', 'fix'],
-      },
     ],
   },
   {
