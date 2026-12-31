@@ -34,7 +34,7 @@ export function pictureAlt(source: string): string {
   return source;
 }
 
-/** Where the blocks a document keeps as typed stand in its story, in order; one not found there is left out. */
+/** Where the blocks a document keeps as typed stand in its story, in order, up to one that isn't there. */
 export function keptSpans(story: string, doc: unknown): Array<[number, number]> {
   const content = (doc as DocNode | null | undefined)?.content;
   const out: Array<[number, number]> = [];
@@ -42,8 +42,9 @@ export function keptSpans(story: string, doc: unknown): Array<[number, number]> 
   for (const node of Array.isArray(content) ? (content as DocNode[]) : []) {
     if (!isKeptBlock(node?.type, node?.attrs)) continue;
     const text = (Array.isArray(node.content) ? (node.content as DocNode[]) : []).map(n => (typeof n.text === 'string' ? n.text : '')).join('');
-    const from = text ? story.indexOf(text, at) : -1;
-    if (from < 0) continue;
+    if (!text) continue;
+    const from = story.indexOf(text, at);
+    if (from < 0) break;
     at = from + text.length;
     out.push([from, at]);
   }

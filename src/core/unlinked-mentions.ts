@@ -20,6 +20,7 @@
 import type { Element } from './types';
 import { MIN_NAME_CHARS, MENTIONS_MARKDOWN, elementSpans, findSpansMarkdown } from './prose-autolink';
 import { nameOrUnnamed, ownName } from './type-words';
+import { keptSpans } from './kept-as-typed';
 
 export interface NarrativeMentions {
   id: string;
@@ -87,7 +88,14 @@ function scan(el: Element, elements: readonly Element[]): UnlinkedMentions {
     if (n.type !== 'narrative' || n.id === el.id) continue;
     const story = typeof n.story === 'string' ? n.story : '';
     if (!story) continue;
-    const count = findSpansMarkdown(story, spans, MENTIONS_MARKDOWN).length;
+    const found = findSpansMarkdown(story, spans, MENTIONS_MARKDOWN);
+    // A name in a block kept as typed is no link's to write (`linkSpansRichtext`), so it is not offered.
+    const kept = found.length > 0 ? keptSpans(story, n.atlas_richtext_json) : [];
+    let k = 0;
+    const count = found.filter(([at]) => {
+      while (k < kept.length && kept[k][1] <= at) k++;
+      return !(k < kept.length && kept[k][0] <= at);
+    }).length;
     if (count === 0) continue;
     // Each is a link of its own after "Mentioned, unlinked (…):", and a reader may say it alone: the capital.
     narratives.push({ id: n.id, name: nameOrUnnamed(n, { start: true }), count });

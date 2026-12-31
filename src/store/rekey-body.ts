@@ -17,8 +17,9 @@
  *   - the TipTap sidecar `atlas_richtext_json` (object, or the JSON string
  *     older and foreign files carry): `elementChip` and `mention` nodes'
  *     `attrs.id`, and `link` marks whose href holds an ow:// link (a moment, a
- *     lens and a query kept, through the same rewriter). The serializer
- *     turns all three into `ow://` links, so missing one lets the editor write
+ *     lens and a query kept, through the same rewriter), and the links in what
+ *     stands as typed (`core/kept-as-typed.ts`). The serializer
+ *     turns them all into `ow://` links, so missing one lets the editor write
  *     the old id back into `story` on the next keystroke, and the relation
  *     derive (#50) then re-links it;
  *   - `atlas_page_blocks`, walked RAW by kind and named field (never through
@@ -47,6 +48,7 @@ import type { Element, ElementType } from '../core/types';
 import { SERVER_AUTHOR_FIELDS, SERVER_SENT_BACK_FIELDS, isRekeyExemptField } from '../core/constants';
 import { DECLARED_LINKS } from '@onlyworlds/sdk';
 import { namedId, rewriteOwLinks } from '../core/ow-links';
+import { isKeptBlock, isPicture } from '../core/kept-as-typed';
 import { knownFieldsFor, numberFieldsFor, relationFieldsFor } from '../editor/field-schema';
 
 export type IdMap = ReadonlyMap<string, string>;
@@ -114,6 +116,10 @@ function rekeyDocNode(node: unknown, map: IdMap): unknown {
       : null;
     const next = named !== null ? map.get(named) : undefined;
     if (next) set('attrs', { ...attrs, id: next });
+    if (isPicture(attrs)) {
+      const label = rekeyHref(attrs.label, map);
+      if (label !== attrs.label) set('attrs', { ...attrs, label });
+    }
   }
   if (Array.isArray(n.marks)) {
     let changed = false;
@@ -131,8 +137,12 @@ function rekeyDocNode(node: unknown, map: IdMap): unknown {
   }
   if (Array.isArray(n.content)) {
     let changed = false;
+    // A block kept as typed holds its links in its text.
+    const kept = isKeptBlock(n.type, n.attrs as Record<string, unknown> | null);
     const content = n.content.map(child => {
-      const c = rekeyDocNode(child, map);
+      const text = kept ? (child as { text?: unknown } | null)?.text : undefined;
+      const moved = rekeyHref(text, map);
+      const c = moved !== text ? { ...(child as object), text: moved } : rekeyDocNode(child, map);
       if (c !== child) changed = true;
       return c;
     });

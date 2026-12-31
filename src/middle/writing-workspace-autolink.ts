@@ -34,6 +34,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 import type { Element } from '../core/types';
+import { isPicture } from '../core/kept-as-typed';
 import { buildAutolinkIndex, promotionLabel, CODE_BLOCK, CODE_MARK } from '../core/prose-autolink';
 import { namedId } from '../core/ow-links';
 import type { AutolinkCandidate, AutolinkIndex } from '../core/prose-autolink';
@@ -451,7 +452,7 @@ function findChips(
   const to = range?.to ?? doc.content.size;
   const chips: Array<{ from: number; to: number; label: string }> = [];
   doc.nodesBetween(from, to, (node, pos) => {
-    if (node.type.name === 'elementChip') {
+    if (node.type.name === 'elementChip' && !isPicture(node.attrs)) {
       chips.push({ from: pos, to: pos + node.nodeSize, label: String(node.attrs?.label ?? '') });
     }
   });
