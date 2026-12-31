@@ -29,7 +29,7 @@ describe('which area wears the green', () => {
 });
 
 describe('which Map holds woods', () => {
-  const laid = { id: 'm', type: 'map', width: 120, height: 70, x_layout: { method: 'trail-by-place', settings: { ground: { map: 'g', width: 100, height: 50 }, margin: 10 } } };
+  const laid = { id: 'm', type: 'map', width: 120, height: 70, x_layout: { method: 'trail-by-place', settings: { ground: { map: 'g', width: 100, height: 50 }, margin: 10 } } } as never;
   const over = (image_url: string) => [laid, { id: 'g', type: 'map', name: 'Ground', width: 100, height: 50, image_url }] as never;
   it('none with a picture on it, its own or the one of the Map it is laid out over', () => {
     for (const m of [{ image_url: 'https://x.y/z.png' }, { image_media_id: 'm1' }]) expect([hasPicture(m, []), mayHoldWoods(m, []), drawsWoods(m, [])]).toEqual([true, false, false]);
