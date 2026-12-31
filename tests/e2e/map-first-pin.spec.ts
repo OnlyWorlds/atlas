@@ -51,9 +51,9 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
       await expect(put(page)).toBeVisible();
       await expect(pins(page)).toBeHidden(); // nothing to hide
       await expect(zones(page)).toBeHidden();
-      // One row of tools, at a phone's width too, where the offer has the next to itself, with its words.
+      // One row of tools, at a phone's width too, where the offer has the next one with its words, and the two at the end beside it.
       if (size.name === 'phone') await expect(put(page)).toHaveText(/Put a Location here$/);
-      const tops = await page.locator(`[data-map-tab-toolbar] > button:visible${size.name === 'phone' ? ':not([data-action="put-location"])' : ''}`).evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); }));
+      const tops = await page.locator(`[data-map-tab-toolbar] > button:visible${size.name === 'phone' ? ':not([data-action="put-location"], [data-action="fit-to-image"], [data-action="open-map-element"])' : ''}`).evaluateAll(bs => bs.map(b => { const r = b.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 2); }));
       expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(4);
       await frame('1-empty');
 
@@ -226,6 +226,8 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
     await page.mouse.click(now.x + now.width / 2, now.y + now.height * 0.05); // what was beside it before
     await expect.poll(async () => (await made(page)).filter((e: any) => e.type === 'pin').length).toBe(1);
     await expect(page.locator('[data-role="picker-search"]')).toHaveCount(0); // the one Location left was named, and is not asked for
+    await expect(hint).toHaveCount(0); // and with the last one put, nothing more is waited for
+    await put(page).click();
     await expect(hint.locator('.atlas-map-placement-hint-text')).toHaveText('Click where a Location stands');
     // Below or left of it nothing grows: the line says where it ends, and no more.
     await page.mouse.click(now.x + now.width / 2, now.y + now.height + Math.max(16, now.height * 0.04));
@@ -300,8 +302,7 @@ test('one Location left: the line names it, whole or cut, its presses always who
   await pressMap(60);
   await expect.poll(pinned).toBe(2);
   await expect(search).toHaveCount(0);
-  await expect(words).toHaveText('Click where a Location stands');
-  await hint.getByRole('button', { name: 'Done' }).click();
+  // That was the last one, so nothing more is waited for.
   await expect(hint).toHaveCount(0);
 });
 

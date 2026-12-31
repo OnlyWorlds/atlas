@@ -298,7 +298,7 @@ function again(): void {
 
 /** The name of a shape kept with nothing typed. */
 const defaultName = (mode: DrawMode): string =>
-  findUniqueZoneName(mode === 'polygon' ? 'New zone' : 'New line', getState().data.elements.filter((e): e is Zone => e.type === 'zone'));
+  findUniqueZoneName(mode === 'polygon' ? NEW_AREA : 'New line', getState().data.elements.filter((e): e is Zone => e.type === 'zone'));
 
 /** The form with the name typed so far; its Cancel comes back to the question. */
 async function openMore(): Promise<void> {
@@ -413,6 +413,10 @@ function refresh(): void {
  * Find the first unused zone name in the "<base>" / "<base> (2)" / "<base> (3)"
  * series (DESIGN_ZONES.md §2.6).
  */
+/** What an area is called that was kept without a name, and whether one bears a name of that sort. */
+const NEW_AREA = 'New zone';
+export const isGivenZoneName = (name: string): boolean => name.startsWith(NEW_AREA) && /^(?: \(\d+\))?$/.test(name.slice(NEW_AREA.length));
+
 export function findUniqueZoneName(base: string, zones: Zone[]): string {
   const taken = new Set(zones.map(z => z.name));
   if (!taken.has(base)) return base;
