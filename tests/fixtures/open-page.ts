@@ -64,7 +64,11 @@ export class OpenPage {
     this.editor.view.dispatch(this.editor.state.tr.insertText(letters, pos, pos + words.length));
     return this;
   }
-  enter(): this { if (!this.editor.commands.splitListItem('listItem')) this.editor.commands.splitBlock(); return this; }
+  enter(): this {
+    // In a point that begins with a list or a heading the editor's own command throws, and nothing is parted.
+    try { if (!this.editor.commands.splitListItem('listItem')) this.editor.commands.splitBlock(); } catch (err) { if (!/invalid content/.test(String(err))) throw err; }
+    return this;
+  }
 
   /** Somebody else's page comes down. */
   theyWrite(story: string): this { this.story = story; return this; }
