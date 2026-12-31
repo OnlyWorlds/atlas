@@ -2,8 +2,9 @@
  * Is a Location on a map? By a Pin of its own, or by its Zone (1.157.0): a Zone drawn on a map is where it lies, so
  * an island whose shore stands there is on it with no Pin in its middle. Pure.
  */
-import type { Element } from './types';
+import type { Element, Zone } from './types';
 import { linkIdOf } from './guide';
+import { getZoneShape } from '../tabs/right/zone-derived';
 import { incomingOf, linksOf, MAP_SPACE_TYPES, spatialMapOf, spatialOtherOf } from './world-links';
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -77,7 +78,9 @@ export function zonesOffPicture(elements: readonly Element[], drawn: ReadonlySet
 }
 
 /** The line under the Picture for the Zones left out of it, or null: "2 areas are only on the map." */
-export function onlyOnMapLine(areas: number, paths: number): string | null {
+export function onlyOnMapLine(alone: readonly Element[]): string | null {
+  const paths = alone.filter(z => getZoneShape(z as Zone) === 'line').length;
+  const areas = alone.length - paths;
   const said = [[areas, 'area'], [paths, 'path']].filter(([n]) => n).map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`);
   return said.length === 0 ? null : `${said.join(' and ')} ${areas + paths === 1 ? 'is' : 'are'} only on the map.`;
 }

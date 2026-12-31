@@ -14,6 +14,7 @@ import { defaultRegistry, type Element } from '../../src/core/types';
 import { installPlacementHintWatcher } from '../../src/tabs/right/map-placement-hint';
 import { mapTabCache, type MapTabCacheEntry } from '../../src/tabs/right/map-tab-cache';
 import { askAfterPin, barActs, closeMapBar, placedFromBar } from '../../src/tabs/right/map-after-bar';
+import { holdArea } from '../../src/tabs/right/map-area-question';
 import { togglePutting } from '../../src/tabs/right/map-put-location';
 import { cancelDrawing, disposeDraftForMap, getActiveDraft, placeMarkerAt, startDrawing, undoLast } from '../../src/tabs/right/zone-drawing';
 
@@ -636,15 +637,59 @@ describe('What is The island?', () => {
     const all = await locations();
     expect([all.length, all.find(l => l.id === model.id)!.zone ?? null, all.find(l => l.id === inn.id)!.parent_location === model.id]).toEqual([3, null, false]);
   });
-  it('put into another Location meanwhile, it stays there; given the area meanwhile, no second one is made', async () => {
-    const inn = await drawnRound();
-    const [zone] = await store.listZones();
-    const isle = await make('Skerrow', { zone: zone.id });
-    await store.updateElement(inn, { parent_location: 'elsewhere' } as Partial<Element>);
+  it('asked of the folder once more at the press: what no longer holds writes nothing, and the bar goes', async () => {
+    const changes: Array<[string, (inn: string, zone: string) => Promise<unknown>]> = [
+      ['the inn lies in another', inn => store.updateElement(inn, { parent_location: 'elsewhere' } as Partial<Element>)],
+      ['the area is a Location', (_, zone) => make('Skerrow', { zone })],
+      ['the Pin was moved out', async () => store.updateElement((await store.listPins())[0].id, { x: 5, y: 5 } as Partial<Element>)],
+      ['the Pin is gone', async () => store.deleteElement((await store.listPins())[0].id)],
+      ['the area is gone', (_, zone) => store.deleteElement(zone)],
+      ['the inn is hidden', inn => store.updateElement(inn, { hidden: true } as never)],
+    ];
+    for (const [why, change] of changes) {
+      for (const e of await store.listElements()) if (e.id !== mapId) await store.deleteElement(e.id);
+      await refresh();
+      const inn = await drawnRound();
+      expect(bar(), why).toBe(QUESTION);
+      const [zone] = await store.listZones();
+      await change(inn, zone.id);
+      const before = JSON.stringify(await locations());
+      answer('somewhere');
+      await vi.waitFor(() => expect(bar(), why).toBeNull());
+      expect(JSON.stringify(await locations()), why).toBe(before);
+    }
+  });
+  it('one write at a time for an area, whatever becomes of its bar: no second island', async () => {
+    await drawnRound();
+    const slow = store.createElement.bind(store);
+    let go = (): void => {};
+    const gate = new Promise<void>(r => { go = r; });
+    store.createElement = (async (...a: Parameters<typeof slow>) => { if (a[0] === 'location') await gate; return slow(...a); }) as typeof slow;
     answer('somewhere');
-    await vi.waitFor(() => expect(bar()).toBe('Skerrow is a Location.'));
-    const all = await locations();
-    expect([all.length, all.find(l => l.id === inn)!.parent_location, all.some(l => l.id === isle.id)]).toEqual([2, 'elsewhere', true]);
+    closeMapBar();
+    const well = await slow('location', { name: 'The well' });
+    await pinIn(well.id);
+    expect(askAfterPin(entry, toasts, well.id)).toBe(false);
+    const [zone] = await store.listZones();
+    expect(holdArea(W, zone.id)).toBeNull();
+    go();
+    await vi.waitFor(async () => expect((await locations()).filter(l => l.zone === zone.id)).toHaveLength(1));
+    await vi.waitFor(() => { const free = holdArea(W, zone.id); expect(free).not.toBeNull(); free!(); });
+    expect((await locations()).map(l => l.name).sort()).toEqual(['The inn', 'The island', 'The well']);
+  });
+  it('a long name is cut in the question and the answer, and said whole', async () => {
+    const slot = document.createElement('div');
+    slot.className = 'atlas-guide-slot';
+    document.body.append(slot);
+    const [inn, isle] = [`The inn ${'n'.repeat(200)}`, `The island ${'s'.repeat(200)}`];
+    const at = await make(inn); await pinIn(at.id); await draw(isle);
+    const asks = $('[data-role="map-bar"] strong')!;
+    const first = $('[data-act="somewhere"]')!;
+    expect(asks.textContent).toBe(`What is ${isle.slice(0, 31)}…?`);
+    expect(first.textContent).toBe(`Somewhere one can go. ${inn.slice(0, 31)}… is in it`);
+    expect([asks.title, asks.getAttribute('aria-label')]).toEqual([`What is ${isle}?`, `What is ${isle}?`]);
+    expect([first.title, first.getAttribute('aria-label')]).toEqual([`Somewhere one can go. ${inn} is in it`, `Somewhere one can go. ${inn} is in it`]);
+    expect($('[data-role="said-quietly"]')!.textContent).toBe(`${isle} is on the map. What is ${isle}?`);
   });
   it('not of a line, not where the strand\'s own Location bears the name, not of a world one only looks at', async () => {
     const well = await make('The well'); await pinIn(well.id);

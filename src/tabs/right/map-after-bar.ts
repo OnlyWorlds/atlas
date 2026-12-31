@@ -26,7 +26,7 @@ import { isKeptHere, refreshElementsAfterWrite } from '../../sync/sync-attach';
 import { showProblem } from '../../ui/problem-fixes';
 import { sayQuietly } from '../../ui/say-quietly';
 import type { ToastManager } from '../../ui/toast-manager';
-import { askedOn, makeSomewhere, onlyAnArea, type AreaAsked } from './map-area-question';
+import { askedOn, holdArea, makeSomewhere, onlyAnArea, type AreaAsked } from './map-area-question';
 import { barSlotOf } from './map-bar-slot';
 import { mapShows, whenMapLeft } from './map-left';
 import { openOnMap } from './map-open';
@@ -109,13 +109,19 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   root.setAttribute('data-role', 'map-bar');
   const says = document.createElement('p');
   says.className = 'atlas-map-bar-says';
+  let heard = f.says;
   const fact = document.createElement('span');
   fact.textContent = f.says;
   says.append(fact);
   if (f.asks && !f.asks.rest) {
+    const { name } = f.asks.zone;
     const asks = document.createElement('strong');
-    asks.textContent = `What is ${inText(f.asks.zone.name)}?`;
+    const whole = `What is ${inText(name)}?`;
+    asks.textContent = `What is ${inText(cutName(name))}?`;
+    // Drawn cut, it is said whole, as a word on Home's grid is.
+    if (asks.textContent !== whole) { asks.title = whole; asks.setAttribute('role', 'img'); asks.setAttribute('aria-label', whole); }
     says.append(' ', asks);
+    heard = `${f.says} ${whole}`;
   }
   root.classList.toggle('is-asking', !!f.asks);
   const acts = document.createElement('div');
@@ -137,7 +143,7 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   draw();
   slot.appendChild(root);
   // Heard from the page's own polite region: one that comes in with its words already in it is read by nobody.
-  if (!said) sayQuietly(says.textContent!);
+  if (!said) sayQuietly(heard);
 
   let downAt: { x: number; y: number } | null = null;
   const down = (e: PointerEvent): void => { downAt = { x: e.clientX, y: e.clientY }; };
@@ -262,6 +268,13 @@ export function askAfterPin(entry: MapTabCacheEntry, toasts: ToastManager, id: s
 
 // ---- What is The island? ----
 
+/** Longer than this a name is cut in the question and its answer, so that what follows it always stands. */
+const NAME_MOST = 32;
+function cutName(name: string): string {
+  const letters = [...name];
+  return letters.length > NAME_MOST ? `${letters.slice(0, NAME_MOST - 1).join('').trimEnd()}…` : name;
+}
+
 function answers(entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts, q: AreaAsked): HTMLButtonElement[] {
   const answer = (label: string, act: string, run: () => void): HTMLButtonElement => {
     const b = button('', act, run);
@@ -270,7 +283,9 @@ function answers(entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts, q: 
     b.append(words);
     return b;
   };
-  const somewhere = answer(`Somewhere one can go. ${inText(q.location.name)} is in it`, 'somewhere', () => { void beSomewhere(entry, toasts, f, q); });
+  const label = (name: string): string => `Somewhere one can go. ${inText(name)} is in it`;
+  const somewhere = answer(label(cutName(q.location.name)), 'somewhere', () => { void beSomewhere(entry, toasts, f, q); });
+  if (somewhere.textContent !== label(q.location.name)) { somewhere.title = label(q.location.name); somewhere.setAttribute('aria-label', somewhere.title); }
   if (q.rest) return [somewhere];
   return [somewhere, answer('Only an area on the map', 'only-area', () => {
     const had = bar?.root.contains(document.activeElement) ?? false;
@@ -283,10 +298,13 @@ async function beSomewhere(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   const root = bar?.root;
   const store = getState().active?.worldId === entry.worldId ? getActiveStore() : null;
   if (!store || !root || root.getAttribute('aria-busy') === 'true') return;
+  // Held until the list is read again: before that the map would still ask.
+  const done = holdArea(entry.worldId, q.zone.id);
+  if (!done) return;
   const had = root.contains(document.activeElement);
   root.setAttribute('aria-busy', 'true');
   for (const b of root.querySelectorAll('button')) b.disabled = true;
-  const { island, inIt, err } = await makeSomewhere(store, entry.worldId, q);
+  const { island, inIt, err } = await makeSomewhere(store, entry, q);
   if (err) showProblem(err, { doing: island ? 'putting the one Location in the other' : 'making the area a Location', toasts });
   let here = true;
   try {
@@ -294,14 +312,16 @@ async function beSomewhere(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   } catch (e) {
     // What was written stands, and the bar says it.
     showProblem(e, { doing: 'reading the world again', toasts });
+  } finally {
+    done();
   }
   if (!here || bar?.root !== root) return;
-  if (!island) { showMapBar(entry, toasts, err ? f : { ...f, asks: null }, had, true); return; }
+  if (!island) { if (err) showMapBar(entry, toasts, f, had, true); else closeMapBar(); return; }
   const it = nameOrUnnamed(island, { start: true });
   const is = `${inText(it)} is a Location`;
   showMapBar(entry, toasts, {
     says: inIt ? `${inText(q.location.name)} is in ${inText(nameOrUnnamed(island))} now. ${is}.` : err ? `${is} now. ${inText(q.location.name)} is not in it yet.` : `${is}.`,
-    page: island.id, area: null, draw: f.draw, asks: err ? { ...q, rest: true } : null,
+    page: island.id, area: null, draw: f.draw, asks: err ? { ...q, rest: island.id } : null,
   }, had);
 }
 

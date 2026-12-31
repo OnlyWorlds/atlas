@@ -7916,6 +7916,7 @@ body.atlas-placing .atlas-zone-draft-overlay { display: none; }
 .atlas-map-bar.is-asking, .atlas-map-bar.is-asking.is-narrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; padding: 8px 8px 8px 14px; }
 .atlas-map-bar.is-asking .atlas-map-bar-says { display: block; align-self: center; }
 .atlas-map-bar.is-asking .atlas-map-bar-says > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.atlas-map-bar.is-asking .atlas-map-bar-says > strong { -webkit-line-clamp: 3; }
 .atlas-map-bar.is-asking .atlas-map-bar-acts { order: 1; grid-column: 1 / -1; margin-left: -8px; }
 .atlas-map-bar.is-asking .atlas-map-bar-acts > .atlas-map-bar-btn { flex: 1 1 auto; padding: 4px 12px; border-color: rgba(var(--atlas-accent-rgb), 0.45); white-space: normal; line-height: 1.3; }
 .atlas-map-bar.is-asking .atlas-map-bar-btn > span:not([aria-hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }

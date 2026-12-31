@@ -19,6 +19,7 @@ const asked = (came: CameOntoMap, els: Element[], more: Partial<AskedBy> = {}): 
   const q = areaQuestion(came, els, by(more));
   return q && [q.zone.id, q.location.id];
 };
+const PROPOSED = { x_review_proposed: { by: 'somebody' } };
 const PLACED: CameOntoMap = { location: 'inn' };
 const DRAWN: CameOntoMap = { area: 'z' };
 
@@ -68,6 +69,16 @@ describe('the question stands', () => {
     expect(asked(PLACED, world, { may: e => e.id !== 'inn' })).toBeNull();
     expect(asked(PLACED, world, { seen: () => false })).toBeNull();
   });
+  it('not for a Location that is proposed or hidden', () => {
+    for (const mark of [PROPOSED, { hidden: true }]) {
+      const world = [inn(mark), ...island(), pin('inn', 100, 100)];
+      expect([asked(PLACED, world), asked(DRAWN, world)]).toEqual([null, null]);
+    }
+  });
+  it('again for the Location an earlier press made of the area, and for no other', () => {
+    const world = [inn(), el('location', 'made', { zone: 'z' }), ...island(), pin('inn', 100, 100)];
+    expect([asked(DRAWN, world, { made: 'made' }), asked(DRAWN, world, { made: 'other' })]).toEqual([['z', 'inn'], null]);
+  });
   it('in several areas for the smallest nobody answered; of several Locations for the strand\'s, else the last touched', () => {
     const nested = [inn(), ...island(), ...area('harbour', 100, 100, 10), pin('inn', 100, 100)];
     expect(asked(PLACED, nested)).toEqual(['harbour', 'inn']);
@@ -93,6 +104,10 @@ describe('the Location the first answer takes', () => {
   it('not one with a Zone, nor one this person may not change', () => {
     expect(taken([inn(), named('a', { zone: 'elsewhere' })])).toBeNull();
     expect(taken([inn(), named('a')], () => false)).toBeNull();
+  });
+  it('not one that is proposed or hidden; another member\'s, where this person may write it', () => {
+    expect([taken([inn(), named('a', PROPOSED)]), taken([inn(), named('a', { hidden: true })])]).toEqual([null, null]);
+    expect(taken([inn(), named('a', { created_by: 'somebody' })])).toBe('a');
   });
   it('not one that lies in the inn, at any step up', () => {
     expect(taken([inn(), named('a', { parent_location: 'inn' })])).toBeNull();

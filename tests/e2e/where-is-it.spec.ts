@@ -312,6 +312,31 @@ test.describe('a finger', () => {
     expect(locations.map(l => l.zone)).toEqual([zone.id]);
   });
 
+  test('a name of two hundred letters leaves the question its mark and the answer its end', async ({ page }) => {
+    const { w, inn } = await firstThree(page);
+    await page.evaluate(async ({ w, inn }) => {
+      const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+      const map = await store.createElement('map', { name: 'Grey Shoal', width: 2000, height: 2000 });
+      await store.updateElement(inn, { name: 'W'.repeat(200) });
+      await store.createPin({ map_id: map.id, element_id: inn, element_type: 'location', x: 1000, y: 900 });
+      api.patchData(await store.listElements());
+      const { navigateWithMap } = await import('/src/tabs/right/map-open.ts' as string);
+      navigateWithMap(`#/w/${w}/map/${map.id}`);
+    }, { w, inn });
+    const hand = await finger(page);
+    await settled(page);
+    await hand.press(page.locator('[data-action="draw-polygon"]'));
+    await expect(strip(page)).toBeVisible();
+    await settled(page);
+    await hand.drag(await island(page));
+    await field(page).fill('M'.repeat(200));
+    await page.keyboard.press('Enter');
+    const [asks, answer] = [bar(page).locator('strong'), bar(page).locator('[data-act="somewhere"] span')];
+    await expect(asks).toHaveText(/…\?$/);
+    await expect(answer).toHaveText(/… is in it$/);
+    for (const words of [asks, answer]) expect(await words.evaluate(e => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
+  });
+
   test('a second stroke gone astray: Undo beside the name takes it alone', async ({ page }) => {
     const hand = await drawing(page);
     await hand.drag(await island(page));

@@ -18,10 +18,13 @@
  *   Whoever is pressed is drawn in the middle, and the title and the link beside it speak of them. On a
  *   phone a strip above the circles stays free for the way back, and one below for "+N more not shown".
  *
+ *   An area only drawn on a map is never in it, and is counted under it as under the grid (`zonesOffPicture`).
+ *
  *   A press on the centre, or See <name>'s world, opens the Web on it.
  */
 
 import type { Element, ElementType } from '../core/types';
+import { onlyOnMapLine, zonesOffPicture } from '../core/on-map';
 import { plainNodeIdsOf } from '../core/world-links';
 import { getState } from '../core/state';
 import { currentLore, loreSwitches } from '../core/parlor-room';
@@ -144,6 +147,15 @@ export function buildHomePicture(worldId: string, said: string): HomePicture | n
   const host = document.createElement('div');
   host.className = 'atlas-context-pane-graph atlas-home-picture-graph';
   section.append(head, host);
+  const nodes = new Set(plainNodeIdsOf(currentLore()));
+  const line = onlyOnMapLine(zonesOffPicture(getState().data.elements, nodes).alone.filter(z => nodes.has(z.id)));
+  if (line) {
+    const p = document.createElement('p');
+    p.className = 'atlas-home-grow-recap';
+    p.setAttribute('data-role', 'grow-only-on-map');
+    p.textContent = line;
+    section.appendChild(p);
+  }
 
   let handle: GraphHandle | null = null;
   return {

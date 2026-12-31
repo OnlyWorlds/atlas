@@ -469,12 +469,16 @@ A Map with no picture and nothing on it shows one quiet line in its middle: "Not
 
 **Where it stands**: the Pin lies inside the outline (`insideOutline`), whichever of the two was there first, and whether the Pin came from the bar or any other way that puts one Pin down (the toast gives way to the bar). Not while a row of Locations is laid out ("Put a Location here" stays armed, and there is one line at a time).
 - Not for a line, an area with no name, one that is some Location's Zone, one the map hides, or one answered "Only an area". Closed without an answer, it may be asked again when something next comes into that area.
-- Not for a Location that lies in another one, bears the area's own name (then it is that Location, and "It is The inn" stands first), or may not be changed by this person. Never in the tour, the demo or a view-only world.
+- Not for a Location that is proposed or hidden, lies in another one, bears the area's own name (then it is that Location, and "It is The inn" stands first), or may not be changed by this person. Never in the tour, the demo or a view-only world.
 - In several areas, about the smallest. Several Locations in one area: about the strand's, else the one last touched.
 
-**No twin, no ring** (`namesake`, `mayHold`): a Location of that name is taken only where exactly one has it, it has no Zone, this person may change it and it does not lie in the inn at any step up. Else a new one is made. A way up that is a ring already ends, and takes nobody in.
+**No twin, no ring** (`namesake`, `mayHold`): a Location of that name is taken only where exactly one has it, it has no Zone, it is neither proposed nor hidden (the Picture draws neither, so the area would stand there for nobody), this person may change it, whoever made it, and it does not lie in the inn at any step up. Else a new one is made. A way up that is a ring already ends, and takes nobody in.
 
-**A write that fails**: the folder is read before anything is made, so the area's Location is found whatever a press before left. Where the second write failed, the bar says "The island is a Location now. The inn is not in it yet." with the first answer alone, for the rest.
+**At the press** the same question is asked of the folder once more: where it no longer holds (the Pin was moved out, the area is gone or somebody's Zone by now), nothing is written and the bar goes. One write runs at a time for an area (`holdArea`), held outside the bar, which a press on the map takes away: until it is through and the list is read again, that area is not asked about.
+
+**A long name** is cut to 32 letters in the question and the first answer, so that the question mark and "is in it" always stand; the title and a screen reader have it whole.
+
+**A write that fails**: where the second write failed, the bar says "The island is a Location now. The inn is not in it yet." with the first answer alone, for the rest; it finds the Location made before and makes no other. **Known**: a reload between the two writes, or closing that bar, leaves the inn outside the island, and nothing asks again, since the area is a Location by then. The inn's page has the link.
 
 **Guards**: `tests/unit/area-question.test.ts`, `tests/unit/zone-draw-by-hand.test.ts`, `tests/e2e/where-is-it.spec.ts`.
 

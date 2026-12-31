@@ -1,7 +1,9 @@
 /** Home's Picture draws what belongs together: an area that is only on a map is counted under it, and a Location stands for its own Zone. */
 import { describe, expect, it } from 'vitest';
 import { onlyOnMapLine } from '../../src/core/on-map';
+import { patchSlice } from '../../src/core/state';
 import { gridInput } from '../../src/middle/home-grid-picture';
+import { buildHomePicture } from '../../src/middle/home-picture';
 import type { Element } from '../../src/core/types';
 
 const ID = (n: number): string => `0698cccc-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -54,6 +56,32 @@ describe('a Zone on the Picture', () => {
   });
 });
 
+describe('a world with many areas', () => {
+  const many = (n: number, from: number, type = 'object'): Element[] => Array.from({ length: n }, (_, i) => mk(from + i, type));
+  it('keeps its squares: what is left out takes no room, what is not still does', () => {
+    const areas = Array.from({ length: 60 }, (_, i) => drawn(1000 + i)).flat();
+    expect([read(...areas).count, read(...areas).onlyOnMap]).toEqual([2, '60 areas are only on the map.']);
+    expect(read(...many(46, 100), ...areas).count).toBe(48);
+    expect(read(...many(47, 100), ...areas)).toBeNull();
+    expect(read(...many(47, 100, 'zone'))).toBeNull(); // drawn on no map, each is a square
+  });
+  it('too large for squares, its centred picture counts the areas it leaves out, and says nothing where there are none', () => {
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} disconnect() {} unobserve() {} };
+    HTMLCanvasElement.prototype.getContext = (() => null) as never;
+    const crowd = Array.from({ length: 60 }, (_, i) => mk(100 + i, 'character', { location: ID(INN) }));
+    const under = (...els: Element[]): string | null => {
+      const elements = [...base, ...crowd, ...els];
+      patchSlice('data', { elements, loading: false } as never);
+      return buildHomePicture('w', JSON.stringify(elements))!.section.querySelector('[data-role="grow-only-on-map"]')?.textContent ?? null;
+    };
+    expect(under(...drawn(LAW), ...drawn(ROAD, { shape: 'line' }))).toBe('1 area and 1 path are only on the map.');
+    expect(under(...drawn(SHORE), mk(ISLAND, 'location', { zone: ID(SHORE) }))).toBeNull();
+    expect(under(...drawn(LAW, { hidden: true }))).toBeNull();
+    expect(under()).toBeNull();
+  });
+});
+
 it('the line, by number', () => {
-  expect([onlyOnMapLine(0, 0), onlyOnMapLine(0, 1), onlyOnMapLine(1, 2)]).toEqual([null, '1 path is only on the map.', '1 area and 2 paths are only on the map.']);
+  const [area, path] = [mk(1, 'zone', { shape: 'polygon' }), mk(2, 'zone', { shape: 'line' })];
+  expect([onlyOnMapLine([]), onlyOnMapLine([path]), onlyOnMapLine([area, path, path])]).toEqual([null, '1 path is only on the map.', '1 area and 2 paths are only on the map.']);
 });
