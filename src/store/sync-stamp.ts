@@ -25,6 +25,7 @@ import type { Element } from '../core/types';
 import { HIDDEN_SHOWN_ONLINE, isHiddenMark } from '../core/hidden-mark';
 import { BASELINE_UNKNOWN, readableBaseline } from '../core/baseline-unknown';
 import { LEFT_OUT_SEAL } from '../core/constants';
+import { changedFrom, pageBaseOf, standsOn, storyOf } from '../core/page-base';
 
 /**
  * The one ORDERING of two element times (DESIGN_LAWS conv. 190, R1): each read
@@ -89,6 +90,38 @@ export interface StampOpts {
    * stamp after keel's never reads as an edit to send.
    */
   asServed?: boolean;
+  /** The `story` OnlyWorlds holds at this stamp, for a page (`core/page-base.ts`). Left out: not known. */
+  story?: string;
+}
+
+/** The body of a local edit: the patch over the copy, stamped past the baseline it was made on. */
+export function editedBody(existing: Element, patch: Partial<Element>, now: string): Element {
+  const server_updated_at = patch.server_updated_at ?? existing.server_updated_at;
+  return changedFrom(existing, dropLastWriter({
+    ...existing, ...patch, id: existing.id, type: existing.type,
+    // An edit sorts past the baseline it was made on, whatever this clock says.
+    local_updated_at: editStamp(now, server_updated_at), server_updated_at,
+  }));
+}
+
+/** Two saves of a page laid together (`FolderStore.layStory`): the text to write, and OnlyWorlds' own with its stamp. */
+export interface LaidStory { story: string; theirs: string; at: string; seal?: string }
+
+/** The body of a page with both texts: OnlyWorlds' copy is the baseline, and what is laid over it is still to be sent. */
+export function laidBody(existing: Element, laid: LaidStory, now: string): Element {
+  const next = dropLastWriter({ ...existing, story: laid.story, server_updated_at: laid.at, local_updated_at: editStamp(now, laid.at) } as Element);
+  const rec = next as Record<string, unknown>;
+  if (laid.seal) rec[LEFT_OUT_SEAL] = laid.seal; else delete rec[LEFT_OUT_SEAL];
+  return standsOn(next, laid.theirs);
+}
+
+/** What a page said, and the stamp of OnlyWorlds it stood on, when two saves of it were laid together. */
+export interface PageRead { story: string; server_updated_at: string | undefined }
+
+/** The copy is still the one a decision was made on: its stamp, and for a page its text and its baseline (an unlink clears it). */
+export function isStill(el: Element | null, local_updated_at: string | null, page?: PageRead): boolean {
+  if ((el?.local_updated_at ?? null) !== local_updated_at) return false;
+  return !page || (storyOf(el) === page.story && el?.server_updated_at === page.server_updated_at);
 }
 
 export function stampedBody(
@@ -109,6 +142,7 @@ export function stampedBody(
   if ((next as Record<string, unknown>)[BASELINE_UNKNOWN] !== true || kept?.[BASELINE_UNKNOWN] !== true) {
     delete (next as Record<string, unknown>)[BASELINE_UNKNOWN];
   }
+  standsOn(next, opts.story);
   // keel's word on the hidden mark (`hiddenWordOf`): kept only while the file holds the mark and the
   // answer showed it; an answer with no body leaves the word as it was.
   // A first stamp with no answer body (a `/bulk` echo) is a create keel took, which takes the mark or
@@ -134,8 +168,11 @@ export function stampedBody(
   // served (R4b), so the copy reads clean next round instead of uploading every round. A body sent
   // with no stamp is passed as '', never left out: an edit stamped while it was in flight then
   // differs from it and goes on to the lift below instead of being read as "no edit".
-  if (sentLocalUpdatedAt === undefined
-    || (sentLocalUpdatedAt !== null && (existing.local_updated_at ?? '') === sentLocalUpdatedAt)) {
+  // A page whose text is another than the one sent was edited, whatever its stamp says: a lift and an
+  // edit can fall on one millisecond.
+  const edited = pageBaseOf(next)?.story !== undefined;
+  if (!edited && (sentLocalUpdatedAt === undefined
+    || (sentLocalUpdatedAt !== null && (existing.local_updated_at ?? '') === sentLocalUpdatedAt))) {
     if (opts.asServed || instantOf(existing.local_updated_at) === null) next.local_updated_at = serverUpdatedAt;
     return next;
   }

@@ -26,7 +26,7 @@ import type {
 } from '../core/types';
 import type { ChartConfig } from '../visualization/timeline/types';
 import type { WorldStyles } from '../core/world-styles';
-import type { StampOpts } from './sync-stamp';
+import type { LaidStory, PageRead, StampOpts } from './sync-stamp';
 import { PlainError } from '../core/plain-error';
 
 /**
@@ -284,8 +284,18 @@ export interface FolderStore {
    *  Returns false when a local edit landed first. */
   applyServerRecordIfUnchanged(
     type: ElementType, record: Record<string, unknown>, server_updated_at: string,
-    expectedLocalUpdatedAt: string | null,
+    expectedLocalUpdatedAt: string | null, page?: PageRead,
   ): Promise<boolean>;
+  /**
+   * Two saves of a page laid together: write the text with OnlyWorlds' stamp as the baseline and its text as
+   * what both begin from now, only while the page still holds the stamps and the text the two were laid from.
+   * Null when it doesn't. The page stays an unsent edit.
+   */
+  layStory(id: string, from: PageRead & { local_updated_at: string | null }, laid: LaidStory): Promise<Element | null>;
+  /** Before a page's changed text goes up: note it, for a push no answer comes to; false where it was noted before. No edit, no stamp. */
+  noteSent(id: string, story: string): Promise<boolean>;
+  /** The answer came, and the text was not taken: the note goes. */
+  forgetSent(id: string, story: string): Promise<void>;
 
   /**
    * Sever every link this folder has to a remote api world. Used by the

@@ -130,7 +130,8 @@ interface LayoutScan {
   survivors: Map<string, { filename: string; body: Element; spelling: LinkSpelling | null; stamp: FileStamp }>;
 }
 import { PerIdWriteChain } from './write-chain';
-import { stampedBody, editStamp, dropLastWriter, editedSince, type StampOpts } from './sync-stamp';
+import { stampedBody, editedBody, editedSince, isStill, laidBody, type LaidStory, type PageRead, type StampOpts } from './sync-stamp';
+import { notTaken, sending, standsOn, storyOf } from '../core/page-base';
 import { scrubReferrers } from './scrub-links';
 import { isKnownOf, KNOWN_OF_DROPS_LOCAL, KNOWN_OF_REFUSAL, stubShape } from '../sync/known-of';
 import { withoutSeatSecret } from '../core/seat';
@@ -2105,14 +2106,14 @@ export class FsFolderStore implements FolderStore {
       if (existing) return { created: false, element: existing };
       const now = this.clock();
       const { server_updated_at: _drop, ...rest } = body;
-      const elem: Element = {
+      const elem: Element = standsOn({
         ...rest,
         created_at: body.created_at ?? now,
         id,
         type,
         name: body.name ?? '',
         local_updated_at: now,
-      };
+      }, undefined);
       // The old element's binding: same directory layout, same link spelling,
       // so a re-key in someone else's folder changes names, not dialect.
       const from = opts?.bindingFrom ? this.fileIndex.get(opts.bindingFrom) : undefined;
@@ -2165,15 +2166,7 @@ export class FsFolderStore implements FolderStore {
   }
 
   private async applyPatchUnchained(existing: Element, patch: Partial<Element>): Promise<Element> {
-    const next: Element = dropLastWriter({
-      ...existing,
-      ...patch,
-      id: existing.id,
-      type: existing.type,
-      // An edit sorts past the baseline it was made on, whatever this clock says.
-      local_updated_at: editStamp(this.clock(), patch.server_updated_at ?? existing.server_updated_at),
-      server_updated_at: patch.server_updated_at ?? existing.server_updated_at,
-    });
+    const next = editedBody(existing, patch, this.clock());
     await this.writeElementAndRename(existing.type, existing.id, next);
     return next;
   }
@@ -2896,7 +2889,7 @@ export class FsFolderStore implements FolderStore {
    */
   async applyServerRecordIfUnchanged(
     type: ElementType, record: Record<string, unknown>, server_updated_at: string,
-    expectedLocalUpdatedAt: string | null,
+    expectedLocalUpdatedAt: string | null, page?: PageRead,
   ): Promise<boolean> {
     const id = record.id as string;
     if (!id) throw new Error('applyServerRecord: record missing id');
@@ -2908,9 +2901,32 @@ export class FsFolderStore implements FolderStore {
       // adopts the disk body into the cache; a file that will not parse
       // throws CorruptFileError, which pauses the round with the file named.
       const current = await this.readForWrite(id);
-      if ((current?.local_updated_at ?? null) !== expectedLocalUpdatedAt) return false;
+      if (!isStill(current, expectedLocalUpdatedAt, page)) return false;
       await this.applyServerRecordUnchained(type, record, server_updated_at);
       return true;
+    });
+  }
+
+  async layStory(id: string, from: PageRead & { local_updated_at: string | null }, laid: LaidStory): Promise<Element | null> {
+    return this.writeChain.run(id, async () => {
+      const current = await this.readForWrite(id);
+      if (!current || !isStill(current, from.local_updated_at, from)) return null;
+      const next = laidBody(current, laid, this.clock());
+      await this.writeElementAndRename(current.type, id, next);
+      return structuredClone(next);
+    });
+  }
+
+  noteSent(id: string, story: string): Promise<boolean> { return this.rewrite(id, el => sending(el, story)); }
+  async forgetSent(id: string, story: string): Promise<void> { await this.rewrite(id, el => notTaken(el, story)); }
+
+  /** Sync's own note on an element, over the file as it is: no edit, no stamp. False where there is nothing to write. */
+  private rewrite(id: string, note: (el: Element) => Element | null): Promise<boolean> {
+    return this.writeChain.run(id, async () => {
+      const current = await this.readForWrite(id);
+      const next = current && note(current);
+      if (next) await this.writeElementAndRename(next.type, id, next);
+      return !!next;
     });
   }
 
@@ -2960,7 +2976,7 @@ export class FsFolderStore implements FolderStore {
       }
     }
 
-    const elem: Element = {
+    const elem = standsOn({
       ...record,
       ...preserved,
       id,
@@ -2968,7 +2984,7 @@ export class FsFolderStore implements FolderStore {
       name: (record.name as string) ?? '',
       local_updated_at: server_updated_at,
       server_updated_at,
-    };
+    } as Element, stub ? undefined : storyOf(record));
     // Pull-side rename: the server may have changed the name, which changes
     // the slug-prefix filename. writeElementAndRename handles the rename +
     // dedupe path; a record not yet here is a create (conv. 201).

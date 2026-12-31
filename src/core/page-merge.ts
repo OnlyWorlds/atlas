@@ -383,3 +383,16 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
   if (at.length === 0) return { stood, marked, text: mine, both, edits: [] };
   return { stood, marked, text: together(pieces, here), both, edits: at.map(e => ({ at: e.at, put: together(pieces.slice(e.from, e.to), here), drop: e.drop })) };
 }
+
+/**
+ * A whole page two people changed: the text both began from, theirs, and mine, by the rule of `mergeOpen` with nothing
+ * around it, so what they put before its first paragraph and after its last is in it too.
+ */
+export function mergeWhole(base: string, theirs: string, mine: string): { text: string; both: boolean } {
+  // Where one of the two wrote nothing, the other's is the page to the letter.
+  const [was, a, b] = [base, theirs, mine].map(withLf);
+  if (b === was) return { text: theirs, both: false };
+  if (a === was || a === b) return { text: mine, both: false };
+  const { text, both } = mergeOpen({ before: [], own: base, after: [] }, theirs, mine, '', 1);
+  return { text, both };
+}
