@@ -6,6 +6,7 @@ import { afterEach, describe, it, expect } from 'vitest';
 import { OpenPage } from '../fixtures/open-page';
 import { asItStood, wordingOf } from '../../src/core/page-forms';
 import { mergeOpen } from '../../src/core/page-merge';
+import { caretPlace, putCaret } from '../../src/middle/prose-caret';
 
 let page: OpenPage | null = null;
 afterEach(() => { page?.close(); page = null; });
@@ -192,6 +193,14 @@ describe('where the editor is drawn anew the caret is among the same letters', (
     expect(before(LIST, theirs, 'Mag')).toBe('1215. Mag');
     expect(before(LIST, theirs, 'lost.')).toBe('1066. Hastings, lost.');
     expect(before(LIST, theirs, 'The e')).toBe('The e');
+  });
+  it('and where its line stands somewhere else by then', () => {
+    const p = open('One.\n\nTwo.\n\nThree.\n\nFour.').caretAfter('Tw');
+    const was = caretPlace(p.editor);
+    const q = open('One.\n\nThree.\n\nFour.\n\nTwo.');
+    putCaret(q.editor, was);
+    const { $from } = q.editor.state.selection;
+    expect($from.parent.textBetween(0, $from.parentOffset)).toBe('Tw');
   });
   it('at the end of the line before, where its own is gone', () => {
     expect(before(LIST, theirs.replace('\n1215. Magna', ''), 'Mag')).toBe('1066. Hastings, lost.');

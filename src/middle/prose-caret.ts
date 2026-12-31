@@ -79,9 +79,12 @@ export function putCaret(editor: Editor, { lines, line, before, tail }: CaretPla
     while (end < lines.length && to[end] < 0) end++;
     const [from, stop] = [first < 0 ? 0 : to[first], end < lines.length ? to[end] : now.length];
     const words = (lines[line] ?? '').slice(0, before);
-    let k = stop - 1;
-    while (words && k >= from && !now[k].letters.includes(words)) k--;
-    if (words && k >= from) at = placeIn(now[k], now[k].letters.indexOf(words) + words.length, tail);
+    // The very line, somewhere else now; the last that begins so; or the one before it.
+    let k = lines[line] ? now.findIndex((l, n) => l.letters === lines[line] && !to.includes(n)) : -1;
+    if (k < 0) k = stop - 1;
+    while (words && k >= from && now[k].letters !== lines[line] && !now[k].letters.includes(words)) k--;
+    if (now[k] && now[k].letters === lines[line] && lines[line]) at = placeIn(now[k], before, tail);
+    else if (words && k >= from) at = placeIn(now[k], now[k].letters.indexOf(words) + words.length, tail);
     else {
       let last = first < 0 ? 0 : from;
       if (first < 0) while (last < now.length - 1 && !now[last].letters) last++;
