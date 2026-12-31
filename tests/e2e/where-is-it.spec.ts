@@ -324,6 +324,43 @@ test.describe('a finger', () => {
     expect(locations.map(l => l.zone)).toEqual([zone.id]);
   });
 
+  test('the bar\'s first press says the Location\'s whole name: beside the others where it fits, else in a row of its own, and again at another width', async ({ page }) => {
+    const { inn } = await firstThree(page);
+    const hand = await finger(page);
+    const look = () => bar(page).evaluate(root => {
+      const [first, draw, more] = [...root.querySelectorAll<HTMLElement>('.atlas-map-bar-acts > button')], r = (e: HTMLElement) => e.getBoundingClientRect();
+      const words = document.createRange(); words.selectNodeContents(first);
+      const room = r(first).width - 2 * parseFloat(getComputedStyle(first).paddingLeft) - 2;
+      const inside = [first, draw, more].every(e => r(e).left >= r(root).left && r(e).right <= r(root).right && r(e).height >= 44);
+      return { above: r(first).bottom <= r(draw).top, whole: words.getBoundingClientRect().width <= room + 0.5, title: first.title, others: r(draw).top === r(more).top, inside };
+    });
+    const long = `The Lighthouse of ${'the Seven Drowned Sisters '.repeat(4).trim()}`;
+    for (const [name, above, whole] of [['The inn', false, true], ['The Drowned Bell', true, true], [long, true, false]] as const) {
+      await page.evaluate(async ({ inn, name }) => {
+        const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+        await store.updateElement(inn, { name }); api.patchData(await store.listElements());
+      }, { inn, name });
+      // From Home for the first, from the bar for the next.
+      if (name === 'The inn') await hand.press(question(page).locator('[data-act="draw"]')); else await hand.press(bar(page).locator('[data-act="draw"]'));
+      await expect(strip(page)).toBeVisible();
+      await settled(page);
+      await hand.drag(await island(page, 0.2));
+      await expect(field(page)).toBeVisible();
+      await settled(page);
+      await hand.press(strip(page).locator('[data-action="keep"]'));
+      await expect(bar(page).locator('[data-act="put"]')).toHaveText(`Put ${name} on it`);
+      expect([name, await look()]).toEqual([name, { above, whole, title: whole ? '' : `Put ${name} on it`, others: true, inside: true }]);
+      if (name !== 'The Drowned Bell') continue;
+      // A wider pane takes it back into the one row, and a narrower one gives it its own again.
+      await page.setViewportSize({ width: 520, height: 844 });
+      await expect.poll(look).toEqual({ above: false, whole: true, title: '', others: true, inside: true });
+      await page.setViewportSize({ width: 320, height: 844 });
+      await expect.poll(look).toEqual({ above: true, whole: true, title: '', others: true, inside: true });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect.poll(look).toEqual({ above: true, whole: true, title: '', others: true, inside: true });
+    }
+  });
+
   test('a name of two hundred letters leaves the question its mark and the answer its end', async ({ page }) => {
     const { w, inn } = await firstThree(page);
     await page.evaluate(async ({ w, inn }) => {

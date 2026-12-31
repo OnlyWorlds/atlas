@@ -7907,11 +7907,15 @@ body.atlas-placing .atlas-zone-draft-overlay { display: none; }
 .atlas-map-bar-x { border-color: transparent; }
 .atlas-map-bar-rest { position: absolute; top: calc(100% + 6px); right: 0; z-index: 1; display: flex; flex-direction: column; gap: 4px; max-width: 100%; padding: 6px; border: 1px solid rgba(var(--atlas-accent-rgb), 0.35); border-radius: 14px; background: rgba(var(--atlas-canvas-scrim-rgb), 0.95); }
 .atlas-map-bar-rest .atlas-map-bar-btn { border-color: transparent; text-align: start; }
-/* Two rows and never more: the words with their ×, then the presses. */
+/* Two rows: the words with their ×, then the presses. A first press too long to stand whole beside the others has a
+   third, above them (`fitFirst`). */
 .atlas-map-bar.is-narrow { flex-wrap: wrap; width: calc(100% - 12px); padding: 6px 6px 8px 14px; }
 .atlas-map-bar.is-narrow .atlas-map-bar-says { flex: 1 1 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .atlas-map-bar.is-narrow .atlas-map-bar-acts { order: 1; flex: 1 0 100%; margin-left: -8px; }
 .atlas-map-bar.is-narrow .atlas-map-bar-btn.is-first { flex: 1 1 auto; }
+.atlas-map-bar.is-narrow .atlas-map-bar-acts.has-long { flex-wrap: wrap; }
+.atlas-map-bar.is-narrow .has-long > .atlas-map-bar-btn.is-first { flex: 1 0 100%; }
+.atlas-map-bar.is-narrow .has-long > .atlas-map-bar-btn[data-act="draw"] { flex: 1 1 0; }
 /* What is The island? (map-area-question.ts): the words with their ×, then two answers of one weight, each said whole. */
 .atlas-map-bar.is-asking, .atlas-map-bar.is-asking.is-narrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; padding: 8px 8px 8px 14px; }
 .atlas-map-bar.is-asking .atlas-map-bar-says { display: block; align-self: center; }

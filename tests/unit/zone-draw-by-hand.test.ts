@@ -522,6 +522,41 @@ describe('the bar after it', () => {
     expect(barActs({ area }, { zoneless: true, name: 'the island' }, true)).toEqual({ shown: ['is', 'draw'], behind: ['put', 'page'] });
     expect(barActs({ area }, { zoneless: true, name: 'The inn' }, true)).toEqual({ shown: ['put', 'draw'], behind: ['is', 'page'] });
   });
+  it('on a narrow bar a first act that does not fit whole has a row of its own; cut even there, it is said whole; read again at every resize', async () => {
+    let pane = 340;
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('atlas-map-bar-slot') ? pane : 340; });
+    // jsdom lays nothing out: a letter is 8 wide, and the two presses beside the first take 150.
+    const real = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (!this.classList.contains('is-first')) return real.call(this);
+      const whole = this.textContent!.length * 8 + 24, room = pane - 20 - (this.parentElement!.classList.contains('has-long') ? 0 : 150);
+      return { width: this.style.flex.startsWith('0 0') ? whole : room } as DOMRect;
+    });
+    const look = (): [boolean, string | null] => [$('.atlas-map-bar-acts')!.classList.contains('has-long'), $('.atlas-map-bar-acts > .is-first')!.getAttribute('title')];
+    const resize = (to: number): void => { pane = to; window.dispatchEvent(new Event('resize')); };
+    try {
+      await withInn();
+      await keepIt();
+      expect([acts().slice(0, 2), look()]).toEqual([['Put The inn on it', 'Draw more'], [false, null]]);
+      closeMapBar();
+      await withInn({ name: 'The Drowned Bell' });
+      startDrawing(entry, 'polygon', toasts); await keepIt();
+      expect([acts()[0], look()]).toEqual(['Put The Drowned Bell on it', [true, null]]);
+      const first = $('.atlas-map-bar-acts > .is-first')!;
+      first.focus();
+      resize(440);
+      expect(look()).toEqual([false, null]);
+      resize(200);
+      expect(look()).toEqual([true, 'Put The Drowned Bell on it']);
+      resize(320);
+      expect(look()).toEqual([true, null]);
+      // The same press all along, with the focus on it.
+      expect([$('.atlas-map-bar-acts > .is-first') === first, document.activeElement === first, first.style.flex]).toEqual([true, true, '']);
+      // Wide, all of it stands in one row as before.
+      resize(900);
+      expect([acts(), look()[0]]).toEqual([['Put The Drowned Bell on it', 'It is The Drowned Bell', 'Draw more', 'Open its page'], false]);
+    } finally { vi.restoreAllMocks(); }
+  });
   it('goes with the next press on the map, not with a drag of it, and with the map', async () => {
     await keepIt();
     const at = (type: string, x: number): void => { box.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 50 })); };

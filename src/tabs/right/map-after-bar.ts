@@ -75,7 +75,7 @@ export function locationToPut(worldId: string): { el: Element; name: string; zon
 
 export const onTheMap = (name: string): string => `${inText(name)} is on the map.`;
 
-/** Under this width the bar has two rows. */
+/** Under this width the bar has two rows, or three (`fitFirst`). */
 const NARROW_PX = 520;
 
 let bar: { entry: MapTabCacheEntry; root: HTMLElement; offs: Array<() => void> } | null = null;
@@ -135,13 +135,15 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   let narrow: boolean | null = null;
   const draw = (): void => {
     const now = slot.clientWidth > 0 && slot.clientWidth < NARROW_PX;
-    if (now === narrow) return;
-    narrow = now;
-    root.classList.toggle('is-narrow', now);
-    fillActs(acts, entry, toasts, f, now);
+    if (now !== narrow) {
+      narrow = now;
+      root.classList.toggle('is-narrow', now);
+      fillActs(acts, entry, toasts, f, now);
+    }
+    fitFirst(acts, now);
   };
-  draw();
   slot.appendChild(root);
+  draw();
   // Heard from the page's own polite region: one that comes in with its words already in it is read by nobody.
   if (!said) sayQuietly(heard);
 
@@ -166,6 +168,23 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
     ],
   };
   if (focus) acts.querySelector('button')?.focus({ preventScroll: true });
+}
+
+/**
+ * The first act says a whole name. On a narrow bar, where it does not fit whole beside the others, it has a row of its
+ * own above them; cut even there, or on a wide bar, the whole of it is its title. Read again at every resize.
+ */
+function fitFirst(acts: HTMLElement, narrow: boolean): void {
+  acts.classList.remove('has-long');
+  const first = acts.querySelector<HTMLElement>(':scope > .is-first');
+  if (!first) return;
+  const width = (): number => first.getBoundingClientRect().width;
+  first.style.flex = '0 0 auto';
+  const whole = width();
+  first.style.flex = '';
+  const isCut = (): boolean => width() < whole - 0.1;
+  if (narrow && isCut()) acts.classList.add('has-long');
+  if (isCut()) first.title = first.textContent ?? ''; else first.removeAttribute('title');
 }
 
 function button(label: string, act: string, run: () => void): HTMLButtonElement {
