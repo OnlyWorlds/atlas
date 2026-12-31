@@ -74,9 +74,9 @@ function onOneLineEach(text: string, mine: readonly PageBlock[], nameOf: (id: st
   return text;
 }
 
-/** The one element a block is of. */
-const elementOf = (b: PageBlock): string | null =>
-  (b.kind === 'element-card' ? b.elementId : b.kind === 'circle' ? b.knowerId : b.kind === 'map' ? b.mapId : null);
+/** The elements a block's line names. */
+const elementsOf = (b: PageBlock): readonly string[] =>
+  (b.kind === 'element-card' ? [b.elementId] : b.kind === 'circle' ? [b.knowerId] : b.kind === 'map' ? [b.mapId] : b.kind === 'collection' ? b.elementIds : []);
 
 const lineWith = (kind: Exclude<LineKind, 'chart'>, names: string): string => `[ ${names}${LINE_END[kind]}`;
 
@@ -204,15 +204,15 @@ export function layAlong(mine: PageBlock[], story: string, pageId: string, eleme
     return { block, text: written[i], says: paragraphsOf(withLf(written[i])).map(p => idOf(p.says)), line, names: [...new Set([said ?? now, now])].filter((n): n is string => n !== null) };
   });
   /**
-   * A line that says another element of this world than this block's: somebody's other card. Where a page saved before
-   * 1.163.0 does not say what the line was, only another one of the type of its element tells it from a new name.
+   * A line that says another element of this world than this block's: somebody's other card, whatever its type, since a
+   * line says none. A page saved before 1.163.0 does not say what the line was: there only a name nobody has is a new one.
    */
   const ofAnother = (u: Unit, name: string): boolean => {
     const named = world.byName.get(name);
     if (!named) return false;
     if ('said' in u.block && u.block.said !== undefined) return true;
-    const own = world.byId.get(elementOf(u.block) ?? '');
-    return !!own && named.some(e => e.id !== own.id && e.type === own.type);
+    const own = elementsOf(u.block);
+    return own.length > 0 && named.some(e => !own.includes(e.id));
   };
   const exact = (u: Unit, j: number): boolean => lines[j]?.kind === u.line && (u.line === 'chart' || u.names.includes(lines[j]!.name));
   const mayBe = (u: Unit, j: number): boolean => lines[j]?.kind === u.line && !ofAnother(u, lines[j]!.name);

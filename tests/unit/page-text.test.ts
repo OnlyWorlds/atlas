@@ -121,15 +121,17 @@ describe('a card, circle, collection, map or chart is found by its line', () => 
     expect(ids(blocksOf(saved([card('a', 'e-strahd')], WORLD), now))).toEqual(['a']);
   });
 
-  it('a page saved before the names were kept: one other of its type with the name is somebody\'s new card, none a rename, several text', () => {
+  it('a page saved before the names were kept: one other element with the name is somebody\'s new card, whatever its type, none a rename, several text', () => {
     const page = savedBefore([prose('p', 'One.'), card('a', 'e-strahd', { variant: 'full' })], WORLD);
     const read = (line: string, world: Element[]) => blocksOf(withText(page, `One.\n\n[ ${line} · element card ]`), world);
     expect(read('Ireena', WORLD)).toMatchObject([{ id: 'p' }, { kind: 'element-card', elementId: 'e-ireena', variant: 'compact' }]);
     expect(ids(read('The Count', WORLD))).toEqual(['p', 'a']);
-    expect(ids(read('Ravenloft', [...WORLD, el('e-r', 'Ravenloft', { type: 'location' })]))).toEqual(['p', 'a']);
+    expect(read('Ravenloft', [...WORLD, el('e-r', 'Ravenloft', { type: 'location' })])).toMatchObject([{ id: 'p' }, { kind: 'element-card', elementId: 'e-r', variant: 'compact' }]);
     expect(read('Ireena', [...WORLD, el('e-2', 'Ireena')])).toMatchObject([{ id: 'p' }, { kind: 'prose', markdown: '[ Ireena · element card ]' }]);
-    // Of an element that is gone nobody can say what type it was: its card stays its own.
-    expect(ids(read('Ireena', [IREENA]))).toEqual(['p', 'a']);
+    // The card's own element is gone from the world: the same.
+    expect(read('Ireena', [IREENA])).toMatchObject([{ id: 'p' }, { kind: 'element-card', elementId: 'e-ireena' }]);
+    expect(ids(read('Strahd', [IREENA]))).toEqual(['p', 'a']);
+    expect(ids(read('The Count', [IREENA]))).toEqual(['p', 'a']);
   });
 
   it('a map, a circle, a collection and a chart keep what is set on them', () => {
