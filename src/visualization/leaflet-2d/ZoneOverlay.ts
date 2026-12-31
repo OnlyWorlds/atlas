@@ -651,6 +651,16 @@ export class ZoneOverlay {
     return this.onContainer(at);
   }
 
+  /** The outline, as stored, of the smallest area in sight that this spot lies in; null in none. */
+  areaAround(spot: Point): Point[] | null {
+    let best: Point[] | null = null;
+    for (const [id, { shape }] of this.entries) {
+      if (shape.mode !== 'polygon' || !this.isZoneVisible(id) || !pointInPolygon(spot, shape.points)) continue;
+      if (!best || polygonArea(shape.points) < polygonArea(best)) best = shape.points;
+    }
+    return best;
+  }
+
   /** Whether any of the zone's bounds is in sight. */
   isOnScreen(id: string, screen: { w: number; h: number }): boolean {
     const bounds = (this.entries.get(id)?.visibleLayer as { getBounds?: () => L.LatLngBounds } | undefined)?.getBounds?.();
