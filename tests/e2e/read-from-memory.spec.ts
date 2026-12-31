@@ -12,7 +12,9 @@ const W1 = '721d154b-43f3-4cc1-b7b4-7ea2b83c401e';
 const W2 = '821d154b-43f3-4cc1-b7b4-7ea2b83c401e';
 const T = '2026-11-06T10:00:00.000Z';
 const id = (n: number) => `01a1b17c-0000-7000-8000-00000000000${n}`;
-const [EDMOND, FARIA, CHATEAU, MAP, PIN, CHAPTER] = [1, 2, 3, 4, 5, 6].map(id);
+const [EDMOND, FARIA, CHATEAU, MAP, PIN, CHAPTER, UNSIZED] = [1, 2, 3, 4, 5, 6, 7].map(id);
+const LATE_PICTURE = 'https://media.onlyworlds.com/e2e-read-from-memory-late.svg';
+const TOKEN = 'ow_a_e2e0read00token0000000000000000000000000';
 const PICTURE = 'https://media.onlyworlds.com/e2e-read-from-memory.svg';
 const at = { created_at: T, updated_at: T };
 const LISTS: Record<string, Array<Record<string, unknown> & { id: string }>> = {
@@ -21,21 +23,27 @@ const LISTS: Record<string, Array<Record<string, unknown> & { id: string }>> = {
     { id: FARIA, type: 'character', name: 'Abbe Faria', description: 'He digs.', location: CHATEAU, ...at },
   ],
   location: [{ id: CHATEAU, type: 'location', name: 'Chateau d If', ...at }],
-  map: [{ id: MAP, type: 'map', name: 'The bay of Marseille', image_url: PICTURE, width: 800, height: 600, ...at }],
+  map: [
+    { id: MAP, type: 'map', name: 'The bay of Marseille', image_url: PICTURE, width: 800, height: 600, ...at },
+    { id: UNSIZED, type: 'map', name: 'No size written', image_url: LATE_PICTURE, ...at },
+  ],
   pin: [{ id: PIN, type: 'pin', name: 'If', map: MAP, element_type: 'location', element_id: CHATEAU, x: 300, y: 200, ...at }],
   narrative: [{ id: CHAPTER, type: 'narrative', name: 'Chapter 1', supertype: 'Chapter', story: 'The Pharaon came in.', ...at }],
 };
 const READ_LINE = 'Open to read. Nothing is kept in this window.';
 const askLine = (name: string) => `Open "${name}" to read? This window keeps nothing, so it is gone when you close the tab.`;
 
-async function playKeel(page: Page): Promise<string[]> {
+async function playKeel(page: Page, opts: { late?: Promise<void>; own?: 'public' | 'private' } = {}): Promise<string[]> {
   const asked: string[] = [];
-  await page.route(PICTURE, r => r.fulfill({ contentType: 'image/svg+xml', headers: { 'Access-Control-Allow-Origin': '*' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#357"/></svg>' }));
+  const picture = { contentType: 'image/svg+xml', headers: { 'Access-Control-Allow-Origin': '*' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#357"/></svg>' };
+  await page.route(PICTURE, r => r.fulfill(picture));
+  await page.route(LATE_PICTURE, async r => { await opts.late; await r.fulfill(picture).catch(() => {}); });
   await page.route(`${V2}/**`, async (route) => {
     const url = new URL(route.request().url());
     asked.push(`${route.request().method()} ${url.pathname}`);
     const [type, one] = url.pathname.replace('/api/v2', '').split('/').filter(Boolean);
     const world = url.searchParams.get('world');
+    if (type === 'account') return route.fulfill({ json: one ? { data: opts.own ? [{ id: W1, name: 'Monte Cristo', role: 'owner', public_read: opts.own === 'public', keys: [] }] : [] } : { username: 'wren' } });
     if (type === 'world') {
       const types = Object.fromEntries(Object.entries(LISTS).map(([k, v]) => [k, v.length]));
       return route.fulfill({ json: { id: world, name: world === W1 ? 'Monte Cristo' : 'The Second World', public_read: true, ...at, counts: { total: Object.values(types).reduce((a, b) => a + b, 0), types } } });
@@ -125,6 +133,7 @@ test('@private a public world opens to read from memory, and nothing of it is ke
   const file = page.waitForEvent('download');
   await page.locator('.atlas-settings [data-action="download-world"]').click();
   expect((await file).suggestedFilename()).toContain('monte-cristo');
+  await expect(page.locator('.ow-toast')).toContainText('Atlas opens it in a normal window, to read.');
   await nothingOfItKept(page);
 
   // A reload on an element's page: the same ask, one press to the same page.
@@ -164,7 +173,7 @@ test('@private another public world takes the place of the one being read', asyn
   await go(page, `#/open/${W2}`);
   await ask(page).locator('[data-action="open"]').click();
   await expect(page.locator('.atlas-home-world-name')).toContainText('The Second World');
-  await expect.poll(() => worldsHere(page)).toEqual({ rows: [`read-${W2}`], active: `read-${W2}`, elements: 6 });
+  await expect.poll(() => worldsHere(page)).toEqual({ rows: [`read-${W2}`], active: `read-${W2}`, elements: 7 });
   expect(await page.evaluate(() => (window as any).__atlasTestApi.getState().ui.rightTabs.filter((t: any) => t.kind === 'map').length)).toBe(0);
 
   // Back to the first: gone from memory, so its address asks again.
@@ -184,3 +193,121 @@ test('where a folder can still keep a world, the ask keeps its Sign in', async (
   await expect(page.locator('[data-role="copy-note"]')).toHaveText(READ_LINE);
   await nothingOfItKept(page);
 });
+
+test('@private notes on a world that is only read are never said to be saved', async ({ page }) => {
+  const errors = faults(page);
+  await playKeel(page);
+  await page.goto(`/#/open/${W1}`);
+  await ask(page).locator('[data-action="open"]').click();
+  await expect(page.locator('[data-role="copy-note"]')).toHaveText(READ_LINE);
+
+  // Notes may be typed, and are never said to be saved.
+  await page.locator('[data-action="open-notes"]').click();
+  const status = page.locator('[data-modal="notes-overlay"] [data-role="status"]');
+  await expect(status).toHaveText('Not kept: this window keeps nothing. Copy what you want to keep.');
+  await page.locator('.atlas-notes-textarea').fill('a thought of mine');
+  await page.waitForTimeout(900); // past the notes' own save
+  await expect(status).toHaveText('Not kept: this window keeps nothing. Copy what you want to keep.');
+  await page.keyboard.press('Escape');
+
+  expect(await kept(page)).not.toContain('a thought of mine');
+  expect(errors).toEqual([]);
+});
+
+test('@private while a world is only read, nothing is offered that could only be refused', async ({ page }) => {
+  await playKeel(page);
+  await page.goto(`/#/open/${W1}`);
+  await ask(page).locator('[data-action="open"]').click();
+  await expect(page.locator('[data-role="copy-note"]')).toHaveText(READ_LINE);
+  await page.locator('[data-action="mode-worlds"]').click();
+  await expect(page.locator(`.atlas-list [data-world-id="read-${W1}"]`).first()).toBeVisible();
+  await expect(page.locator('[data-role="fav-toggle"]')).toHaveCount(0);
+  await go(page, `#/w/read-${W1}/settings/general`);
+  await expect(page.locator('.atlas-settings-version')).toBeVisible();
+  await expect(page.locator('[data-action="explore-demo"], [data-action="replay-tour"]')).toHaveCount(0);
+  await go(page, `#/w/read-${W1}/import`);
+  await expect(page.locator('[data-role="export"]')).toContainText("The file holds the world's elements.");
+  await expect(page.locator('.atlas-room-tab[data-tab="in"]')).toBeHidden();
+  await expect(page.locator('.atlas-import-room')).not.toContainText('in this browser');
+
+  await go(page, `#/w/read-${W1}/settings/general`);
+  await expect(page.locator('.atlas-settings')).toContainText('This window keeps nothing, so a public world opens here only to read.');
+  await expect(page.locator('.atlas-settings')).not.toContainText('in this browser');
+  await nothingOfItKept(page);
+});
+
+test('@private a link to another element of the world being read lands on it', async ({ page }) => {
+  const errors = faults(page);
+  await playKeel(page);
+  await page.goto(`/#/open/${W1}`);
+  await ask(page).locator('[data-action="open"]').click();
+  await expect(page.locator('[data-role="copy-note"]')).toHaveText(READ_LINE);
+  await go(page, `#/open/${W1}/element/${FARIA}`);
+  await expect(page.locator('.atlas-element-name').first()).toContainText('Abbe Faria');
+  await page.waitForTimeout(500);
+  expect(new URL(page.url()).hash).toBe(`#/w/read-${W1}/element/${FARIA}`);
+  await nothingOfItKept(page);
+  expect(errors).toEqual([]);
+});
+
+test('@private a picture that arrives after one has left leaves nothing either', async ({ page }) => {
+  let arrive = (): void => {};
+  await playKeel(page, { late: new Promise<void>(r => { arrive = r; }) });
+  await page.goto(`/#/open/${W1}`);
+  await ask(page).locator('[data-action="open"]').click();
+  await expect(page.locator('[data-role="copy-note"]')).toHaveText(READ_LINE);
+  const wanted = page.waitForRequest(LATE_PICTURE);
+  await go(page, `#/w/read-${W1}/map/${UNSIZED}`);
+  await wanted;
+  await go(page, '#/');
+  await expect.poll(() => worldsHere(page)).toEqual({ rows: [], active: null, elements: 0 });
+  const came = page.waitForResponse(LATE_PICTURE);
+  arrive();
+  await came;
+  await page.waitForTimeout(800);
+  await nothingOfItKept(page);
+});
+
+for (const own of ['public', 'private'] as const) {
+  test(`@private signed in, one's own ${own} world ${own === 'public' ? 'opens to read' : 'is sent to a normal window'}`, async ({ page }) => {
+    const asked = await playKeel(page, { own });
+    await page.goto('/');
+    await page.waitForSelector('.atlas-shell');
+    await page.evaluate((token) => localStorage.setItem('atlas_worlds_registry', JSON.stringify({ version: 1, worlds: [], account_token: token, account_username: 'wren', saved_seq: Date.now() + 5 })), TOKEN);
+    await page.goto('about:blank');
+    await page.goto(`/#/open/${W1}`);
+    if (own === 'public') {
+      await expect(ask(page).locator('[data-role="line"]')).toHaveText(askLine('Monte Cristo'));
+      await ask(page).locator('[data-action="open"]').click();
+      await expect(page.locator('[data-role="copy-note"]')).toHaveText(READ_LINE);
+      await nothingOfItKept(page);
+    } else {
+      await expect(page.locator('[data-modal="open-not-here"] [data-role="line"]')).toHaveText('This window keeps nothing, so this world cannot open here. Open the link in a normal window to sign in and open it.');
+      await expect(page.locator('[data-modal]')).toHaveCount(1);
+    }
+    expect(asked.every(a => a.startsWith('GET '))).toBe(true); // no key is made
+  });
+}
+
+for (const [when, writes] of [['before a file of it lands', 0], ['while its files land', 4]] as const) {
+  test(`storage that fills up ${when} leaves the world open to read, and says so`, async ({ page }) => {
+    await playKeel(page);
+    await page.addInitScript((n) => {
+      const real = FileSystemFileHandle.prototype.createWritable;
+      let left = Infinity;
+      (window as any).__fillAfter = () => { left = n; };
+      FileSystemFileHandle.prototype.createWritable = function (...a: any) {
+        return left-- <= 0 ? Promise.reject(new DOMException('full', 'QuotaExceededError')) : real.apply(this, a);
+      };
+    }, writes);
+    await page.goto(`/#/open/${W1}/element/${FARIA}`);
+    await expect(ask(page).locator('[data-role="line"]')).toContainText('Open a view-only copy of "Monte Cristo" in this browser?');
+    await page.evaluate(() => (window as any).__fillAfter());
+    await ask(page).locator('[data-action="open"]').click();
+    await expect(page.locator('.ow-toast', { hasText: 'it is open to read. Nothing is kept' })).toBeVisible();
+    await expect.poll(() => new URL(page.url()).hash).toBe(`#/w/read-${W1}/element/${FARIA}`);
+    await expect(page.locator('.atlas-element-name').first()).toContainText('Abbe Faria');
+    await expect(page.locator('.ow-toast', { hasText: 'storage for Atlas is full' })).toHaveCount(0);
+    expect((await worldsHere(page)).rows).toEqual([`read-${W1}`]);
+  });
+}

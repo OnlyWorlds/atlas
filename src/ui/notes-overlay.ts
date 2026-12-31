@@ -14,8 +14,11 @@
 import { BaseModal } from './modal-base';
 import { getState, patchSlice, subscribe } from '../core/state';
 import { saveRegistry } from '../registry/registry';
+import { isMemoryWorld } from '../core/memory-world';
 
 const SAVE_DEBOUNCE_MS = 600;
+/** Under the notes of a world read from memory, in place of "saved". */
+export const NOTES_NOT_KEPT_LINE = 'Not kept: this window keeps nothing. Copy what you want to keep.';
 
 export class NotesOverlay extends BaseModal {
   private debounceTimer: number | null = null;
@@ -34,13 +37,15 @@ export class NotesOverlay extends BaseModal {
     });
     void panel;
 
+    // A world read from memory has nowhere to keep them: open to type in, and said so.
+    const kept = !isMemoryWorld(entry);
     body.innerHTML = `
       <textarea
         class="atlas-textarea atlas-notes-textarea"
-        placeholder="Random thoughts, plot beats, todos. Saves as you type."
+        placeholder="Random thoughts, plot beats, todos.${kept ? ' Saves as you type.' : ''}"
         spellcheck="false"
       ></textarea>
-      <div class="atlas-notes-status" data-role="status">saved</div>
+      <div class="atlas-notes-status" data-role="status">${kept ? 'saved' : NOTES_NOT_KEPT_LINE}</div>
     `;
 
     this.modal = overlay;
@@ -76,7 +81,7 @@ export class NotesOverlay extends BaseModal {
       const updatedReg = { ...next, worlds: next.worlds.map((w, i) => (i === idx ? updated : w)) };
       saveRegistry(updatedReg);
       patchSlice('registry', updatedReg);
-      status.textContent = 'saved';
+      if (kept) status.textContent = 'saved';
       status.classList.remove('dirty');
     };
 
@@ -89,8 +94,10 @@ export class NotesOverlay extends BaseModal {
     });
 
     ta.addEventListener('input', () => {
-      status.textContent = 'saving…';
-      status.classList.add('dirty');
+      if (kept) {
+        status.textContent = 'saving…';
+        status.classList.add('dirty');
+      }
       if (this.debounceTimer != null) window.clearTimeout(this.debounceTimer);
       this.debounceTimer = window.setTimeout(persist, SAVE_DEBOUNCE_MS);
     });

@@ -15,6 +15,8 @@ import { openPublicCopy } from '../../src/setup/public-door';
 import { clearOpenLanding, landingStep, peekOpenLanding, setOpenLanding, OPEN_LANDING_TTL_MS } from '../../src/core/open-landing';
 
 const opened: string[] = [];
+// jsdom has no browser storage; this is an ordinary window.
+vi.mock('../../src/core/capabilities', async orig => ({ ...(await orig<typeof import('../../src/core/capabilities')>()), opfsStatus: async () => 'ok' }));
 vi.mock('../../src/sync/account-worlds', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/sync/account-worlds')>()),
   // The where-question, the mint and the download are the account open's own: here only its call.

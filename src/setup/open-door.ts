@@ -17,7 +17,8 @@
  */
 
 import { getState } from '../core/state';
-import { homeHash, navigate, settingsHash } from '../core/router';
+import { homeHash, navigate, parseHash, settingsHash } from '../core/router';
+import { isMemoryWorld } from '../core/memory-world';
 import { opensSettled } from '../core/activation-chain';
 import { findLinkedWorld, findWorldByServerId } from '../registry/registry';
 import { accountWorldsWhenFetched, openAccountWorld } from '../sync/account-worlds';
@@ -26,8 +27,8 @@ import { isTourFlagActive } from '../tour/tour-flag';
 import { parkedLandingFor, touchOpenLanding } from '../core/open-landing';
 import { WAITS_FOR_SIGN_IN, type ToastManager } from '../ui/toast-manager';
 import type { AccountWorldRow, WorldRegistryEntry } from '../core/types';
-import { runPublicDoor, type PublicDoorCtx } from './public-door';
-import { hasFolderMode } from '../core/capabilities';
+import { runPublicDoor, storageAnswer, type PublicDoorCtx } from './public-door';
+import { browserStorageDoorOpen, hasFolderMode, knownOpfsStatus } from '../core/capabilities';
 import { PublicAskModal } from '../ui/public-ask-modal';
 import { OpenSignInCard } from '../ui/open-sign-in-card';
 import { onlyWorldsSignInOffered } from '../ui/onlyworlds-sign-in-button';
@@ -117,11 +118,38 @@ async function openWorldById(id: string, toasts: ToastManager): Promise<void> {
     await runPublicDoor(id, toasts, publicCtx(id, token, toasts));
     return;
   }
+  // Nothing can be kept here, one's own world neither: a public one is read as anybody reads it.
+  if (!hasFolderMode() && await storageAnswer() !== 'ok') {
+    if (row.public_read) await runPublicDoor(id, toasts, publicCtx(id, token, toasts));
+    else sayNotHere(id, toasts);
+    return;
+  }
   askToOpen(row, token, toasts);
+}
+
+/** A world that would have to be kept, in a window that can keep none: no sign-in helps here, so none is offered. */
+export const OPEN_NOT_HERE_LINE = 'This window keeps nothing, so this world cannot open here. Open the link in a normal window to sign in and open it.';
+export const OPEN_NOT_HERE_FULL_LINE = "This browser's storage for Atlas is full, so this world cannot open here. Free some space, then open the link again.";
+
+function sayNotHere(id: string, toasts: ToastManager): void {
+  dropHeldOpen();
+  // The address no longer holds the link, so the card hands it over.
+  const landing = parkedLandingFor(id);
+  const place = landing?.kind === 'writing' ? `/writing${landing.narrativeId ? `/${landing.narrativeId}` : ''}`
+    : landing ? `/elements/${landing.ids.join(',')}` : '';
+  const copy = (): void => {
+    navigator.clipboard.writeText(`${window.location.origin}/#/open/${id}${place}`)
+      .then(() => toasts.success('Copied the link.'), () => toasts.error('Atlas could not copy the link. Copy it from where you found it.'));
+  };
+  new PublicAskModal({
+    line: knownOpfsStatus() === 'full' ? OPEN_NOT_HERE_FULL_LINE : OPEN_NOT_HERE_LINE,
+    dataModal: 'open-not-here', openWord: 'Copy the link', onOpen: copy,
+  }).open();
 }
 
 /** Signed out, a world the door cannot open: the id waits for the sign-in, and the card holds it (R1). */
 function saySignIn(id: string, toasts: ToastManager, name?: string): void {
+  if (!hasFolderMode() && !browserStorageDoorOpen()) { sayNotHere(id, toasts); return; }
   heldForSignIn = id;
   showSignInCard(toasts, name);
 }
@@ -198,7 +226,7 @@ function publicCtx(id: string, token: string | null, toasts: ToastManager): Publ
   return {
     token,
     saySignIn: (name) => saySignIn(id, toasts, name),
-    sayNotAmong: () => sayNotAmong(toasts),
+    sayNotAmong: () => (!hasFolderMode() && !browserStorageDoorOpen() ? sayNotHere(id, toasts) : sayNotAmong(toasts)),
     openHere: (entry, said) => openEntryHere(entry, toasts, said),
   };
 }
@@ -289,7 +317,8 @@ async function openHere(id: string, toasts: ToastManager): Promise<boolean> {
 async function openEntryHere(here: WorldRegistryEntry, toasts: ToastManager, said: () => void = () => {}): Promise<boolean> {
   const active = getState().active?.worldId ?? null;
   if (active === here.id) {
-    navigate(homeHash(here.id));
+    // One read from memory keeps its address under a link, so the link may have landed on its element already.
+    if (!isMemoryWorld(here) || parseHash(window.location.hash).mode === 'home') navigate(homeHash(here.id));
     said();
     return true;
   }

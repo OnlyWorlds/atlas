@@ -207,7 +207,8 @@ function readJson(key: string): unknown {
 
 function writeJson(key: string, value: unknown): void {
   try {
-    prefStore().setItem(key, JSON.stringify(value));
+    // The defaults are for every map, so they are this browser's also while a world is read from memory.
+    (key === MAP_VIEW_PREFS_DEFAULTS_KEY ? localStorage : prefStore()).setItem(key, JSON.stringify(value));
   } catch {
     // Quota or private-mode failure — silent fail. Prefs are advisory; the
     // canvas still renders with factory defaults if storage isn't available.

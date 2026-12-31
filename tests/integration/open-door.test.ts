@@ -17,7 +17,7 @@ import { WAITS_FOR_SIGN_IN } from '../../src/ui/toast-manager';
 // jsdom has no browser storage; these are ordinary windows (the window that keeps nothing: public-door-memory.test.ts).
 vi.mock('../../src/core/capabilities', async (orig) => ({
   ...(await orig<typeof import('../../src/core/capabilities')>()),
-  opfsStatus: async () => 'ok',
+  opfsStatus: async () => 'ok', browserStorageDoorOpen: () => true,
 }));
 
 const calls = vi.hoisted(() => ({

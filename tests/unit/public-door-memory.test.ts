@@ -5,14 +5,20 @@
  * lock; storage that filled up after an ordinary ask reads from memory too.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openPublicCopy, publicReadLine, runPublicDoor, type PublicDoorCtx } from '../../src/setup/public-door';
+import { openPublicCopy, publicAskLine, publicNotKeptLine, publicReadLine, runPublicDoor, STORAGE_ANSWER_WAIT_MS, type PublicDoorCtx } from '../../src/setup/public-door';
 import { getState } from '../../src/core/state';
 import { REGISTRY_STORAGE_KEY } from '../../src/core/constants';
 
 const W = '721d154b-43f3-4cc1-b7b4-7ea2b83c401e';
 const PERSON = '01a1b17c-0000-7000-8000-000000000001';
 let status = 'refused';
-vi.mock('../../src/core/capabilities', async orig => ({ ...(await orig<typeof import('../../src/core/capabilities')>()), opfsStatus: async () => status }));
+let slow: Promise<void> | null = null;
+vi.mock('../../src/core/capabilities', async orig => ({ ...(await orig<typeof import('../../src/core/capabilities')>()), opfsStatus: async () => { await slow; return status; } }));
+let fails: unknown = null;
+vi.mock('../../src/setup/world-file-open', async orig => {
+  const real = await orig<typeof import('../../src/setup/world-file-open')>();
+  return { ...real, openWorldFiles: async (...a: Parameters<typeof real.openWorldFiles>) => { if (fails) throw fails; return real.openWorldFiles(...a); } };
+});
 const activate = vi.fn(async (_id: string) => true);
 vi.mock('../../src/sidebar/worlds-sidebar', () => ({ activateWorld: (id: string) => activate(id) }));
 
@@ -34,6 +40,8 @@ const request = vi.fn((_n: string, cb: () => Promise<unknown>) => cb());
 
 beforeEach(() => {
   localStorage.clear();
+  slow = null;
+  fails = null;
   vi.clearAllMocks();
   Object.defineProperty(navigator, 'storage', { configurable: true, value: { persist, getDirectory: () => Promise.reject(new DOMException('no', 'SecurityError')) } });
   Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } });
@@ -53,6 +61,21 @@ describe('the ask', () => {
   });
 });
 
+describe('storage that does not answer', () => {
+  it('holds the ask up for a second and a half at most; it asks as in an ordinary window, and Open decides', async () => {
+    status = 'refused';
+    let answer = (): void => {};
+    slow = new Promise<void>(r => { answer = r; });
+    const began = performance.now();
+    await runPublicDoor(W, toasts() as never, ctx());
+    expect(performance.now() - began).toBeLessThan(STORAGE_ANSWER_WAIT_MS + 1_000);
+    expect(card()?.querySelector('[data-role="line"]')?.textContent).toBe(publicAskLine('Monte Cristo'));
+    answer();
+    await openPublicCopy(W, 'Monte Cristo', toasts() as never, ctx());
+    expect(memoryRow()?.where).toBe('memory');
+  });
+});
+
 describe('Open', () => {
   it('holds the world in memory: no storage asked for, no lock, no saved row, no toast', async () => {
     status = 'refused';
@@ -66,10 +89,23 @@ describe('Open', () => {
     for (const said of Object.values(t)) expect(said).not.toHaveBeenCalled();
   });
 
-  it('storage that filled up after an ordinary ask: read from memory, never refused', async () => {
+  it('storage that filled up after an ordinary ask: read from memory, never refused, and said', async () => {
     status = 'full';
-    await openPublicCopy(W, 'Monte Cristo', toasts() as never, ctx());
+    const t = toasts();
+    await openPublicCopy(W, 'Monte Cristo', t as never, ctx());
     expect(memoryRow()?.where).toBe('memory');
+    expect(t.info.mock.calls.map(c => c[0])).toContain(publicNotKeptLine('Monte Cristo'));
+    expect(t.error).not.toHaveBeenCalled();
+  });
+
+  it('storage that says yes and fails under the write: the same', async () => {
+    status = 'ok';
+    fails = new DOMException('q', 'QuotaExceededError');
+    const t = toasts();
+    await openPublicCopy(W, 'Monte Cristo', t as never, ctx());
+    expect(memoryRow()?.where).toBe('memory');
+    expect(t.info.mock.calls.map(c => c[0])).toContain(publicNotKeptLine('Monte Cristo'));
+    expect(t.error).not.toHaveBeenCalled();
   });
 
   it('what the ask said holds though storage works again: still memory', async () => {

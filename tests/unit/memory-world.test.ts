@@ -12,6 +12,8 @@ import { filesWhereOf, isBrowserWorld, worldHandleFor } from '../../src/core/bro
 import { memoryDirectory } from '../../src/store/memory-dir';
 import { __setRegistryTabBaseForTests, adoptStoredRegistry, saveRegistry, storedRegistry } from '../../src/registry/registry';
 import { getCameraState, saveCameraState } from '../../src/core/map-camera-persist';
+import { rememberPictureSize } from '../../src/tabs/right/map-frame';
+import { NOTES_NOT_KEPT_LINE, openNotesOverlay } from '../../src/ui/notes-overlay';
 import { captureOpenWorld, takePendingOpen, takePendingOpenElements, takePendingOpenWriting } from '../../src/core/open-capture';
 import type { WorldRegistryEntry } from '../../src/core/types';
 
@@ -74,6 +76,37 @@ describe('what the rooms remember', () => {
     letMemoryWorldGo(ID);
     expect(getCameraState(M)).toBeNull();
     expect(prefStore()).toBe(localStorage);
+  });
+
+  it('what comes late, once it is gone, goes where it began and never to this browser', () => {
+    holdMemoryWorld(row(ID, 'memory'), memoryDirectory());
+    const its = prefStore();
+    letMemoryWorldGo(ID);
+    rememberPictureSize({ id: M, type: 'map', name: 'x', image_url: 'https://x.test/a.png' } as never, { w: 80, h: 60 }, its);
+    saveCameraState(M, { center: [1, 2], zoom: 1 }, its);
+    expect({ ...localStorage }).toEqual({});
+  });
+});
+
+describe('its notes', () => {
+  it('may be typed, and never say that they are saved', async () => {
+    holdMemoryWorld(row(ID, 'memory'), memoryDirectory());
+    patchSlice('active', active(ID));
+    openNotesOverlay();
+    const box = document.querySelector<HTMLTextAreaElement>('.atlas-notes-textarea')!;
+    const line = document.querySelector<HTMLElement>('[data-modal="notes-overlay"] [data-role="status"]')!;
+    expect(box.placeholder).not.toContain('Saves');
+    expect(line.textContent).toBe(NOTES_NOT_KEPT_LINE);
+    box.value = 'a thought';
+    box.dispatchEvent(new Event('input'));
+    expect(line.textContent).toBe(NOTES_NOT_KEPT_LINE);
+    box.dispatchEvent(new Event('blur'));
+    expect(line.textContent).toBe(NOTES_NOT_KEPT_LINE);
+    expect({ ...localStorage }).not.toHaveProperty('notes');
+    expect(JSON.stringify({ ...localStorage })).not.toContain('a thought');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.querySelector('[data-modal="notes-overlay"]')).toBeNull();
+    await new Promise(r => setTimeout(r)); // the overlay's own watch sees it go
   });
 });
 

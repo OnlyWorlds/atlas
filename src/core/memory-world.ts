@@ -37,7 +37,7 @@ export function isMemoryWorld(entry: Pick<WorldRegistryEntry, 'where'> | null | 
 /** Each held world's directory; `opened` once it has been the open world. */
 const held = new Map<string, { root: FileSystemDirectoryHandle; opened: boolean }>();
 /** What the rooms wrote about them, by storage key. */
-const prefs = new Map<string, string>();
+let prefs = new Map<string, string>();
 
 export function memoryWorldRoot(worldId: string): FileSystemDirectoryHandle | null {
   return held.get(worldId)?.root ?? null;
@@ -72,7 +72,7 @@ export function letMemoryWorldGo(worldId: string): void {
     active_world_id: registry.active_world_id === worldId ? undefined : registry.active_world_id,
   });
   held.delete(worldId);
-  if (held.size === 0) prefs.clear();
+  if (held.size === 0) prefs = new Map();
 }
 
 /** One is let go once another world is open and read in its place; until then a failed pick can give it back. */
@@ -102,12 +102,19 @@ export async function leaveMemoryWorld(): Promise<void> {
   await store?.close().catch(() => {});
 }
 
-/** Where a room keeps what it remembers about a world: this browser, or memory while a world is read from memory. */
-export function prefStore(): Pick<Storage, 'getItem' | 'setItem'> {
+export type PrefStore = Pick<Storage, 'getItem' | 'setItem'>;
+
+/**
+ * Where a room keeps what it remembers about a world: this browser, or memory while a world is read from memory.
+ * What is written only after a wait (a picture measured, a map's last move) takes it before the wait: the world
+ * may be gone by then, and this browser is not where it belongs.
+ */
+export function prefStore(): PrefStore {
   if (held.size === 0) return localStorage;
+  const mine = prefs;
   return {
-    getItem: key => prefs.get(key) ?? localStorage.getItem(key),
-    setItem: (key, value) => { prefs.set(key, value); },
+    getItem: key => mine.get(key) ?? localStorage.getItem(key),
+    setItem: (key, value) => { mine.set(key, value); },
   };
 }
 

@@ -17,7 +17,7 @@
  * prune entries not present in `data.elements` on world activation.
  */
 
-import { prefStore } from './memory-world';
+import { prefStore, type PrefStore } from './memory-world';
 import { MAP_CAMERA_STATE_KEY } from './constants';
 
 export interface CameraState {
@@ -28,9 +28,9 @@ export interface CameraState {
 
 type CameraStore = Record<string, CameraState>;
 
-function read(): CameraStore {
+function read(from: PrefStore = prefStore()): CameraStore {
   try {
-    const raw = prefStore().getItem(MAP_CAMERA_STATE_KEY);
+    const raw = from.getItem(MAP_CAMERA_STATE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -42,9 +42,9 @@ function read(): CameraStore {
   }
 }
 
-function write(store: CameraStore): void {
+function write(store: CameraStore, into: PrefStore = prefStore()): void {
   try {
-    prefStore().setItem(MAP_CAMERA_STATE_KEY, JSON.stringify(store));
+    into.setItem(MAP_CAMERA_STATE_KEY, JSON.stringify(store));
   } catch {
     // Quota / private-mode failure — silent. View state is advisory; falling
     // back to fitToCanvas on the next open is fine.
@@ -53,21 +53,21 @@ function write(store: CameraStore): void {
 
 /**
  * Save the current camera state for a map. Called from moveend/zoomend
- * handlers in map-tab.ts. Idempotent.
+ * handlers in map-tab.ts, with the store of the world the map opened in. Idempotent.
  */
-export function saveCameraState(mapId: string, state: CameraState): void {
+export function saveCameraState(mapId: string, state: CameraState, into: PrefStore = prefStore()): void {
   if (!mapId) return;
   // Sanity-check the values — Leaflet sometimes fires moveend with NaN during
   // init; persisting that would corrupt the slot. Skip silently.
   const [lat, lng] = state.center;
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(state.zoom)) return;
-  const store = read();
+  const store = read(into);
   store[mapId] = {
     center: [lat, lng],
     zoom: state.zoom,
     savedAt: new Date().toISOString(),
   };
-  write(store);
+  write(store, into);
 }
 
 /**

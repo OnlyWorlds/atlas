@@ -640,9 +640,9 @@ export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsA
       <button type="button" class="atlas-row-main atlas-world-row-open" data-role="open-world"${active ? ' aria-current="true"' : ''}>${escapeText(world.name)}</button>
       ${opening ? '<span class="atlas-remote-loading">opening…</span>' : ''}${stateChip}
       <span class="atlas-inline-actions">${syncActions}${removeCleared}
-        <button type="button" class="atlas-icon-btn-sm fav-btn ${favCls}" data-role="fav-toggle" data-world-id="${escapeAttr(world.id)}" title="${world.favorite ? 'Unfavorite' : 'Favorite'}">
+        ${isMemoryWorld(world) ? '' : `<button type="button" class="atlas-icon-btn-sm fav-btn ${favCls}" data-role="fav-toggle" data-world-id="${escapeAttr(world.id)}" title="${world.favorite ? 'Unfavorite' : 'Favorite'}">
           <span class="material-symbols-outlined">${favIcon}</span>
-        </button>
+        </button>`}
       </span>
     </div>
   `;
