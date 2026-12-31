@@ -51,10 +51,11 @@ for (const face of [
     await keep(page, 'The track', [[250, 900], [1000, 1050], [1750, 950]]);
     await expect.poll(() => painted(page)).toEqual(['sea', 'wood', 'bed 4.6', OLD, `${SAND} 2.1 6 6.5`]);
     await keep(page, 'The old road', [[900, 1800], [1100, 1000], [1000, 200]]);
-    const all = ['sea', 'wood', 'bed 6.4', 'bed 4.6', OLD, `${SAND} 2.1 6 6.5`, `${SAND} 3.2`];
-    await expect.poll(() => painted(page)).toEqual(all);
+    const [under, over] = [['sea', 'wood', 'bed 6.4', 'bed 4.6', OLD], [`${SAND} 2.1 6 6.5`, `${SAND} 3.2`]];
+    await expect.poll(() => painted(page)).toEqual([...under, ...over]);
     await keep(page, 'The river', [[300, 1300], [1700, 1350]]);
-    await expect.poll(() => painted(page)).toEqual([...all, OLD]);
+    // Drawn last, and still the track and the road go over it.
+    await expect.poll(() => painted(page)).toEqual([...under, OLD, ...over]);
     const made = await zones(page);
     expect(made.map(([name, colour]: string[]) => [name, colour])).toEqual([['Mere Island', null], ['Old wood', '#3b5740'], ['The old road', SAND], ['The path', null], ['The river', null], ['The track', SAND]]);
     await expect(canvas(page).locator('.atlas-zone-label span', { hasText: 'The track' })).toHaveCSS('border-top-color', 'rgb(216, 205, 166)');

@@ -52,11 +52,11 @@ beforeEach(() => {
 afterEach(() => { over.dispose(); map.remove(); document.body.innerHTML = ''; });
 
 describe('tracks and roads', () => {
-  it('two beds for all of them, over the island, its water and the wood, and under every line', async () => {
+  it('two beds for all of them, over the island, its water and the wood, and under every line; the tracks and roads over a river, whichever was drawn first', async () => {
     await put(zones());
-    expect(drawn()).toEqual(['isle', 'wood', 'bed 6.4 of 1', 'bed 4.6 of 2', 'track', 'river', 'road', 'path']);
+    expect(drawn()).toEqual(['isle', 'wood', 'bed 6.4 of 1', 'bed 4.6 of 2', 'river', 'track', 'road', 'path']);
     await put(zones(), true);
-    expect(drawn()).toEqual(['shores', 'isle', 'wood', 'bed 6.4 of 1', 'bed 4.6 of 2', 'track', 'river', 'road', 'path']);
+    expect(drawn()).toEqual(['shores', 'isle', 'wood', 'bed 6.4 of 1', 'bed 4.6 of 2', 'river', 'track', 'road', 'path']);
   });
   it('drawn as decided, the same at every zoom, and pressed as widely as any line', async () => {
     await put(zones());
@@ -93,7 +93,7 @@ describe('tracks and roads', () => {
     const before = drawn();
     expect(before).toEqual(Object.keys(plain));
     await put({ ...plain, track: sand(100) });
-    expect(drawn()).toEqual(['wood', 'isle', 'bed 4.6 of 1', 'track', 'river', 'road', 'path']);
+    expect(drawn()).toEqual(['wood', 'isle', 'bed 4.6 of 1', 'river', 'road', 'path', 'track']);
     over.setZoneVisible('track', false); await soon();
     expect(drawn()).toEqual(before);
     over.setZoneVisible('track', true); await soon();

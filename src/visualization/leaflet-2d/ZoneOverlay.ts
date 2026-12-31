@@ -344,7 +344,8 @@ export class ZoneOverlay {
    * the presses and shows nothing.
    *
    * Where a track or a road is in sight every line lies over the areas too, and the dark beds of them all, one stroke for
-   * each width, right under the lowest line: no bed lies on another line.
+   * each width, right under the lowest line: no bed lies on another line. The tracks and roads come last, whichever was
+   * drawn first: they go over a brook as a ford does.
    */
   private layWoods(): void {
     this.woodsOwed = false;
@@ -374,7 +375,8 @@ export class ZoneOverlay {
     for (const [key, gone] of this.hems) if (!hems.has(key)) this.dropStrokes(gone);
     this.hems = hems;
     // No wood and no track in sight: the order that was asked for, the lines where they stand in it.
-    const order = steps.length + laidBeds.length === 0 ? base : [...under, ...laid, ...laidBeds, ...lines];
+    const inOrder = laidBeds.length === 0 ? lines : [...lines.filter(e => !bedOf(e)), ...lines.filter(bedOf)];
+    const order = steps.length + laidBeds.length === 0 ? base : [...under, ...laid, ...laidBeds, ...inOrder];
     if (order.length === this.stacked.length && order.every((e, i) => e === this.stacked[i])) return;
     this.stacked = order;
     this.bringInOrder(order);
