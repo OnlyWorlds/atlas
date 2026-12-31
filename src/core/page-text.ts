@@ -58,7 +58,7 @@ export function lineNames(b: PageBlock, nameOf: (id: string) => string | null): 
   return names === null ? null : onOneLine(names);
 }
 
-/** Lines a page saved before 1.162.0 holds in two paragraphs, their name having an empty line in it, that are still put on one. */
+/** Lines a page saved before 1.163.0 holds in two paragraphs, their name having an empty line in it, that are still put on one. */
 const PARTED = 50;
 
 /** The text with those lines on one line, as they are written now. */

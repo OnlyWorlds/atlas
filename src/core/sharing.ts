@@ -560,7 +560,7 @@ export function pageContentSig(el: Element, elements: readonly Element[] = []): 
 /** What the next publish would send is not what the last one sent. */
 export function editedSincePublish(el: Element, pub: PagePubState, elements: readonly Element[]): boolean {
   if (pub.revoked || !pub.content_sig || pageContentSig(el, elements) === pub.content_sig) return false;
-  // Published before 1.162.0 with no blocks here, its text was not signed: that alone says no edit.
+  // Published before 1.163.0 with no blocks here, its text was not signed: that alone says no edit.
   const raw = (el as Record<string, unknown>).atlas_page_blocks;
   const { blocks } = laidPage(el, elements);
   return !(parsePageBlocks(raw).length === 0 && blocks.every(b => b.kind === 'prose') && sigOver(el, raw) === pub.content_sig);
