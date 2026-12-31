@@ -205,12 +205,12 @@ With shift held during a press the new point lies on the nearest of the eight di
 
 The strip stands in the map's one spot for words with presses (`map-bar-slot.ts`): under the toolbar, at the canvas's upper edge, where no keyboard comes. The question of the name and the bar after it take turns there, so there are never two bars; a placement's line hides the strip while it waits.
 
-**Two sets of words, told by what was last pressed with** (`src/core/last-pointer.ts`: a finger or a pen, or a mouse), never by the window's width (`stripOf`):
+**Two sets of words, told by what was last pressed with** (`src/core/last-pointer.ts`: a finger or a pen, or a mouse), never by the window's width (`stripOf`); the words change only once the press that changed the hand is through, so no button moves away under it:
 - A finger: "Draw with your finger", Area | Line, Undo, × (Cancel), in one row, each a finger high. No key names, no count, no degrees. Done joins once a shape is in hand and its name isn't asked. Strokes are always on.
 - A mouse: the shape's kind, "N markers", Area | Line, Trace (a switch: on, a drag draws; off, it moves the map), the snap hint, the keys, undo, Finish, Cancel.
 
 **A stroke** (`landingOf`):
-- It lands as at most 60 points (DESIGN_MAPS §15), drawn as its outline alone: thirty discs hid the island they stood on. Undo takes the last stroke whole, or the last placed point wherever in the outline it went (`step` on each point).
+- It lands as at most 90 points, none of the stroke farther than 2 screen px from them (DESIGN_MAPS §15), drawn as its outline alone: thirty discs hid the island they stood on. Undo takes the last stroke whole, or the last placed point wherever in the outline it went (`step` on each point).
 - A press that moves under 8 screen px is a tap. A longer one that keeps under three points for an area, or two for a line, leaves nothing at all.
 - After a stray tap or two, which were no shape, a stroke begins anew: they are no corner of it. After a shape it goes on with it.
 - One finger draws, two move and zoom. A second finger in the first 250 ms, or before the stroke is a shape, was a pinch and drops it (`secondFinger`); later it is ignored, and the map doesn't zoom under the stroke either. A cancelled stroke (a turned phone, a call) lands as one let go.
@@ -219,14 +219,14 @@ The strip stands in the map's one spot for words with presses (`map-bar-slot.ts`
 
 ### 2.6 Its name, asked on the map
 
-When a stroke lands as a shape, or at Done, Finish or Enter, the strip becomes "What is this?" [name] Keep, Again, More.
-- The field is empty; its placeholder is the numbered default ("New zone", "New line (2)"), which Keep takes when nothing is typed. Nothing takes the focus by itself, so no keyboard comes unasked; a second Enter on the map goes to the field, and Enter in it keeps.
-- Another stroke goes on with the same shape, the typed name untouched. Again drops the shape and keeps the drawing and the name.
-- Escape in the field lets the caret go. Elsewhere it closes the question, then the drawing. Enter on a button anywhere is that button's. An Escape that is the drawing's is marked (`escape-mark.ts`), so the drawer stays.
+When a stroke lands as a shape, or at Done, Finish or Enter, the strip becomes "What is this?" [name], and Undo, Keep, Again, More (a row of their own in a narrow pane).
+- The field is empty; its placeholder is the numbered default ("New zone", "New line (2)"), which Keep takes when nothing is typed. Where a mouse or a key was used last the caret goes into it, when the question comes and after each stroke; under a finger it doesn't, since that would bring up a keyboard nobody asked for, and the question is said to a screen reader instead. Enter in it keeps. Z and L do nothing while the name is asked.
+- Another stroke goes on with the same shape, the typed name untouched. Undo takes the last stroke or point; where what is left is no shape the strip is back, the typed name kept for the next. Again drops the shape and keeps the drawing and the name.
+- Escape in the field lets the caret go. Elsewhere it closes the question, then the drawing. Enter on a button anywhere is that button's. An Escape that is the drawing's is marked (`escape-mark.ts`), so the drawer stays. Its keys are its own only while its map is what the person sees (`mapShows`): under another tab or in a shut drawer they are whoever's they were.
 - More opens the form (`ZoneCreateModal`: name, supertype, subtype) with the name so far; its Cancel comes back to the question.
 - When a phone's keyboard comes, the map fits the shape into what is left of it, and gets its view back when the keyboard goes (`map-keyboard-fit.ts`, which reads `visualViewport`: one kind of browser makes the page shorter, the other lays the keyboard over it).
 
-**Keep** (`keepShape`) takes the shape as it is at the press; the map takes no points and the presses are held until it is through. It asks first whether the Map is still there, and again after the last write. One Zone (`shape` and `atlas_shape`; an empty supertype takes the shape's word) and a Marker per point in order, every id chosen beforehand: if a write fails, what this press wrote is taken away again by those ids and nothing else is, an id that would not go is taken away first by the next Keep, and the strip says that it was not saved, and why.
+**Keep** (`keepShape`) takes the shape as it is at the press; the map takes no points and the presses are held until it is through. It asks first whether the Map is still there, and again after the last write. One Zone (`shape` and `atlas_shape`; an empty supertype takes the shape's word) and a Marker per point in order, every id chosen beforehand: if a write fails, what this press wrote is taken away again by those ids and nothing else is, an id that would not go is taken away first by the next Keep, or when the drawing is given up, and the strip says that it was not saved, and why. Once it is written the drawing is over, whatever comes after: strokes wait until the list is read back, and a list that can't be is said ("Skerrow is saved. The list could not be read again; it comes back by itself.") and asked for again.
 
 ### 2.7 After Keep, and Cancel
 

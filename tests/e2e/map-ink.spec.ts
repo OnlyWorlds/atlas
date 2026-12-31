@@ -455,6 +455,8 @@ test('Trace turns one drag into a few points and does not pan the map', async ({
   expect(await mapPaneTransform(page)).toBe(t1);
   // The stroke is a shape, so its name is asked; Escape goes back to the strip with it in hand.
   await expect(overlay.locator('[data-role="zone-draft-name"]')).toBeVisible();
+  // The first Escape lets the caret go.
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   const n = Number(await overlay.locator('.atlas-zone-draft-count-num').textContent());
   expect(n).toBeGreaterThan(5);
@@ -475,7 +477,7 @@ test('Trace turns one drag into a few points and does not pan the map', async ({
 });
 
 // gates G6, G8: a finger's drag is the stroke's (red without the touch-action),
-// and a coast full of bays keeps at most 60 points (98 without the cap).
+// and a coast full of bays keeps at most 90 points (more without the cap).
 // The drifting click is a behaviour check only: before G15's floor it also
 // landed one point, the moving average folding three samples into one.
 test('Trace keeps a coast to its budget, a drifting click to one point, and the drag to itself', async ({ page }) => {
@@ -502,7 +504,7 @@ test('Trace keeps a coast to its budget, a drifting click to one point, and the 
   await page.mouse.up();
   await expect.poll(count).toBe(1);
 
-  // a coast full of bays: far more turns than 60 points can follow at 3 px
+  // a coast full of bays: far more turns than 90 points can follow at 2 px
   await page.mouse.move(cx + r, cy);
   await page.mouse.down();
   for (let i = 1; i <= 1500; i++) {
@@ -514,7 +516,8 @@ test('Trace keeps a coast to its budget, a drifting click to one point, and the 
   // The one stray point before it was no shape: the stroke begins anew.
   const n = await count();
   expect(n).toBeGreaterThan(20);
-  expect(n).toBeLessThanOrEqual(60);
+  expect(n).toBeLessThanOrEqual(90);
+  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape'); // from the question of its name to the strip
 
   await overlay.locator('[data-action="trace"]').click();

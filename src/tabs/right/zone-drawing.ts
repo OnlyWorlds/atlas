@@ -15,27 +15,31 @@ import L from 'leaflet';
 import { getState, patchSlice, subscribe } from '../../core/state';
 import { getActiveStore } from '../../core/active-store';
 import { worldIsViewOnly } from '../../core/view-only';
-import { lastWasFinger, onHandChange } from '../../core/last-pointer';
+import { inText } from '../../core/bidi';
+import { lastWasFinger, onHandChange, typingIsAtHand } from '../../core/last-pointer';
 import { problemFor } from '../../core/problems';
 import type { Zone } from '../../core/types';
-import { refreshElementsAfterWrite } from '../../sync/sync-attach';
+import type { FolderStore } from '../../store/folder-store';
+import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-attach';
 import { storageToLeaflet } from '../../visualization/leaflet-2d/CoordinateUtils';
 import { snapToAxis, findClosestSegment, type Point } from '../../visualization/leaflet-2d/ZoneGeometry';
 import type { ToastManager } from '../../ui/toast-manager';
 import { showProblem } from '../../ui/problem-fixes';
+import { sayQuietly } from '../../ui/say-quietly';
 import { openZoneCreateModal, type ZoneCreateValues } from '../../ui/zone-create-modal';
 import { clampToCanvas } from './map-tab-pin-drag';
 import type { MapTabCacheEntry } from './map-tab-cache';
 import { closeMapBar, showKeptBar } from './map-after-bar';
+import { drawEmptyLines } from './map-empty-line';
 import { barSlotOf } from './map-bar-slot';
 import { fitAboveKeyboard, type KeyboardFit } from './map-keyboard-fit';
 import { setLayerHidden } from './map-layer-switches';
-import { whenMapLeft } from './map-left';
+import { mapShows, whenMapLeft } from './map-left';
 import { buildPreview, type DraftPreview } from './zone-draft-preview';
 import { startTrace, type Trace } from './zone-draft-trace';
 import { listenForDraftKeys, type DraftKeys } from './zone-draft-keys';
 import { buildDrawingOverlay, CUT_WORDS, type DrawingOverlayRefs } from './zone-drawing-overlay';
-import { keepShape } from './zone-keep';
+import { keepShape, takeBack } from './zone-keep';
 import { isShape, LEAST, nextStep, withoutLastStep, withStroke, type DraftPoint, type DrawMode, type Landing, type MapSize } from './zone-stroke';
 
 export type { DrawMode } from './zone-stroke';
@@ -57,8 +61,11 @@ interface ActiveDraft {
   saving: boolean;
   /** What the form behind More was sent with, where its write failed. */
   more: Pick<ZoneCreateValues, 'supertype' | 'subtype'>;
-  /** Ids of a failed Keep still to be taken back. */
+  /** Ids of a failed Keep still to be taken back, and the store they are in. */
   left: string[];
+  store: FolderStore | null;
+  /** Whom the strip speaks to: the hand that pressed last, once that press is through. */
+  finger: boolean;
   /** The first shape of a map made to draw on: the shore somebody was asked for. */
   fromDoor: boolean;
   keyboard: KeyboardFit | null;
@@ -106,7 +113,8 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
   if (getState().ui.pinPlacement) patchSlice('ui', { ...getState().ui, pinPlacement: null });
   closeMapBar();
   keys ??= listenForDraftKeys({
-    waitsForKeys: () => active !== null && !active.saving && !getState().ui.pinPlacement,
+    // Only while its map is what the person sees: under another tab, or in a shut drawer, a key is somebody else's.
+    waitsForKeys: () => active !== null && !active.saving && !getState().ui.pinPlacement && mapShows(active.mapId, active.worldId),
     escape: () => { if (active?.asking) closeQuestion(); else cancelDrawing(); },
     enter: () => { if (active?.asking) active.overlay.field.focus(); else askName(); },
     shift: held => active?.overlay.root.classList.toggle('shift-held', held),
@@ -126,7 +134,7 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
   const draft: ActiveDraft = {
     mode, entry, mapId: entry.mapId, worldId: entry.worldId, points: [], layer,
     preview: buildPreview({ layer, size: () => sizeOf(draft), mode: () => draft.mode, points: () => draft.points }),
-    overlay, toasts, trace: null, asking: false, saving: false, more: { supertype: undefined, subtype: undefined }, left: [], fromDoor: opts.fromDoor === true,
+    overlay, toasts, trace: null, asking: false, saving: false, more: { supertype: undefined, subtype: undefined }, left: [], store: null, finger: lastWasFinger(), fromDoor: opts.fromDoor === true,
     keyboard: null, offs: [],
   };
   active = draft;
@@ -135,18 +143,36 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
   entry.container.classList.add('atlas-zone-drawing');
   entry.container.style.cursor = 'crosshair';
   draft.offs.push(
-    onHandChange(finger => { if (finger) setTrace(true); refresh(); }),
+    onHandChange((finger, pressed) => {
+      const turn = (): void => { if (active !== draft) return; draft.finger = finger; if (finger) setTrace(true); refresh(); };
+      // The strip's own buttons stay under the press that changed the hand: they move once it is through.
+      if (pressed instanceof Node && overlay.root.contains(pressed)) afterThisPress(turn); else turn();
+    }),
     // Nothing drawn yet, and the map is left or something is to be placed on it: the drawing ends. A shape stays.
     whenMapLeft(entry.mapId, entry.worldId, endIfEmpty),
     subscribe(() => { if (getState().ui.pinPlacement) endIfEmpty(); }),
   );
   if (opts.trace === true || lastWasFinger()) setTrace(true);
   refresh();
+  drawEmptyLines();
+}
+
+/** After the click this press ends in, or a moment after a press that ends in none. */
+function afterThisPress(run: () => void): void {
+  let done = false;
+  const once = (): void => { if (!done) { done = true; run(); } };
+  document.addEventListener('click', () => setTimeout(once, 0), { once: true, capture: true });
+  document.addEventListener('pointerup', () => setTimeout(once, 400), { once: true, capture: true });
+  document.addEventListener('pointercancel', once, { once: true, capture: true });
 }
 
 function endIfEmpty(): void {
   if (active && active.points.length === 0) cancelDrawing();
 }
+
+/** The map of a shape in hand in this world, which nothing may be done to unasked. */
+export const shapeInHand = (worldId: string): string | null =>
+  (active && active.worldId === worldId && isShape(active.mode, active.points) ? active.mapId : null);
 
 /** A shape in hand, brought into sight with its question. False: there is none. */
 function showShapeInHand(): boolean {
@@ -196,7 +222,7 @@ function landed(d: ActiveDraft, l: Exclude<Landing, { fate: 'tap' }>): void {
   d.points = withStroke(d.points, l.points, d.mode);
   redraw();
   d.overlay.say(l.cut ? CUT_WORDS : '');
-  askName();
+  if (d.asking) caretInName(d); else askName();
 }
 
 /**
@@ -223,16 +249,24 @@ export function placeMarkerAt(raw: Point, width: number, height: number): void {
   else d.points.push(placed);
   d.overlay.say('');
   redraw();
+  if (d.asking) caretInName(d);
 }
 
 export function undoLast(): void {
   if (!active || active.saving || active.points.length === 0) return;
   active.points = withoutLastStep(active.points);
   active.overlay.say('');
+  // What is left is no shape: there is nothing to name yet. A name typed already stays for the next.
+  if (active.asking && !isShape(active.mode, active.points)) closeQuestion();
   redraw();
 }
 
-/** The strip becomes the question. Nothing takes the focus: no keyboard comes that nobody asked for. */
+/** The caret goes into the name where a keyboard is at hand; under a finger it would bring one up that nobody asked for. */
+function caretInName(d: ActiveDraft): void {
+  if (typingIsAtHand()) d.overlay.field.focus({ preventScroll: true });
+}
+
+/** The strip becomes the question. */
 export function askName(): void {
   const d = active;
   if (!d || d.asking) return;
@@ -244,6 +278,7 @@ export function askName(): void {
   const map = d.entry.manager.getMap();
   if (map) d.keyboard = fitAboveKeyboard(map, d.overlay.field, d.overlay.root, () => (d.points.length ? L.latLngBounds(d.points.map(p => storageToLeaflet(p))) : null));
   refresh();
+  if (typingIsAtHand()) caretInName(d); else sayQuietly('What is this?');
 }
 
 /** The strip again, the shape and the typed name as they are. */
@@ -279,6 +314,10 @@ async function openMore(): Promise<void> {
   await keep();
 }
 
+/** How soon a list that could not be read is asked for again, and how long that is said. */
+const READ_AGAIN_MS = 1500;
+const READ_AGAIN_SAID_MS = 8000;
+
 /** Keep: the shape as it is now, under its name, and the bar after it. */
 async function keep(): Promise<void> {
   const d = active;
@@ -291,20 +330,31 @@ async function keep(): Promise<void> {
   d.overlay.hold(true);
   d.overlay.say('');
   const kept = await keepShape(store, { mapId: d.mapId, mode: d.mode, points: d.points.map(p => ({ x: p.x, y: p.y })), name, ...d.more }, d.left);
-  d.saving = false;
   if (!kept.ok) {
+    d.saving = false;
     if (kept.err) console.error('[zone-drawing] keep failed:', kept.err);
     // Its tab closed under the write: the strip that would say so is gone.
     if (active !== d) { showProblem(kept.err ?? new Error('the map is gone'), { doing: 'saving the zone', toasts: d.toasts }); return; }
     d.left = kept.left;
+    d.store = store;
     d.overlay.hold(false);
     d.overlay.say(kept.gone ? 'This map is not in the world any more, so it was not saved.'
       : `It was not saved. ${problemFor(kept.err, { inline: true, doing: d.mode === 'line' ? 'saving the line' : 'saving the zone' }).sentence}`);
     return;
   }
+  d.left = [];
+  // It is saved, whatever comes after: a second Keep of it would make a twin. No stroke lands until the list is read.
+  let here: unknown = null;
+  try {
+    here = await refreshElementsAfterWrite(store);
+  } catch (err) {
+    console.error('[zone-drawing] the list could not be read after a keep:', err);
+    d.toasts.info(`${inText(name)} is saved. The list could not be read again; it comes back by itself.`, READ_AGAIN_SAID_MS);
+    requestPushIfLinked();
+    setTimeout(() => { void refreshElementsAfterWrite(store).catch(() => {}); }, READ_AGAIN_MS);
+  }
+  if (active === d) end();
   // Not once its world left the screen: the zone is another world's.
-  const here = await refreshElementsAfterWrite(store);
-  if (active === d) cancelDrawing();
   if (!here) return;
   setLayerHidden(d.entry, 'zones', false); // one just drawn is seen
   showKeptBar(d.entry, d.toasts, { zoneId: kept.zone.id, name, mode: d.mode, trace: d.trace !== null, shore: d.fromDoor && d.mode === 'polygon', focus: hadFocus });
@@ -327,6 +377,9 @@ function end(): void {
   const d = active;
   if (!d) return;
   active = null;
+  // What a failed Keep could not take back is tried once more: nobody will press Keep for it again.
+  const { store } = d;
+  if (d.left.length > 0 && store) void takeBack(store, d.left).then(() => refreshElementsAfterWrite(store)).catch(() => {});
   d.offs.forEach(off => off());
   d.keyboard?.stop();
   d.trace?.stop();
@@ -336,6 +389,7 @@ function end(): void {
   d.entry.container.style.cursor = '';
   paintToolbar(d.entry, null);
   d.overlay.root.remove();
+  drawEmptyLines();
 }
 
 function redraw(): void {
@@ -354,7 +408,7 @@ function refresh(): void {
   const d = active;
   if (!d) return;
   paintToolbar(d.entry, d.mode);
-  d.overlay.update({ finger: lastWasFinger(), mode: d.mode, count: d.points.length, trace: d.trace !== null },
+  d.overlay.update({ finger: d.finger, mode: d.mode, count: d.points.length, trace: d.trace !== null },
     d.asking ? { placeholder: defaultName(d.mode) } : null);
 }
 

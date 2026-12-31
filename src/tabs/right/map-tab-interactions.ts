@@ -296,12 +296,13 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
         // A view-only world draws no zone, so z and l stay plain keys (conv. 149).
         if (worldIsViewOnly()) break;
         e.preventDefault();
-        startDrawing(entry, 'polygon', toasts);
+        // While a drawn shape is asked its name, a letter that misses the field turns nothing.
+        if (!getActiveDraft()?.asking) startDrawing(entry, 'polygon', toasts);
         break;
       case 'l':
         if (worldIsViewOnly()) break;
         e.preventDefault();
-        startDrawing(entry, 'line', toasts);
+        if (!getActiveDraft()?.asking) startDrawing(entry, 'line', toasts);
         break;
     }
   });

@@ -19,12 +19,28 @@ const straight = (a: [number, number], b: [number, number]): Point[] => {
 const points = (s: Point[], mode: 'polygon' | 'line' = 'polygon'): Point[] => { const l = landingOf(s, mode, SIZE, SCALE); return l.fate === 'shape' ? l.points : []; };
 
 describe('a stroke lands', () => {
-  it('as the few points that carry its shape, sixty at most, whole numbers on the map', () => {
+  it('as the few points that carry its shape, ninety at most, whole numbers on the map', () => {
     const kept = points(island());
     expect(kept.length).toBeGreaterThan(12);
-    expect(kept.length).toBeLessThanOrEqual(60);
+    expect(kept.length).toBeLessThanOrEqual(90);
     expect(kept.every(p => Number.isInteger(p.x) && Number.isInteger(p.y))).toBe(true);
     expect(landingOf(island(), 'polygon', SIZE, SCALE)).toMatchObject({ cut: false });
+  });
+  it('follows a ragged coast within four pixels of the hand, however quick the finger was', () => {
+    // Headlands every ten pixels or so, eighteen out and back.
+    const coast = Array.from({ length: 30 }, (_, i): Point => ({ x: 600 + (i % 2 ? 110 : 0), y: 200 + i * 75 }));
+    const off = (p: Point, a: Point, b: Point): number => {
+      const l = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+      const t = l === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l));
+      return Math.hypot(p.x - a.x - t * (b.x - a.x), p.y - a.y - t * (b.y - a.y));
+    };
+    for (const px of [2, 5, 9]) {
+      const hand = coast.slice(1).flatMap((b, i) => { const a = coast[i], n = Math.ceil((Math.hypot(b.x - a.x, b.y - a.y) * SCALE) / px); return Array.from({ length: n }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n })); });
+      const kept = points(hand, 'line');
+      expect(kept.length).toBeLessThanOrEqual(90);
+      const worst = Math.max(...hand.map(p => Math.min(...kept.slice(1).map((q, i) => off(p, kept[i], q))))) * SCALE;
+      expect(worst, `a sample every ${px} px`).toBeLessThan(4);
+    }
   });
   it('a press that moves under eight pixels is a tap', () => {
     expect(landingOf(line([100, 100], [120, 110], [140, 100]), 'polygon', SIZE, SCALE).fate).toBe('tap');

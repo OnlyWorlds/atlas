@@ -20,6 +20,7 @@ import type { Element } from '../../core/types';
 import { worldIsViewOnly } from '../../core/view-only';
 import { isKeptHere, refreshElementsAfterWrite } from '../../sync/sync-attach';
 import { showProblem } from '../../ui/problem-fixes';
+import { sayQuietly } from '../../ui/say-quietly';
 import type { ToastManager } from '../../ui/toast-manager';
 import { barSlotOf } from './map-bar-slot';
 import { mapShows, whenMapLeft } from './map-left';
@@ -88,15 +89,15 @@ export function showKeptBar(entry: MapTabCacheEntry, toasts: ToastManager, k: { 
 /** `focus`: the press that brought it held the focus, so the bar takes it on. */
 export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts, focus = false): void {
   closeMapBar();
-  // Its tab closed meanwhile, or somebody draws there again.
-  if (mapTabCache.get(entry.mapId) !== entry || getActiveDraft()?.mapId === entry.mapId) return;
+  // Its tab closed meanwhile, somebody draws there again, or a placement has the one line there is room for.
+  if (mapTabCache.get(entry.mapId) !== entry || getActiveDraft()?.mapId === entry.mapId || getState().ui.pinPlacement) return;
   const slot = barSlotOf(entry);
   const root = document.createElement('div');
   root.className = 'atlas-map-bar';
   root.setAttribute('data-role', 'map-bar');
   const says = document.createElement('p');
   says.className = 'atlas-map-bar-says';
-  says.setAttribute('role', 'status');
+  says.textContent = f.says;
   const acts = document.createElement('div');
   acts.className = 'atlas-map-bar-acts';
   const x = button('', 'close', closeMapBar);
@@ -115,8 +116,8 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   };
   draw();
   slot.appendChild(root);
-  // Said once it stands on the page: a live region hears what changes in it.
-  says.textContent = f.says;
+  // Heard from the page's own polite region: one that comes in with its words already in it is read by nobody.
+  sayQuietly(f.says);
 
   let downAt: { x: number; y: number } | null = null;
   const down = (e: PointerEvent): void => { downAt = { x: e.clientX, y: e.clientY }; };

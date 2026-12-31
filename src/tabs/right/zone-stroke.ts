@@ -24,13 +24,12 @@ export interface DraftPoint extends Point {
 export const LEAST: Record<DrawMode, number> = { polygon: 3, line: 2 };
 export const isShape = (mode: DrawMode, points: { length: number }): boolean => points.length >= LEAST[mode];
 
-/** Screen pixels a stroke may stray from the points kept for it. */
-const TOLERANCE_PX = 3;
-/**
- * At most this many points from one stroke: each is a Marker file, and the coast's raggedness comes from the style,
- * not the points (a careful trace round a coast kept 165).
- */
-const MAX_POINTS = 60;
+/** Screen pixels a stroke may stray from the points kept for it: at three, somebody's ragged coast came back smooth. */
+const TOLERANCE_PX = 2;
+/** The even steps a stroke is read in, in screen pixels: about what a slow finger leaves. */
+const STEP_PX = 2;
+/** At most this many points from one stroke: each is a Marker file (a careful trace round a coast would keep 165). */
+const MAX_POINTS = 90;
 /** A press that moves less than this many screen pixels is a tap, not a stroke. */
 export const STROKE_MIN_PX = 8;
 /** A second finger this soon after the first belongs to a pinch. */
@@ -57,6 +56,20 @@ function withoutTwins(points: Point[], mode: DrawMode): Point[] {
   return out;
 }
 
+/**
+ * The stroke in even steps. What takes the hand's tremble out is an average over five samples (`simplifyStroke`), and
+ * a quick finger leaves one only every ten pixels: the average then ran over a whole bay, and cut its headlands off.
+ */
+function evenly(points: Point[], step: number): Point[] {
+  const out = points.slice(0, 1);
+  for (const [i, to] of points.slice(1).entries()) {
+    const from = points[i];
+    const n = Math.max(1, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / step));
+    for (let k = 1; k <= n; k++) out.push({ x: from.x + ((to.x - from.x) * k) / n, y: from.y + ((to.y - from.y) * k) / n });
+  }
+  return out;
+}
+
 /** The stroke as it lands. `scale`: screen pixels to one of the map's units. */
 export function landingOf(stroke: readonly Point[], mode: DrawMode, size: MapSize, scale: number): Landing {
   const [first] = stroke;
@@ -72,7 +85,7 @@ export function landingOf(stroke: readonly Point[], mode: DrawMode, size: MapSiz
     samples = stroke.slice(Math.max(0, from - 1), to + 2);
   }
   // Cut before it is thinned out: a stretch along the edge is then one straight side, not twenty points on it.
-  const held = withoutTwins(samples.map(p => ({ x: clamp(p.x, size.width), y: clamp(p.y, size.height) })), 'line');
+  const held = evenly(withoutTwins(samples.map(p => ({ x: clamp(p.x, size.width), y: clamp(p.y, size.height) })), 'line'), STEP_PX / scale);
   let tolerance = TOLERANCE_PX / scale;
   let kept = simplifyStroke(held, tolerance);
   for (let i = 0; kept.length > MAX_POINTS && i < 12; i++) {

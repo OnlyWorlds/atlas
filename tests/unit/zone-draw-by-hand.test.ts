@@ -18,10 +18,13 @@ import { togglePutting } from '../../src/tabs/right/map-put-location';
 import { cancelDrawing, disposeDraftForMap, getActiveDraft, placeMarkerAt, startDrawing, undoLast } from '../../src/tabs/right/zone-drawing';
 
 (L.Browser as unknown as { svg: boolean }).svg = true;
+// A desk's width: the map stands beside the page, in no drawer.
+Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
 const W = 'w1';
 const toasts = { info: vi.fn(), success: vi.fn(), error: vi.fn(), show: vi.fn() } as never;
 let store: FsFolderStore, entry: MapTabCacheEntry, map: L.Map, box: HTMLElement, mapId: string;
 let now = 0;
+let hand = 'touch';
 
 const wait = (ms = 0) => new Promise(r => setTimeout(r, ms));
 const $ = <T extends HTMLElement = HTMLElement>(sel: string): T | null => document.querySelector<T>(sel);
@@ -29,7 +32,7 @@ const press = (sel: string): void => { const b = $(sel); if (!b) throw new Error
 const act = (a: string): string => `[data-zone-draft-overlay] [data-action="${a}"]`;
 const pointer = (type: string, x: number, y: number, id = 1): void => {
   const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
-  Object.defineProperties(e, { pointerId: { value: id }, isPrimary: { value: id === 1 }, pointerType: { value: 'touch' }, timeStamp: { value: now } });
+  Object.defineProperties(e, { pointerId: { value: id }, isPrimary: { value: id === 1 }, pointerType: { value: hand }, timeStamp: { value: now } });
   box.dispatchEvent(e);
 };
 type At = [number, number];
@@ -72,7 +75,7 @@ beforeEach(async () => {
   notePress('touch');
   startDrawing(entry, 'polygon', toasts);
 });
-afterEach(() => { cancelDrawing(); closeMapBar(); mapTabCache.clear(); map.remove(); document.body.innerHTML = ''; resetLastPointerForTests(); vi.clearAllMocks(); });
+afterEach(() => { hand = 'touch'; cancelDrawing(); closeMapBar(); mapTabCache.clear(); map.remove(); document.body.innerHTML = ''; resetLastPointerForTests(); vi.clearAllMocks(); });
 
 describe('strokes', () => {
   it('a finger draws from the first touch; the island is its outline alone, and Undo takes it whole', () => {
@@ -157,7 +160,7 @@ describe('its name', () => {
     expect([asking(), count()]).toEqual([false, n]);
     press(act('finish'));
     expect(asking()).toBe(true);
-    key(document.body, 'Escape'); key(document.body, 'Escape');
+    key(document.body, 'Escape'); field().blur(); key(document.body, 'Escape'); key(document.body, 'Escape');
     expect(getActiveDraft()).toBeNull();
   });
   it('Enter on a button elsewhere is the button\'s; on the map it asks the name, then goes to the field', () => {
@@ -166,10 +169,69 @@ describe('its name', () => {
     expect((toasts as unknown as { info: ReturnType<typeof vi.fn> }).info).not.toHaveBeenCalled();
     for (const [x, y] of [[100, 100], [1500, 100], [700, 1500]]) placeMarkerAt({ x, y }, 2000, 3000);
     expect(asking()).toBe(false);
+    // Asked by a key, the caret goes into the name: what is typed next is the name, and no key of the map's.
     key(box, 'Enter');
-    expect(asking()).toBe(true);
-    key(box, 'Enter');
+    expect([asking(), document.activeElement === field()]).toEqual([true, true]);
+    // Let go by Escape, a second Enter on the map brings it back.
+    field().blur(); box.focus(); key(box, 'Enter');
     expect(document.activeElement).toBe(field());
+  });
+  it('a mouse has the caret in the name when the question comes, and after each stroke that goes on; a finger never', () => {
+    expect(document.activeElement).toBe(document.body);
+    hand = 'mouse';
+    stroke(island(60));
+    expect(document.activeElement).toBe(field());
+    box.focus();
+    stroke(island(60, 60));
+    expect(document.activeElement).toBe(field());
+    press(act('again'));
+    hand = 'touch';
+    field().blur();
+    stroke(island(60));
+    stroke(island(60, 60));
+    expect([asking(), document.activeElement === field()]).toEqual([true, false]);
+  });
+  it('its keys turn nothing while the name is asked: "Island" typed beside the field leaves an area an area', async () => {
+    const { wireMapInteractions } = await import('../../src/tabs/right/map-tab-interactions');
+    const manager = { ...entry.manager, on: () => {}, fitToCanvas: () => {} };
+    wireMapInteractions({ entry, manager, container: box, tooltip: document.createElement('div'), width: 2000, height: 3000, mapId, toasts } as never);
+    key(box, 'l');
+    expect(getActiveDraft()!.mode).toBe('line');
+    key(box, 'z');
+    stroke(island());
+    for (const c of 'Island zoo') key(box, c);
+    expect([getActiveDraft()!.mode, asking()]).toEqual(['polygon', true]);
+  });
+  it('Undo stands beside it: the last stroke goes; with none left the strip is back and the name kept', () => {
+    stroke(island(60));
+    const n = count();
+    field().value = 'Skerrow';
+    stroke(island(60, 60));
+    press(act('ask-undo'));
+    expect([count(), asking(), field().value]).toEqual([n, true, 'Skerrow']);
+    press(act('ask-undo'));
+    expect([count(), asking(), field().value]).toEqual([0, false, 'Skerrow']);
+    stroke(island(60));
+    expect([asking(), field().value]).toEqual([true, 'Skerrow']);
+  });
+  it('a shape under another tab hears no key, and whose Escape it is keeps it', () => {
+    stroke(island());
+    const n = count();
+    patchSlice('ui', { ...getState().ui, rightActiveIndex: 0 });
+    expect([escapeOwned(key(document.body, 'Escape')), asking(), count()]).toEqual([false, true, n]);
+    key(document.body, 'Escape');
+    expect(count()).toBe(n);
+  });
+  it('the strip turns to the other hand only once the press on it is through', async () => {
+    const strip = $('[data-zone-draft-overlay]')!;
+    strip.querySelector('[data-action="shape-line"]')!.dispatchEvent(Object.assign(new MouseEvent('pointerdown', { bubbles: true }), { pointerType: 'mouse' }));
+    expect(strip.classList.contains('is-finger')).toBe(true);
+    press(act('shape-line'));
+    await wait(5);
+    expect([strip.classList.contains('is-finger'), getActiveDraft()!.mode]).toEqual([false, 'line']);
+    // A press anywhere else turns it at once: nothing of it lies under that.
+    notePress('touch');
+    expect(strip.classList.contains('is-finger')).toBe(true);
   });
   it('Again drops the shape and keeps the drawing and the name; Put a Location waits for the name', () => {
     stroke(island());
@@ -244,6 +306,58 @@ describe('Keep', () => {
     press(act('keep'));
     await vi.waitFor(() => expect(bar()).not.toBeNull());
     expect(await kept()).toEqual([1, n]);
+  });
+  it('saved, and the list can\'t be read back: the drawing is over, it is said, and it is not written twice', async () => {
+    stroke(island());
+    const n = count();
+    field().value = 'Skerrow';
+    const list = store.listElements.bind(store);
+    let bad = true;
+    store.listElements = (async (t: never) => { if (bad && t === undefined) { bad = false; throw new Error('read'); } return list(t); }) as never;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    press(act('keep'));
+    await vi.waitFor(() => expect(getActiveDraft()).toBeNull());
+    expect((toasts as unknown as { info: ReturnType<typeof vi.fn> }).info.mock.calls[0][0]).toBe('Skerrow is saved. The list could not be read again; it comes back by itself.');
+    expect(await kept()).toEqual([1, n]);
+    // And it does.
+    await vi.waitFor(() => expect(getState().data.elements.some(e => e.type === 'zone')).toBe(true), { timeout: 4000 });
+  });
+  it('a stroke while the list is read back is none: nothing is drawn that would be lost', async () => {
+    stroke(island());
+    const n = count();
+    const list = store.listElements.bind(store);
+    let reading = false;
+    store.listElements = (async (t: never) => { if (t === undefined) { reading = true; await wait(60); } return list(t); }) as never;
+    press(act('keep'));
+    await vi.waitFor(() => expect(reading).toBe(true));
+    stroke(island(60, 40));
+    expect(count()).toBe(n);
+    await vi.waitFor(() => expect(bar()).not.toBeNull());
+    expect((await kept())[1]).toBe(n);
+  });
+  it('what a failed one could not take back is taken back when the drawing is given up', async () => {
+    stroke(island());
+    const marker = store.createMarker.bind(store), del = store.deleteElement.bind(store);
+    let i = 0;
+    store.createMarker = async d => { if (i++ === 3) throw new Error('disk'); return marker(d); };
+    store.deleteElement = async () => { throw new Error('disk'); };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    press(act('keep'));
+    await vi.waitFor(() => expect(says()).not.toBe(''));
+    store.deleteElement = del;
+    press(act('again')); press(act('cancel'));
+    await vi.waitFor(async () => expect(await kept()).toEqual([0, 0]));
+  });
+  it('a placement armed while it writes keeps the one line: no bar comes in beside it', async () => {
+    const inn = await store.createElement('location', { name: 'The inn' }); await refresh();
+    stroke(island());
+    const slow = store.createMarker.bind(store);
+    store.createMarker = async d => { await wait(1); return slow(d); };
+    press(act('keep'));
+    patchSlice('ui', { ...getState().ui, pinPlacement: { elementId: inn.id } });
+    await vi.waitFor(() => expect(getActiveDraft()).toBeNull());
+    await wait(10);
+    expect([bar(), $('.atlas-map-placement-hint') !== null]).toEqual([null, true]);
   });
   it('asks first whether its Map is still there, and again after the last write', async () => {
     stroke(island());

@@ -44,6 +44,7 @@ export function stripOf(f: StripFacts): StripParts {
 export const CUT_WORDS = 'Part of that lay outside the map.';
 
 export interface DrawingOverlayHandlers {
+  /** The last stroke or point, from the strip and from the question. */
   onUndo: () => void;
   /** Done, or Finish: the name is asked. */
   onDone: () => void;
@@ -93,10 +94,11 @@ export function buildDrawingOverlay(handlers: DrawingOverlayHandlers): DrawingOv
       <button type="button" class="atlas-zone-draft-btn atlas-zone-draft-btn-primary" data-action="finish">${icon('check')}<span data-part="done"></span></button>
       <button type="button" class="atlas-zone-draft-btn atlas-zone-draft-btn-secondary" data-action="cancel" aria-label="Cancel" title="Cancel">${icon('close')}<span data-part="cancel">Cancel</span></button>
     </div>
-    <form class="atlas-zone-draft-row" data-face="ask" novalidate>
-      <label class="atlas-zone-draft-ask" for="zone-draft-name">What is this?</label>
+    <form class="atlas-zone-draft-row" data-face="ask" role="group" aria-labelledby="zone-draft-ask" novalidate>
+      <label class="atlas-zone-draft-ask" id="zone-draft-ask" for="zone-draft-name">What is this?</label>
       <input type="text" id="zone-draft-name" class="atlas-input" data-role="zone-draft-name" autocomplete="off" enterkeyhint="done" />
       <span class="atlas-zone-draft-ask-acts">
+        <button type="button" class="atlas-zone-draft-btn" data-action="ask-undo">Undo</button>
         <button type="submit" class="atlas-zone-draft-btn atlas-zone-draft-btn-primary" data-action="keep">Keep</button>
         <button type="button" class="atlas-zone-draft-btn" data-action="again">Again</button>
         <button type="button" class="atlas-zone-draft-btn" data-action="more">More</button>
@@ -114,6 +116,7 @@ export function buildDrawingOverlay(handlers: DrawingOverlayHandlers): DrawingOv
 
   const on = (action: string, run: () => void): void => btn(action).addEventListener('click', run);
   on('undo', handlers.onUndo);
+  on('ask-undo', handlers.onUndo);
   on('finish', handlers.onDone);
   on('cancel', handlers.onCancel);
   on('shape-polygon', () => handlers.onMode('polygon'));

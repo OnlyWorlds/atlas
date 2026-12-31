@@ -28,7 +28,7 @@ export type KeepResult =
 type KeepStore = Pick<FolderStore, 'getElement' | 'createZone' | 'createMarker' | 'deleteElement'>;
 
 /** Takes back what a Keep wrote, the last first; the ids that would not go. */
-async function takeBack(store: KeepStore, ids: readonly string[]): Promise<string[]> {
+export async function takeBack(store: Pick<KeepStore, 'deleteElement'>, ids: readonly string[]): Promise<string[]> {
   const left: string[] = [];
   for (const id of [...ids].reverse()) {
     try { await store.deleteElement(id, { cascade: false }); } catch { left.unshift(id); }

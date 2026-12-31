@@ -263,6 +263,7 @@ html {
 :root[data-theme='light'] .atlas-timeline-canvas,
 :root[data-theme='light'] .atlas-zone-draft-overlay,
 :root[data-theme='light'] .atlas-map-bar,
+:root[data-theme='light'] .atlas-map-empty,
 :root[data-theme='light'] .atlas-map-placement-hint {
   --atlas-ink-rgb: 255, 255, 255;
   --atlas-accent-rgb: 34, 211, 238;
@@ -7840,6 +7841,36 @@ button.atlas-sync-pill-refresh[aria-disabled="true"]:focus-visible,
 body.atlas-placing:not(.atlas-touring) .atlas-map-canvas-container :is(.leaflet-marker-icon, .atlas-standing) { pointer-events: none; }
 /* A placement asked for with a shape in hand has the one line; the strip comes back after it. */
 body.atlas-placing .atlas-zone-draft-overlay { display: none; }
+
+/* What an empty map says (map-empty-line.ts): in its middle, on the canvas's own dark floor in both themes. Only its two
+   presses take one; the rest is the map's. */
+.atlas-map-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 450;
+  width: max-content;
+  max-width: min(300px, calc(100% - 32px));
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(var(--atlas-canvas-scrim-rgb), 0.38);
+  color: rgba(var(--atlas-canvas-ink-rgb), 0.82);
+  /* Leaflet's stylesheet gives everything in the canvas a typeface of its own. */
+  font-family: 'Lato', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+  pointer-events: none;
+}
+.atlas-map-empty-act { padding: 0; border: 0; background: none; color: var(--atlas-accent-text); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; pointer-events: auto; }
+.atlas-map-empty-act:focus-visible { outline: 2px solid var(--atlas-accent-text); outline-offset: 2px; border-radius: 3px; }
+@media (pointer: coarse) {
+  .atlas-map-empty { padding-block: 0; line-height: 44px; }
+  .atlas-map-empty-act { min-height: 44px; }
+}
 
 /* The bar after a shape, a picture or a Pin came onto the map (map-after-bar.ts): the strip's floor and place. */
 .atlas-map-bar {
