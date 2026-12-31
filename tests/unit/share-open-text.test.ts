@@ -55,6 +55,12 @@ it('a list nobody else touched is saved as the editor writes it where it is type
   const other = openText(page({ story: stood }), [prose('p', stood)], 'p');
   learnWritten(other, stood, '- rope\n- salt\n\nThen\n\n- oil\n- lamp');
   const both = save(other, page({ story: stood.replace('salt', 'salt, coarse').replace('oil', 'oil, much') }), '- rope\n- salt\n\nThen\n\n- oil\n- lamp\n- nails');
+  // What is under a point is indented its own way by the editor.
+  const nested = '- rope\n  - tarred\n- salt';
+  const third = openText(page({ story: nested }), [prose('p', nested)], 'p');
+  learnWritten(third, nested, '- rope\n    - tarred\n- salt');
+  const under = save(third, page({ story: nested.replace('tarred', 'dry') }), '- rope\n    - tarred\n- salt\n- oil');
+  expect([under.text, under.both]).toEqual(['- rope\n  - dry\n- salt\n- oil', false]);
   expect([both.text, both.both]).toEqual(['* rope\n* salt, coarse\n\nThen\n\n- oil, much\n- lamp\n- nails', false]);
 });
 

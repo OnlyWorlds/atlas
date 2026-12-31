@@ -109,6 +109,10 @@ it('in a list, a point at a time: the caret stays in its own, whatever comes abo
   theyWrite(own, 'We need\n\n- bread\n- rope\n    - ten yards\n    - tarred\n- salt\n- lamp\n\nSoon.');
   expect(handle!.getMarkdown()).toBe('We need\n\n- bread\n- rope\n    - ten yards\n    - tarred\n- salt, coarse\n- lamp');
   expect(beforeCaret()).toBe('salt, coarse');
+  caretAfter('ten ya');
+  const now = handle!.getMarkdown();
+  theyWrite(now, now.replace('ten yards', 'ten yards or more').replace('bread', 'much bread'));
+  expect(beforeCaret()).toBe('ten ya');
   const steps = '1. go\n2. turn\n3. stop\n4. rest';
   open(steps);
   caretAfter('sto');
