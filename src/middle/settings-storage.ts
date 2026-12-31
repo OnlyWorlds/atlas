@@ -53,12 +53,12 @@ const POLICY_OPTIONS: Array<{
   {
     value: 'local-wins',
     label: 'Local wins',
-    hint: 'Your edits always win: they replace the online copy, and online changes to an element you also edited are dropped. No ⚠ badge.',
+    hint: 'Your edits always win: they replace the online copy, and online changes to an element you also edited are dropped. Where only the text of a page was changed, both texts stay on it. No ⚠ badge.',
   },
   {
     value: 'pause-and-review',
     label: 'Pause and review',
-    hint: 'When an element changed both here and online, Atlas holds it and shows ⚠. You pick which copy wins, element by element.',
+    hint: 'When an element changed both here and online, Atlas holds it and shows ⚠. You pick which copy wins, element by element. Where only the text of a page was changed, both texts stay on it.',
   },
 ];
 
@@ -346,7 +346,7 @@ function renderSyncTab(reg: WorldsRegistry): string {
             </span>
           </label>
         `).join('')}
-        <p class="atlas-settings-hint-sub" data-role="shared-policy-note">A world shared with others always holds a change made both here and online for you to choose, and pulls when it opens. To turn that off for one world, open Settings, This world.</p>
+        <p class="atlas-settings-hint-sub" data-role="shared-policy-note">A world shared with others holds a change made both here and online for you to choose, and pulls when it opens. Where only the text of a page was changed, both texts stay on it. To turn that off for one world, open Settings, This world.</p>
       </fieldset>
       <label class="atlas-settings-toggle">
         <input type="checkbox" name="confirm-server-del" ${confirmServerDel ? 'checked' : ''} />
