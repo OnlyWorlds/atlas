@@ -688,7 +688,7 @@ describe('the sea', () => {
 
 describe('What is The island?', () => {
   type Rec = Record<string, unknown>;
-  const ANSWERS = ['Somewhere one can go. The inn is in it', 'Only an area on the map'];
+  const ANSWERS = ['Somewhere one can go. The inn is in\u00a0it', 'Only an area on the map'];
   const locations = async (): Promise<Rec[]> => (await store.listElements('location')) as unknown as Rec[];
   const make = (name: string, more: Rec = {}): Promise<Element> => store.createElement('location', { name, ...more } as Partial<Element>);
   const pinIn = async (id: string): Promise<void> => { await store.createPin({ map_id: mapId, element_id: id, element_type: 'location', x: 1000, y: 1500 }); await refresh(); };
@@ -836,7 +836,7 @@ describe('What is The island?', () => {
     const asks = $('[data-role="map-bar"] strong')!;
     const first = $('[data-act="somewhere"]')!;
     expect(asks.textContent).toBe(`What is ${isle.slice(0, 31)}…?`);
-    expect(first.textContent).toBe(`Somewhere one can go. ${inn.slice(0, 31)}… is in it`);
+    expect(first.textContent).toBe(`Somewhere one can go. ${inn.slice(0, 31)}… is in\u00a0it`);
     expect([asks.title, asks.getAttribute('aria-label')]).toEqual([`What is ${isle}?`, `What is ${isle}?`]);
     expect([first.title, first.getAttribute('aria-label')]).toEqual([`Somewhere one can go. ${inn} is in it`, `Somewhere one can go. ${inn} is in it`]);
     expect($('[data-role="said-quietly"]')!.textContent).toBe(`${isle} is on the map. What is ${isle}?`);

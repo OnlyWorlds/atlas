@@ -377,8 +377,10 @@ function answers(entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts, q: 
     return b;
   };
   const label = (name: string): string => `Somewhere one can go. ${inText(name)} is in it`;
-  const somewhere = answer(label(cutName(q.location.name)), 'somewhere', () => { void beSomewhere(entry, toasts, f, q); });
-  if (somewhere.textContent !== label(q.location.name)) { somewhere.title = label(q.location.name); somewhere.setAttribute('aria-label', somewhere.title); }
+  const shown = label(cutName(q.location.name));
+  // Its last two words stay on one line: "it" alone on the second read as if something were missing.
+  const somewhere = answer(shown.replace(/ it$/, '\u00a0it'), 'somewhere', () => { void beSomewhere(entry, toasts, f, q); });
+  if (shown !== label(q.location.name)) { somewhere.title = label(q.location.name); somewhere.setAttribute('aria-label', somewhere.title); }
   if (q.rest) return [somewhere];
   return [somewhere, answer('Only an area on the map', 'only-area', () => {
     const had = bar?.root.contains(document.activeElement) ?? false;
