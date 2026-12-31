@@ -96,6 +96,23 @@ describe('Bram, who has only the text, adds a paragraph to Ada\'s page', () => {
   });
 });
 
+it('Bram puts another card in the place of hers, on a page she last saved in an earlier release: his stands', async () => {
+  await ada.folder.updateElementWith(ada.pageId, now => ({
+    atlas_page_blocks: ((now as Record<string, unknown>).atlas_page_blocks as object[]).map(b => { const { said: _said, ...rest } = b as { said?: string }; return rest; }),
+  }) as Partial<Element>);
+  await ada.sync();
+  await bram.sync();
+  const ireena = await bram.folder.createElement('character', { name: 'Ireena' });
+  await bram.saves(blocks => blocks.map(b => (b.kind === 'element-card' ? { ...b, elementId: ireena.id } : b)));
+  await bram.sync();
+  await ada.sync();
+  expect((await ada.reads()).find(b => b.kind === 'element-card')).toMatchObject({ elementId: ireena.id, variant: 'compact' });
+  await ada.saves(blocks => [...blocks, prose('n', 'More.')]);
+  await ada.sync();
+  await bram.sync();
+  expect(await bram.story()).toContain('[ Ireena · element card ]');
+});
+
 it('any edits by both, a sync between: every paragraph either wrote and nobody deleted is in both folders at the end', async () => {
   let made = 0;
   for (let seed = 1; seed <= 25; seed++) {

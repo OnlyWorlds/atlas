@@ -118,7 +118,18 @@ describe('a card, circle, collection, map or chart is found by its line', () => 
 
   it('a name another element took since is no other card where the page was not touched', () => {
     const now = [el('e-strahd', 'The Count'), el('e-new', 'Strahd')];
-    for (const page of [saved([card('a', 'e-strahd')], WORLD), savedBefore([card('a', 'e-strahd')], WORLD)]) expect(ids(blocksOf(page, now))).toEqual(['a']);
+    expect(ids(blocksOf(saved([card('a', 'e-strahd')], WORLD), now))).toEqual(['a']);
+  });
+
+  it('a page saved before the names were kept: one other of its type with the name is somebody\'s new card, none a rename, several text', () => {
+    const page = savedBefore([prose('p', 'One.'), card('a', 'e-strahd', { variant: 'full' })], WORLD);
+    const read = (line: string, world: Element[]) => blocksOf(withText(page, `One.\n\n[ ${line} · element card ]`), world);
+    expect(read('Ireena', WORLD)).toMatchObject([{ id: 'p' }, { kind: 'element-card', elementId: 'e-ireena', variant: 'compact' }]);
+    expect(ids(read('The Count', WORLD))).toEqual(['p', 'a']);
+    expect(ids(read('Ravenloft', [...WORLD, el('e-r', 'Ravenloft', { type: 'location' })]))).toEqual(['p', 'a']);
+    expect(read('Ireena', [...WORLD, el('e-2', 'Ireena')])).toMatchObject([{ id: 'p' }, { kind: 'prose', markdown: '[ Ireena · element card ]' }]);
+    // Of an element that is gone nobody can say what type it was: its card stays its own.
+    expect(ids(read('Ireena', [IREENA]))).toEqual(['p', 'a']);
   });
 
   it('a map, a circle, a collection and a chart keep what is set on them', () => {
@@ -324,10 +335,12 @@ describe('with dice', () => {
         (): PageBlock => ({ id: `${i}`, kind: 'collection', elementIds: [id(), id()].slice(roll(3)) }), (): PageBlock => ({ id: `${i}`, kind: 'map', mapId: id(), pinIds: [id()] }),
         (): PageBlock => ({ id: `${i}`, kind: 'circle', knowerId: id() }), (): PageBlock => ({ id: `${i}`, kind: 'chart', chartId: 'x' }),
       ][roll(8)]());
-      const pages = [savedBefore(blocks, world), saved(blocks, world)];
       // Each name goes to one that nothing on the page had, or away with its element.
-      const later = world.filter(() => roll(4) > 0).map((e, i) => (roll(3) ? e : { ...e, name: roll(3) ? `New ${i}` : '' }) as Element);
-      for (const page of pages) for (const now of [world, later, []]) expect(plain(blocksOf(page, now)), `seed ${seed}`).toEqual(blocks);
+      const later = (from: Element[]): Element[] => from.filter(() => roll(4) > 0).map((e, i) => (roll(3) ? e : { ...e, name: roll(3) ? `New ${i}` : '' }) as Element);
+      for (const now of [world, later(world), []]) expect(plain(blocksOf(saved(blocks, world), now)), `seed ${seed}`).toEqual(blocks);
+      // Saved before, a name that another element has too tells nothing: here each has its own.
+      const apart = world.map((e, i) => (e.name && i > 0 ? { ...e, name: `${i} ${e.name}` } : e) as Element);
+      for (const now of [apart, later(apart), []]) expect(plain(blocksOf(savedBefore(blocks, apart), now)), `seed ${seed}`).toEqual(blocks);
     }
   });
 });

@@ -74,6 +74,10 @@ function onOneLineEach(text: string, mine: readonly PageBlock[], nameOf: (id: st
   return text;
 }
 
+/** The one element a block is of. */
+const elementOf = (b: PageBlock): string | null =>
+  (b.kind === 'element-card' ? b.elementId : b.kind === 'circle' ? b.knowerId : b.kind === 'map' ? b.mapId : null);
+
 const lineWith = (kind: Exclude<LineKind, 'chart'>, names: string): string => `[ ${names}${LINE_END[kind]}`;
 
 /** The text one block puts on the page; '' for a prose block with nothing in it. */
@@ -199,9 +203,17 @@ export function layAlong(mine: PageBlock[], story: string, pageId: string, eleme
     const said = 'said' in block ? block.said : undefined;
     return { block, text: written[i], says: paragraphsOf(withLf(written[i])).map(p => idOf(p.says)), line, names: [...new Set([said ?? now, now])].filter((n): n is string => n !== null) };
   });
-  /** A line that says another element of this world than this block's: somebody's other card, where it is known what mine said. */
-  const ofAnother = (u: Unit, name: string): boolean =>
-    'said' in u.block && u.block.said !== undefined && world.byName.has(name);
+  /**
+   * A line that says another element of this world than this block's: somebody's other card. Where a page saved before
+   * 1.163.0 does not say what the line was, only another one of the type of its element tells it from a new name.
+   */
+  const ofAnother = (u: Unit, name: string): boolean => {
+    const named = world.byName.get(name);
+    if (!named) return false;
+    if ('said' in u.block && u.block.said !== undefined) return true;
+    const own = world.byId.get(elementOf(u.block) ?? '');
+    return !!own && named.some(e => e.id !== own.id && e.type === own.type);
+  };
   const exact = (u: Unit, j: number): boolean => lines[j]?.kind === u.line && (u.line === 'chart' || u.names.includes(lines[j]!.name));
   const mayBe = (u: Unit, j: number): boolean => lines[j]?.kind === u.line && !ofAnother(u, lines[j]!.name);
 
@@ -371,8 +383,8 @@ function standsWritten(mine: readonly PageBlock[], written: readonly string[], s
 
 /**
  * The blocks stand in the text one after the other with nothing between, a line's name aside: it was changed since. On
- * a page not saved since a line's name is kept with its block, that is all there is to go by; only names that are each
- * other's, a page whose cards somebody moved, are no renamed ones.
+ * a page not saved since a line's name is kept with its block, that is nearly all there is to go by; only names that
+ * are each other's, a page whose cards somebody moved, and one that another element has (`mayBe`) are no renamed ones.
  */
 function standsInOrder(
   units: readonly Unit[], says: readonly number[], lines: readonly ReturnType<typeof lineOf>[],
