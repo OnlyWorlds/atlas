@@ -12457,6 +12457,7 @@ td.atlas-writing-setup-promote-count {
 .atlas-import-paste-actions { scroll-margin: 8px; display: flex; gap: 8px; margin-top: 8px; align-items: center; }
 
 .atlas-import-error {
+  scroll-margin: 16px;
   margin: 10px 0 0;
   font-size: 12px;
   color: var(--atlas-danger);
@@ -12466,6 +12467,10 @@ td.atlas-writing-setup-promote-count {
   padding: 7px 10px;
   line-height: 1.5;
 }
+
+/* Notes, or another app's export: nothing is wrong, so it does not look it. */
+.atlas-import-error.is-kind { color: var(--atlas-text); background: rgba(var(--atlas-ink-rgb), 0.04); border-color: rgba(var(--atlas-ink-rgb), 0.16); }
+.atlas-import-error.is-kind .atlas-btn-link { font-size: inherit; }
 
 /* Review (post-parse) */
 .atlas-import-review {

@@ -73,6 +73,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['maps', 'fix'],
       },
       {
+        id: 'notes-and-other-apps',
+        title: 'Your notes are not a broken file',
+        body: 'Bring in a file, notes or JSON told somebody with a page of notes that a comma was missing. It says now what you can do with notes. An export from World Anvil, Kanka, LegendKeeper, Campfire or Notion is recognized too, with a link to how it becomes a world: Atlas cannot open those by itself yet.',
+        tags: ['import', 'onboarding'],
+      },
+      {
         id: 'the-last-location-put',
         title: 'Put a Location here ends with the last one',
         body: 'Once every Location in your world is on the map, the map stops waiting for more. If the last one lies in an area you drew, you are asked what that area is, as after any other pin. Another one still lets you go on.',

@@ -55,6 +55,8 @@ import { filesWhereOf } from '../core/browser-worlds';
 import { forPointer } from '../core/pointer';
 import { appWords } from '../core/app-words';
 import { buildNamesIndex } from '../import/names-index';
+import { WORLD_FILE_MAX_BYTES } from '../store/world-tree';
+import { EXPORTS_DOCS_URL, exportLine, foreignFile, foreignText, NOTES_LINE, type Foreign } from '../import/foreign';
 import { mountImportNames, namesById, nothingOpen, type NamesOpen } from './import-names';
 import { mountPairs, noPairsOpen, type PairsOpen, type PairsView } from './import-pairs';
 import { addToHtml, worldsToAddTo } from './import-into';
@@ -374,7 +376,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           <p class="atlas-import-drop-pointer">Drop a world or elements <b>.json</b>, or a world file <b>.owworld</b> or <b>.zip</b>, here</p>
           <span class="atlas-import-drop-sub atlas-import-drop-pointer">or click to choose a file</span>
           <p class="atlas-import-drop-touch">Tap to choose a world or elements <b>.json</b>, or a world file <b>.owworld</b> or <b>.zip</b></p>
-          <input type="file" accept="application/json,.json,${WORLD_FILE_ACCEPT}" data-role="file" hidden />
+          <input type="file" accept="application/json,.json,${WORLD_FILE_ACCEPT},.txt,.md,.html,.htm,.lk,.docx" data-role="file" hidden />
         </div>
         <textarea class="atlas-import-paste" data-role="paste" rows="6"
           placeholder="…or paste OnlyWorlds JSON: a full world export, or loose element lists"></textarea>
@@ -499,12 +501,38 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   // Bring in
   // ---------------------------------------------------------------------------
 
+  /** Notes, or another app's export: nothing is wrong with it, and it says what one can do with it. */
+  function showForeign(f: Foreign): void {
+    showError('');
+    errorEl.classList.add('is-kind');
+    const act = (el: HTMLElement, words: string): HTMLElement => { el.className = 'atlas-btn-link'; el.textContent = words; return el; };
+    const put = (line: string, words: string, el: HTMLElement): void => {
+      const at = line.indexOf(words);
+      errorEl.replaceChildren(line.slice(0, at), act(el, words), line.slice(at + words.length));
+    };
+    if (f.kind === 'notes') {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.addEventListener('click', () => root.querySelector<HTMLButtonElement>('[data-action="convert-prompt"]')!.click());
+      put(NOTES_LINE, 'copy our prompt', b);
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = EXPORTS_DOCS_URL;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    put(exportLine(f.app), "here's how it becomes a world", a);
+  }
+
   function showError(msg: string): void {
+    errorEl.classList.remove('is-kind');
     errorEl.textContent = msg;
     errorEl.hidden = false;
     parsed = null;
     reviewMount.innerHTML = '';
     clearBtn.hidden = false;
+    // It stands under the box, below what a phone shows of the page. After its words are all in.
+    queueMicrotask(() => errorEl.scrollIntoView?.({ block: 'nearest' }));
   }
 
   let lastIngest: { text: string; sourceLabel: string; pasted: boolean } | null = null;
@@ -520,11 +548,15 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     try {
       raw = JSON.parse(text);
     } catch (err) {
-      showError(jsonFaultLine(`${sourceLabel} isn't valid JSON`, text, err, pastedOrRead));
+      const other = foreignText(pastedOrRead);
+      if (other) showForeign(other);
+      else showError(jsonFaultLine(`${sourceLabel} isn't valid JSON`, text, err, pastedOrRead));
       return;
     }
     const result = parsePayload(raw);
     if (!result.ok) {
+      const other = foreignText(text, raw);
+      if (other) { showForeign(other); return; }
       showError(result.error ?? 'Unrecognized format.');
       return;
     }
@@ -602,6 +634,8 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     try {
       raw = JSON.parse(text);
     } catch (err) {
+      const other = foreignText(typed);
+      if (other) { setLive('note', other.kind === 'notes' ? NOTES_LINE : exportLine(other.app).replace(/; here's.*$/, '.')); return; }
       pasteEl.classList.add('is-invalid');
       setLive('invalid', jsonFaultLine('Not valid JSON', text, err, typed));
       return;
@@ -620,7 +654,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     setLive('valid', `${kind} · ${result.totalElements} element${result.totalElements === 1 ? '' : 's'}. Load to review.`);
   }
 
-  function setLive(state: 'valid' | 'invalid', msg: string): void {
+  function setLive(state: 'valid' | 'invalid' | 'note', msg: string): void {
     liveEl.hidden = false;
     liveEl.className = `atlas-import-live is-${state}`;
     liveEl.textContent = msg;
@@ -1144,12 +1178,22 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const id = getState().active?.worldId;
     if (fromWorldless && id && window.location.hash === importHash(id)) navigate(homeHash(id));
   };
+  /** A zip that is no world but another app's, or somebody's documents, is told apart before the world file's reader refuses it. */
+  const openZip = async (file: File): Promise<void> => {
+    // One that calls itself a world, or is too large to look into, goes to the reader, which says what is wrong with it.
+    const other = /\.owworld$/i.test(file.name) || file.size > WORLD_FILE_MAX_BYTES ? null : await foreignFile(file);
+    if (other) showForeign(other); else await openFileWorld(file);
+  };
   const takeFile = (file: File, label: string, doing: string): void => {
     const readJson = (): void => { void file.text().then(t => ingest(t, label), err => { console.error('[import] file read failed', err); showProblem(err, { doing, folder: 'picked', toasts }); }); };
-    if (isWorldFile(file)) { requestPersistOnFirstBrowserWorld(line => toasts.info(line, 10_000)); void openFileWorld(file); return; }
+    if (isWorldFile(file)) { requestPersistOnFirstBrowserWorld(line => toasts.info(line, 10_000)); void openZip(file); return; }
     if (/\.json$/i.test(file.name) || file.type === 'application/json') { readJson(); return; }
     requestPersistOnFirstBrowserWorld(line => toasts.info(line, 10_000));
-    void startsLikeWorldFile(file).then(zip => { if (zip) void openFileWorld(file); else readJson(); });
+    void startsLikeWorldFile(file).then(async zip => {
+      if (zip) { await openZip(file); return; }
+      const other = /\.(?:lk|docx?|odt|pages|rtf|pdf)$/i.test(file.name) ? await foreignFile(file) : null;
+      if (other) showForeign(other); else readJson();
+    });
   };
   dropEl.addEventListener('drop', e => {
     e.preventDefault();
