@@ -148,6 +148,9 @@ for (const size of SIZES) test.describe(size.name, () => {
 
     // Turned in the middle: the shape stays, and the typed name.
     await hand.press(field(page));
+    // It is lit while it has the caret.
+    const edge = () => field(page).evaluate(e => { const s = getComputedStyle(e); const probe = document.createElement('i'); probe.style.color = 'var(--atlas-cyan)'; e.after(probe); const cyan = getComputedStyle(probe).color; probe.remove(); return s.borderTopColor === cyan; });
+    await expect.poll(edge).toBe(true);
     await field(page).pressSequentially('Skerrow');
     const n = await points(page);
     await page.setViewportSize({ width: size.height, height: size.width });

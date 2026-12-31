@@ -240,9 +240,10 @@ const YET = { character: { start: 'They' }, opener: { start: 'It', mid: 'it' }, 
 /** The question over the lines of how something belongs, by its name inside a sentence (`nameIn`). */
 export const belongQuestion = (name: string): string => `How does ${name} belong? Tick all that fit.`;
 
-/** The question over a group of lines: what the Character does in the opener, or how the Location belongs. */
-export function tieQuestion(group: 'do' | 'belong', n: ThreeNames): string {
+/** The question over a group of lines: what the Character does in the opener, or how the one whose card or box it is (`of`) belongs; in the opener's, the Location. */
+export function tieQuestion(group: 'do' | 'belong', n: ThreeNames, of: ThreeSlot = 'location'): string {
   if (group === 'do') return n.character ? `What does ${n.character.mid} do in it?` : 'What do they do in it?';
+  if (of === 'character') return n.character ? belongQuestion(n.character.mid) : 'How do they belong? Tick all that fit.';
   return belongQuestion(n.location?.mid ?? YET.location.mid);
 }
 

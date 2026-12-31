@@ -216,6 +216,8 @@ describe('how they belong: the lines, and which are ticked to begin with', () =>
     expect(tieQuestion('do', none)).toBe('What do they do in it?');
     expect(tieQuestion('belong', n)).toBe('How does Grey Harbour belong? Tick all that fit.');
     expect(tieQuestion('belong', none)).toBe('How does this Location belong? Tick all that fit.');
+    // On the Character's own card the question is about them, never about the Location that was there first.
+    expect([tieQuestion('belong', n, 'character'), tieQuestion('belong', none, 'character')]).toEqual(['How does Mara belong? Tick all that fit.', 'How do they belong? Tick all that fit.']);
     expect(tieWords('here', 'location', n)).toBe('Mara is here now');
     expect(tieWords('here', 'character', n)).toBe('is in Grey Harbour now');
     expect(tieWords('lead', 'character', n)).toBe('takes the lead');

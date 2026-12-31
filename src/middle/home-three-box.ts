@@ -99,7 +99,7 @@ function buildTies(slot: ThreeSlot, c: StrandContext, order: readonly ThreeSlot[
       go: (now, nowOpts) => void runThree({ changes, next: null }, { slot, card: false, names, then: key, back: key }, now, nowOpts),
     }, c, opts);
   };
-  list.append(...tieTicks(mine, v => v.now, v => `tie:${slot}:${v.key}`, names, change).groups);
+  list.append(...tieTicks(slot, mine, v => v.now, v => `tie:${slot}:${v.key}`, names, change).groups);
   const ask = askFor(slot, 'tie', c);
   if (ask) {
     for (const t of list.querySelectorAll<HTMLInputElement>('input')) t.disabled = true;

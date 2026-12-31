@@ -70,7 +70,7 @@ export function wayGroup(): { set: HTMLFieldSetElement; legend: HTMLLegendElemen
 
 /** The lines as ticks, by question. `reword` puts a new name into them, the focus unmoved. */
 export function tieTicks(
-  views: readonly TieView[], ticked: (v: TieView) => boolean, key: (v: TieView) => string, names: ThreeNames, change: (v: TieView, on: boolean) => void,
+  of: ThreeSlot, views: readonly TieView[], ticked: (v: TieView) => boolean, key: (v: TieView) => string, names: ThreeNames, change: (v: TieView, on: boolean) => void,
 ): { groups: HTMLElement[]; reword: (n: ThreeNames) => void } {
   const said: Array<(n: ThreeNames) => void> = [];
   const groups: HTMLElement[] = [];
@@ -79,7 +79,7 @@ export function tieTicks(
     if (mine.length === 0) continue;
     const { set, legend } = wayGroup();
     set.setAttribute('data-ties', g);
-    said.push(n => { legend.textContent = tieQuestion(g, n); });
+    said.push(n => { legend.textContent = tieQuestion(g, n, of); });
     for (const v of mine) {
       const box = document.createElement('input');
       box.type = 'checkbox';
@@ -208,7 +208,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   const me = slot === 'opener' ? c.byId.get(c.strand.character?.id ?? '') : undefined;
   /** Another leads the picked story: whether this press puts them out of that place changes what is asked of them. */
   const otherLeads = !!picked && !!me && c.all.some(e => e.type === 'character' && e.id !== me.id && rolesIn(picked, e.id).includes('protagonist'));
-  const ties = tieTicks(views, v => isTicked(v, touched()), v => `card:${slot}:tie-${v.key}`, namesWith(c, slot, own()), (v, on) => {
+  const ties = tieTicks(slot, views, v => isTicked(v, touched()), v => `card:${slot}:tie-${v.key}`, namesWith(c, slot, own()), (v, on) => {
     keepMine(touchLine(v, on, views, slot, mine().ticks, mine().who));
     if (v.key === 'lead' && otherLeads) again(`card:${slot}:tie-lead`);
   });

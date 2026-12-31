@@ -316,6 +316,7 @@ for (const tag of ['', ' @firefox']) {
     // Who is there comes before what happened.
     await expect(field(page, 'name')).toBeFocused();
     await expect(title(page)).toHaveText('Create a Character at Grey Harbour.');
+    await expect(card(page).locator('[data-ties="belong"] legend')).toHaveText('How do they belong? Tick all that fit.');
     await page.keyboard.type('Mara');
     await tabTo(page, '[data-tie="here"]');
     await page.keyboard.press('Space');
