@@ -748,6 +748,8 @@ export class SyncEngine {
 
   /** Elements that kept changing on OnlyWorlds while this round sent them: unsent, no conflict and no failure. */
   private roundMoving: string[] = [];
+  /** Elements whose send was refused and then failed: no conflict is told of them, by this round's pull either. */
+  private roundUntold: string[] = [];
 
   /** Ids keel refused to hide for this key this session (conv. 173): never asked again until the role moves. */
   private hideRefused = new Set<string>();
@@ -2468,7 +2470,7 @@ export class SyncEngine {
       return result;
     }
     this.setState({ kind: 'syncing', phase: 'pull' });
-    const handledIds = new Set([...pushResult.conflicts.map(c => c.element_id), ...this.roundMoving]);
+    const handledIds = new Set([...pushResult.conflicts.map(c => c.element_id), ...this.roundMoving, ...this.roundUntold]);
     let pullResult: SyncResult;
     try {
       pullResult = await this.pullPhase(handledIds);
@@ -3185,6 +3187,7 @@ export class SyncEngine {
     this.roundHiddenShown = [];
     this.roundHeldRows = [];
     this.roundMoving = [];
+    this.roundUntold = [];
     const stateAtStart = await this.folder.readSyncState();
     const keptAtStart = new Set(stateAtStart.kept_outside_view ?? []);
     // conv. 192, R5 (scoped to these rows, S4): a review row for a copy with no record of what
@@ -3581,7 +3584,7 @@ export class SyncEngine {
             const body = this.outgoing(current);
             sentStamp = current.local_updated_at;
             /** Nothing was replaced, so no conflict is told. */
-            const untold = (): void => { if (conflict) conflicts.splice(conflicts.indexOf(conflict), 1); };
+            const untold = (): void => { this.roundUntold.push(current.id); if (conflict) conflicts.splice(conflicts.indexOf(conflict), 1); };
             const sent = await patchOver(this.client, current.type, current.id, body, remote)
               .catch((err: unknown) => { if (sends > 1) untold(); throw err; });
             if ('moved' in sent) {
