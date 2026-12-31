@@ -37,8 +37,8 @@ const WORD = /\[[ xX]\]|[^\s!-/:-@[-`{-~]+/g;
 /** An address where it stands in a text, up to a mark that may be Markdown's own. */
 const ADDRESS = /\b[a-z][a-z\d+.-]{0,20}:\/\/[^\s<>()[\]"'|`\\*]*[^\s<>()[\]"'|`\\*_~.,;:!?]/gi;
 
-const ENTITIES: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&amp;': '&' };
-const decoded = (text: string): string => (text.includes('&') ? text.replace(/&(?:lt|gt|quot|amp);/g, e => ENTITIES[e]) : text);
+const ENTITIES: Record<string, string> = { '&nbsp;': ' ', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&amp;': '&' };
+const decoded = (text: string): string => (text.includes('&') ? text.replace(/&(?:lt|gt|quot|amp|nbsp);/g, e => ENTITIES[e]) : text);
 
 /** HTML as the words it says: the tags the editor has a form for taken out, each one that is opened being closed. */
 function withoutOwnTags(text: string): string {
@@ -64,8 +64,15 @@ function* wordsOf(text: string): Generator<string> {
   for (const [word] of text.matchAll(WORD)) yield word.toLowerCase();
 }
 
+const unescaped = (text: string): string => text.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+
+/** Links whose words are their own address, without the words: the writer escapes a `_` there, and the address stands beside it. */
+const bareLinks = (text: string): string =>
+  text.replace(/\[([^[\]]+)\]\((?=<?([^\s<>]*))/g, (all, words: string, address: string) => (address.startsWith(unescaped(words)) ? '[](' : all));
+
 /** Every address in `said` stands in `written` as it was typed, in that order: one written as text gains the writer's escapes. */
-function addressesIn(said: string, written: string): boolean {
+function addressesIn(typed: string, there: string): boolean {
+  const [said, written] = [bareLinks(typed), bareLinks(there)];
   let at = 0;
   for (const [address] of said.matchAll(ADDRESS)) {
     const from = written.indexOf(address, at);

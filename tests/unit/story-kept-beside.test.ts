@@ -1,0 +1,147 @@
+/**
+ * What stands beside a block kept as typed stays whole, and what is typed comes back as it was: Backspace and Delete at
+ * the edge of a block of code, marks that begin and end within each other, a tag somebody typed, a list two in.
+ */
+import { afterEach, describe, it, expect } from 'vitest';
+import type { JSONContent } from '@tiptap/core';
+import { mountWorkspaceEditor, type WorkspaceEditorHandle } from '../../src/middle/writing-workspace-editor';
+import { readStory } from '../../src/middle/story-reader';
+import { pastStoriesOf, serializeDocToMarkdown } from '../../src/middle/writing-workspace-markdown';
+import { refusesLink } from '../../src/middle/prose-link-existing';
+
+const KIRA = '[Kira](ow://character/0193a1c2-7d3e-7f00-8a11-00000000c0de)';
+let h: WorkspaceEditorHandle | null = null;
+afterEach(() => { h?.destroy(); h = null; });
+function open(story: string): WorkspaceEditorHandle {
+  h?.destroy();
+  const target = document.createElement('div');
+  document.body.replaceChildren(target);
+  return h = mountWorkspaceEditor({ target, initialMarkdown: story, initialJson: null, onUpdate: () => {} } as never);
+}
+/** The caret, or a selection, by the block's place and the offset in it. */
+function select(from: [number, number], to = from): void {
+  const at = ([block, offset]: [number, number]): number => {
+    let pos = 0;
+    for (let i = 0; i < block; i++) pos += h!.editor.state.doc.child(i).nodeSize;
+    return pos + 1 + (offset < 0 ? h!.editor.state.doc.child(block).content.size : offset);
+  };
+  h!.editor.commands.setTextSelection({ from: at(from), to: at(to) });
+}
+function press(key: string, more: KeyboardEventInit = {}): void {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more });
+  h!.editor.view.someProp('handleKeyDown', f => f(h!.editor.view, event));
+}
+const twice = (story: string): string[] => { const once = serializeDocToMarkdown(readStory(story)); return [once, serializeDocToMarkdown(readStory(once))]; };
+
+describe('at the edge of a block kept as typed, and of code', () => {
+  const after = `${KIRA} went home with **${KIRA}**, see ![mill](https://x.test/m.png).`;
+  for (const block of ['<!-- todo -->', '```\ncode\n```']) {
+    const story = `${block}\n\n${after}`;
+    it(`${block.slice(0, 4)}: no key there takes a link or a picture out of the next paragraph`, () => {
+      for (const more of [{}, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) {
+        open(story); select([1, 0]); press('Backspace', more);
+        expect(h!.getMarkdown(), `Backspace ${JSON.stringify(more)}`).toBe(story);
+        open(story); select([0, -1]); press('Delete', more);
+        expect(h!.getMarkdown(), `Delete ${JSON.stringify(more)}`).toBe(story);
+      }
+    });
+    it(`${block.slice(0, 4)}: a selection from it into the paragraph takes out what is selected and nothing else`, () => {
+      for (const key of ['Backspace', 'Delete']) {
+        open(story); select([0, 3], [1, 1]); press(key);
+        const left = h!.getMarkdown();
+        expect(left).toContain('went home with');
+        expect(left).toContain(`**${KIRA}**`);
+        expect(left).toContain('![mill](https://x.test/m.png)');
+      }
+    });
+  }
+  it('an empty line after it goes, and plain words join code as they did', () => {
+    open('<!-- todo -->\n\nx'); select([1, 0], [1, 1]); press('Backspace'); press('Backspace');
+    expect(h!.editor.state.selection.$from.parent.type.name).toBe('codeBlock');
+    open('```\ncode\n```\n\nmore'); select([1, 0]); press('Backspace');
+    expect(h!.getMarkdown()).toBe('```\ncodemore\n```');
+  });
+});
+
+it('no link is made over a picture: its address would go', () => {
+  open('See the ![mill](https://x.test/m.png) by the river');
+  h!.editor.commands.setTextSelection({ from: 5, to: 14 });
+  expect(refusesLink(h!.editor)).toBe(true);
+  h!.editor.commands.setTextSelection({ from: 1, to: 4 });
+  expect(refusesLink(h!.editor)).toBe(false);
+});
+
+describe('comes back as it was typed', () => {
+  it('a link whose words are its own address, with a _ in it, is no block of its own', () => {
+    const story = 'See [https://en.wikipedia.org/wiki/Iron_Age](https://en.wikipedia.org/wiki/Iron_Age) for more.\n\n- [https://x.test/a_b](https://x.test/a_b)\n- two';
+    expect(readStory(story).content!.map(n => n.type)).toEqual(['paragraph', 'bulletList', 'paragraph']);
+  });
+  it('marks within marks, however often it is opened and saved', () => {
+    for (const story of ['**a *very* old** mill', '*a **very** old* mill', '**see [the mill](https://x.test/m) now**', '**a `b` c**', '~~a **b** c~~ d', '***both** one*', '***both* one**'])
+      expect(twice(story), story).toEqual([story, story]);
+  });
+  it('with dice: any marks on words side by side', () => {
+    let a = 3;
+    const roll = (n: number): number => { a = (Math.imul(a, 1103515245) + 12345) & 0x7fffffff; return (a >>> 8) % n; };
+    /** Each letter with its marks; white space has none that anybody sees. */
+    const shape = (doc: JSONContent): string => doc.content![0].content!.flatMap(n => [...n.text!].map(c => (c.trim() ? `${c}${(n.marks ?? []).map(m => m.type + (m.attrs?.href ?? '')).sort().join()}` : ' '))).join('|');
+    let misread = 0;
+    const worse: string[] = [];
+    for (let run = 0; run < 1500; run++) {
+      const content: JSONContent[] = [];
+      let was = '';
+      for (let k = 0, n = 1 + roll(6); k < n; k++) {
+        const marks = [...(roll(4) ? [] : [{ type: 'link', attrs: { href: `https://x.test/${roll(2)}` } }]), ...['bold', 'italic', 'strike'].filter(() => roll(3) === 0).map(type => ({ type })), ...(roll(6) ? [] : [{ type: 'code' }])];
+        const key = JSON.stringify(marks);
+        if (key === was) continue;
+        was = key;
+        // The space between two stands with the one of fewer marks, as an editor's bold leaves it.
+        if (content.length > 0) {
+          const both = (content[content.length - 1].marks ?? []).filter(m => m.type !== 'code' && marks.some(x => JSON.stringify(x) === JSON.stringify(m)));
+          content.push({ type: 'text', text: ' ', ...(both.length ? { marks: both } : {}) });
+        }
+        content.push({ type: 'text', text: `w${k}`, ...(marks.length ? { marks } : {}) });
+      }
+      // Two pieces of the same marks are one.
+      const joined = content.reduce<JSONContent[]>((out, n) => {
+        const last = out[out.length - 1];
+        if (last && JSON.stringify(last.marks ?? []) === JSON.stringify(n.marks ?? [])) last.text! += n.text; else out.push({ ...n });
+        return out;
+      }, []);
+      const doc = { type: 'doc', content: [{ type: 'paragraph', content: joined }] };
+      const markdown = serializeDocToMarkdown(doc);
+      // `marked` itself misreads a few ("***a* b *c***", a link struck out in italics): never one the form before read right.
+      const right = (text: string): boolean => shape(readStory(text)) === shape(doc);
+      if (right(markdown)) { const [once, again] = twice(markdown); expect(again, `run ${run}`).toBe(once); }
+      else { misread++; if (right(pastStoriesOf(doc)[0])) worse.push(markdown); }
+    }
+    expect(worse).toEqual([]);
+    expect(misread).toBeLessThan(40);
+  });
+  it('a tag or an entity somebody typed', () => {
+    for (const words of ['Use <br> for a break', 'a <b>bold</b> one', '<!-- no comment', 'x &lt; y &amp;amp; &#39;', '1 < 2 & 3 > 2', 'R&D <3']) {
+      const doc: JSONContent = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] };
+      const back = readStory(serializeDocToMarkdown(doc));
+      expect(back.content, words).toEqual([expect.objectContaining({ type: 'paragraph', content: [{ type: 'text', text: words }] })]);
+    }
+    expect(serializeDocToMarkdown({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '1 < 2 & 3 > 2, R&D <3' }] }] })).toBe('1 < 2 & 3 > 2, R&D <3');
+  });
+  it('what stands two in under a number stands in its point', () => {
+    for (const [story, wanted] of [
+      ['1. One\n  - a\n    - b\n  - c\n2. Two', '1. One\n    - a\n        - b\n    - c\n2. Two'],
+      ['1. One\n  > said\n2. Two', '1. One\n   > said\n2. Two'],
+      ['1. One\n  ```\n  x\n    y\n  ```\n2. Two', '1. One\n   ```\n   x\n     y\n   ```\n2. Two'],
+      ['1. One\n  1. a\n  2. b\n2. Two', '1. One\n    1. a\n    2. b\n2. Two'],
+      ['10. One\n   - a\n11. Two\n\nEnd', '10. One\n    - a\n11. Two\n\nEnd'],
+      ['- x\n  1. One\n    - a\n    - b', '- x\n    1. One\n        - a\n        - b'],
+    ]) expect(twice(story), story).toEqual([wanted, wanted]);
+  });
+  it('a line with nothing but a &nbsp; is no block of its own', () => {
+    expect(readStory('One.\n\n&nbsp;\n\nTwo.').content!.every(n => n.type === 'paragraph')).toBe(true);
+  });
+});
+
+it('marks as an earlier Atlas wrote them are still its own save', () => {
+  const doc = readStory('**a *very* old**');
+  expect(pastStoriesOf(doc)).toContain('**a *****very***** old**');
+});

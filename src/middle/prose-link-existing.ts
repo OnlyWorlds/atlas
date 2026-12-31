@@ -27,21 +27,24 @@ import { pickElement } from '../ui/element-picker-modal';
 import type { Element } from '../core/types';
 import type { WorkspaceEditorHandle } from './writing-workspace-editor';
 import { nameOrUnnamed } from '../core/type-words';
-import { isKeptBlock } from '../core/kept-as-typed';
+import { isKeptBlock, isPicture } from '../core/kept-as-typed';
 
 /**
  * The selection, or the caret, stands in a block kept as typed, which holds no link: a chip put there would split it.
- * Said once, and nothing is done.
+ * So does a picture in the selection: a link has words alone, and the picture's address would go. Said once, and nothing
+ * is done.
  */
 export function refusesLink(editor: WorkspaceEditorHandle['editor']): boolean {
   const { from, to } = editor.state.selection;
-  let kept = false;
+  let [kept, picture] = [false, false];
   editor.state.doc.nodesBetween(from, to, node => {
     if (isKeptBlock(node.type.name, node.attrs)) kept = true;
+    if (node.type.name === 'elementChip' && isPicture(node.attrs)) picture = true;
     return !kept;
   });
   if (kept) toastManager.info('Text that is kept as typed takes no links');
-  return kept;
+  else if (picture) toastManager.info('A picture can\'t be part of a link');
+  return kept || picture;
 }
 
 export interface LinkExistingOptions {
