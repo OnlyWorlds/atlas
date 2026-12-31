@@ -23,8 +23,8 @@ export interface OpenText {
   wording: Wording | null;
   /** What the editor was seen to write of a part of it. */
   forms: Map<string, string | null>;
-  /** They put a card's or a map's line in it: text while it is open, a block of its own once it is closed. */
-  lines: boolean;
+  /** The lines of cards, maps and the like they put in it: text while it is open, blocks of their own once it is closed. */
+  lines: string[];
   /** Cards, maps and the like of the page, as the file last had them, whose line is in the open text or nowhere. */
   aside: Map<string, PageBlock>;
 }
@@ -34,7 +34,7 @@ const isOpen = (at: OpenText) => (b: PageBlock): b is ProseBlock => b.id === at.
 
 export function openText(page: Element, blocks: PageBlock[], blockId: string): OpenText {
   const base = { story: storyOf(page), blocks };
-  return { pageId: page.id, blockId, first: base, bases: [base], wording: null, forms: new Map(), lines: false, aside: new Map() };
+  return { pageId: page.id, blockId, first: base, bases: [base], wording: null, forms: new Map(), lines: [], aside: new Map() };
 }
 
 /** The blocks as they stand round the open text. */
@@ -92,23 +92,27 @@ function laidRound(at: OpenText, now: Element, base: TextBase, { stood, marked }
 /** What was met is what the open text is made from now. */
 export function nowFrom(at: OpenText, met: MetText): void {
   at.bases = [met.base];
-  if (met.merged?.edits.some(e => paragraphsOf(withLf(e.put)).some(p => lineOf(p.says)))) at.lines = true;
+  for (const e of met.merged?.edits ?? []) at.lines.push(...paragraphsOf(withLf(e.put)).map(p => p.says).filter(lineOf));
 }
 
 /** The page's blocks with the open text in its place, as it is saved. */
 export const withOpen = (at: OpenText, base: TextBase, markdown: string, richtextJson: unknown): PageBlock[] =>
   base.blocks.map(b => (isOpen(at)(b) ? { id: b.id, kind: 'prose', markdown, richtextJson: richtextJson ?? null } : b));
 
-/** As it is closed: a line they put in the text is the block it says, as anywhere on the page; a text they took away whole is gone. */
+/** As it is closed: a line they put in the text is the block it says, as anywhere on the page, and an emptied text is gone. */
 export function asClosed(at: OpenText, page: Element, blocks: PageBlock[], story: string, elements: readonly Element[]): PageBlock[] {
   const own = blocks.find(isOpen(at));
   const opened = at.first.blocks.find(isOpen(at));
-  if (own && !own.markdown.trim() && opened?.markdown.trim() && !at.bases[0].blocks.find(isOpen(at))?.markdown.trim()) return blocks.filter(b => b !== own);
-  if (!at.lines || !own || !opened) return blocks;
+  if (!own || !opened) return blocks;
   const ids = new Set(blocks.map(b => b.id));
   const lost = [...at.aside.values()].filter(b => !ids.has(b.id));
-  const list = blocks.flatMap((b): PageBlock[] => (b === own ? [{ ...own, markdown: opened.markdown, richtextJson: null }, ...lost] : [b]));
-  return blocksOf({ ...page, story, atlas_page_blocks: list, atlas_page_refs: pageRefsFor(list) } as Element, elements);
+  const readAs = (text: string, list: PageBlock[]): PageBlock[] => blocksOf({ ...page, story: text, atlas_page_blocks: list, atlas_page_refs: pageRefsFor(list) } as Element, elements);
+  if (!own.markdown.trim()) {
+    if (!opened.markdown.trim()) return blocks;
+    const stay = at.lines.length > 0 ? readAs([...new Set(at.lines)].join('\n\n'), lost) : [];
+    return blocks.flatMap(b => (b === own ? stay : [b]));
+  }
+  return at.lines.length > 0 ? readAs(story, blocks.flatMap((b): PageBlock[] => (b === own ? [{ ...own, markdown: opened.markdown, richtextJson: null }, ...lost] : [b]))) : blocks;
 }
 
 /** The open text is `stands`, and its editor writes `written`: `writes` says what it would write of any text. */

@@ -237,6 +237,25 @@ describe('a page open while somebody else changes it', () => {
     expect(rowOf('The count.')).toBeTruthy();
   });
 
+  it('a text emptied and closed is gone, and a card they put in it stays', async () => {
+    await store.updateElement(pageId, { atlas_page_blocks: undefined, atlas_page_refs: undefined, story: 'One.\n\nTwo.' } as unknown as Partial<Element>);
+    await list();
+    await settle();
+    await openBlock('One.');
+    await comesDown(`One.\n\n${LINE}\n\nTwo.`);
+    editor.type('');
+    await done();
+    expect(await story()).toBe(LINE);
+    expect(rows()).toEqual(['card']);
+    // With nothing of theirs in it, it is gone like any other.
+    await comesDown(`${LINE}\n\nThree.`);
+    await openBlock('Three.');
+    editor.type('');
+    await done();
+    expect(rows()).toEqual(['card']);
+    expect(((await file()).atlas_page_blocks as PageBlock[]).map(b => b.kind)).toEqual(['element-card']);
+  });
+
   it('its text is gone from the page: what I wrote stays where it stood, what I did not touch goes', async () => {
     await openBlock('The mists.');
     editor.type('The mists, mine.');

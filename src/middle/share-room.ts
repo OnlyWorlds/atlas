@@ -623,7 +623,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     // debounce reset; a block nobody typed in is not written.
     if (captureProse()) await flushProseSave('closing');
     // A card's line they put in it is a card again once it is closed.
-    else if (text?.lines && proseMount) await saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, 'closing');
+    else if (text?.lines.length && proseMount) await saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, 'closing');
     teardownEditSession();
   }
 
@@ -653,7 +653,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   function flushAndTeardown(pageId: string | null): void {
     if (pageId && pageId !== 'list') {
       if (captureProse()) void flushProseSave('closing');
-      else if (text?.lines && proseMount) void saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, 'closing');
+      else if (text?.lines.length && proseMount) void saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, 'closing');
       else void captureHeadingEdit(); // null when no heading edit is open
     }
     teardownEditSession();
