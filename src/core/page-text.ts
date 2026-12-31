@@ -39,7 +39,7 @@ const CELLS = 1_000_000;
 const STEPS = 1_000_000;
 
 /** A name on one line: one that holds a line break would part its line in two paragraphs. */
-const onOneLine = (name: string): string =>
+export const onOneLine = (name: string): string =>
   (/[\r\n]/.test(name) ? name.split(/[\r\n]+/).map(part => part.trim()).filter(Boolean).join(' ') : name);
 
 function namesAsTheyAre(b: PageBlock, nameOf: (id: string) => string | null): string | null {

@@ -213,6 +213,15 @@ describe('a card on somebody else\'s machine', () => {
   });
 });
 
+it('published, a line of a card\'s form names no hidden or proposed element, and any other line stays', () => {
+  const secret = [el('e-1', 'Strahd', { hidden: true }), el('e-2', 'Vasili', { x_review_proposed: { by: 'x' } }), el('e-3', 'Two', { hidden: true }), el('e-4', 'Two')];
+  const text = `One.\n\n${LINE}\n\n[ Vasili · map ]\n\n[ Two · element card ]\n\n[ Nobody · element card ]\n\nOf Strahd.`;
+  const page = saved([prose('p', text), prose('q', LINE)], secret);
+  const { blocks } = buildPagePayload(page, [page, ...secret]);
+  expect(blocks).toMatchObject([{ id: 'p', markdown: 'One.\n\n[ Two · element card ]\n\n[ Nobody · element card ]\n\nOf Strahd.' }]);
+  expect(buildPagePayload(page, [page, el('e-1', 'Strahd')]).blocks).toMatchObject([{ markdown: text }, { markdown: LINE }]);
+});
+
 describe('edited since publish', () => {
   const pub = (sig: string) => pagePubOf({ atlas_page_pub: { id: 's', slug: 'a-page', content_sig: sig } } as never)!;
   /** The signature 1.161.0 stored. */

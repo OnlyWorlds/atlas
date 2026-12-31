@@ -32,6 +32,7 @@ import {
   type PageBlock, type PageIntent, type ElementCardBlock, type CircleBlock,
   type CollectionBlock, type MapBlock, type HeadingBlock, type ProseBlock, type PageTheme,
 } from './sharing';
+import { lineOf, onOneLine, paragraphsOf, withLf } from './page-text';
 import { knowledgeHeldBy } from './knowledge';
 import { handsOnAsProposed } from './review-mark';
 import { isHiddenMark } from './hidden-mark';
@@ -724,6 +725,18 @@ function proposedPageLine(page: Element, elements: Element[], charts: ChartConfi
     : `${leftOut.length} proposed and not yet reviewed (${names}) are left out of the published page until a keeper accepts them.`;
 }
 
+/** A text without the lines that are a card's, a circle's or a map's of nothing but left out elements, as such a card itself is. */
+function withoutLeftOutLines(markdown: string, world: Element[]): string {
+  if (!markdown.includes(' ]')) return markdown;
+  const text = withLf(markdown);
+  /** Each name, and whether every element that has it is left out. */
+  const out = new Map<string, boolean>();
+  for (const e of world) if (e.name) { const name = onOneLine(e.name); out.set(name, (out.get(name) ?? true) && leftOutOfPage(e)); }
+  const all = paragraphsOf(text);
+  const stay = all.filter(p => !out.get(lineOf(p.says)?.name ?? ''));
+  return stay.length === all.length ? markdown : stay.map(p => text.slice(p.from, p.to)).join('\n\n');
+}
+
 function buildPayloadFrom(page: Element, elements: Element[], charts: ChartConfig[], world?: Element[]): PagePayload {
   const byId = new Map(elements.map(e => [e.id, e]));
   /** Every id the world holds, the left out too: what the scrub reads an id against (conv. 196). */
@@ -809,7 +822,9 @@ function buildPayloadFrom(page: Element, elements: Element[], charts: ChartConfi
   const payloadBlocks: PayloadBlock[] = blocks.map((b): PayloadBlock | null => {
     if (b.kind === 'prose') {
       // A block saved before 1.125.34 reads as its sidecar written now (`storyForReaders`).
-      return { id: b.id, kind: 'prose', markdown: scrubMarkdownForPayload(storyForReaders(b.markdown, b.richtextJson), includedIds, held) };
+      const markdown = world ? withoutLeftOutLines(storyForReaders(b.markdown, b.richtextJson), world) : storyForReaders(b.markdown, b.richtextJson);
+      if (!markdown.trim() && b.markdown.trim()) return null;
+      return { id: b.id, kind: 'prose', markdown: scrubMarkdownForPayload(markdown, includedIds, held) };
     }
     if (b.kind === 'circle') {
       const frozen = freezeCircleBlock(b, elements, byId);
