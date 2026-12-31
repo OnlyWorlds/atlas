@@ -49,6 +49,7 @@ describe('type one letter', () => {
       ['Beasts\n\n- wolves\n\n- ravens\n\n- bats', 'ravens', 'Beasts\n\n- wolves\n\n- ravensQ\n\n- bats'],
       ['1. wolves\n\n2. ravens\n\n3. bats\n\nEnd', 'End', '1. wolves\n\n2. ravens\n\n3. bats\n\nEndQ'],
       ['* wolves\n  * grey\n  * white\n\n* ravens\n\n\n\nEnd', 'ravens', '* wolves\n  * grey\n  * white\n\n* ravensQ\n\n\n\nEnd'],
+      ['* * *\n\n---\n\nEnd', 'End', '* * *\n\n---\n\nEndQ'],
       ['~~~\na\n\nb\n~~~\n\nEnd', 'End', '~~~\na\n\nb\n~~~\n\nEndQ'],
       ['+ wolves\n+ ravens\nand crows\n\n***\n\nEnd', 'End', '+ wolves\n+ ravens\nand crows\n\n***\n\nEndQ'],
     ]) {
