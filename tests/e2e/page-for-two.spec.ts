@@ -264,7 +264,7 @@ test('undo by keyboard takes back what Ada typed, and never what came in between
   for (let n = 0; n < 6; n++) await page.keyboard.press('ControlOrMeta+z');
   await expect(mine.locator('p').nth(1)).toHaveText('His own.');
   await expect(mine).not.toContainText('later');
-  for (let n = 0; n < 6; n++) await page.keyboard.press('ControlOrMeta+Shift+z');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect(mine.locator('p')).toHaveText(['The mists never lift.', 'His own.', 'Hers and later']);
   await page.locator('.atlas-share-block-done').click();
   await expect.poll(() => story(page, id)).toBe('# Barovia\n\nThe mists never lift.\n\nHis own.\n\nHers and later\n\n[ Strahd \u00b7 element card ]');
