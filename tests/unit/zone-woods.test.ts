@@ -74,8 +74,10 @@ describe('woods', () => {
     expect([fill('inner'), drawn().filter(d => d.startsWith('hem'))]).toEqual([OPEN, ['hem of 2']]);
     over.setZoneVisible('old', true); await soon();
     expect(fill('inner')).toBe(DEEP);
-    over.updateZone('old', { points: square(40, 100, 30) }); await soon();
+    // With the sync that brings it, not after it: a map is laid out once.
+    over.updateZone('old', { points: square(40, 100, 30) }); over.applyPlainOrder(Object.keys(zones()));
     expect(fill('inner')).toBe(OPEN);
+    await soon();
     over.updateZone('old', { points: square(100, 100, 30) }); await soon();
     expect(fill('inner')).toBe(DEEP);
     const { old: _, ...rest } = zones();

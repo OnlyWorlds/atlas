@@ -81,9 +81,11 @@ describe('the view', () => {
     bar.className = 'atlas-map-bar';
     bar.getBoundingClientRect = rect(6, 100, 384, 300) as never;
     wrapper.append(bar);
-    over.addZone({ id: 'north', mode: 'polygon', points: square(1000, 1900, 90) });
-    showItsArea(entry, map, { x: 1000, y: 1900 });
-    expect(seen(1000, 1900, 90).top).toBeGreaterThanOrEqual(200);
+    // As large as the map, which a pane higher than it holds in its middle.
+    over.addZone({ id: 'land', mode: 'polygon', points: square(1000, 1000, 1000) });
+    showItsArea(entry, map, { x: 1900, y: 1900 });
+    const { top, bottom } = seen(1000, 1000, 1000);
+    expect([top >= 200, bottom - top > 200]).toEqual([true, true]);
   });
   it('leaves the way as it was in no area, and on a map with a picture', () => {
     const before = [map.getZoom(), map.getCenter()];
