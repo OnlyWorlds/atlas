@@ -30,6 +30,18 @@ const patch = (page: Page, id: string, more: Record<string, unknown>) => page.ev
   api.patchData(await store.listElements());
 }, { id, more });
 const zones = (page: Page) => page.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.filter((e: any) => e.type === 'zone').map((z: any) => [z.name, z.atlas_color ?? null, z.id]).sort());
+const spot = (page: Page, x: number, y: number) => page.evaluate(async ([x, y]) => {
+  const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
+  const m = [...mapTabCache.values()][0].manager.getMap(), r = m.getContainer().getBoundingClientRect(), p = m.latLngToContainerPoint([y, x]);
+  return { x: r.x + p.x, y: r.y + p.y };
+}, [x, y]);
+/** Its shaping as the map shows it: the shaping's dashes, no resting dots, and how many points it has. */
+const shaping = (page: Page, id: string) => page.evaluate(async id => {
+  const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
+  const e = [...mapTabCache.values()][0];
+  return [e.container.classList.contains('atlas-zone-editing'), e.zoneOverlay.entries.get(id).visibleLayer.getElement().getAttribute('stroke-dasharray'), e.container.querySelectorAll('.atlas-zone-vertex-dot').length,
+    (window as any).__atlasTestApi.getState().data.elements.filter((m: any) => m.type === 'marker' && m.zone_id === id).length];
+}, id);
 
 for (const face of [
   { name: 'a phone', width: 390, height: 780, touch: true, tag: '' },
@@ -70,5 +82,21 @@ for (const face of [
     await patch(page, track, { name: 'The track' });
     await patch(page, ids.map, { image_url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' });
     await expect.poll(async () => (await painted(page)).filter(p => p.startsWith(SAND) || p.startsWith('bed'))).toEqual([`${SAND} 2`, `${SAND} 2`]);
+  });
+});
+
+for (const tag of ['', ' @firefox']) test.describe(`shaping a track${tag}`, () => {
+  test.use({ viewport: { width: 1400, height: 850 } });
+  for (const [what, change] of [['renamed a brook', { name: 'The brook' }], ['renamed a road', { name: 'The road' }], ['given another color', { atlas_color: '#c04040' }]] as const) test(`goes on when it is ${what} meanwhile: a press on a stretch adds a point`, async ({ page }) => {
+    const ids = await world(page, [{ name: 'The track', at: [[400, 900], [1000, 1000], [1600, 900]], line: true, color: SAND }]);
+    await openMap(page, ids);
+    const id = ids.zones['The track'], at = await spot(page, 700, 950);
+    await page.mouse.dblclick(at.x, at.y);
+    await expect.poll(() => shaping(page, id)).toEqual([true, '5, 5', 0, 3]);
+    await patch(page, id, change);
+    await expect.poll(() => shaping(page, id)).toEqual([true, '5, 5', 0, 3]);
+    const middle = await spot(page, 1300, 950);
+    await page.mouse.click(middle.x, middle.y);
+    await expect.poll(() => shaping(page, id)).toEqual([true, '5, 5', 0, 4]);
   });
 });

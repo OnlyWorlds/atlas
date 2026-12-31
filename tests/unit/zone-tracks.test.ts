@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import L from 'leaflet';
-import { ZoneOverlay, type ZoneShape } from '../../src/visualization/leaflet-2d/ZoneOverlay';
+import { getZoneSvgRendererForMap, ZoneOverlay, type ZoneShape } from '../../src/visualization/leaflet-2d/ZoneOverlay';
 import { ISLAND } from '../../src/tabs/right/map-sea';
 import { ROAD, TRACK } from '../../src/tabs/right/map-track';
 import { WOOD } from '../../src/tabs/right/map-wood';
@@ -80,6 +80,24 @@ describe('tracks and roads', () => {
     expect([lineOf('road'), pathOf('road').classList.contains('atlas-zone-selected'), box.querySelectorAll('.atlas-zone-vertex-dot').length]).toEqual([['#d8cda6', '4.2', '1', '5, 5'], true, 3]);
     over.setZonePointsLive('road', [{ x: 10, y: 60 }, { x: 100, y: 40 }, { x: 190, y: 60 }]); await soon();
     expect(box.querySelector('.atlas-bed')!.getAttribute('d')).toBe(pathOf('road').getAttribute('d'));
+  });
+  it('made anew while it is being shaped, by another name or colour, it is shaped still, and the shaping\'s stretches stay on top', async () => {
+    await put(zones());
+    over.setZoneSelected('road', true); over.setVertexDotsSuppressed('road', true); over.setZoneEditing('road', true);
+    const stretch = L.polyline([[100, 10], [110, 100]], { renderer: getZoneSvgRendererForMap(map) }).addTo(map);
+    over.keepOnTop([stretch]);
+    const shaped = () => [lineOf('road')[3], box.querySelectorAll('.atlas-zone-vertex-dot').length, box.querySelector('svg g')!.lastElementChild === stretch.getElement(), pathOf('road').classList.contains('atlas-zone-selected')];
+    expect(shaped()).toEqual(['5, 5', 0, true, true]);
+    for (const next of [sand(110, TRACK), line(110), line(110, { color: '#c04040' }), sand(110, ROAD)]) {
+      over.updateZone('road', { ink: undefined, color: undefined, ...next }); over.applyPlainOrder(Object.keys(zones())); await soon();
+      expect(shaped()).toEqual(['5, 5', 0, true, true]);
+    }
+    // Another zone comes, one is hidden.
+    over.addZone({ id: 'late', ...line(50) }); expect(shaped()[2]).toBe(true);
+    for (const id of ['track', 'path', 'wood']) over.setZoneVisible(id, false);
+    await soon(); expect(shaped()[2]).toBe(true);
+    over.setVertexDotsSuppressed('road', false); over.setZoneEditing('road', false);
+    expect(shaped().slice(0, 2)).toEqual([null, 3]);
   });
   it('its name keeps its chip, in the line\'s colour, and is words as anywhere', async () => {
     await put({ t: sand(100, TRACK, 'The <img src=x onerror=alert(1)> track') });

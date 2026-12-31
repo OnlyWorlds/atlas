@@ -493,6 +493,7 @@ export class ZoneOverlay {
       e.visibleLayer.bringToFront();
       e.hitLayer?.bringToFront();
     }
+    this.raiseOnTop();
   }
 
   /** Add or replace a zone shape. Idempotent — calling twice for the same id replaces. */
@@ -504,6 +505,7 @@ export class ZoneOverlay {
     const entry = this.buildEntry(shape);
     this.entries.set(shape.id, entry);
     this.outlineMoved(entry);
+    this.raiseOnTop();
     if (!this.layerVisible) entry.visibleLayer.setStyle({ opacity: 0, fillOpacity: 0 });
   }
 
@@ -527,9 +529,7 @@ export class ZoneOverlay {
 
     if (modeChanged || inkChanged) {
       // Mode change → rebuild (different primitive: polygon vs polyline).
-      this.removeZone(id);
-      this.addZone(nextShape);
-      if (entry.selected) this.setZoneSelected(id, true);
+      this.rebuild(entry, nextShape);
       return;
     }
     if (pointsChanged && patch.points) {
@@ -557,9 +557,7 @@ export class ZoneOverlay {
         return;
       }
       // Fallback path (shouldn't happen for polygon/polyline — both have setLatLngs).
-      this.removeZone(id);
-      this.addZone(nextShape);
-      if (entry.selected) this.setZoneSelected(id, true);
+      this.rebuild(entry, nextShape);
       return;
     }
 
@@ -587,6 +585,26 @@ export class ZoneOverlay {
         entry.labelMarker = undefined;
       }
     }
+  }
+
+  /** The zone's layers made anew; what was being done with it goes on: chosen, and in the middle of its shaping. */
+  private rebuild(before: ZoneEntry, shape: ZoneShape): void {
+    this.removeZone(shape.id);
+    this.addZone(shape);
+    this.setVertexDotsSuppressed(shape.id, before.vertexDotsSuppressed);
+    this.setZoneEditing(shape.id, before.editing);
+    if (before.selected) this.setZoneSelected(shape.id, true);
+  }
+
+  /** Paths of somebody else's in the zones' drawing that stay over every zone, whatever is made or ordered anew: a shaping's stretches. */
+  keepOnTop(paths: readonly L.Path[]): void {
+    this.onTop = paths;
+    this.raiseOnTop();
+  }
+
+  private onTop: readonly L.Path[] = [];
+  private raiseOnTop(): void {
+    for (const p of this.onTop) p.bringToFront();
   }
 
   removeZone(id: string): void {
