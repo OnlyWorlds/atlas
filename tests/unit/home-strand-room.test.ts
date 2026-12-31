@@ -17,16 +17,16 @@ import { linesOf } from '../../src/core/strand-lines';
 import { setActiveStore } from '../../src/core/active-store';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
 
-const dialogs = vi.hoisted(() => [] as unknown[][]);
-/** What the next New map dialog answers: null (Cancel), or a map made. */
-const dialogAnswer = vi.hoisted(() => ({ next: null as unknown }));
-/** Where the focus stood as each dialog opened (the control a Cancel gives it back to). */
-const focusAtDialog = vi.hoisted(() => [] as Array<string | null>);
-vi.mock('../../src/ui/map-create-modal', () => ({ createMapDialog: (...args: unknown[]) => {
-  dialogs.push(args);
-  focusAtDialog.push((document.activeElement as HTMLElement | null)?.getAttribute?.('data-strand-key') ?? null);
-  return Promise.resolve(dialogAnswer.next);
-} }));
+/** The two acts that begin the world's first map, as pressed; the New map form, never. */
+const begun = vi.hoisted(() => [] as string[]);
+vi.mock('../../src/ui/first-map', () => ({
+  drawItsMap: async () => { begun.push('draw'); },
+  choosePicture: () => { begun.push('choose'); },
+  bringPicture: async () => null,
+  showShapeInHand: () => false,
+}));
+const dialogs = vi.hoisted(() => [] as unknown[]);
+vi.mock('../../src/ui/map-create-modal', () => ({ createMapDialog: () => { dialogs.push(1); return Promise.resolve(null); } }));
 
 const W = 'w-strand-room';
 const N = '0192a000-0000-7000-8000-000000000a01';
@@ -42,7 +42,7 @@ const whole = (eventExtra: Record<string, unknown> = {}): Element[] => [
   el('narrative', N, { supertype: 'Book', events: [E], protagonist: C, story: 'A tale.' }), el('event', E, { locations: [L], ...eventExtra }),
   el('location', L, { name: 'The Quay' }), el('location', L2, { name: 'The Library' }), el('character', C, { location: L2, name: 'Odile' }),
 ];
-/** Home's question of the first map put off with Later (`home-map-question.ts`): while it stands, the Location's line gives way to it. */
+/** Home's question of the first map put off with Later (`home-map-question.ts`): this file reads the lines. */
 const LATER = 'whole:map';
 function world(elements: Element[], entry: Partial<WorldRegistryEntry> = {}, later = true): void {
   const said = linesOf(entry);
@@ -73,9 +73,8 @@ const menuItem = (slot: string, label: string) =>
 
 afterEach(() => {
   resetStrandTabForTests();
-  dialogs.length = 0;
-  focusAtDialog.length = 0;
-  dialogAnswer.next = null;
+  expect(dialogs).toEqual([]);
+  begun.length = 0;
   patchSlice('active', null);
   patchSlice('registry', defaultRegistry());
   patchSlice('data', { elements: [] } as never);
@@ -131,7 +130,7 @@ describe('the line above each filled box (W3)', () => {
     expect(kids.indexOf(join as HTMLElement)).toBeLessThan(kids.indexOf(box('location')));
     expect(lineText('narrative')).toBe('In the writing room you can shape it into chapters and scenes.');
     expect(lineText('event')).toBe('Give it a date to place it on the timeline in Charts.');
-    expect(lineText('location')).toBe('Create a map to pin it in place.');
+    expect(lineText('location')).toBe('Draw its map or bring a picture to put it on.');
     expect(lineText('character')).toBe('Their page holds everything about them.');
     // The amendment's A1: where they are now has no line, and leaves no slot for one.
     expect(line('now')).toBeNull();
@@ -140,7 +139,7 @@ describe('the line above each filled box (W3)', () => {
     const links = (slot: string) => [...line(slot)!.querySelectorAll('[data-line-link]')].map(b => `${b.getAttribute('data-line-link')}=${b.textContent}`);
     expect(links('narrative')).toEqual(['writing=the writing room']);
     expect(links('event')).toEqual(['charts=Charts']);
-    expect(links('location')).toEqual(['create-map=Create a map']);
+    expect(links('location')).toEqual(['draw-map=Draw its map', 'bring-picture=bring a picture']);
     expect(links('character')).toEqual(['page=Their page']);
     // Each ends with its ×.
     for (const slot of ['narrative', 'event', 'location', 'character']) {
@@ -166,48 +165,38 @@ describe('the line above each filled box (W3)', () => {
   it('the location in three states: no map, a map it is not on, pinned', () => {
     world(whole());
     draw();
-    expect(lineText('location')).toBe('Create a map to pin it in place.');
-    world([...whole(), el('map', M, { name: 'The Coast' })]);
+    expect(lineText('location')).toBe('Draw its map or bring a picture to put it on.');
+    world([...whole(), el('map', M, { name: 'The Coast', image_url: 'https://x.test/coast.png' })]);
     draw();
     expect(lineText('location')).toBe('Pin it on a map.');
-    world([...whole(), el('map', M, { name: 'The Coast' }), el('pin', P, { map_id: M, element_id: L, x: 5, y: 5 })]);
+    world([...whole(), el('map', M, { name: 'The Coast', image_url: 'https://x.test/coast.png' }), el('pin', P, { map_id: M, element_id: L, x: 5, y: 5 })]);
     draw();
     expect(line('location')).toBeNull();
   });
 
-  it('only a proposed map in the world: still "Create a map" (C6), on the line and the box', () => {
+  it('only a proposed map in the world: the first one is still to be begun (C6), on the line and the box', () => {
     world([...whole(), el('map', M, { name: 'The Coast', x_review_proposed: { by: 'm', evidence: 'seat' } })]);
     draw();
-    expect(lineText('location')).toBe('Create a map to pin it in place.');
-    expect(menuLabels('location')).toEqual(['Edit here', 'Create a map', 'Use another location']);
+    expect(lineText('location')).toBe('Draw its map or bring a picture to put it on.');
+    expect(menuLabels('location')).toEqual(['Edit here', 'Draw its map', 'Bring a picture', 'Use another location']);
   });
 
-  it('once Create a map made a map, the focus is asked for the Pin it on a map that replaces it (C2); a Cancel asks nothing', async () => {
-    world(whole());
-    draw();
-    line('location')!.querySelector<HTMLButtonElement>('[data-line-link="create-map"]')!.click();
-    await Promise.resolve(); await Promise.resolve();
-    expect(memory.askFocus).toEqual({ worldId: W, key: 'line:location:create-map' });
-    dialogAnswer.next = { map: { id: M, name: 'The Coast' } };
-    draw();
-    line('location')!.querySelector<HTMLButtonElement>('[data-line-link="create-map"]')!.click();
-    await Promise.resolve(); await Promise.resolve();
-    expect(memory.askFocus).toEqual({ worldId: W, key: 'line:location:pin-map' });
-  });
-
-  it('Create a map opens the panel\'s own New map dialog with nothing filled in, and writes nothing', () => {
-    world(whole());
-    draw();
-    const before = JSON.stringify(getState().data.elements);
-    line('location')!.querySelector<HTMLButtonElement>('[data-line-link="create-map"]')!.click();
-    expect(dialogs).toHaveLength(1);
-    expect(dialogs[0][1]).toEqual({});
-    expect(JSON.stringify(getState().data.elements)).toBe(before);
-    expect(memory.askFocus).toEqual({ worldId: W, key: 'line:location:create-map' });
+  it('its two links begin the first map as the two doors do, whole strand or not, and never lead to the New map form', async () => {
+    for (const elements of [whole(), whole().filter(e => e.id !== C), [...whole(), el('map', M, { name: 'Empty' })]]) {
+      for (const [kind, act] of [['draw-map', 'draw'], ['bring-picture', 'choose']] as const) {
+        world(elements);
+        draw();
+        begun.length = 0;
+        line('location')!.querySelector<HTMLButtonElement>(`[data-line-link="${kind}"]`)!.click();
+        expect(begun).toEqual([act]);
+        await vi.waitFor(() => expect(memory.inFlight.size).toBe(0));
+        expect(memory.askFocus).toEqual({ worldId: W, key: `line:location:${kind}` });
+      }
+    }
   });
 
   it('Pin it on a map readies the pin on the map it opens, as the page\'s pin button does; a place already pinned there is not readied again', () => {
-    world([...whole(), el('map', M, { name: 'The Coast' })]);
+    world([...whole(), el('map', M, { name: 'The Coast', image_url: 'https://x.test/coast.png' })]);
     draw();
     const before = JSON.stringify(getState().data.elements);
     line('location')!.querySelector<HTMLButtonElement>('[data-line-link="pin-map"]')!.click();
@@ -231,7 +220,7 @@ describe('the line above each filled box (W3)', () => {
     window.dispatchEvent(new Event('blur'));
     expect(getState().ui.pinPlacement).toEqual({ elementId: C });
     patchSlice('ui', { ...getState().ui, pinPlacement: null });
-    world([...whole(), el('map', M, { name: 'The Coast' }), el('pin', P, { map_id: M, element_id: L, x: 5, y: 5 })]);
+    world([...whole(), el('map', M, { name: 'The Coast', image_url: 'https://x.test/coast.png' }), el('pin', P, { map_id: M, element_id: L, x: 5, y: 5 })]);
     draw();
     box('location').querySelector<HTMLButtonElement>('[data-strand-key="location:room"]')!.click();
     expect(window.location.hash).toBe(`#/w/${W}/map/${M}/element/${L}`);
@@ -239,7 +228,7 @@ describe('the line above each filled box (W3)', () => {
   });
 
   it('each link lands where it says and writes nothing: Pin it on a map, Charts (the rail undated, its place dated), the writing room, their page', () => {
-    world([...whole(), el('map', M, { name: 'The Coast' })]);
+    world([...whole(), el('map', M, { name: 'The Coast', image_url: 'https://x.test/coast.png' })]);
     draw();
     const before = JSON.stringify(getState().data.elements);
     const press = (slot: string, kind: string): void => line(slot)!.querySelector<HTMLButtonElement>(`[data-line-link="${kind}"]`)!.click();
@@ -257,7 +246,7 @@ describe('the line above each filled box (W3)', () => {
     expect(window.location.hash).toBe(`#/w/${W}/element/${C}`);
     expect(memory.askFocus).toEqual({ worldId: W, key: 'line:character:page' });
     expect(JSON.stringify(getState().data.elements)).toBe(before);
-    world([...whole({ start_date: 5 }), el('map', M, { name: 'The Coast' })]);
+    world([...whole({ start_date: 5 }), el('map', M, { name: 'The Coast', image_url: 'https://x.test/coast.png' })]);
     draw();
     press('event', 'charts');
     expect(window.location.hash).toBe(`#/w/${W}/timeline/${E}`);
@@ -321,7 +310,7 @@ describe('the × (W4, G2, G8)', () => {
     expect(lineText('event')).toBe('Its year puts it on the timeline in Charts.');
     expect(cellOf('event').querySelector<HTMLElement>('[data-line-key]')!.style.minHeight).toBe('20px');
     // A pin places the location: its line goes the same way as the ×.
-    patchSlice('data', { elements: [...whole({ start_date: 3 }), el('map', M, { name: 'The Coast' }), el('pin', P, { map_id: M, element_id: L, x: 5, y: 5 })], loading: false } as never);
+    patchSlice('data', { elements: [...whole({ start_date: 3 }), el('map', M, { name: 'The Coast', image_url: 'https://x.test/coast.png' }), el('pin', P, { map_id: M, element_id: L, x: 5, y: 5 })], loading: false } as never);
     draw();
     expect(cellOf('location').querySelector('[data-role="strand-line-strut"]')).not.toBeNull();
     // Home opened again: no strut.
@@ -408,7 +397,7 @@ describe('the box\'s ⋯ (W6, G6; the amendment\'s A2)', () => {
     expect(menuLabels('narrative')).toEqual(['Edit here', 'Edit in the writing room', 'Open its page', 'Use another story']);
     expect(menuLabels('event')).toEqual(['Edit here', 'Edit in Charts', 'Use another event']);
     // C3: the location's way to a map, as its line's, kept on the box.
-    expect(menuLabels('location')).toEqual(['Edit here', 'Create a map', 'Use another location']);
+    expect(menuLabels('location')).toEqual(['Edit here', 'Draw its map', 'Bring a picture', 'Use another location']);
     expect(menuLabels('character')).toEqual(['Edit here', 'Use another character']);
     expect(menuLabels('now')).toEqual(['Edit here', 'Use another location']);
     // Each item is held while a write is in flight, as every act.
@@ -439,13 +428,17 @@ describe('the box\'s ⋯ (W6, G6; the amendment\'s A2)', () => {
     expect(document.activeElement).toBe(box('character').querySelector('[data-strand-key="character:open"]'));
   });
 
-  it('Create a map from the location\'s ⋯: the dialog opens with the focus on the ⋯, so a Cancel gives it back there', () => {
-    world(whole());
-    draw();
-    box('location').querySelector<HTMLButtonElement>('[data-act="more"]')!.click();
-    menuItem('location', 'Create a map').click();
-    expect(dialogs).toHaveLength(1);
-    expect(focusAtDialog).toEqual(['location:more']);
+  it('the location\'s ⋯ holds the same two, each its line\'s own act', async () => {
+    for (const [words, act, key] of [['Draw its map', 'draw', 'draw-map'], ['Bring a picture', 'choose', 'bring-picture']] as const) {
+      world(whole());
+      draw();
+      begun.length = 0;
+      box('location').querySelector<HTMLButtonElement>('[data-act="more"]')!.click();
+      menuItem('location', words).click();
+      expect(begun).toEqual([act]);
+      await vi.waitFor(() => expect(memory.inFlight.size).toBe(0));
+      expect(memory.askFocus).toEqual({ worldId: W, key: `location:${key}` });
+    }
   });
 
   it('the title opens the element\'s page in every box but a story in a room, whose title opens the room', () => {
@@ -493,19 +486,19 @@ describe('the box\'s ⋯ (W6, G6; the amendment\'s A2)', () => {
     world(whole());
     draw();
     const seen: string[] = [];
-    const onClosed = (): void => { seen.push(`closed after ${dialogs.length} dialog(s)`); };
+    const onClosed = (): void => { seen.push(`closed after ${begun.length} act(s)`); };
     document.addEventListener(GRID_CLOSED, onClosed);
     try {
       box('location').querySelector<HTMLButtonElement>('[data-act="more"]')!.click();
-      menuItem('location', 'Create a map').click();
-      expect(seen).toEqual(['closed after 1 dialog(s)']);
+      menuItem('location', 'Bring a picture').click();
+      expect(seen).toEqual(['closed after 1 act(s)']);
     } finally {
       document.removeEventListener(GRID_CLOSED, onClosed);
     }
   });
 
-  it('C3: the location\'s third door: Pin it on a map with a map in view (mapFor\'s landing), Create a map without (the dialog, nothing filled, the focus back on the door once made); placed, still the map; never where the grid does not act', async () => {
-    world([...whole(), el('map', M, { name: 'The Coast' })]);
+  it('C3: the location\'s third door: Pin it on a map with a map in view (mapFor\'s landing), the two that begin one without; placed, still the map; never where the grid does not act', async () => {
+    world([...whole(), el('map', M, { name: 'The Coast', image_url: 'https://x.test/coast.png' })]);
     draw();
     const door = () => box('location').querySelector<HTMLButtonElement>('[data-strand-key="location:room"]')!;
     expect(door().textContent).toBe('Pin it on a map');
@@ -513,21 +506,17 @@ describe('the box\'s ⋯ (W6, G6; the amendment\'s A2)', () => {
     expect(window.location.hash).toBe(`#/w/${W}/map/${M}/element/${L}`);
     expect(memory.askFocus).toEqual({ worldId: W, key: 'location:room' });
     // Hidden line, the door stays (Promise 4).
-    world([...whole(), el('map', M, { name: 'The Coast' })], { strand_lines: { hidden: [`location:${L}`], opened: [] } });
+    world([...whole(), el('map', M, { name: 'The Coast', image_url: 'https://x.test/coast.png' })], { strand_lines: { hidden: [`location:${L}`], opened: [] } });
     draw();
     expect(line('location')).toBeNull();
     expect(door().textContent).toBe('Pin it on a map');
     world(whole());
-    dialogAnswer.next = { map: { id: M, name: 'The Coast' } };
     draw();
-    expect(door().textContent).toBe('Create a map');
-    door().click();
-    expect(dialogs[dialogs.length - 1][1]).toEqual({});
-    await Promise.resolve(); await Promise.resolve();
-    expect(memory.askFocus).toEqual({ worldId: W, key: 'location:room' });
+    expect(door()).toBeNull();
+    expect(menuLabels('location')).toContain('Draw its map');
     world(whole(), { demo: true } as never);
     draw();
-    expect(box('location').querySelector('[data-strand-key="location:room"]')).toBeNull();
+    expect(menuLabels('location') ?? []).not.toContain('Draw its map');
   });
 
   it('each door lands where it says and only navigates, its focus kept for Back', () => {

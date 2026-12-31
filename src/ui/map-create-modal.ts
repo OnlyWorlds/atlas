@@ -397,7 +397,7 @@ class MapCreateModal extends BaseModal {
           if (hint) this.toasts.info(hint);
         }
 
-        const map = file && initialDims ? await writeMapPicture(store, target, file, initialDims, patch)
+        const map = file && initialDims ? (await writeMapPicture(store, target, file, initialDims, patch))!
           : target.exists ? await store.updateMap(target.mapId, patch)
           : await store.createMap({ id: target.mapId, ...patch });
         target.exists = true;

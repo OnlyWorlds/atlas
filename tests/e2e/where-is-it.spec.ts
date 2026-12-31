@@ -121,7 +121,8 @@ for (const size of SIZES) test.describe(size.name, () => {
     const { w, inn, mara } = await firstThree(page);
     const hand = size.touch ? await finger(page) : mouse(page);
     await expect(question(page).locator('.atlas-home-doors-title')).toHaveText('Where is it all?');
-    await expect(page.locator('[data-role="home-strand"] [data-line-link="create-map"]')).toHaveCount(0);
+    // The same two ways stand over the Location's box, whatever the strand holds.
+    await expect(page.locator('[data-slot="location"] .atlas-home-strand-line-text')).toHaveText('Draw its map or bring a picture to put it on.');
 
     await hand.press(question(page).locator('[data-act="draw"]'));
     await expect(strip(page)).toBeVisible();
@@ -138,7 +139,8 @@ for (const size of SIZES) test.describe(size.name, () => {
     const shore = await island(page);
     await hand.drag(shore);
     await expect(field(page)).toBeVisible();
-    await expect(field(page)).not.toBeFocused();
+    // A keyboard at hand, the caret is in the name; under a finger nothing brings one up.
+    if (size.touch) await expect(field(page)).not.toBeFocused(); else await expect(field(page)).toBeFocused();
     await expect(field(page)).toHaveAttribute('placeholder', 'New zone');
     expect(await points(page)).toBeGreaterThan(8);
     await expect(page.locator('.atlas-zone-draft-marker')).toHaveCount(0);
@@ -238,6 +240,71 @@ test.describe('a finger', () => {
     await expect(says(page)).toHaveText('The inn is on the map.');
     const [[zone], locations] = [await held(page, 'zone'), await held(page, 'location')];
     expect(locations.map(l => l.zone)).toEqual([zone.id]);
+  });
+
+  test('a second stroke gone astray: Undo beside the name takes it alone', async ({ page }) => {
+    const hand = await drawing(page);
+    await hand.drag(await island(page));
+    await expect(field(page)).toBeVisible();
+    const n = await points(page);
+    const b = (await canvas(page).boundingBox())!;
+    await settled(page);
+    await hand.drag(Array.from({ length: 24 }, (_, i): At => [Math.round(b.x + 20 + i * 8), Math.round(b.y + b.height - 30 - 30 * Math.abs(Math.sin(i / 3)))]));
+    await expect.poll(() => points(page)).toBeGreaterThan(n);
+    await settled(page);
+    await hand.press(strip(page).locator('[data-action="ask-undo"]'));
+    await expect.poll(() => points(page)).toBe(n);
+    await hand.press(strip(page).locator('[data-action="ask-undo"]'));
+    await expect(field(page)).toBeHidden();
+    await expect(strip(page).locator('[data-part="lead"]')).toHaveText('Draw with your finger');
+  });
+
+  test('begun with the Location alone: its line draws the map, and the bar puts it on; no form is met', async ({ page }) => {
+    const { w, inn } = await firstThree(page);
+    await page.evaluate(async ({ w, inn }) => {
+      const x_strand = { character: null, location: inn };
+      await (window as any).__atlasTestApi.getActiveStore().writeWorldMeta({ x_strand });
+      (await import('/src/core/state.ts' as string)).patchActiveMeta(w, { x_strand });
+    }, { w, inn });
+    await expect(question(page)).toHaveCount(0);
+    const hand = await finger(page);
+    await hand.press(page.locator('[data-line-link="draw-map"]'));
+    await expect(strip(page)).toBeVisible();
+    await settled(page);
+    await hand.drag(await island(page));
+    await expect(field(page)).toBeVisible();
+    await settled(page);
+    await hand.press(strip(page).locator('[data-action="keep"]'));
+    await expect(says(page)).toHaveText('The shore is on the map.');
+    await expect(bar(page).locator('[data-act="put"]')).toHaveText('Put The inn on it');
+    await expect(page.locator('.atlas-modal-overlay')).toHaveCount(0);
+    await page.goBack();
+    await expect(page.locator('[data-slot="location"] .atlas-home-strand-line-text')).toHaveText('Pin it on a map.');
+  });
+
+  test('an empty map says what to do, a finger high; a press on it is the last of the line', async ({ page }) => {
+    const { w } = await firstThree(page);
+    await page.evaluate(async w => {
+      const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+      const map = await store.createElement('map', { name: 'Grey Shoal', width: 2000, height: 2000 });
+      api.patchData(await store.listElements());
+      const { navigateWithMap } = await import('/src/tabs/right/map-open.ts' as string);
+      navigateWithMap(`#/w/${w}/map/${map.id}`);
+    }, w);
+    const line = page.locator('[data-role="map-empty"]');
+    await expect(line).toHaveText('Nothing here yet. Draw on it or put a Location here.');
+    await settled(page);
+    for (const h of await line.locator('button').evaluateAll(all => all.map(b => b.getBoundingClientRect().height))) expect(h).toBeGreaterThanOrEqual(44);
+    const hand = await finger(page);
+    await hand.press(line.locator('[data-act="draw"]'));
+    await expect(strip(page)).toBeVisible();
+    await expect(line).toHaveCount(0);
+    await settled(page);
+    await hand.press(strip(page).locator('[data-action="cancel"]'));
+    await expect(line).toBeVisible();
+    const b = (await canvas(page).boundingBox())!;
+    await hand.press([b.x + b.width / 2, b.y + b.height * 0.8]);
+    await expect(line).toHaveCount(0);
   });
 
   test('two fingers move the map and draw nothing; one that rests opens nothing; a second one late takes nothing away', async ({ page }) => {
@@ -350,9 +417,8 @@ test('while one draws, a Pin takes no press: a stroke may begin on it', async ({
   // The toolbar's other button turns the shape.
   await page.click('[data-action="draw-line"]');
   await expect(strip(page).locator('[data-part="lead"]')).toHaveText('Line');
-  // On a button Enter is the button's; on the map it asks the name, then goes to the field.
+  // On a button Enter is the button's; on the map it asks the name, with the caret in it.
   await canvas(page).focus();
-  await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   await expect(field(page)).toBeFocused();
   await page.keyboard.press('Enter');

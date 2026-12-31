@@ -7,12 +7,12 @@
  * waits for Home's next opening.
  */
 import { ELEMENT_TYPE_COLORS } from '../core/constants';
-import { mapQuestion } from '../core/map-question';
+import { mapQuestion, mayBeginMap } from '../core/map-question';
 import { linesOf, noteStrandLine } from '../core/strand-lines';
 import { strandWhole } from '../core/strand-journey';
 import type { WorldMap } from '../core/types';
 import { worldWasRead } from '../sync/sync-attach';
-import { bringPicture, choosePicture, drawItsMap } from '../ui/first-map';
+import { bringPicture, choosePicture, drawItsMap, showShapeInHand } from '../ui/first-map';
 import { showProblem } from '../ui/problem-fixes';
 import { toastManager } from '../ui/toast-manager';
 import { gridActsIn } from './home-grow';
@@ -43,20 +43,25 @@ export function mapQuestionOf(c: StrandContext): { map: WorldMap | null } | null
   return mapQuestion({ whole, wasRead, mayAct: gridActsIn(c.worldId), later: linesOf(c.entry).hidden.includes(LATER), elements: c.all });
 }
 
-/** One press at a time in the panel, every act held while it writes; the question is asked again of the world as it is now. */
-async function press(worldId: string, back: string, redraw: () => void, run: (map: WorldMap | null) => Promise<string | null>): Promise<void> {
+/** May this person begin the world's first map now? The line over the Location's box and its ⋯ ask it at any time, the strand whole or not. */
+export const mapMayBegin = (c: StrandContext): boolean => gridActsIn(c.worldId) && mayBeginMap(c.all) !== null;
+
+/** One press at a time in the panel, every act held while it writes; whether there is anything to begin is asked again now. */
+async function press(worldId: string, back: string, redraw: () => void, run: () => Promise<string | null>): Promise<void> {
   if (flying(worldId)) return;
   const now = strandContext(worldId);
-  const asked = now && mapQuestionOf(now);
-  if (!asked) { redraw(); return; }
+  if (!now || !mapMayBegin(now)) { redraw(); return; }
   const key = `${worldId}\u0000map`;
   memory.inFlight.add(key);
   refused = null;
+  memory.said = null;
   quietPanel();
   const again = redrawAfter(redraw);
   try {
-    const why = await run(asked.map);
-    refused = why ? { worldId, text: why } : null;
+    const why = await run();
+    // Said under the doors, or where none stand on the panel's own line.
+    if (why && !mapQuestionOf(strandContext(worldId) ?? now)) memory.said = { worldId, text: why };
+    else refused = why ? { worldId, text: why } : null;
   } catch (err) {
     showProblem(err, { doing: 'making the map', toasts: toastManager });
   } finally {
@@ -66,9 +71,16 @@ async function press(worldId: string, back: string, redraw: () => void, run: (ma
   }
 }
 
-/** The first door: also what "Create a map" in the Location's menu does while the question stands. */
-export const pressDrawMap = (worldId: string, redraw: () => void, back = 'whole:draw'): Promise<void> =>
-  press(worldId, back, redraw, async map => { await drawItsMap(worldId, map); return null; });
+/** Draw its map: the first door, and the first link of the Location's line and ⋯. `back`: the control the focus comes back to. */
+export function pressDrawMap(worldId: string, redraw: () => void, back: string): void {
+  void press(worldId, back, redraw, async () => { await drawItsMap(worldId); return null; });
+}
+
+/** Bring a picture: the second. A shape drawn and not kept is shown first, before anything is chosen: the picture would take its map. */
+export function pressBringPicture(worldId: string, redraw: () => void, back: string): void {
+  if (flying(worldId) || showShapeInHand(worldId)) return;
+  choosePicture(file => { void press(worldId, back, redraw, () => bringPicture(worldId, file)); });
+}
 
 function door(key: string, icon: string, title: string, under: string, run: () => void): HTMLElement {
   const b = act('', key, run, 'atlas-home-door');
@@ -93,10 +105,8 @@ export function buildMapQuestion(c: StrandContext, opts: StrandPanelOptions): HT
   const list = document.createElement('div');
   list.className = 'atlas-home-doors-list';
   list.append(
-    door('whole:draw', 'gesture', 'Draw its map', 'With a finger or the mouse. A shore is enough.', () => { void pressDrawMap(worldId, opts.redraw); }),
-    door('whole:picture', 'image', 'Bring a picture', 'A map you have, as a photo or a file.', () => {
-      choosePicture(file => { void press(worldId, 'whole:picture', opts.redraw, map => bringPicture(worldId, map, file)); });
-    }),
+    door('whole:draw', 'gesture', 'Draw its map', 'With a finger or the mouse. A shore is enough.', () => pressDrawMap(worldId, opts.redraw, 'whole:draw')),
+    door('whole:picture', 'image', 'Bring a picture', 'A map you have, as a photo or a file.', () => pressBringPicture(worldId, opts.redraw, 'whole:picture')),
   );
   wrap.append(h, list);
   if (refused?.worldId === worldId) {
@@ -116,7 +126,7 @@ export function buildMapQuestion(c: StrandContext, opts: StrandPanelOptions): HT
   draw.target = '_blank';
   draw.rel = 'noopener';
   draw.textContent = 'Draw';
-  paper.append('Drawn on paper? ', draw, ' makes a new world out of a photo of it.');
+  paper.append('Drawn on paper? ', draw, ' makes a map from a photo of it, as a new world or in one you have on onlyworlds.com.');
   under.append(act('Later', 'whole:later', () => {
     noteStrandLine(worldId, 'hidden', LATER);
     opts.redraw();

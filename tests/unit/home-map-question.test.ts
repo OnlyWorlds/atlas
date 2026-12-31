@@ -11,7 +11,7 @@ import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry, type Element, type WorldMap, type WorldRegistryEntry } from '../../src/core/types';
 import { buildStrandPanel, openHeadLatch, resetStrandTabForTests } from '../../src/middle/home-strand';
 import { memory } from '../../src/middle/home-strand-model';
-import { writeMapPicture, type PictureTarget } from '../../src/ui/map-picture';
+import { readPicture, writeMapPicture, type PictureTarget } from '../../src/ui/map-picture';
 import { toastManager } from '../../src/ui/toast-manager';
 
 const read = vi.hoisted(() => ({ whole: true, dims: { w: 1200, h: 800 } as { w: number; h: number } | null }));
@@ -30,7 +30,7 @@ const idle = () => vi.waitFor(() => expect(memory.inFlight.size).toBe(0));
 const choose = (size = 10): void => {
   const input = document.querySelector<HTMLInputElement>('[data-role="map-question-file"]')!;
   // jsdom's File has no arrayBuffer, which the memory files read a Blob through.
-  const file = Object.assign(new File(['x'], 'shoal.jpg', { type: 'image/jpeg' }), { arrayBuffer: async () => new Uint8Array([120]).buffer });
+  const file = Object.assign(new File(['x'], 'shoal.jpg', { type: 'image/jpeg', lastModified: 1 }), { arrayBuffer: async () => new Uint8Array([120]).buffer });
   Object.defineProperty(file, 'size', { value: size });
   Object.defineProperty(input, 'files', { value: [file] });
   input.dispatchEvent(new Event('change'));
@@ -70,11 +70,9 @@ describe('the question', () => {
     expect([...whole.querySelectorAll('.atlas-home-door')].map(d => d.querySelector('.atlas-home-door-words')!.textContent)).toEqual([
       'Draw its map With a finger or the mouse. A shore is enough.', 'Bring a picture A map you have, as a photo or a file.',
     ]);
-    expect($('.atlas-home-map-under')!.textContent).toBe('LaterDrawn on paper? Draw makes a new world out of a photo of it.');
+    expect($('.atlas-home-map-under')!.textContent).toBe('LaterDrawn on paper? Draw makes a map from a photo of it, as a new world or in one you have on onlyworlds.com.');
     expect($('.atlas-home-map-under a')!.getAttribute('href')).toBe('https://draw.onlyworlds.com');
     expect(document.activeElement).toBe(document.body);
-    // The line over the Location's box would ask the same a second time.
-    expect(whole.previousElementSibling && $('[data-line-link="create-map"]')).toBeNull();
   });
   it('never in the demo or a view-only world', async () => {
     await world('three', { demo: true });
@@ -82,11 +80,11 @@ describe('the question', () => {
     await world('three', { copy_of: 'x' } as never);
     expect(asks()).toBe(false);
   });
-  it('Later puts it off in this browser, and the Location\'s line asks again', async () => {
+  it('Later puts it off in this browser; the Location\'s line keeps both ways', async () => {
     await world();
     press('later');
     draw();
-    expect([asks(), $('[data-line-link="create-map"]')?.textContent]).toEqual([false, 'Create a map']);
+    expect([asks(), $('[data-line-link="draw-map"]')?.textContent]).toEqual([false, 'Draw its map']);
     openHeadLatch(() => {}); draw();
     expect(asks()).toBe(false);
   });
@@ -121,12 +119,28 @@ describe('Draw its map', () => {
     await store.createMarker({ map_id: maps[0].id, x: 1, y: 1 }); await put();
     expect(asks()).toBe(false);
   });
-  it('is what Create a map in the Location\'s menu does too', async () => {
+  it('is what the Location\'s menu does too', async () => {
     await world();
-    [...host.querySelectorAll<HTMLButtonElement>('.atlas-home-strand-menu > button')].find(b => b.textContent === 'Create a map')!.click();
+    [...host.querySelectorAll<HTMLButtonElement>('.atlas-home-strand-menu > button')].find(b => b.textContent === 'Draw its map')!.click();
     await idle();
     expect((await store.listMaps()).length).toBe(1);
     expect(document.querySelector('[data-modal="create-map"]')).toBeNull();
+  });
+  it('the list can\'t be read back after the Map is made: the next press goes on with that one', async () => {
+    for (const door of ['draw', 'picture'] as const) {
+      await world();
+      const list = store.listElements.bind(store);
+      let reads = 0;
+      store.listElements = (async (t: never) => { if (t === undefined && ++reads === 2) throw new Error('read'); return list(t); }) as never;
+      const go = async () => { press(door); if (door === 'picture') choose(); await idle(); };
+      await go();
+      expect(asks()).toBe(true);
+      await go();
+      expect((await store.listMaps()).length).toBe(1);
+      store.listElements = list;
+      for (const m of await store.listMaps()) await store.deleteMap(m.id);
+      window.location.hash = '';
+    }
   });
   it('a write that fails is said, and the door can be pressed again', async () => {
     await world();
@@ -184,6 +198,65 @@ describe('Bring a picture', () => {
     press('picture'); choose(23 * 1024 * 1024); await idle();
     expect($('[data-role="map-question-refused"]')!.textContent).toBe("That picture is 23 MB, and a map's picture can be up to 15 MB. No map was made.");
     expect([await store.listMaps(), window.location.hash]).toEqual([[], '']);
+  });
+  it('a Map somebody set up on purpose is left as it is: the picture and the drawing get one of their own', async () => {
+    const own = { description: 'to be drawn by Ana, 1 unit = 1 m', created_by: 'member-ana', parent_map: 'x', background_color: '#123' };
+    for (const [door, more] of [['picture', { description: own.description }], ['picture', { created_by: own.created_by }], ['picture', { parent_map: 'x' }], ['draw', { background_color: '#123' }]] as const) {
+      await world('three', { api: { member_role: 'owner' } } as never);
+      const theirs = await store.createMap({ name: 'The deep levels', width: 5000, height: 3000, ...more } as never); await put();
+      const before = JSON.stringify(await store.getMap(theirs.id));
+      press(door); if (door === 'picture') choose(); await idle();
+      expect(JSON.stringify(await store.getMap(theirs.id))).toBe(before);
+      const made = (await store.listMaps()).filter(m => m.id !== theirs.id);
+      expect(made.map(m => [m.name, !!m.image_media_id])).toEqual([['Grey Shoal', door === 'picture']]);
+      for (const m of await store.listMaps()) await store.deleteMap(m.id);
+      window.location.hash = '';
+    }
+  });
+  it('asked inside the write: a Map that got a picture meanwhile keeps it', async () => {
+    await world();
+    const m = await store.createMap({ name: 'M', width: 5000, height: 3000 }); await put();
+    const add = store.addMedia.bind(store);
+    store.addMedia = async (...a: Parameters<typeof add>) => { if (a[0] === m.id) await store.updateMap(m.id, { image_url: 'https://x.test/y.png', width: 4000, height: 4000 }); return add(...a); };
+    press('picture'); choose(); await idle();
+    expect(await store.getMap(m.id)).toMatchObject({ image_url: 'https://x.test/y.png', width: 4000, height: 4000 });
+    expect((await store.getMap(m.id))!.image_media_id ?? null).toBeNull();
+    expect((await store.listMaps()).length).toBe(2);
+  });
+  it('the same picture tried again after a failed Map is kept once', async () => {
+    await world();
+    const make = store.createMap.bind(store), add = vi.spyOn(store, 'addMedia');
+    let i = 0;
+    store.createMap = async d => { if (i++ < 2) throw new Error('disk'); return make(d); };
+    for (let k = 0; k < 3; k++) { press('picture'); choose(); await idle(); }
+    const maps = await store.listMaps();
+    expect([maps.length, add.mock.calls.length, (await store.listMedia(maps[0].id)).length]).toEqual([1, 1, 1]);
+  });
+  it('from the Location\'s line, before the strand is whole: refused on the panel\'s own line, then one Map', async () => {
+    await world();
+    patchSlice('active', { worldId: W, meta: { id: W, name: 'Grey Shoal', x_strand: { character: null, location: (await store.listElements('location'))[0].id } } } as never);
+    draw();
+    expect(asks()).toBe(false);
+    const bring = () => $('[data-line-link="bring-picture"]')!.click();
+    read.dims = null;
+    bring(); choose(); await idle();
+    expect($('[data-role="strand-say"]')!.textContent).toBe("That file can't be read as a picture. No map was made.");
+    read.dims = { w: 1200, h: 800 };
+    bring(); choose(); await idle();
+    expect((await store.listMaps()).map(m => m.width)).toEqual([1200]);
+  });
+  it('a drawing in lines that says no size takes the square, whatever a browser makes up', async () => {
+    const svg = (text: string): File => Object.assign(new File([text], 'shoal.svg', { type: 'image/svg+xml' }), { text: async () => text });
+    const ns = 'xmlns="http://www.w3.org/2000/svg"';
+    for (const made of [{ w: 300, h: 150 }, { w: 0, h: 0 }]) {
+      read.dims = made;
+      expect(await readPicture(svg(`<svg ${ns} viewBox="0 0 10 10"/>`))).toEqual({ w: 2000, h: 2000 });
+      expect(await readPicture(svg(`<svg ${ns} width="100%" height="100%"/>`))).toEqual({ w: 2000, h: 2000 });
+    }
+    read.dims = { w: 640, h: 480 };
+    expect(await readPicture(svg(`<svg ${ns} width="640" height="480"/>`))).toEqual({ w: 640, h: 480 });
+    read.dims = null;
+    expect(await readPicture(svg('no drawing'))).toBeNull();
   });
   it('a try whose Map failed goes on with the picture already there', async () => {
     const file = new File(['x'], 'a.png');

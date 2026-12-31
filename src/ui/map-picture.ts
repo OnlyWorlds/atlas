@@ -5,16 +5,27 @@
  * there is never a Map whose picture failed; a try that failed later goes on with the picture already there.
  */
 import type { FolderStore } from '../store/folder-store';
-import type { WorldMap } from '../core/types';
+import type { Element, WorldMap } from '../core/types';
 import { PICTURE_MAX_BYTES, megabytes } from '../sync/media-upload';
-import { readImageDimsFromFile, type ImageDims } from './image-dims';
+import { IMAGELESS_MAP_SIZE, readImageDimsFromFile, type ImageDims } from './image-dims';
 // view-only-ok: written through by the New map form and Home's question, both closed on a view-only world (conv. 149).
 
 export const NOT_A_PICTURE = "That file can't be read as a picture.";
 
-/** Its size in pixels, or null where the browser reads no picture in it. */
+/** A drawing in lines that says no size: a browser makes one up (150 px high, or none), and no two the same. */
+async function isSizelessSvg(file: File): Promise<boolean> {
+  if (file.type !== 'image/svg+xml' && !/\.svg$/i.test(file.name)) return false;
+  try {
+    const root = new DOMParser().parseFromString(await file.text(), 'image/svg+xml').documentElement;
+    const said = (side: string): boolean => { const v = root.getAttribute(side) ?? ''; return parseFloat(v) > 0 && !v.trim().endsWith('%'); };
+    return root.localName === 'svg' && !(said('width') && said('height'));
+  } catch { return false; }
+}
+
+/** Its size in pixels, or null where the browser reads no picture in it. A drawing with no size of its own takes the square every Map without a picture has. */
 export async function readPicture(file: File): Promise<ImageDims | null> {
   const dims = await readImageDimsFromFile(file);
+  if (dims && await isSizelessSvg(file)) return { w: IMAGELESS_MAP_SIZE, h: IMAGELESS_MAP_SIZE };
   return dims && dims.w > 0 && dims.h > 0 ? dims : null;
 }
 
@@ -29,11 +40,21 @@ export interface PictureTarget {
   media?: { file: File; id: string };
 }
 
+/** The same file, chosen again: the chooser hands over a new object each time. */
+const sameFile = (a: File, b: File): boolean => a === b || (a.name === b.name && a.size === b.size && a.lastModified === b.lastModified);
+
+/** `may`: asked of the Map as it is inside the write; null is answered, and nothing written, where it says no. */
 export async function writeMapPicture(
-  store: Pick<FolderStore, 'addMedia' | 'createMap' | 'updateMap'>, to: PictureTarget, file: File, dims: ImageDims, patch: Partial<WorldMap> = {},
-): Promise<WorldMap> {
-  if (to.media?.file !== file) to.media = { file, id: (await store.addMedia(to.mapId, file, 'base-image')).id };
+  store: Pick<FolderStore, 'addMedia' | 'createMap' | 'updateMap' | 'updateElementWith'>, to: PictureTarget, file: File, dims: ImageDims,
+  patch: Partial<WorldMap> = {}, may?: (now: Element) => boolean,
+): Promise<WorldMap | null> {
+  if (!to.media || !sameFile(to.media.file, file)) to.media = { file, id: (await store.addMedia(to.mapId, file, 'base-image')).id };
   const body: Partial<WorldMap> = { ...patch, image_media_id: to.media.id, width: dims.w, height: dims.h };
+  if (to.exists && may) {
+    let yes = false;
+    const now = await store.updateElementWith(to.mapId, el => { yes = may(el); return yes ? body as Partial<Element> : null; });
+    return yes ? now as WorldMap : null;
+  }
   const map = to.exists ? await store.updateMap(to.mapId, body) : await store.createMap({ id: to.mapId, ...body });
   to.exists = true;
   return map;

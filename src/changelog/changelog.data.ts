@@ -63,13 +63,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'where-is-it-all',
         title: 'Your first map is a shore you draw, with your Location on it',
-        body: 'Once your world has a story, a Character and a Location, Home asks where it all is. Press Draw its map and draw a shore with your finger or the mouse, or press Bring a picture and choose a map you have. Then put your Location on it with one more press, and whoever is there stands beside it. A file that is no picture makes no map.',
+        body: 'As soon as your world has a Location, the line over it on Home offers two ways to a map: draw a shore with your finger or the mouse, or bring a picture of a map you have. Once a story and a Character stand beside it, Home asks where it all is, with the same two. Then one more press puts your Location on it, and whoever is there stands beside it. No form comes first, and an empty map says what to do on it.',
         tags: ['maps', 'onboarding'],
       },
       {
         id: 'draw-with-a-finger',
         title: 'Drawing on a map works with a finger, and asks the name on the map',
-        body: 'On every map: one finger draws and two move and zoom. A stroke is one outline that Undo takes back whole, and Area and Line turn the shape you have. What it is gets asked right there, with the longer form behind More, and after Keep you stay on the map instead of landing on the page of the new Zone. A save that fails leaves your shape and its name where they were.',
+        body: 'On every map: one finger draws and two move and zoom. A stroke follows your hand, bays and all, and Undo takes it back whole, also while the map asks what it is. Area and Line turn the shape you have. The longer form is behind More, and after Keep you stay on the map instead of landing on the page of the new Zone. A save that fails leaves your shape and its name where they were.',
         tags: ['maps'],
       },
     ],

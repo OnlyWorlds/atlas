@@ -20,12 +20,12 @@
  *     Event: undated, "Give it a date to place it on the timeline in [Charts]." (the timeline, where a
  *       date is given); dated (the timeline's own parse of `start_date`), "Its year puts it on the
  *       timeline in [Charts]." (its place there). It changes words, and goes on its × only.
- *     Location: no map in view, "[Create a map] to pin it in place." (the Maps panel's own New map
- *       dialog, nothing filled in); a map, "[Pin it on a map]." (the map `mapFor` names, opened with the
+ *     Location: while no map in the world holds anything, "[Draw its map] or [bring a picture] to put it
+ *       on." (the acts of "Where is it all?"'s two doors, `home-map-question.ts`, at any time); a map,
+ *       "[Pin it on a map]." (the map `mapFor` names, opened with the
  *       location's page, the pin readied as +pin readies it, so the next press on the map places it;
  *       on a narrow window the right drawer); gone once a
- *       settled pin places it on a map in view. Not drawn while "Where is it all?" stands below
- *       (`home-map-question.ts`), whose first door Create a map in the ⋯ then opens.
+ *       settled pin places it on a map in view.
  *     Where they are now: no line.
  *
  *   A line that goes during a visit (×, a pin placed, a room opened in another tab) keeps its height as
@@ -36,7 +36,7 @@
  *   The doors (`boxDoors`), drawn in the box's ⋯ after Edit here (`home-strand-box.ts`): only where a
  *   room edits it: Edit in the writing room (a writing story), Edit in Charts (the event), Open in
  *   Knowledge or Open in Pages (a story that lives there), and for the location, where its line could
- *   be, Pin it on a map (a map in view) or Create a map (none), the line's own acts, so its way to a map
+ *   be, Pin it on a map, or Draw its map and Bring a picture (no map yet that holds anything), the line's own acts, so its way to a map
  *   stays once the line has gone. The box's title opens the element's page, except a story that lives in a
  *   room (the writing room, Knowledge, Pages), whose title opens that room: that story's ⋯ also holds
  *   Open its page, for every reader. A reader who may not change it gets the reading words: Open in the
@@ -61,9 +61,7 @@ import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 import { getTierForNarrative, getWritingLabels, isWritingInitialized } from './writing-helpers';
 import { gridActsIn } from './home-grow';
 import { navigateWithMap } from '../tabs/right/map-open';
-import { mapQuestionOf, pressDrawMap } from './home-map-question';
-import { createMapDialog } from '../ui/map-create-modal';
-import { toastManager } from '../ui/toast-manager';
+import { mapMayBegin, pressBringPicture, pressDrawMap } from './home-map-question';
 import { flightKey, memory, type StrandContext } from './home-strand-model';
 import { act, quietPanel, redrawAfter } from './home-strand-acts';
 import { fileStoryToWrite } from '../ui/strand-write';
@@ -115,12 +113,6 @@ export function placedOn(locationId: string, byId: ReadonlyMap<string, Element>)
     const r = e as unknown as Record<string, unknown>;
     if (typeof r.x === 'number' && Number.isFinite(r.x) && typeof r.y === 'number' && Number.isFinite(r.y)) return true;
   }
-  return false;
-}
-
-/** Some settled map is in this reader's view. */
-function hasMapIn(byId: ReadonlyMap<string, Element>): boolean {
-  for (const e of byId.values()) if (e.type === 'map' && !isProposed(e)) return true;
   return false;
 }
 
@@ -199,9 +191,8 @@ export function lineFacts(slot: StrandSlot, el: Element, c: StrandContext): Line
     f.dated = datedOnTimeline(el);
   } else if (slot === 'location') {
     f.acts = gridActsIn(c.worldId);
-    f.hasMap = hasMapIn(c.byId);
+    f.hasMap = !mapMayBegin(c);
     f.placed = placedOn(el.id, c.byId);
-    f.asked = mapQuestionOf(c) !== null;
   }
   return f;
 }
@@ -283,24 +274,17 @@ export function buildStrandLine(slot: StrandSlot, el: Element, c: StrandContext,
   return wrap;
 }
 
+type MapAct = 'draw-map' | 'bring-picture' | 'pin-map';
+
 /**
- * The map acts a location's line and its box share. Create a map: the Maps panel's own New map dialog,
- * nothing filled in; once it made a map, the focus goes to `then` (the control that now pins it: the
- * code gate's C2), else the dialog puts it back itself. Pin it on a map: `mapFor`'s map with the
- * location's page (the drawer on a narrow window), the pin readied there when the place has none on it.
- * Neither writes the world.
+ * The map acts a location's line and its box share. Draw its map and Bring a picture begin the world's first map, the
+ * same two acts as the question's doors (`home-map-question.ts`); the New map form is never met from here. Pin it on
+ * a map: `mapFor`'s map with the location's page (the drawer on a narrow window), the pin readied there when the
+ * place has none on it; it writes nothing. `back`: the control pressed, which gets the focus back.
  */
-function mapAct(kind: 'create-map' | 'pin-map', el: Element, c: StrandContext, then: string, redraw: () => void): void {
-  if (kind === 'create-map') {
-    // While "Where is it all?" stands, its first door is the one way to a map.
-    if (mapQuestionOf(c)) { void pressDrawMap(c.worldId, redraw, then); return; }
-    void createMapDialog(toastManager, {}).then(made => {
-      if (!made || getState().active?.worldId !== c.worldId) return;
-      memory.askFocus = { worldId: c.worldId, key: then };
-      redraw();
-    });
-    return;
-  }
+function mapAct(kind: MapAct, el: Element, c: StrandContext, back: string, redraw: () => void): void {
+  if (kind === 'draw-map') { pressDrawMap(c.worldId, redraw, back); return; }
+  if (kind === 'bring-picture') { pressBringPicture(c.worldId, redraw, back); return; }
   const map = mapFor(el.id, c.byId.values());
   if (!map) return;
   navigateWithMap(mapHash(c.worldId, map.id, el.id));
@@ -334,8 +318,8 @@ let readied: AbortController | null = null;
 
 /**
  * A link inside a line: navigation (the element's page as its box's title opens it, the writing room
- * on the story, the timeline: an undated event's rail, a dated one's place), or the Maps panel's own
- * New map dialog; never a write of its own but Write it (`writeHere`). Back asks the focus for the link; once the line went (the
+ * on the story, the timeline: an undated event's rail, a dated one's place), or a map act (`mapAct`);
+ * never a write of its own but Write it (`writeHere`) and the first map's. Back asks the focus for the link; once the line went (the
  * page or the room opened), `settleStrandFocus` falls back to the box.
  */
 function lineLink(kind: LineLink, label: string, slot: StrandSlot, el: Element, c: StrandContext, redraw: () => void): HTMLElement {
@@ -346,11 +330,11 @@ function lineLink(kind: LineLink, label: string, slot: StrandSlot, el: Element, 
     else if (kind === 'writing') navigate(writingHash(c.worldId, el.id));
     else if (kind === 'write') void writeHere(el, c, focusKey, redraw);
     else if (kind === 'charts') navigate(datedOnTimeline(el) ? timelineHash(c.worldId, el.id) : timelineHash(c.worldId));
-    else mapAct(kind, el, c, `line:${slot}:pin-map`, redraw);
+    else mapAct(kind, el, c, focusKey, redraw);
   }, 'atlas-btn-link atlas-home-strand-line-link');
   b.setAttribute('data-line-link', kind);
-  // Every line link but Create a map and Write it only takes the person somewhere: a screen reader hears a link.
-  if (kind !== 'create-map' && kind !== 'write') b.setAttribute('role', 'link');
+  // Every line link but Write it and the two that begin a map only takes the person somewhere: a screen reader hears a link.
+  if (kind !== 'draw-map' && kind !== 'bring-picture' && kind !== 'write') b.setAttribute('role', 'link');
   return b;
 }
 
@@ -359,9 +343,9 @@ function lineLink(kind: LineLink, label: string, slot: StrandSlot, el: Element, 
 export interface BoxDoor {
   label: string;
   key: string;
-  /** Where it navigates; a map act instead for the location's third door. */
+  /** Where it navigates; a map act instead for the location's own. */
   hash?: string;
-  map?: 'create-map' | 'pin-map';
+  map?: MapAct;
   /** The story's Write it: files it under the world's first writing label, then opens the writing room. */
   write?: true;
 }
@@ -393,9 +377,8 @@ export function boxDoors(slot: StrandSlot, el: Element, c: StrandContext): BoxDo
   } else if (slot === 'location' && writer && gridActsIn(c.worldId)) {
     // The code gate's C3 (the lead's ruling): the location's way to a map stays on its box once its line
     // has gone (Promise 4), for a reader who may act on it, as the line's (G3); others get nothing new.
-    doors.push(hasMapIn(c.byId)
-      ? { label: 'Pin it on a map', key: `${slot}:room`, map: 'pin-map' }
-      : { label: 'Create a map', key: `${slot}:room`, map: 'create-map' });
+    if (mapMayBegin(c)) doors.push({ label: 'Draw its map', key: `${slot}:draw-map`, map: 'draw-map' }, { label: 'Bring a picture', key: `${slot}:bring-picture`, map: 'bring-picture' });
+    else doors.push({ label: 'Pin it on a map', key: `${slot}:room`, map: 'pin-map' });
   }
   return doors;
 }

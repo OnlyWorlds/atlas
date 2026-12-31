@@ -60,12 +60,10 @@ export interface LineFacts {
   dated?: boolean;
   /** Location: the grid acts in this world (`gridActsIn`: never the demo, Moppetopia or a view-only world). */
   acts?: boolean;
-  /** Location: some map is in this reader's view. */
+  /** Location: some map is in this reader's view that it can be put on; none, the first one is begun (`mayBeginMap`). */
   hasMap?: boolean;
   /** Location: a settled pin places it on a map in this reader's view. */
   placed?: boolean;
-  /** Location: Home asks for the world's first map itself, under the strand (`core/map-question.ts`). */
-  asked?: boolean;
 }
 
 /**
@@ -74,7 +72,7 @@ export interface LineFacts {
  * `write` alone writes the world, and its line says so: it files the story under the first writing label,
  * then opens the writing room on it.
  */
-export type LineLink = 'page' | 'writing' | 'write' | 'charts' | 'create-map' | 'pin-map';
+export type LineLink = 'page' | 'writing' | 'write' | 'charts' | 'draw-map' | 'bring-picture' | 'pin-map';
 
 /** A run of words, or a link the box draws as a button that navigates or opens a dialog, writing nothing but `write`. */
 export type LinePiece = { text: string } | { link: LineLink; text: string };
@@ -107,11 +105,10 @@ export function strandLine(f: LineFacts, rec: StrandLines): LinePiece[] | null {
         ? [{ text: 'Its year puts it on the timeline in ' }, { link: 'charts', text: 'Charts' }, { text: '.' }]
         : [{ text: 'Give it a date to place it on the timeline in ' }, { link: 'charts', text: 'Charts' }, { text: '.' }];
     case 'location':
-      // Asked below, the first map has its own doors: a line would ask it twice, and come in over the box at their press.
-      if (!f.acts || f.placed || f.asked) return null;
+      if (!f.acts || f.placed) return null;
       return f.hasMap
         ? [{ link: 'pin-map', text: 'Pin it on a map' }, { text: '.' }]
-        : [{ link: 'create-map', text: 'Create a map' }, { text: ' to pin it in place.' }];
+        : [{ link: 'draw-map', text: 'Draw its map' }, { text: ' or ' }, { link: 'bring-picture', text: 'bring a picture' }, { text: ' to put it on.' }];
     case 'now':
       return null;
   }
