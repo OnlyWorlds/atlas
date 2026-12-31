@@ -13,10 +13,7 @@ import { getState, patchSlice } from '../core/state';
 import { getActiveStore, setActiveStore, evictParkedStore, awaitEviction } from '../core/active-store';
 import { enqueueActivationTask } from '../core/activation-chain';
 import { isBrowserWorld, markWorldCleared, removeBrowserWorldDir } from '../core/browser-worlds';
-import { deleteWorldEntry, saveRegistry } from '../registry/registry';
-import { letMemoryWorldGo } from '../core/memory-world';
-import { sliceOf } from '../core/provenance';
-import type { ReadWorld } from '../store/world-file';
+import { saveRegistry } from '../registry/registry';
 import { detachSyncEngine, getCurrentSyncWorldId } from '../sync/sync-attach';
 import { forgetLanding, onLandingFailed, type Landing } from '../store/land-behind';
 import { showProblem } from '../ui/problem-fixes';
@@ -25,18 +22,6 @@ import { navigate } from '../core/router';
 import { appWords } from '../core/app-words';
 
 const settled = new Set<string>();
-
-/** The copy could not be kept (the browser's storage filled up under it): the same page, read from memory. */
-async function goOnReading({ from, name, world }: { from: string; name: string; world: ReadWorld }): Promise<void> {
-  const at = window.location.hash;
-  const [{ openCopyInMemory }, { activateWorld }, { publicNotKeptLine }] = await Promise.all([
-    import('./world-file-open'), import('../sidebar/worlds-sidebar'), import('./public-door'),
-  ]);
-  const id = await openCopyInMemory(world);
-  if (!await activateWorld(id, toastManager)) { letMemoryWorldGo(id); return; }
-  navigate(at.replace(from, id));
-  toastManager.info(publicNotKeptLine(name), 12_000);
-}
 
 /** Registered once at boot; answers its unsubscribe. */
 export function watchFailedLandings(): () => void {
@@ -50,17 +35,10 @@ export async function settleIfLandingFailed(landing: Landing): Promise<void> {
   if (!entryNow()) return; // before the commit: the door's
   settled.add(landing.dir);
   const lost = landing.pendingEdits;
-  let toRead: { from: string; name: string; world: ReadWorld } | null = null;
   await enqueueActivationTask(async () => {
     const entry = entryNow();
     if (!entry) { forgetLanding(landing.dir); return; }
     const wasActive = getState().active?.worldId === entry.id;
-    // A public world somebody is reading is whole in this landing's memory still: it goes on from there.
-    if (!import.meta.env.VITE_ATLAS_SHELL && wasActive && entry.copy_of?.world_id && sliceOf(getState().active?.meta)?.kind === 'public') {
-      const { collectWorldFiles } = await import('../store/world-file');
-      const files = await collectWorldFiles(landing.root).catch(() => null);
-      if (files) toRead = { from: entry.id, name: entry.name, world: { worldId: entry.copy_of.world_id, worldName: entry.name, files } };
-    }
     if (getCurrentSyncWorldId() === entry.id) detachSyncEngine();
     if (wasActive) {
       const store = getActiveStore();
@@ -73,13 +51,6 @@ export async function settleIfLandingFailed(landing: Landing): Promise<void> {
     evictParkedStore(entry.id);
     await awaitEviction(entry.id);
     await removeBrowserWorldDir(entry).catch(err => console.warn('[landing] could not remove the half-landed world', err)); // raw-error-ok: a console record
-    if (toRead) {
-      const next = deleteWorldEntry(getState().registry, entry.id);
-      saveRegistry(next);
-      patchSlice('registry', next);
-      forgetLanding(landing.dir);
-      return;
-    }
     if (!entry.cleared_at) {
       const marked = markWorldCleared(getState().registry, entry.id);
       saveRegistry(marked);
@@ -94,5 +65,4 @@ export async function settleIfLandingFailed(landing: Landing): Promise<void> {
     toastManager.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('landing.notKept', { name: entry.name, changes, back }) : `"${entry.name}" was not kept in this browser.${changes} ${back}`, 15_000);
     if (wasActive) navigate('#/');
   });
-  if (toRead) await goOnReading(toRead);
 }

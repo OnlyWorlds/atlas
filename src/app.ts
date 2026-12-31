@@ -32,7 +32,8 @@ import { toastManager, ToastManager } from './ui/toast-manager';
 import { sayWhenBrowserAsks } from './ui/browser-asks';
 import { loadRegistry, adoptStoredRegistry, saveRegistry } from './registry/registry';
 import { enqueueActivationTask } from './core/activation-chain';
-import { hasOpfsMode } from './core/capabilities';
+import { hasOpfsMode, STORAGE_ANSWER_WAIT_MS } from './core/capabilities';
+import { opfsRoot } from './core/browser-worlds';
 import { beginBootReconciliation, reconcileAtBoot } from './core/browser-home';
 import { REGISTRY_STORAGE_KEY } from './core/constants';
 import { patchSlice, getState, subscribe, type MiddleMode } from './core/state';
@@ -124,7 +125,7 @@ export function startApp(container: HTMLElement): AppHandle {
   // Every make in this tab waits for it (`openBrowserMake`), the ones off the
   // activation chain too.
   const settleReconciled = beginBootReconciliation();
-  void enqueueActivationTask(async () => {
+  const reconcile = async (): Promise<void> => {
     try {
       await rootHydrated.catch(() => {});
       if (!hasOpfsMode()) return;
@@ -193,6 +194,12 @@ export function startApp(container: HTMLElement): AppHandle {
         await recoverBrowserMove(w.id).catch(err => console.warn('[browser-home] move recovery waits', err)); // raw-error-ok: a console record
       }
     }
+  };
+  // Storage that gives no answer holds no world up: the pass gives its place on the chain away, and takes a new one once storage answers.
+  void enqueueActivationTask(async () => {
+    const root = import.meta.env.VITE_ATLAS_SHELL || !hasOpfsMode() ? Promise.resolve() : opfsRoot().then(() => {}, () => {});
+    const answered = await Promise.race([root.then(() => true), new Promise<boolean>(r => { setTimeout(() => r(false), STORAGE_ANSWER_WAIT_MS); })]);
+    if (answered) await reconcile(); else void root.then(() => enqueueActivationTask(reconcile));
   });
 
   // Mount toast surface (uses #toast-container element from index.html)

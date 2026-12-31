@@ -42,7 +42,7 @@ import { copyDay, openedCopyLine } from '../core/world-copy';
 import { isBrowserWorld } from '../core/browser-worlds';
 import { PublicAskModal } from '../ui/public-ask-modal';
 import { appWords } from '../core/app-words';
-import { hasFolderMode, NO_BROWSER_STORAGE_LINE, opfsStatus, type OpfsStatus } from '../core/capabilities';
+import { hasFolderMode, NO_BROWSER_STORAGE_LINE, opfsStatus, storageWaitLeft, type OpfsStatus } from '../core/capabilities';
 import { letMemoryWorldGo } from '../core/memory-world';
 import type { OpenWorldFileOutcome } from './world-file-open';
 
@@ -72,12 +72,12 @@ export function publicNotKeptLine(name: string): string {
   return `Atlas could not keep "${name}" in this browser, so it is open to read. Nothing is kept, and it is gone when you close the tab.`;
 }
 
-/** How long a question waits for storage's answer. Without one it asks as in an ordinary window, and Open decides. */
-export const STORAGE_ANSWER_WAIT_MS = 1_500;
-export function storageAnswer(): Promise<OpfsStatus> {
+/** Storage's answer, or `silent` where none comes in time: the ask asks as in an ordinary window, Open counts it as a no. */
+export function storageAnswer(silent: 'ok' | 'refused'): Promise<OpfsStatus> {
   // The app keeps its copies in memory on its own.
   if (import.meta.env.VITE_ATLAS_SHELL) return Promise.resolve('ok');
-  return Promise.race([opfsStatus(), new Promise<OpfsStatus>(r => { setTimeout(() => r('ok'), STORAGE_ANSWER_WAIT_MS); })]);
+  const answer = opfsStatus();
+  return Promise.race([answer, new Promise<OpfsStatus>(r => { setTimeout(() => r(silent), storageWaitLeft()); })]);
 }
 
 /** Said on the progress line while keel's 429 is waited out. */
@@ -155,7 +155,7 @@ export async function runPublicDoor(id: string, toasts: ToastManager, ctx: Publi
   // the desktop app's test build reads keel's test site through dev-api-base's switch (round B, P12)
   const reader = new PublicWorldReader(id, import.meta.env.VITE_ATLAS_SHELL ? { baseUrl: (await import('../sync/dev-api-base')).devV2Base() ?? undefined, ...ctx.readerOpts, maxWaits: 0 } : { ...ctx.readerOpts, maxWaits: 0 });
   // Asked beside the read, so the ask says at once what Open does in this window.
-  const storage = storageAnswer();
+  const storage = storageAnswer('ok');
   let world: PublicWorld | null = null;
   let failure: unknown = null;
   try {
@@ -316,7 +316,7 @@ async function buildAndOpen(id: string, name: string, toasts: ToastManager, ctx:
     // What the ask said holds. Storage that says no since, or fails under the write (it filled up), is no reason
     // to refuse a world that is whole in memory: it opens to read, and that is said.
     let out: OpenWorldFileOutcome | null = null;
-    if (!toRead && (import.meta.env.VITE_ATLAS_SHELL || await opfsStatus() === 'ok')) {
+    if (!toRead && await storageAnswer('refused') === 'ok') {
       try {
         out = await door.openWorldFiles(built.world, { asCopy: true });
       } catch (err) {

@@ -5,7 +5,8 @@
  * lock; storage that filled up after an ordinary ask reads from memory too.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openPublicCopy, publicAskLine, publicNotKeptLine, publicReadLine, runPublicDoor, STORAGE_ANSWER_WAIT_MS, type PublicDoorCtx } from '../../src/setup/public-door';
+import { openPublicCopy, publicAskLine, publicNotKeptLine, publicReadLine, runPublicDoor, type PublicDoorCtx } from '../../src/setup/public-door';
+import { STORAGE_ANSWER_WAIT_MS } from '../../src/core/capabilities';
 import { getState } from '../../src/core/state';
 import { REGISTRY_STORAGE_KEY } from '../../src/core/constants';
 
@@ -70,9 +71,12 @@ describe('storage that does not answer', () => {
     await runPublicDoor(W, toasts() as never, ctx());
     expect(performance.now() - began).toBeLessThan(STORAGE_ANSWER_WAIT_MS + 1_000);
     expect(card()?.querySelector('[data-role="line"]')?.textContent).toBe(publicAskLine('Monte Cristo'));
-    answer();
-    await openPublicCopy(W, 'Monte Cristo', toasts() as never, ctx());
+    // Still silent at Open: that counts as a no.
+    const t = toasts();
+    await openPublicCopy(W, 'Monte Cristo', t as never, ctx());
     expect(memoryRow()?.where).toBe('memory');
+    expect(t.info.mock.calls.map(c => c[0])).toContain(publicNotKeptLine('Monte Cristo'));
+    answer();
   });
 });
 
