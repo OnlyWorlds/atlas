@@ -6,7 +6,7 @@
 import { blockText, lineOf, paragraphsOf, saysSame, withLf } from '../core/page-text';
 import { asItStood, wordingOf, type Wording } from '../core/page-forms';
 import { mergeOpen, type Merged } from '../core/page-merge';
-import { blocksOf, pageRefsFor, parsePageBlocks, type PageBlock, type ProseBlock } from '../core/sharing';
+import { blocksOf, pageRefsFor, type PageBlock, type ProseBlock } from '../core/sharing';
 import type { Element } from '../core/types';
 
 /** A page as the open text knows it: its text, and its blocks, the open one as it stands there. */
@@ -25,6 +25,8 @@ export interface OpenText {
   forms: Map<string, string | null>;
   /** They put a card's or a map's line in it: text while it is open, a block of its own once it is closed. */
   lines: boolean;
+  /** Cards, maps and the like of the page, as the file last had them, whose line is in the open text or nowhere. */
+  aside: Map<string, PageBlock>;
 }
 
 const storyOf = (page: Element): string => { const story = (page as Record<string, unknown>).story; return typeof story === 'string' ? story : ''; };
@@ -32,7 +34,7 @@ const isOpen = (at: OpenText) => (b: PageBlock): b is ProseBlock => b.id === at.
 
 export function openText(page: Element, blocks: PageBlock[], blockId: string): OpenText {
   const base = { story: storyOf(page), blocks };
-  return { pageId: page.id, blockId, first: base, bases: [base], wording: null, forms: new Map(), lines: false };
+  return { pageId: page.id, blockId, first: base, bases: [base], wording: null, forms: new Map(), lines: false, aside: new Map() };
 }
 
 /** The blocks as they stand round the open text. */
@@ -56,24 +58,34 @@ export interface MetText {
 export function meetPage(at: OpenText, now: Element, written: string, elements: readonly Element[]): MetText {
   const mine = at.wording ? asItStood(at.wording, written) : written;
   const known = knownIn(at, now);
-  // Never read anew: a line in the open text would be a block beside it, and stand twice.
-  if (known) return { base: known, merged: null, text: mine };
-  const base = at.bases[0];
-  const held = parsePageBlocks((now as Record<string, unknown>).atlas_page_blocks);
-  const here = held.some(isOpen(at));
+  const base = known ?? at.bases[0];
   const nameOf = (id: string): string | null => elements.find(e => e.id === id)?.name || null;
-  const mark = `open:${at.blockId}`;
   const texts = base.blocks.map(b => blockText(b, nameOf));
   const i = base.blocks.findIndex(isOpen(at));
-  const merged = mergeOpen({ before: texts.slice(0, i), own: texts[i] ?? '', after: texts.slice(i + 1) }, storyOf(now), mine, mark);
-  // The page is read with a mark where the open text stands in it, so the rest is laid round that place and no other.
-  const list = (here ? held : base.blocks).map((b): PageBlock => (b.id === at.blockId ? { id: b.id, kind: 'prose', markdown: merged.stood && mark, richtextJson: null } : b));
-  const refs = here ? (now as Record<string, unknown>).atlas_page_refs : pageRefsFor(list);
-  const open: ProseBlock = { id: at.blockId, kind: 'prose', markdown: merged.stood, richtextJson: null };
-  const read = blocksOf({ ...now, story: merged.marked, atlas_page_blocks: list, atlas_page_refs: refs } as Element, elements);
-  const blocks = read.map(b => (isOpen(at)(b) ? open : b));
-  if (!blocks.includes(open)) blocks.push(open);
-  return { base: { story: storyOf(now), blocks }, merged, text: merged.text };
+  const mark = `open:${at.blockId}`;
+  // A page with no text says nothing: its blocks stand as they were.
+  const story = storyOf(now).trim() ? storyOf(now) : base.story;
+  const merged = mergeOpen({ before: texts.slice(0, i), own: texts[i] ?? '', after: texts.slice(i + 1) }, story, mine, mark);
+  const blocks = laidRound(at, now, base, merged, mark, elements);
+  return known ? { base: { story: storyOf(now), blocks }, merged: null, text: mine } : { base: { story, blocks }, merged, text: merged.text };
+}
+
+/**
+ * The page's blocks as the file has them now, the open text's own in the place it stands: the page is read with a mark
+ * there, so the rest is laid round that place and no other, and a line in the open text is no block beside it.
+ */
+function laidRound(at: OpenText, now: Element, base: TextBase, { stood, marked }: Merged, mark: string, elements: readonly Element[]): PageBlock[] {
+  // Read with no text, a page's blocks are the ones it holds, their ids brought up to date.
+  const held = blocksOf({ ...now, story: '' } as Element);
+  const own = (markdown: string): ProseBlock => ({ id: at.blockId, kind: 'prose', markdown, richtextJson: null });
+  const place = own(stood && mark);
+  const from = held.length > 0 ? held : base.blocks;
+  const list = from.some(isOpen(at)) ? from.map(b => (isOpen(at)(b) ? place : b)) : [...from, place];
+  const read = blocksOf({ ...now, story: marked, atlas_page_blocks: list, atlas_page_refs: pageRefsFor(list) } as Element, elements);
+  const there = new Set(read.map(b => b.id));
+  for (const b of held) if (b.kind !== 'heading' && b.kind !== 'prose' && !there.has(b.id)) at.aside.set(b.id, b);
+  const open = own(stood);
+  return there.has(at.blockId) ? read.map(b => (isOpen(at)(b) ? open : b)) : [...read, open];
 }
 
 /** What was met is what the open text is made from now. */
@@ -93,7 +105,7 @@ export function asClosed(at: OpenText, page: Element, blocks: PageBlock[], story
   if (own && !own.markdown.trim() && opened?.markdown.trim() && !at.bases[0].blocks.find(isOpen(at))?.markdown.trim()) return blocks.filter(b => b !== own);
   if (!at.lines || !own || !opened) return blocks;
   const ids = new Set(blocks.map(b => b.id));
-  const lost = at.first.blocks.filter(b => !ids.has(b.id) && b.kind !== 'heading' && b.kind !== 'prose');
+  const lost = [...at.aside.values()].filter(b => !ids.has(b.id));
   const list = blocks.flatMap((b): PageBlock[] => (b === own ? [{ ...own, markdown: opened.markdown, richtextJson: null }, ...lost] : [b]));
   return blocksOf({ ...page, story, atlas_page_blocks: list, atlas_page_refs: pageRefsFor(list) } as Element, elements);
 }

@@ -155,6 +155,49 @@ describe('a page open while somebody else changes it', () => {
     expect(host.querySelector('.atlas-share-both-texts')).toBeNull();
   });
 
+  it('a save of a text or a heading writes that block alone: the others are as another tab left them', async () => {
+    const other = async (change: (blocks: PageBlock[]) => PageBlock[]): Promise<void> => {
+      await store.updateElement(pageId, pageBlocksPatch(change((await file()).atlas_page_blocks as PageBlock[]), () => 'Strahd') as Partial<Element>);
+    };
+    const cardOf = async (): Promise<unknown> => ((await file()).atlas_page_blocks as PageBlock[]).find(b => b.kind === 'element-card');
+    const compact = { variant: 'compact', fields: [], showImage: false };
+    await openBlock('The mists.');
+    editor.type('The mists, mine.');
+    await other(blocks => [...blocks.map(b => (b.id === 'c' ? { ...b, ...compact } as PageBlock : b)), { id: 'e', kind: 'prose', markdown: '' }]);
+    await flushBeforeLeavingWorld();
+    expect(await cardOf()).toMatchObject(compact);
+    expect(((await file()).atlas_page_blocks as PageBlock[]).map(b => b.id)).toEqual(['h', 'p', 'c', 'q', 'e']);
+    // Told or not, and once more after a save of its own; an id that moved is the file's.
+    await other(blocks => blocks.map(b => (b.id === 'c' ? { ...b, variant: 'full', fields: ['name'] } as PageBlock : b)));
+    await store.updateElement(pageId, { atlas_page_refs: ['c2000000-0000-0000-0000-000000000002'] } as Partial<Element>);
+    editor.type('The mists, mine, and more.');
+    await list();
+    await done();
+    expect(await cardOf()).toMatchObject({ elementId: 'c2000000-0000-0000-0000-000000000002', variant: 'full', fields: ['name'], showImage: false });
+    expect(await story()).toContain('The mists, mine, and more.');
+
+    await openBlock('Barovia');
+    host.querySelector<HTMLInputElement>('.atlas-share-heading-input')!.value = 'Mine';
+    await other(blocks => blocks.map(b => (b.id === 'c' ? { ...b, ...compact } as PageBlock : b)));
+    host.querySelector('.atlas-share-heading-input')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle();
+    expect(await cardOf()).toMatchObject(compact);
+  });
+
+  it('another tab turned the card in the text that is open: it is as that tab left it once the text is closed', async () => {
+    await openBlock('The mists.');
+    editor.type('The mists.\n\nMine.');
+    await flushBeforeLeavingWorld();
+    const moved = `# Barovia\n\nThe mists.\n\n${LINE}\n\nMine.\n\nThe end.`;
+    await store.updateElement(pageId, { story: moved, atlas_page_blocks: ((await file()).atlas_page_blocks as PageBlock[]).map(b => (b.id === 'c' ? { ...b, variant: 'compact' } : b)) } as Partial<Element>);
+    await list();
+    await settle();
+    editor.type(`${editor.text} More.`);
+    await done();
+    expect(((await file()).atlas_page_blocks as PageBlock[]).find(b => b.kind === 'element-card')).toMatchObject({ id: 'c', variant: 'compact' });
+    expect(rows()).toEqual(['Barovia', 'The mists.', 'card', 'Mine. More.', 'The end.']);
+  });
+
   it('what came between the last letter and the save is met in the file', async () => {
     await openBlock('The mists.');
     editor.type('Mine.');
