@@ -93,7 +93,8 @@ const refuseStorage = (page: Page) => page.addInitScript(() => {
 function faults(page: Page): string[] {
   const out: string[] = [];
   page.on('pageerror', e => out.push(String(e)));
-  page.on('console', m => { if (m.type() === 'error') out.push(m.text()); });
+  // Safari's engine calls a word of the page's viewport line it doesn't know an error, on every page.
+  page.on('console', m => { if (m.type() === 'error' && !/^Viewport argument key /.test(m.text())) out.push(m.text()); });
   return out;
 }
 
