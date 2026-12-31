@@ -36,6 +36,15 @@ it('a paragraph the editor writes its own way is no change, and is saved as it s
   expect(inForms(other, 'One.\n\n- two')).toBe('One.\n\n* two');
 });
 
+it('a page with no text says nothing: the open text and the blocks round it stand', () => {
+  const blocks = [{ id: 'h', kind: 'heading', text: 'One', level: 1 } as PageBlock, prose('p', 'Two.')];
+  const now = page(pageBlocksPatch(blocks, nameOf));
+  const at = openText(now, blocks, 'p');
+  const empty = page({ ...now, story: '' });
+  expect(isNews(at, empty)).toBe(false);
+  expect(storyOf(save(at, empty, 'Two, mine.').page)).toBe('# One\n\nTwo, mine.');
+});
+
 describe('with dice', () => {
   function run(seed: number, moves: boolean): void {
     let a = seed;

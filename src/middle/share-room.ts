@@ -603,9 +603,6 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     return writeHeading(at, made);
   }
 
-  /** Closing it changes a block though nothing is typed: a line in it is a card's, or its text was taken away. */
-  const closesOtherwise = (at: OpenText): boolean => at.lines || (!proseMount?.getMarkdown().trim() && at.first.blocks.some(b => b.id === at.blockId && wordsOf(b) !== ''));
-
   /** Commit whatever's open (prose flush / heading input), then close the editor. */
   async function commitOpenEdit(): Promise<void> {
     if (!editingBlockId) return;
@@ -613,7 +610,8 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     // The freshest content, even if no transaction fired since the last
     // debounce reset; a block nobody typed in is not written.
     if (captureProse()) await flushProseSave(true);
-    else if (text && proseMount && closesOtherwise(text)) await saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, true);
+    // A card's line they put in it is a card again once it is closed.
+    else if (text?.lines && proseMount) await saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, true);
     teardownEditSession();
   }
 
@@ -643,7 +641,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   function flushAndTeardown(pageId: string | null): void {
     if (pageId && pageId !== 'list') {
       if (captureProse()) void flushProseSave(true);
-      else if (text && proseMount && closesOtherwise(text)) void saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, true);
+      else if (text?.lines && proseMount) void saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, true);
       else void captureHeadingEdit(); // null when no heading edit is open
     }
     teardownEditSession();

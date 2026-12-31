@@ -71,6 +71,14 @@ describe('the open editor takes what they changed', () => {
     handle!.editor.commands.insertContent('Mine.');
     expect(handle!.getMarkdown()).toBe(`${TEXT.replace('Wolves', 'Dogs')}\n\nMine.`);
   });
+  it('what comes after the last paragraph stands before an empty one the caret is in', () => {
+    open(TEXT);
+    caretAfter('at home.');
+    handle!.editor.commands.splitBlock();
+    expect(takeEdits(handle!.editor, [{ at: 3, put: ['Theirs.'], drop: false }])).toBe(true);
+    handle!.editor.commands.insertContent('Mine.');
+    expect(handle!.getMarkdown()).toBe(`${TEXT}\n\nTheirs.\n\nMine.`);
+  });
   it('headings, lists, code, quotes, links and a line in brackets', () => {
     const was = '# One\n\n- a\n- b\n\n1. x\n2. y\n\n```\nq\n\nr\n```\n\n> said\n\nLast.';
     const now = '## One, two\n\n- a\n- c\n\n1. x\n2. z\n\n```\nq\n\ns\n```\n\n> said so\n\n[ Strahd · element card ]\n\nSee [Kira](ow://character/0192a000-0000-7000-8000-0000005b0001).\n\nLast.';

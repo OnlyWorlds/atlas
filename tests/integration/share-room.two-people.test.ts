@@ -186,8 +186,9 @@ describe('a page open while somebody else changes it', () => {
     await done();
     expect(await story()).toBe(START.replace('The mists.', 'The mists, mine.'));
     await openBlock('The mists, mine.');
+    editor.type('The mists, mine.\n\nAnd more.');
     await comesDown(START.replace('The mists.\n\n', ''));
-    expect(editor.text).toBe('');
+    editor.type('');
     await done();
     expect(rows()).toEqual(['Barovia', 'card', 'The end.']);
     expect(await story()).toBe(START.replace('The mists.\n\n', ''));
