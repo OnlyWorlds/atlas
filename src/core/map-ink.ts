@@ -86,6 +86,8 @@ export interface InkTreatment {
   region?: 'land' | 'water';
   /** A line drawn only where it is on land (a river ends at the coast). */
   clipToLand?: boolean;
+  /** Its name stays the chip it is on a plain map, where it stands there, and hovered it glows as there. */
+  chip?: boolean;
 }
 
 export interface MapStylePreset {
