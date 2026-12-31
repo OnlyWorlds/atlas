@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.161.0',
+    date: '2026-12-31',
+    theme: 'A sea round the island',
+    entries: [
+      {
+        id: 'sea-round-it',
+        title: 'Put the sea round the island you drew',
+        body: 'After you draw an area on a map with no picture, press Sea round it. The map turns to water, the area to land with a shore, and islands close together share one sea. No sea takes it away again. Only the Background color of the map is written, and a colour you chose is never changed.',
+        tags: ['maps', 'onboarding'],
+      },
+      {
+        id: 'the-way-back-on-a-phone',
+        title: 'On a phone, a map fills the screen and has a way back',
+        body: 'The maps, the Web and the family take the whole width now. The first button above them leads back to what lies underneath, and shows what that is: Home, an element, or a room such as Writing.',
+        tags: ['maps', 'layout'],
+      },
+      {
+        id: 'a-map-keeps-its-middle',
+        title: 'Turn your phone, and the map stays where you were',
+        body: 'Near the edge of a map, a turned phone or a wider window pushed the view aside, and it stayed there when you turned back. Now you get back what you were looking at.',
+        tags: ['maps', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.160.0',
     date: '2026-12-31',
     theme: 'The first map, with less to read past',

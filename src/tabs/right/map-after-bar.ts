@@ -84,8 +84,9 @@ export function locationToPut(worldId: string): { el: Element; name: string; zon
 
 export const onTheMap = (name: string): string => `${inText(name)} is on the map.`;
 
-/** Under this width the bar has two rows, or three (`fitFirst`). */
+/** Under this width the bar has two rows, or three (`fitFirst`); the sea takes some more. */
 const NARROW_PX = 520;
+const SEA_PX = 100;
 
 let bar: { entry: MapTabCacheEntry; root: HTMLElement; offs: Array<() => void> } | null = null;
 
@@ -145,8 +146,8 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   let narrow: boolean | null = null;
   let water: SeaAct | null = null;
   const draw = (): void => {
-    const now = slot.clientWidth > 0 && slot.clientWidth < NARROW_PX;
     const sea = seaAct(entry, f);
+    const now = slot.clientWidth > 0 && slot.clientWidth < NARROW_PX + (sea ? SEA_PX : 0);
     if (now === narrow && water && sea) {
       // The same button turns, so it keeps the focus.
       if (sea !== water) acts.querySelector('[data-act="sea"]')!.textContent = SEA_WORDS[sea];

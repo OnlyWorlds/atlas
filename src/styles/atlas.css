@@ -18832,6 +18832,12 @@ body.atlas-narrow-sidebar .atlas-room-nav-search-kbd {
     cursor: pointer;
   }
 
+  /* Beside it the Web and the family take what their words take, so the row begins whole. */
+  body:not(.atlas-touring) .atlas-tab:is([data-tab-kind="context"], [data-tab-kind="family"]) {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
   body:not(.atlas-touring) .atlas-tab-back .material-symbols-outlined {
     font-size: 22px;
   }
