@@ -13,7 +13,7 @@ import { escapeOwned } from '../../src/core/escape-mark';
 import { defaultRegistry, type Element } from '../../src/core/types';
 import { installPlacementHintWatcher } from '../../src/tabs/right/map-placement-hint';
 import { mapTabCache, type MapTabCacheEntry } from '../../src/tabs/right/map-tab-cache';
-import { closeMapBar, placedFromBar } from '../../src/tabs/right/map-after-bar';
+import { barActs, closeMapBar, placedFromBar } from '../../src/tabs/right/map-after-bar';
 import { togglePutting } from '../../src/tabs/right/map-put-location';
 import { cancelDrawing, disposeDraftForMap, getActiveDraft, placeMarkerAt, startDrawing, undoLast } from '../../src/tabs/right/zone-drawing';
 
@@ -153,6 +153,7 @@ describe('its name', () => {
   it('Escape in the field lets the caret go; elsewhere it closes the question, then the drawing, and the drawer hears of neither', () => {
     stroke(island());
     const n = count();
+    field().value = 'Skerrow';
     field().focus();
     expect(escapeOwned(key(field(), 'Escape'))).toBe(true);
     expect([document.activeElement === field(), asking(), count()]).toEqual([false, true, n]);
@@ -201,6 +202,50 @@ describe('its name', () => {
     stroke(island());
     for (const c of 'Island zoo') key(box, c);
     expect([getActiveDraft()!.mode, asking()]).toEqual(['polygon', true]);
+  });
+  it('Escape in a field with nothing in it closes the question at once and leaves the shape; the next ends the drawing', () => {
+    hand = 'mouse';
+    stroke(island());
+    const n = count();
+    expect(document.activeElement).toBe(field());
+    expect(escapeOwned(key(field(), 'Escape'))).toBe(true);
+    expect([asking(), count()]).toEqual([false, n]);
+    key(document.body, 'Escape');
+    expect(getActiveDraft()).toBeNull();
+  });
+  it('a page that gets shorter is a keyboard under a finger, and only a smaller window under a mouse', () => {
+    const tall = window.innerHeight;
+    const shorter = (by: number): void => { Object.defineProperty(window, 'innerHeight', { configurable: true, value: tall - by }); window.dispatchEvent(new Event('resize')); };
+    try {
+      for (const [by, moves] of [['mouse', false], ['touch', true]] as const) {
+        hand = by;
+        stroke(island());
+        field().focus();
+        map.setView([1500, 1000], -1, { animate: false });
+        field().blur(); field().focus();
+        shorter(200);
+        expect(map.getZoom() !== -1, by).toBe(moves);
+        shorter(0);
+        press(act('again'));
+        map.setView([1500, 1000], -2.5, { animate: false });
+      }
+    } finally { shorter(0); }
+  });
+  it('a stroke is read at the zoom it began at, however deep the wheel went under it', () => {
+    hand = 'mouse';
+    const points = (deeper: boolean): number => {
+      map.setView([1500, 1000], -2.5, { animate: false });
+      const p = island(400).map(([x, y], i): At => [x + 1.5 * Math.sin(i * 0.8), y + 1.5 * Math.cos(i * 1.3)]);
+      pointer('pointerdown', ...p[0]); now += 400;
+      const m = 320;
+      for (const q of p.slice(1, m)) pointer('pointermove', ...q);
+      if (deeper) map.setZoomAround(map.containerPointToLatLng(p[m - 1]), 1.5, { animate: false });
+      pointer('pointerup', ...p[m - 1]);
+      const n = count();
+      press(act('again'));
+      return n;
+    };
+    expect(points(true)).toBe(points(false));
   });
   it('Undo stands beside it: the last stroke goes; with none left the strip is back and the name kept', () => {
     stroke(island(60));
@@ -459,6 +504,22 @@ describe('the bar after it', () => {
     await withInn();
     startDrawing(entry, 'line', toasts); await keepIt();
     expect(acts()).toEqual(['Put The inn on it', 'Draw more', 'Open its page']);
+  });
+  it('an area kept under the Location\'s own name is that Location: "It is" comes first; under another name, or where it can\'t be, Put does', async () => {
+    const keepAs = async (name: string): Promise<string[]> => { stroke(island()); field().value = name; press(act('keep')); await vi.waitFor(() => expect(bar()).not.toBeNull()); const a = acts(); closeMapBar(); return a; };
+    await withInn();
+    expect(await keepAs('  the INN ')).toEqual(['It is The inn', 'Put The inn on it', 'Draw more', 'Open its page']);
+    startDrawing(entry, 'polygon', toasts);
+    expect((await keepAs('The inn yard'))[0]).toBe('Put The inn on it');
+    startDrawing(entry, 'line', toasts);
+    expect(await keepAs('The inn')).toEqual(['Put The inn on it', 'Draw more', 'Open its page']);
+    await withInn({ zone: 'somewhere' } as never);
+    startDrawing(entry, 'polygon', toasts);
+    expect(await keepAs('The inn')).toEqual(['Put The inn on it', 'Draw more', 'Open its page']);
+    // On a phone the first and Draw more are in sight.
+    const area = { id: 'z', name: 'The island' };
+    expect(barActs({ area }, { zoneless: true, name: 'the island' }, true)).toEqual({ shown: ['is', 'draw'], behind: ['put', 'page'] });
+    expect(barActs({ area }, { zoneless: true, name: 'The inn' }, true)).toEqual({ shown: ['put', 'draw'], behind: ['is', 'page'] });
   });
   it('goes with the next press on the map, not with a drag of it, and with the map', async () => {
     await keepIt();

@@ -130,6 +130,7 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
     onKeep: () => { void keep(); },
     onAgain: again,
     onMore: () => { void openMore(); },
+    onClose: closeQuestion,
   });
   const draft: ActiveDraft = {
     mode, entry, mapId: entry.mapId, worldId: entry.worldId, points: [], layer,

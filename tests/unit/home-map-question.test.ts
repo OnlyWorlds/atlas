@@ -223,6 +223,49 @@ describe('Bring a picture', () => {
     expect((await store.getMap(m.id))!.image_media_id ?? null).toBeNull();
     expect((await store.listMaps()).length).toBe(2);
   });
+  it('nor when a Pin came onto it while the picture was put into the world', async () => {
+    await world();
+    const m = await store.createMap({ name: 'M', width: 5000, height: 3000 }); await put();
+    const add = store.addMedia.bind(store);
+    store.addMedia = async (...a: Parameters<typeof add>) => { if (a[0] === m.id) await store.createPin({ map_id: m.id, element_id: 'x', element_type: 'location', x: 3900, y: 2900 }); return add(...a); };
+    press('picture'); choose(); await idle();
+    expect(await store.getMap(m.id)).toMatchObject({ width: 5000, height: 3000 });
+    expect((await store.listMaps()).filter(x => x.id !== m.id).map(x => x.width)).toEqual([1200]);
+  });
+  it('a door that passed over somebody\'s own empty Map is asked for again, and goes on with the one it made', async () => {
+    await world();
+    await store.createMap({ name: 'The deep levels', description: 'to be drawn by Ana', width: 5000, height: 3000 }); await put();
+    press('draw'); await idle();
+    const [made] = (await store.listMaps()).filter(m => m.name === 'Grey Shoal');
+    window.location.hash = `#/w/${W}`; await put();
+    expect([asks(), $('[data-line-link="draw-map"]') !== null]).toEqual([true, true]);
+    press('draw'); await idle();
+    expect([(await store.listMaps()).length, window.location.hash]).toEqual([2, `#/w/${W}/map/${made.id}`]);
+  });
+  it('another world opened while the store is asked: nothing is made in the one left', async () => {
+    for (const door of ['draw', 'picture'] as const) {
+      await world();
+      const list = store.listElements.bind(store);
+      const other = new FsFolderStore({ tabId: 'o', disableHeartbeat: true, locks: null } as never);
+      await other.open(memoryDirectory() as never);
+      store.listElements = (async (t: never) => { if (t === undefined) { setActiveStore(other); patchSlice('active', { worldId: 'w-other', meta: { id: 'w-other', name: 'Other' } } as never); } return list(t); }) as never;
+      press(door); if (door === 'picture') choose(); await idle();
+      expect([(await store.listMaps()).length, (await other.listMaps()).length], door).toEqual([0, 0]);
+      store.listElements = list; setActiveStore(store);
+    }
+  });
+  it('a linked world not read yet, with no Map here: neither the line nor the menu says a word of one; read, both do', async () => {
+    read.whole = false;
+    await world();
+    const says = () => [$('[data-slot="location"] [data-role="strand-line"]') !== null, [...host.querySelectorAll('[data-slot="location"] .atlas-home-strand-menu > button')].map(b => b.textContent).filter(t => /map|picture/.test(t!))];
+    expect(says()).toEqual([false, []]);
+    read.whole = true; draw();
+    expect(says()).toEqual([true, ['Draw its map', 'Bring a picture']]);
+    // A Map that is here is known, read or not.
+    read.whole = false;
+    await store.createMap({ name: 'M', image_url: 'https://x.test/a.png' }); await put();
+    expect(says()).toEqual([true, ['Pin it on a map']]);
+  });
   it('the same picture tried again after a failed Map is kept once', async () => {
     await world();
     const make = store.createMap.bind(store), add = vi.spyOn(store, 'addMedia');

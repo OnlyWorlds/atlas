@@ -61,7 +61,7 @@ import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 import { getTierForNarrative, getWritingLabels, isWritingInitialized } from './writing-helpers';
 import { gridActsIn } from './home-grow';
 import { navigateWithMap } from '../tabs/right/map-open';
-import { mapMayBegin, pressBringPicture, pressDrawMap } from './home-map-question';
+import { mapMayBegin, mapNotReadYet, pressBringPicture, pressDrawMap } from './home-map-question';
 import { flightKey, memory, type StrandContext } from './home-strand-model';
 import { act, quietPanel, redrawAfter } from './home-strand-acts';
 import { fileStoryToWrite } from '../ui/strand-write';
@@ -190,7 +190,7 @@ export function lineFacts(slot: StrandSlot, el: Element, c: StrandContext): Line
   } else if (slot === 'event') {
     f.dated = datedOnTimeline(el);
   } else if (slot === 'location') {
-    f.acts = gridActsIn(c.worldId);
+    f.acts = gridActsIn(c.worldId) && !mapNotReadYet(c);
     f.hasMap = !mapMayBegin(c);
     f.placed = placedOn(el.id, c.byId);
   }
@@ -374,7 +374,7 @@ export function boxDoors(slot: StrandSlot, el: Element, c: StrandContext): BoxDo
     // Its place on the timeline; undated, the timeline's own rail, where a date is given.
     if (writer) doors.push({ label: 'Edit in Charts', key: `${slot}:room`, hash: dated ? timelineHash(c.worldId, el.id) : timelineHash(c.worldId) });
     else if (dated) doors.push({ label: 'See it in Charts', key: `${slot}:room`, hash: timelineHash(c.worldId, el.id) });
-  } else if (slot === 'location' && writer && gridActsIn(c.worldId)) {
+  } else if (slot === 'location' && writer && gridActsIn(c.worldId) && !mapNotReadYet(c)) {
     // The code gate's C3 (the lead's ruling): the location's way to a map stays on its box once its line
     // has gone (Promise 4), for a reader who may act on it, as the line's (G3); others get nothing new.
     if (mapMayBegin(c)) doors.push({ label: 'Draw its map', key: `${slot}:draw-map`, map: 'draw-map' }, { label: 'Bring a picture', key: `${slot}:bring-picture`, map: 'bring-picture' });

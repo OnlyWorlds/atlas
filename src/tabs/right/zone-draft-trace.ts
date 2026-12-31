@@ -34,7 +34,7 @@ export function startTrace(host: TraceHost): Trace {
   const { map } = host;
   const el = map.getContainer();
   const touchAction = el.style.touchAction;
-  let stroke: { points: Point[]; line: L.Polyline; id: number; from: number; far: boolean } | null = null;
+  let stroke: { points: Point[]; line: L.Polyline; id: number; from: number; scale: number; far: boolean } | null = null;
   let endedAt = -Infinity;
   let pinchOff = false;
 
@@ -49,7 +49,7 @@ export function startTrace(host: TraceHost): Trace {
   const down = (e: PointerEvent): void => {
     if (e.button !== 0) return;
     if (stroke) {
-      if (secondFinger(stroke.points, e.timeStamp - stroke.from, host.mode(), host.size(), scale()) === 'pinch') { drop(); return; }
+      if (secondFinger(stroke.points, e.timeStamp - stroke.from, host.mode(), host.size(), stroke.scale) === 'pinch') { drop(); return; }
       // Ignored whole: the map doesn't zoom away under the first finger either.
       if (map.touchZoom?.enabled()) { map.touchZoom.disable(); pinchOff = true; }
       return;
@@ -59,7 +59,7 @@ export function startTrace(host: TraceHost): Trace {
     try { el.setPointerCapture(e.pointerId); } catch { /* noop */ }
     const at = map.mouseEventToLatLng(e);
     stroke = {
-      points: [{ x: at.lng, y: at.lat }], id: e.pointerId, from: e.timeStamp, far: false,
+      points: [{ x: at.lng, y: at.lat }], id: e.pointerId, from: e.timeStamp, scale: scale(), far: false,
       line: L.polyline([at], { color: DRAFT_COLOR, weight: 2, opacity: 0.9, interactive: false }).addTo(host.layer),
     };
   };
@@ -80,9 +80,11 @@ export function startTrace(host: TraceHost): Trace {
   // A stroke the browser cancels (a turned phone, a call coming in) lands as one let go: what is a shape stays.
   const end = (e: PointerEvent): void => {
     if (!stroke || e.pointerId !== stroke.id) return;
-    const { points } = stroke;
+    // Read at the zoom it began at: the wheel may have gone deep under a mouse's stroke, and the few points it needs are
+    // the ones of the map it was begun on.
+    const { points, scale: begun } = stroke;
     drop();
-    const landing = landingOf(points, host.mode(), host.size(), scale());
+    const landing = landingOf(points, host.mode(), host.size(), begun);
     if (landing.fate === 'tap') return;
     endedAt = performance.now();
     host.landed(landing);

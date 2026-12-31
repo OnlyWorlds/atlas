@@ -34,8 +34,8 @@ export function resetMapQuestion(): void {
   refused = null;
 }
 
-/** The question as it stands on this draw: the one empty Map to go on with, or none yet; null where nothing is asked. */
-export function mapQuestionOf(c: StrandContext): { map: WorldMap | null } | null {
+/** The question as it stands on this draw, with the empty Maps there are; null where nothing is asked. */
+export function mapQuestionOf(c: StrandContext): { maps: WorldMap[] } | null {
   const whole = strandWhole(c.strand);
   const wasRead = worldWasRead(c.worldId);
   if (whole && !wasRead) tooEarly = c.worldId;
@@ -44,7 +44,10 @@ export function mapQuestionOf(c: StrandContext): { map: WorldMap | null } | null
 }
 
 /** May this person begin the world's first map now? The line over the Location's box and its ⋯ ask it at any time, the strand whole or not. */
-export const mapMayBegin = (c: StrandContext): boolean => gridActsIn(c.worldId) && mayBeginMap(c.all) !== null;
+export const mapMayBegin = (c: StrandContext): boolean => gridActsIn(c.worldId) && mayBeginMap(c.all) !== null && !mapNotReadYet(c);
+
+/** A linked world not read in this window, and no Map in this copy: one made elsewhere may be on its way, so nothing is said of a map yet. */
+export const mapNotReadYet = (c: StrandContext): boolean => !worldWasRead(c.worldId) && mayBeginMap(c.all)?.maps.length === 0;
 
 /** One press at a time in the panel, every act held while it writes; whether there is anything to begin is asked again now. */
 async function press(worldId: string, back: string, redraw: () => void, run: () => Promise<string | null>): Promise<void> {

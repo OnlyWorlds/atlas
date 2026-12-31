@@ -1,7 +1,7 @@
 /**
  * The two ways to a world's first map from Home, under its question (`middle/home-map-question.ts`) and in the line
- * over the Location's box: one to draw on, and a picture somebody has. Each makes one Map, or goes on with the one
- * there is if that is bare (`isBareAmong`), and opens it as "Pin it on a map"
+ * over the Location's box: one to draw on, and a picture somebody has. Each makes one Map, or goes on with an
+ * empty one that is bare (`isBareAmong`), and opens it as "Pin it on a map"
  * does, so Back leads Home.
  */
 import L from 'leaflet';
@@ -81,13 +81,15 @@ export function showShapeInHand(worldId: string): boolean {
 
 /**
  * What a door goes on with, asked of the store itself right before anything is made: Home's list may be older than a
- * Map made a moment ago. Null: a Map that holds something is there by now, and Home hears of it.
+ * Map made a moment ago. The bare one last touched, or none. Null: a Map that holds something is there by now, and
+ * Home hears of it; or the world was left.
  */
 async function begin(store: FolderStore, worldId: string): Promise<{ map: WorldMap | null } | null> {
   const elements = await store.listElements();
+  if (getActiveStore() !== store) return null; // another world was opened meanwhile: nothing is made in the one left
   const at = mayBeginMap(elements);
   if (!at) { patchElementsFrom(store, elements); return null; }
-  return { map: at.map && isBareAmong(at.map, elements, entryOf(worldId)) ? at.map : null };
+  return { map: at.maps.find(m => isBareAmong(m, elements, entryOf(worldId))) ?? null };
 }
 
 const entryOf = (worldId: string): WorldRegistryEntry | undefined => getState().registry.worlds.find(w => w.id === worldId);
@@ -105,9 +107,10 @@ export async function drawItsMap(worldId: string): Promise<void> {
   if (showShapeInHand(worldId)) return;
   const store = getActiveStore();
   if (!store || getState().active?.worldId !== worldId) return;
+  const name = worldName(); // before any wait: the world open after one may be another
   const at = await begin(store, worldId);
   if (!at) return;
-  const id = at.map?.id ?? (await store.createMap({ name: worldName(), ...mapSizeFor(paneSize()) })).id;
+  const id = at.map?.id ?? (await store.createMap({ name, ...mapSizeFor(paneSize()) })).id;
   if (!await readBack(async () => patchElementsFrom(store, await store.listElements()))) return;
   // The empty map's own line has nothing to say while the drawing is on its way.
   const quiet = holdEmptyLine(id);
@@ -149,19 +152,27 @@ export async function bringPicture(worldId: string, file: File): Promise<string 
   if (!dims) return none(NOT_A_PICTURE);
   const store = getActiveStore();
   if (!store || getState().active?.worldId !== worldId || showShapeInHand(worldId)) return null;
+  const name = worldName(); // before the wait, as above
   const at = await begin(store, worldId);
   if (!at) return null;
   const before = unfinished?.worldId === worldId ? unfinished.to : null;
   let to: PictureTarget = at.map ? { mapId: at.map.id, exists: true, media: before?.mapId === at.map.id ? before.media : undefined }
     : before && !before.exists ? before : { mapId: newElementId(), exists: false };
   unfinished = { worldId, to };
-  // The bare Map takes it and keeps its name, if it is bare inside the write still; else the picture gets a Map of its own.
-  const bare = (now: Element): boolean => isBareMap(now, entryOf(worldId)) && shapeInHand(worldId) !== now.id;
+  // The bare Map takes it and keeps its name, if it is bare still when the picture is in; else the picture gets a Map of its own.
+  const bare = {
+    around: async (): Promise<boolean> => {
+      const all = await store.listElements();
+      const now = all.find(e => e.id === to.mapId);
+      return !!now && isBareAmong(now, all, entryOf(worldId));
+    },
+    inside: (now: Element): boolean => isBareMap(now, entryOf(worldId)) && shapeInHand(worldId) !== now.id,
+  };
   let map = at.map ? await writeMapPicture(store, to, file, dims, {}, bare) : null;
   if (!map) {
     if (showShapeInHand(worldId)) return null;
     if (to.exists) unfinished = { worldId, to: to = { mapId: newElementId(), exists: false } };
-    map = await writeMapPicture(store, to, file, dims, { name: worldName() });
+    map = await writeMapPicture(store, to, file, dims, { name });
   }
   unfinished = null;
   const hint = smallMapImageHint(dims);

@@ -28,7 +28,7 @@ export const isShape = (mode: DrawMode, points: { length: number }): boolean => 
 const TOLERANCE_PX = 2;
 /** The even steps a stroke is read in, in screen pixels: about what a slow finger leaves. */
 const STEP_PX = 2;
-/** At most this many points from one stroke: each is a Marker file (a careful trace round a coast would keep 165). */
+/** About this many points at most from one stroke, more where every one is a turn: each is a Marker file (a careful trace round a coast would keep 165). */
 const MAX_POINTS = 90;
 /** A press that moves less than this many screen pixels is a tap, not a stroke. */
 export const STROKE_MIN_PX = 8;

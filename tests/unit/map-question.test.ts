@@ -10,9 +10,12 @@ const asked = (over: Partial<MapQuestionFacts> = {}, ...elements: Element[]) =>
 
 describe('the question stands', () => {
   it('in a world with no Map, and over the one empty Map, which the doors then open', () => {
-    expect(asked()).toEqual({ map: null });
-    expect(asked({}, map)).toEqual({ map });
-    expect(asked({}, el('m', 'map', { status: 'proposed' }))).toMatchObject({ map: { id: 'm' } });
+    expect(asked()).toEqual({ maps: [] });
+    expect(asked({}, map)).toEqual({ maps: [map] });
+    expect(asked({}, el('m', 'map', { status: 'proposed' }))).toMatchObject({ maps: [{ id: 'm' }] });
+    // However many, the last touched first.
+    const later = el('n', 'map', { local_updated_at: '2026-12-31T11:00:00Z' });
+    expect(asked({}, map, later)).toEqual({ maps: [later, map] });
   });
   for (const [why, over] of [
     ['the strand is not whole', { whole: false }], ['this person may not add here', { mayAct: false }],
@@ -23,11 +26,11 @@ describe('the question stands', () => {
     ['its Map has a picture of its own', el('m', 'map', { image_media_id: 'p' })],
     ['a Marker is on its Map', map, el('k', 'marker', { map_id: 'm', zone_id: 'z' })],
     ['a Pin is on its Map, proposed even', map, el('p', 'pin', { map_id: 'm', element_id: 'inn', status: 'proposed' })],
-    ['there are two Maps, however empty', map, el('n', 'map')],
+    ['one of its Maps holds something', map, el('n', 'map', { image_url: 'https://x.test/a.png' })],
     ['a hidden Map holds something', el('m', 'map', { hidden: true, image_media_id: 'p' })],
   ] as [string, ...Element[]][]) it(`not where ${why}`, () => expect(asked({}, ...more)).toBeNull());
   it('a Marker or a Pin on some other Map is not on this one', () => {
-    expect(asked({}, map, el('k', 'marker', { map_id: 'gone' }))).toEqual({ map });
+    expect(asked({}, map, el('k', 'marker', { map_id: 'gone' }))).toEqual({ maps: [map] });
   });
 });
 
@@ -52,9 +55,9 @@ describe('may a door take the one empty Map?', () => {
   });
   it('the first map may be begun beside a proposal nobody took, and not beside a Map that holds something', () => {
     const proposed = { x_review_proposed: { by: 'm', evidence: 'seat' }, image_url: 'x' };
-    expect(mayBeginMap([el('m', 'map', proposed)])).toEqual({ map: null });
+    expect(mayBeginMap([el('m', 'map', proposed)])).toEqual({ maps: [] });
     expect(mayBeginMap([el('m', 'map', { image_url: 'x' })])).toBeNull();
-    expect(mayBeginMap([map])).toEqual({ map });
+    expect(mayBeginMap([map])).toEqual({ maps: [map] });
   });
 });
 

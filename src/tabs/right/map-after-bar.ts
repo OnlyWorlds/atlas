@@ -34,34 +34,39 @@ export interface BarFacts {
   says: string;
   /** The element behind "Open its page". */
   page: string;
-  /** The area just drawn, for "It is …". */
-  area: string | null;
+  /** The area just drawn, for "It is …", under the name it was kept with. */
+  area: { id: string; name: string } | null;
   /** How Draw more begins: as the last one was drawn. */
   draw: { mode: DrawMode; trace: boolean };
 }
 
 export type BarAct = 'put' | 'is' | 'draw' | 'page';
 
+/** As the search of what to put on a map compares them (`element-picker-modal.ts`). */
+const sameName = (a: string, b: string): boolean => a.trim() !== '' && a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /**
  * The bar's acts in their order, and which of them a narrow one keeps in sight: the first and Draw more, the rest
- * behind ⋯. Two acts are no list, so both stand.
+ * behind ⋯. Two acts are no list, so both stand. An area kept under the Location's own name is that Location: "It is"
+ * comes first then, and to put it on itself is the odd one.
  */
-export function barActs(f: Pick<BarFacts, 'area'>, location: { zoneless: boolean } | null, narrow: boolean): { shown: BarAct[]; behind: BarAct[] } {
-  const all: BarAct[] = [...(location ? ['put' as const, ...(f.area && location.zoneless ? ['is' as const] : [])] : []), 'draw', 'page'];
+export function barActs(f: Pick<BarFacts, 'area'>, location: { zoneless: boolean; name: string } | null, narrow: boolean): { shown: BarAct[]; behind: BarAct[] } {
+  const onto: BarAct[] = !location ? [] : !f.area || !location.zoneless ? ['put'] : sameName(f.area.name, location.name) ? ['is', 'put'] : ['put', 'is'];
+  const all: BarAct[] = [...onto, 'draw', 'page'];
   if (!narrow || all.length <= 2) return { shown: all, behind: [] };
   const shown = all.filter((a, i) => i === 0 || a === 'draw');
   return { shown, behind: all.filter(a => !shown.includes(a)) };
 }
 
 /** The strand's Location, where it is on no map and this person may change it. */
-export function locationToPut(worldId: string): { el: Element; zoneless: boolean } | null {
+export function locationToPut(worldId: string): { el: Element; name: string; zoneless: boolean } | null {
   const s = getState();
   const entry = s.registry.worlds.find(w => w.id === worldId);
   if (s.active?.worldId !== worldId || worldIsViewOnly() || entry?.demo === true) return null;
   const id = strandView(s.active.meta, s.data.elements, e => isKeptHere(worldId, e)).location?.id;
   const el = id ? s.data.elements.find(e => e.id === id) : undefined;
   if (!el || !mayChange(entry, el) || isOnSomeMap(el.id, s.data.elements)) return null;
-  return { el, zoneless: linkIdOf((el as unknown as Record<string, unknown>).zone) === null };
+  return { el, name: el.name ?? '', zoneless: linkIdOf((el as unknown as Record<string, unknown>).zone) === null };
 }
 
 export const onTheMap = (name: string): string => `${inText(name)} is on the map.`;
@@ -82,7 +87,7 @@ export function closeMapBar(): void {
 export function showKeptBar(entry: MapTabCacheEntry, toasts: ToastManager, k: { zoneId: string; name: string; mode: DrawMode; trace: boolean; shore: boolean; focus: boolean }): void {
   showMapBar(entry, toasts, {
     says: k.shore ? 'The shore is on the map.' : onTheMap(k.name),
-    page: k.zoneId, area: k.mode === 'polygon' ? k.zoneId : null, draw: { mode: k.mode, trace: k.trace },
+    page: k.zoneId, area: k.mode === 'polygon' ? { id: k.zoneId, name: k.name } : null, draw: { mode: k.mode, trace: k.trace },
   }, k.focus);
 }
 
@@ -158,7 +163,7 @@ function fillActs(into: HTMLElement, entry: MapTabCacheEntry, toasts: ToastManag
   const { shown, behind } = barActs(f, loc, narrow);
   const make: Record<BarAct, () => HTMLButtonElement> = {
     put: () => button(`Put ${name} on it`, 'put', () => { if (loc) putOnMap(entry, toasts, f, loc.el.id); }),
-    is: () => button(`It is ${name}`, 'is', () => { if (loc && f.area) void giveZone(entry, toasts, f, loc.el.id, f.area); }),
+    is: () => button(`It is ${name}`, 'is', () => { if (loc && f.area) void giveZone(entry, toasts, f, loc.el.id, f.area.id); }),
     draw: () => button('Draw more', 'draw', () => { closeMapBar(); startDrawing(entry, f.draw.mode, toasts, { trace: f.draw.trace }); }),
     page: () => button('Open its page', 'page', () => { closeMapBar(); openOnMap(f.page); }),
   };

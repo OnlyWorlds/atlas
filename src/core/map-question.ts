@@ -23,26 +23,25 @@ export interface MapQuestionFacts {
   elements: readonly Element[];
 }
 
-/** `map`: the one empty Map to go on with, or null for none yet. Null altogether: nothing is asked. */
-export function mapQuestion(f: MapQuestionFacts): { map: WorldMap | null } | null {
+/** `maps`: the empty Maps a door may go on with, none at all as a rule. Null: nothing is asked. */
+export function mapQuestion(f: MapQuestionFacts): { maps: WorldMap[] } | null {
   return f.whole && f.mayAct && f.wasRead && !f.later ? firstMapStill(f.elements) : null;
 }
 
-/** No Map here holds anything: `map` is the one empty one, or null for none at all. Null altogether: some Map does, or there are several. */
-export function firstMapStill(elements: readonly Element[]): { map: WorldMap | null } | null {
+/** No Map here holds anything: `maps` are the empty ones, however many, the last touched first. Null: some Map does. */
+export function firstMapStill(elements: readonly Element[]): { maps: WorldMap[] } | null {
   const maps = elements.filter((e): e is WorldMap => e.type === 'map');
-  if (maps.length === 0) return { map: null };
-  const [map] = maps;
-  if (maps.length > 1 || map.image_url || map.image_media_id) return null;
-  return isOnMap(map.id, elements) ? null : { map };
+  if (maps.some(m => m.image_url || m.image_media_id || isOnMap(m.id, elements))) return null;
+  const touched = (m: WorldMap): number => Date.parse(m.local_updated_at ?? '') || 0;
+  return { maps: maps.sort((a, b) => touched(b) - touched(a)) };
 }
 
 /**
  * May somebody begin the world's first map (the line over the Location's box, and both doors)? Where no Map holds
  * anything, and where the only ones are proposals nobody took yet, which are no Map to put a Location on.
  */
-export const mayBeginMap = (elements: readonly Element[]): { map: WorldMap | null } | null =>
-  firstMapStill(elements) ?? (elements.every(e => e.type !== 'map' || isProposed(e)) ? { map: null } : null);
+export const mayBeginMap = (elements: readonly Element[]): { maps: WorldMap[] } | null =>
+  firstMapStill(elements) ?? (elements.every(e => e.type !== 'map' || isProposed(e)) ? { maps: [] } : null);
 
 const isOnMap = (mapId: string, elements: readonly Element[]): boolean =>
   elements.some(e => (e.type === 'marker' || e.type === 'pin') && spatialMapOf(e) === mapId);

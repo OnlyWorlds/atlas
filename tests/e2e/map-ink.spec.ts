@@ -455,8 +455,6 @@ test('Trace turns one drag into a few points and does not pan the map', async ({
   expect(await mapPaneTransform(page)).toBe(t1);
   // The stroke is a shape, so its name is asked; Escape goes back to the strip with it in hand.
   await expect(overlay.locator('[data-role="zone-draft-name"]')).toBeVisible();
-  // The first Escape lets the caret go.
-  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   const n = Number(await overlay.locator('.atlas-zone-draft-count-num').textContent());
   expect(n).toBeGreaterThan(5);
@@ -517,7 +515,6 @@ test('Trace keeps a coast to its budget, a drifting click to one point, and the 
   const n = await count();
   expect(n).toBeGreaterThan(20);
   expect(n).toBeLessThanOrEqual(90);
-  await page.keyboard.press('Escape');
   await page.keyboard.press('Escape'); // from the question of its name to the strip
 
   await overlay.locator('[data-action="trace"]').click();

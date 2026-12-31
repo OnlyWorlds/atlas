@@ -58,7 +58,7 @@ export interface LineFacts {
   fileUnder?: string | null;
   /** Event: the timeline places it (its own parse of `start_date`). */
   dated?: boolean;
-  /** Location: the grid acts in this world (`gridActsIn`: never the demo, Moppetopia or a view-only world). */
+  /** Location: the grid acts in this world (`gridActsIn`: never the demo, Moppetopia or a view-only world), and whether it has a map is known (`mapNotReadYet`). */
   acts?: boolean;
   /** Location: some map is in this reader's view that it can be put on; none, the first one is begun (`mayBeginMap`). */
   hasMap?: boolean;

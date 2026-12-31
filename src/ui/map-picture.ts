@@ -43,16 +43,25 @@ export interface PictureTarget {
 /** The same file, chosen again: the chooser hands over a new object each time. */
 const sameFile = (a: File, b: File): boolean => a === b || (a.name === b.name && a.size === b.size && a.lastModified === b.lastModified);
 
-/** `may`: asked of the Map as it is inside the write; null is answered, and nothing written, where it says no. */
+/** Asked before a Map that is there takes the picture. A large one takes a while to be put into the world, and much may happen to the Map meanwhile. */
+export interface MapStill {
+  /** Of all that is around it, once the picture is in. */
+  around(): Promise<boolean>;
+  /** Of the Map's own body, inside the write. */
+  inside(now: Element): boolean;
+}
+
+/** Null is answered, and no Map written, where `may` says no. */
 export async function writeMapPicture(
   store: Pick<FolderStore, 'addMedia' | 'createMap' | 'updateMap' | 'updateElementWith'>, to: PictureTarget, file: File, dims: ImageDims,
-  patch: Partial<WorldMap> = {}, may?: (now: Element) => boolean,
+  patch: Partial<WorldMap> = {}, may?: MapStill,
 ): Promise<WorldMap | null> {
   if (!to.media || !sameFile(to.media.file, file)) to.media = { file, id: (await store.addMedia(to.mapId, file, 'base-image')).id };
   const body: Partial<WorldMap> = { ...patch, image_media_id: to.media.id, width: dims.w, height: dims.h };
   if (to.exists && may) {
+    if (!await may.around()) return null;
     let yes = false;
-    const now = await store.updateElementWith(to.mapId, el => { yes = may(el); return yes ? body as Partial<Element> : null; });
+    const now = await store.updateElementWith(to.mapId, el => { yes = may.inside(el); return yes ? body as Partial<Element> : null; });
     return yes ? now as WorldMap : null;
   }
   const map = to.exists ? await store.updateMap(to.mapId, body) : await store.createMap({ id: to.mapId, ...body });

@@ -54,6 +54,8 @@ export interface DrawingOverlayHandlers {
   onKeep: () => void;
   onAgain: () => void;
   onMore: () => void;
+  /** The strip again, the shape in hand. */
+  onClose: () => void;
 }
 
 export interface AskFacts {
@@ -127,10 +129,12 @@ export function buildDrawingOverlay(handlers: DrawingOverlayHandlers): DrawingOv
   faces.ask.addEventListener('submit', e => { e.preventDefault(); if (!held) handlers.onKeep(); });
   field.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    // The field's own: it lets the caret go, and neither the shape nor the drawer hears of it.
+    // The field's own: it lets the caret go, and neither the shape nor the drawer hears of it. With nothing typed there
+    // is nothing to go back to: the question closes with it, and the next Escape is the drawing's.
     e.preventDefault();
     markEscapeOwned(e);
     field.blur();
+    if (!held && field.value.trim() === '') handlers.onClose();
   });
 
   const HINTS = {

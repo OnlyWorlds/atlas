@@ -7,6 +7,7 @@
  * more than a browser's own bars take while the field has the caret; a turned phone is no keyboard.
  */
 import type L from 'leaflet';
+import { lastWasFinger } from '../../core/last-pointer';
 import { withoutSnap } from './map-exact-view';
 
 /** Bars come and go by less than this; no phone's keyboard is as low. */
@@ -63,7 +64,8 @@ export function fitAboveKeyboard(map: L.Map, field: HTMLElement, bar: HTMLElemen
     const now = { w: window.innerWidth, h: height() };
     if (!open) {
       if (now.w !== tall.w || now.h > tall.h) { tall = now; rest = viewNow(); }
-      else if (document.activeElement === field && tall.h - now.h > KEYBOARD_PX) {
+      // Under a mouse a page that gets shorter is a window somebody made smaller.
+      else if (lastWasFinger() && document.activeElement === field && tall.h - now.h > KEYBOARD_PX) {
         open = { h: now.h, ...rest, maxBounds: map.options.maxBounds };
         // The map's own bounds would hold a shape at its edge behind the keyboard.
         map.setMaxBounds(undefined as never);
