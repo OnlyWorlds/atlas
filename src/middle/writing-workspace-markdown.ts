@@ -209,12 +209,12 @@ function serializeBlock(node: JSONContent, ctx: SerializeContext): void {
   }
 }
 
-const BESIDE_A_SIGN = new Set(['bulletList', 'orderedList', 'codeBlock', 'blockquote', 'heading']);
+const BESIDE_A_SIGN = new Set(['bulletList', 'orderedList', 'codeBlock', 'blockquote', 'heading', 'horizontalRule']);
 const isList = (node: JSONContent | undefined): boolean => node?.type === 'bulletList' || node?.type === 'orderedList';
 /** Read as a rule, three dashes in a row whatever is between them. */
 const RULE = /^[ \t]*(?:-[ \t]*){3,}(?:\n|$)/;
-/** Begins with a line of dashes alone, which makes a heading of words right above it. */
-const DASHES = /^[ \t]*-[- \t]*(?:\n|$)/;
+/** Begins with a sign alone: right under words, dashes make a heading of them and a number is one more word. */
+const BARE_SIGN = /^[ \t]*(?:-[- \t]*|\d+[.)][ \t]*)(?:\n|$)/;
 
 function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolean): void {
   if (!Array.isArray(node.content)) return;
@@ -248,7 +248,7 @@ function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolea
         if (!next) continue;
         // A paragraph would run on in what stands before it, and so would a list that doesn't begin at one.
         const apart = even && (next.type === 'paragraph' || next.type === child.type || (next.type === 'orderedList' && (next.attrs?.start ?? 1) !== 1)
-          || (beside && texts[ci] !== '' && DASHES.test(texts[ci + 1])));
+          || (beside && texts[ci] !== '' && BARE_SIGN.test(texts[ci + 1])));
         innerText += apart ? '\n\n' : '\n';
       }
       // Add the inner content with continuation indentation for wrapped lines.

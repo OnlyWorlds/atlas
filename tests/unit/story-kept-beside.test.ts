@@ -263,6 +263,13 @@ describe('a picture alone on its line, and a point that begins with a list', () 
       expect(readStory(story).content![0], story).toEqual(deep);
     }
   });
+  it('under words no point is lost for having none: a rule alone in it, or nothing', () => {
+    for (const story of ['10. w\n\n    1. ---', '- 1. a\n\n  b\n\n  1. ---', '- w\n\n  1.\n  2. b', '- w\n\n  -\n  - b', '1. ---\n2. b', '- w\n  1. b', '- a\n  - > x\n  - b']) {
+      const read = readStory(story);
+      expect(readStory(serializeDocToMarkdown(read)), story).toEqual(read);
+    }
+    expect(serializeDocToMarkdown(readStory('10. w\n\n    1. ---'))).toBe('10. w\n    1. ---');
+  });
   it('a damaged rich text is no reason to throw', () => {
     for (const bad of [{ type: 'doc', content: [null, { type: 'paragraph' }] }, { type: 'doc', content: [{ type: 'paragraph', content: 'abc' }] }, { type: 'doc', content: [{ type: 'listItem', content: [null] }] }]) expect(() => inOrder(bad as unknown as JSONContent), JSON.stringify(bad)).not.toThrow();
   });
