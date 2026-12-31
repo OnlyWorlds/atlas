@@ -7909,7 +7909,7 @@ body.atlas-placing .atlas-zone-draft-overlay { display: none; }
 .atlas-map-bar-btn:disabled { opacity: 0.45; cursor: default; }
 .atlas-map-bar-btn:focus-visible { outline: 2px solid var(--atlas-accent-text); outline-offset: 2px; }
 .atlas-map-bar-btn.is-first { border-color: rgba(var(--atlas-accent-rgb), 0.55); background: rgba(var(--atlas-accent-rgb), 0.18); color: var(--atlas-accent-text); }
-.atlas-map-bar-btn[data-act="draw"], .atlas-map-bar-more, .atlas-map-bar-x { flex: 0 0 auto; }
+.atlas-map-bar-btn:is([data-act="draw"], [data-act="sea"]), .atlas-map-bar-more, .atlas-map-bar-x { flex: 0 0 auto; }
 .atlas-map-bar-btn .material-symbols-outlined { display: block; font-size: 18px; }
 .atlas-map-bar-more, .atlas-map-bar-x { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
 .atlas-map-bar-x { border-color: transparent; }
