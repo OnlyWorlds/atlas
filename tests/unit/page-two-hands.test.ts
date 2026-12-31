@@ -33,6 +33,10 @@ describe('a number that says something itself', () => {
     expect(both(was, now, p => p.typeAfter('Magna', ' mine'))).toEqual([now.replace('Magna', 'Magna mine'), false]);
     expect(both(was, now, p => p.replace('1215', '1217'))).toEqual([now.replace('1216. Magna', '1216. Magna\n1217. Magna'), true]);
   });
+  it('and two of one year are no list that runs on', () => {
+    expect(both('958. a\n958. b\n\nEnd', '958. a\n959. b\n\nEnd', p => p.typeAfter('End', ' mine'))).toEqual(['958. a\n959. b\n\nEnd mine', false]);
+    expect(both('1. a\n1. b\n\nEnd', '1. a\n2. b\n\nEnd', p => p.typeAfter('End', ' mine'))).toEqual(['1. a\n1. b\n\nEnd mine', false]);
+  });
   it('and a list they make years of, or plain, or begin at another number, is as they made it', () => {
     for (const [was, now] of [[PLAIN, YEARS], [YEARS, PLAIN], [PLAIN, '5. Hastings\n6. Magna\n7. Plague'], ['1215. Magna', '1216. Magna']]) {
       expect(both(`${was}\n\nEnd`, `${now}\n\nEnd`, p => p.typeAfter('End', ' mine'))).toEqual([`${now}\n\nEnd mine`, false]);

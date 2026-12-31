@@ -37,7 +37,7 @@ export interface NumberedList {
   /** Its first point, and that one's number. */
   first: number;
   start: number;
-  /** Its numbers run on from the first, or are all the same (`one`); else they say something themselves (years). */
+  /** Its numbers run on from the first, or are all one (`one`), as some write a list; else they say something themselves (years). */
   runs: boolean;
   one: boolean;
   /** It is one point: no telling whether its numbers would. */
@@ -59,7 +59,7 @@ export function listsIn(units: readonly TextUnit[]): (NumberedList | undefined)[
       runs &&= units[j].number === start + j - first;
       one &&= units[j].number === start;
     }
-    const list: NumberedList = { first, start, runs: runs || one, one: one && j - first > 1, alone: j - first === 1, goesOn: before !== null && before.list.runs && before.sign === sign && start === before.end + 1 };
+    const list: NumberedList = { first, start, runs: runs || (one && start <= 1), one: one && start <= 1 && j - first > 1, alone: j - first === 1, goesOn: before !== null && before.list.runs && before.sign === sign && start === before.end + 1 };
     out.fill(list, first, j);
     before = { list, end: units[j - 1].number, sign };
   }
