@@ -1,7 +1,8 @@
 /**
  * What somebody else changed in an open text, made in its editor (`core/page-merge.ts` says what): each paragraph and
  * each point of a list they put in or took away on its own, and in one they changed only from its first letter that
- * differs to its last. The caret and all that is typed stay where they are, and undo takes back only what was typed here.
+ * differs to its last. The caret and all that is typed stay where they are, and undo takes back only what was typed here
+ * (`prose-undo.ts`).
  */
 import type { Editor, JSONContent } from '@tiptap/core';
 import { Fragment, type Node as ProseNode } from '@tiptap/pm/model';
@@ -9,6 +10,7 @@ import type { Transaction } from '@tiptap/pm/state';
 import type { MergeEdit } from '../core/page-merge';
 import { inOneOrder } from '../core/page-text';
 import { readUnits } from '../core/page-units';
+import { bringsTheirs } from './prose-undo';
 import { readBlocks } from './story-reader';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
 
@@ -83,7 +85,7 @@ export function takeEdits(editor: Editor, edits: readonly MergeEdit[]): boolean 
     return false;
   }
   if (!tr.docChanged) return true;
-  editor.view.dispatch(tr.setMeta('addToHistory', false).setMeta('preventUpdate', true));
+  editor.view.dispatch(bringsTheirs(editor.state, tr).setMeta('preventUpdate', true));
   return true;
 }
 
@@ -113,6 +115,8 @@ function changePoint(tr: Transaction, block: Block, edit: MergeEdit, next: reado
   if (edit.drop && points) {
     become(tr, block.node.child(edit.at - block.from), pos, [points.lastChild!]);
     if (points.childCount > 1) tr.insert(pos, points.content.cut(0, points.content.size - points.lastChild!.nodeSize));
+    // The first says at which number the list begins.
+    if (edit.at === block.from && points.attrs.start !== block.node.attrs.start) tr.setNodeMarkup(tr.mapping.map(block.pos, -1), undefined, { ...block.node.attrs, start: points.attrs.start as number });
     return;
   }
   if (edit.drop) {

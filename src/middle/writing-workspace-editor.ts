@@ -13,6 +13,7 @@
 import { Editor, Extension } from '@tiptap/core';
 import { renderMentionSuggestion, type MentionSuggestionItem } from './writing-workspace-mention';
 import { EditorKit } from './writing-workspace-as-typed';
+import { UndoEnds } from './prose-undo';
 import { ElementChip } from './writing-workspace-element-chip';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
 import { countWords, markdownToPlainText } from './writing-word-count';
@@ -258,6 +259,7 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
         // ow:// links get converted to chips post-parse so the link mark
         // only carries genuine outbound URLs.
       }) as any,
+      UndoEnds as any,
       // Search/find-replace plugin — exposed through editorHandle.search.
       Extension.create({
         name: 'atlasSearch',
