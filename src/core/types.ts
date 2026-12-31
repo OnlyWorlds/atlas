@@ -493,6 +493,8 @@ export interface SyncResult {
    * rounds.
    */
   pulled_ids?: string[];
+  /** Pages laid together this round where somebody else and this copy changed the same paragraph: both texts are on them. */
+  both_texts_ids?: string[];
   /**
    * Set when the round was aborted by an authentication failure (HTTP 401/403).
    * Distinct from per-element `failures` because auth-failed pushes/pulls bail

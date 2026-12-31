@@ -71,6 +71,8 @@ const STRIP_ALWAYS = new Set([
   // Sync's note that the SOURCE copy had no record of what its world held (conv. 192): about a
   // stamp the import strips anyway, so never carried.
   'atlas_baseline_unknown',
+  // What the SOURCE world had of a page's text at such a stamp.
+  'atlas_page_base',
 ]);
 
 /** keel's hidden mark, kept on import (folder spec §4.8; `src/core/hidden-mark.ts`). */

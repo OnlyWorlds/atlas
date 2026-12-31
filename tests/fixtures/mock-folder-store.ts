@@ -28,7 +28,8 @@ import type {
 } from '../../src/core/types';
 import type { ChartConfig } from '../../src/visualization/timeline/types';
 import { EMPTY_STYLES, type WorldStyles } from '../../src/core/world-styles';
-import { stampedBody, editStamp, dropLastWriter, editedSince, type StampOpts } from '../../src/store/sync-stamp';
+import { stampedBody, editedBody, editedSince, isStill, laidBody, type LaidStory, type StampOpts } from '../../src/store/sync-stamp';
+import { PAGE_BASE, sending, standsOn, storyOf } from '../../src/core/page-base';
 import { scrubReferrers } from '../../src/store/scrub-links';
 import { CorruptFileError } from '../../src/store/fs-utils';
 import { withoutSeatSecret } from '../../src/core/seat';
@@ -204,14 +205,7 @@ export class MockFolderStore implements FolderStore {
       // refs (fakes encode the real store's isolation, convention #20).
       const patch = mutate(structuredClone(existing));
       if (patch === null || Object.keys(patch).length === 0) return structuredClone(existing);
-      const next: Element = dropLastWriter({
-        ...existing,
-        ...patch,
-        id: existing.id,
-        type: existing.type,
-        local_updated_at: editStamp(this.clock(), patch.server_updated_at ?? existing.server_updated_at),
-        server_updated_at: patch.server_updated_at ?? existing.server_updated_at,
-      });
+      const next = editedBody(existing, patch, this.clock());
       this.elements.set(id, next);
       return { ...next };
     });
@@ -227,15 +221,7 @@ export class MockFolderStore implements FolderStore {
       // write) so an UNSERIALIZED read-merge-write race manifests in vitest —
       // fakes encode real-world failure modes (convention #20).
       await Promise.resolve();
-      const next: Element = dropLastWriter({
-        ...existing,
-        ...patch,
-        id: existing.id,
-        type: existing.type,
-        local_updated_at: editStamp(this.clock(), patch.server_updated_at ?? existing.server_updated_at),
-        // Preserve server_updated_at unless patch explicitly sets it.
-        server_updated_at: patch.server_updated_at ?? existing.server_updated_at,
-      });
+      const next = editedBody(existing, patch, this.clock());
       this.elements.set(id, next);
       return { ...next };
     });
@@ -624,7 +610,7 @@ export class MockFolderStore implements FolderStore {
   async clearServerBaseline(id: string): Promise<void> {
     const existing = this.elements.get(id);
     if (!existing) return;
-    const { server_updated_at: _drop, [BASELINE_UNKNOWN]: _mark, ...rest } = existing as Element & Record<string, unknown>;
+    const { server_updated_at: _drop, [BASELINE_UNKNOWN]: _mark, [PAGE_BASE]: _base, ...rest } = existing as Element & Record<string, unknown>;
     this.elements.set(id, rest as Element);
   }
 
@@ -661,13 +647,13 @@ export class MockFolderStore implements FolderStore {
 
   async applyServerRecordIfUnchanged(
     type: ElementType, record: Record<string, unknown>, server_updated_at: string,
-    expectedLocalUpdatedAt: string | null,
+    expectedLocalUpdatedAt: string | null, expectedStory?: string,
   ): Promise<boolean> {
     const id = record.id as string;
     if (!id) throw new Error('applyServerRecord: record missing id');
     return this.writeChain.run(id, async () => {
       const current = await this.getElement(id);
-      if ((current?.local_updated_at ?? null) !== expectedLocalUpdatedAt) return false;
+      if (!isStill(current, expectedLocalUpdatedAt, expectedStory)) return false;
       await this.applyServerRecordUnchained(type, record, server_updated_at);
       return true;
     });
@@ -696,7 +682,7 @@ export class MockFolderStore implements FolderStore {
       for (const field of ATLAS_LOCAL_ONLY_FIELDS) {
         if (opts.dropLocal?.includes(field)) continue;
         if (field === HIDDEN_SHOWN_ONLINE) continue; // the record is keel's word on the mark (conv. 170, F3)
-        if (field === BASELINE_UNKNOWN) continue; // parity with FsFolderStore (conv. 192)
+        if (field === BASELINE_UNKNOWN || field === PAGE_BASE) continue; // parity with FsFolderStore (conv. 192)
         if (stub && KNOWN_OF_DROPS_LOCAL.includes(field)) continue; // a mirror of a field the stub leaves unset (gate G6)
         const value = (existing as Record<string, unknown>)[field];
         if (value !== undefined) preserved[field] = value;
@@ -710,7 +696,7 @@ export class MockFolderStore implements FolderStore {
         if (value !== undefined) preserved[field] = value;
       }
     }
-    const elem: Element = {
+    const elem = standsOn({
       ...record,
       ...preserved,
       id,
@@ -718,9 +704,27 @@ export class MockFolderStore implements FolderStore {
       name: (record.name as string) ?? '',
       local_updated_at: server_updated_at,
       server_updated_at,
-    };
+    } as Element, stub ? undefined : storyOf(record));
     this.elements.set(id, elem);
     return { ...elem };
+  }
+
+  async layStory(id: string, from: { local_updated_at: string | null; story: string }, laid: LaidStory): Promise<Element | null> {
+    return this.writeChain.run(id, async () => {
+      const current = this.elements.get(id);
+      if (!current || !isStill(current, from.local_updated_at, from.story)) return null;
+      const next = laidBody(current, laid, this.clock());
+      this.elements.set(id, next);
+      return { ...next };
+    });
+  }
+
+  async noteSent(id: string, story: string): Promise<void> {
+    return this.writeChain.run(id, async () => {
+      const current = this.elements.get(id);
+      const next = current && sending(current, story);
+      if (next) this.elements.set(id, next);
+    });
   }
 
   // ---- Test introspection helpers ----

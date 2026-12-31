@@ -52,7 +52,10 @@ import { BASELINE_UNKNOWN, hasNoBaseline, isBaselineUnknown, readableBaseline } 
 import { copyDiff, narratorMayBeFilled, theirsOf } from './same-copy';
 import { numberFieldsFor } from '../editor/field-schema';
 import { KIND_WAITS_MESSAGE, KindFaultError, kindFailure, kindFaultOf } from './kind-fault';
-import { changeSeqOf, isMoved, patchOver, preconditionCurrent, SENDS_PER_ROUND } from './change-seq';
+import { begunFrom, heldStory, PAGE_BASE, pageBaseOf, storyOf, sumOf } from '../core/page-base';
+import { mergeWhole, sentLanded } from '../core/page-merge';
+import { isPageNarrative } from '../core/sharing';
+import { changeSeqOf, isMoved, patchOver, preconditionCurrent, SENDS_PER_ROUND, type ServedElement } from './change-seq';
 import type {
   Conflict,
   Element,
@@ -722,8 +725,9 @@ export class SyncEngine {
 
   /** An element's body as sent: sync stamps off, links to kept or left elements left out (keel keeps them). */
   private outgoing(elem: Element): Record<string, unknown> {
-    // The mark of a copy with no record of what OnlyWorlds held is sync's own note (conv. 192): never sent.
-    const { [BASELINE_UNKNOWN]: _mark, ...body } = stripSyncFields(elem);
+    // The mark of a copy with no record of what OnlyWorlds held is sync's own note (conv. 192), and so is a page's
+    // text as OnlyWorlds had it: never sent.
+    const { [BASELINE_UNKNOWN]: _mark, [PAGE_BASE]: _base, ...body } = stripSyncFields(elem);
     // A number held as "" (an outside writer's empty) is unset: keel refuses `int("")` and takes null,
     // so it goes as null, and Keep this copy's "empties" stays true for a number too.
     for (const f of numberFieldsFor(elem.type)) if (body[f] === '') body[f] = null;
@@ -748,6 +752,79 @@ export class SyncEngine {
 
   /** Elements that kept changing on OnlyWorlds while this round sent them: unsent, no conflict and no failure. */
   private roundMoving: string[] = [];
+
+  /** Pages laid together where both had changed one paragraph, until a round that ran to its end says them. */
+  private roundBoth: string[] = [];
+  /** A pull laid a page together: it goes up by a push of its own. */
+  private laidByPull = false;
+
+  private bothSaid(): Pick<SyncResult, 'both_texts_ids'> {
+    const ids = [...new Set(this.roundBoth)];
+    this.roundBoth = [];
+    return ids.length > 0 ? { both_texts_ids: ids } : {};
+  }
+
+  private sendLaid(): void {
+    if (this.laidByPull && !this.stopped) this.requestPush();
+    this.laidByPull = false;
+  }
+
+  /**
+   * A page changed here and on OnlyWorlds since the text both began from (DESIGN_SHARING.md #74): the two texts laid
+   * together (`mergeWhole`), written here over OnlyWorlds' copy as the baseline, and given back to be sent. `landed`:
+   * nothing of this copy was left to send. `moving`: the file changed under each try. Null: it isn't known what both began
+   * from, something else differs too, or a proposal or a copy with no record waits: the policy decides, as for anything.
+   * `refused`: the last send was, so what is noted as sent did not land.
+   */
+  private async layPage(read: Element, remote: ServedElement, refused = false): Promise<Element | 'landed' | 'moving' | null> {
+    if (this.readOnly || !isPageNarrative(read) || isKnownOf(remote) || isHiddenMark(read) !== isHiddenMark(remote)) return null;
+    const theirs = storyOf(remote);
+    let local: Element | null = read;
+    let rowStands: boolean | null = null;
+    for (let tries = 0; tries < SENDS_PER_ROUND; tries++, local = await this.folder.getElement(read.id)) {
+      if (!local) return 'moving';
+      const begun = begunFrom(local);
+      if (begun === null || stampOrder(local.local_updated_at, local.server_updated_at) === null || stampOrder(remote.updated_at, local.server_updated_at) === null) return null;
+      const body = withKeptLinks(local.type, stripServerOnlyFields(remote), local, this.roundLinkHeld);
+      if (copyDiff(local, body, local.type).some(field => field !== 'story')) return null;
+      if (rowStands === null) {
+        const state = await this.folder.readSyncState();
+        const row = (state.conflicts ?? []).find(c => c.element_id === read.id);
+        if (row?.proposal || row?.no_baseline || this.proposedNow(state.proposed).some(p => p.element_id === read.id)) return null;
+        rowStands = !!row;
+      }
+      const sent = pageBaseOf(local)?.sent;
+      const landed = sent === undefined || refused ? 'no' : sentLanded(begun, sent, theirs);
+      // Not sure whether mine is in theirs: a paragraph could stand twice, so it asks where asking is the policy.
+      if ((landed === 'unsure' || landed === 'likely') && this.policy === 'pause-and-review') return null;
+      const mine = storyOf(local);
+      const { text, both } = mergeWhole(landed === 'yes' || landed === 'likely' ? sent! : begun, theirs, mine);
+      const from = { local_updated_at: local.local_updated_at ?? null, story: mine };
+      const seal = remote[LEFT_OUT_SEAL];
+      // First, so no refused write leaves a row beside a page that needs none: a round that finds it unlaid asks again.
+      if (rowStands) await this.folder.updateSyncState(s => ({ conflicts: s.conflicts.filter(c => c.element_id !== read.id) }));
+      rowStands = false;
+      let out: Element | 'landed' | null;
+      if (sumOf(text) === sumOf(theirs)) {
+        out = await this.folder.applyServerRecordIfUnchanged(local.type, body, remote.updated_at, from.local_updated_at, mine) ? 'landed' : null;
+      } else {
+        out = await this.folder.layStory(local.id, from, { story: text, theirs, at: remote.updated_at, ...(typeof seal === 'string' && seal ? { seal } : {}) });
+      }
+      if (!out) continue;
+      if (both && out !== 'landed') this.roundBoth.push(read.id);
+      console.info('[atlas:sync] a page both changed: the two texts are laid together', { id: read.id, both, landed: out === 'landed' });
+      return out;
+    }
+    return 'moving';
+  }
+
+  /** The same on a pull: true when it was laid (or landed, or waits for the next round), `held` when its file is. */
+  private async layPulled(failures: PerElementFailure[], local: Element, remote: ServedElement): Promise<boolean | 'held'> {
+    let laid: Awaited<ReturnType<SyncEngine['layPage']>> = null;
+    if (!await this.pullWrite(failures, local.id, local.type, async () => { laid = await this.layPage(local, remote); })) return 'held';
+    if (laid !== null && laid !== 'landed') this.laidByPull = true;
+    return laid !== null;
+  }
 
   /** Ids keel refused to hide for this key this session (conv. 173): never asked again until the role moves. */
   private hideRefused = new Set<string>();
@@ -1273,7 +1350,7 @@ export class SyncEngine {
           ? (ifMatch ? await this.client.updateElement(local.type, id, body, ifMatch) : await this.client.updateElement(local.type, id, body))
           : await this.client.createElement(local.type, body);
         await this.folder.stampServerUpdatedAt(id, local.type, response.updated_at, local.local_updated_at ?? '',
-          keptFrom(response, !local.server_updated_at));
+          keptFrom(response, !local.server_updated_at), { story: heldStory(local, response) });
         console.info(`[atlas:sync] resolveConflict overwrite-mine: stamped baseline ${response.updated_at}`);
       } catch (err) {
         // M6: it changed on OnlyWorlds while the review was open. Nothing was written; the row takes
@@ -1490,7 +1567,7 @@ export class SyncEngine {
     }
     if (fields.length === 0) {
       await this.folder.stampServerUpdatedAt(local.id, local.type, remote.updated_at, local.local_updated_at ?? '',
-        { ...keptOnCreate(remote), ...stampWordOf(remote), ...sealAdoptedFrom(remote) }, { asServed: true });
+        { ...keptOnCreate(remote), ...stampWordOf(remote), ...sealAdoptedFrom(remote) }, { asServed: true, story: heldStory(local, remote) });
       console.info(`[atlas:sync] ${door}: ${local.type}/${local.id} has no baseline and holds what OnlyWorlds holds; keel's stamp adopted`);
       return { kind: 'adopted' };
     }
@@ -1531,7 +1608,7 @@ export class SyncEngine {
     const fields = await this.copyFields(local, remoteBody);
     if (fields.length === 0) {
       await this.folder.stampServerUpdatedAt(id, local.type, current.updated_at, local.local_updated_at ?? '',
-        { ...keptOnCreate(current), ...stampWordOf(current), ...sealAdoptedFrom(current) }, { asServed: true });
+        { ...keptOnCreate(current), ...stampWordOf(current), ...sealAdoptedFrom(current) }, { asServed: true, story: heldStory(local, current) });
       await this.folder.updateSyncState(s => ({ conflicts: s.conflicts.filter(c => c.element_id !== id) }));
       return true;
     }
@@ -2331,6 +2408,7 @@ export class SyncEngine {
       meta_pushed: meta.meta_pushed.length ? meta.meta_pushed : undefined,
       meta_pulled: meta.meta_pulled.length ? meta.meta_pulled : undefined,
       ...keptFields(pushResult),
+      ...(pushResult.transient_blocked || pushResult.auth_blocked ? {} : this.bothSaid()),
     };
     if (!result.auth_blocked) this.armBusyRetry(result.failures, !!result.transient_blocked);
     if (!result.auth_blocked && !result.transient_blocked) this.armMovingRetry();
@@ -2385,8 +2463,10 @@ export class SyncEngine {
       meta_pushed: meta.meta_pushed.length ? meta.meta_pushed : undefined,
       meta_pulled: meta.meta_pulled.length ? meta.meta_pulled : undefined,
       ...keptFields(pullResult),
+      ...(pullResult.auth_blocked ? {} : this.bothSaid()),
     };
     this.onSyncResult('pull', result);
+    this.sendLaid();
     return result;
   }
 
@@ -2481,6 +2561,7 @@ export class SyncEngine {
       meta_pushed: meta.meta_pushed.length ? meta.meta_pushed : undefined,
       meta_pulled: meta.meta_pulled.length ? meta.meta_pulled : undefined,
       ...keptFields(pushResult, pullResult),
+      ...(pullResult.auth_blocked ? {} : this.bothSaid()),
     };
     // A raise in this round's pull gave back what its push had kept: those
     // edits no longer stay here.
@@ -2497,6 +2578,7 @@ export class SyncEngine {
     }
     if (!result.auth_blocked) { this.armBusyRetry(result.failures); this.armMovingRetry(); }
     this.onSyncResult('sync', result);
+    this.sendLaid();
     return result;
   }
 
@@ -2773,7 +2855,7 @@ export class SyncEngine {
             continue;
           }
           if (await this.localStep(failures, sentId, items[i].type, 'create', 'note',
-            () => this.folder.stampServerUpdatedAt(sentId, items[i].type, echo, sentStamps.get(sentId)))) {
+            () => this.folder.stampServerUpdatedAt(sentId, items[i].type, echo, sentStamps.get(sentId), undefined, { story: storyOf(items[i].element) }))) {
             stamped++;
             heldInARow = 0;
           } else if (isFileHeldOrReadOnly({ name: failures[failures.length - 1]?.error_name })) {
@@ -3092,7 +3174,7 @@ export class SyncEngine {
           if (!remote) throw new Error('created element missing on read-back');
           // The read-back answered: what fails now is the note here, said as such.
           if (await this.localStep(failures, id, it.type, 'create', 'note',
-            () => this.folder.stampServerUpdatedAt(id, it.type, remote.updated_at, sentStamps.get(id), keptFrom(remote, true)))) stamped++;
+            () => this.folder.stampServerUpdatedAt(id, it.type, remote.updated_at, sentStamps.get(id), keptFrom(remote, true), { story: heldStory(it.element, remote) }))) stamped++;
         } catch (err) {
           if (err instanceof CorruptFileError) throw err;
           failures.push(failureOf(id, it.type, 'create', err, 'created but baseline backfill failed: '));
@@ -3119,7 +3201,7 @@ export class SyncEngine {
         const remote = remoteById.get(id);
         if (remote) {
           if (await this.localStep(failures, id, type, 'create', 'note',
-            () => this.folder.stampServerUpdatedAt(id, type, remote.updated_at, sentStamps.get(id), keptFrom(remote, true)))) {
+            () => this.folder.stampServerUpdatedAt(id, type, remote.updated_at, sentStamps.get(id), keptFrom(remote, true), { story: heldStory(it.element, remote) }))) {
             stamped++;
           }
         } else {
@@ -3455,20 +3537,21 @@ export class SyncEngine {
           // keel marks a seat's new element proposed on a reviewed world (conv. 168): the copy keeps it.
           // OnlyWorlds has it now: a refusal to note that here is said as such (the next round's 409 adopts it).
           if (!await this.localStep(failures, current.id, current.type, 'create', 'note',
-            () => this.folder.stampServerUpdatedAt(current.id, current.type, response.updated_at, current.local_updated_at ?? '', keptFrom(response, true)))) continue;
+            () => this.folder.stampServerUpdatedAt(current.id, current.type, response.updated_at, current.local_updated_at ?? '', keptFrom(response, true), { story: heldStory(current, response) }))) continue;
           creates++;
         } else {
           // UPDATE path: re-fetch element from folder in case an in-loop
           // id-swap rewrote one of its reference fields (e.g., a Character
           // whose location_id was rewritten after the Location's CREATE swap).
           // The original `elem` snapshot would still carry the stale old id.
-          const current = await this.folder.getElement(elem.id);
-          if (!current) {
+          const listed = await this.folder.getElement(elem.id);
+          if (!listed) {
             // Could happen if elem was silently removed by an id-swap (unlikely
             // for an UPDATE path since UPDATE implies server_updated_at present,
             // but defensive).
             continue;
           }
+          let current: Element = listed;
           // conv. 200, read as it is now (an outside write can land after the round's list), before keel is
           // read, a conflict is noted or a hide is sent: nothing of an unsent edit moves.
           const lateFault = kindFaultOf(current.type, current);
@@ -3502,9 +3585,11 @@ export class SyncEngine {
           // catches it); a null remote with a non-null local baseline means
           // the server lost this element — route to server_deletes for review.
           let remote = await this.client.getElement(current.type, current.id);
-          const baseline = current.server_updated_at!;
+          let baseline = current.server_updated_at!;
           /** This edit's conflict, once met: a later refusal brings it up to date, never a second one. */
           let conflict: Conflict | null = null;
+
+          const dropConflict = (): void => { if (conflict) conflicts.splice(conflicts.indexOf(conflict), 1); conflict = null; };
 
           // Every PATCH names the copy just read (`patchOver`). Refused (412), the element moved after the read:
           // both changed, with the copy the refusal brought, and the policy decides again.
@@ -3534,7 +3619,15 @@ export class SyncEngine {
             const moveOrder = stampOrder(remote.updated_at, baseline);
             const serverMoved = sends > 1 || moveOrder === null || moveOrder === 1;
 
-            if (serverMoved) {
+            // A page both changed: the two texts are laid together here, and go up over the copy just read.
+            const laid: Element | 'landed' | 'moving' | null = serverMoved ? await this.layPage(current, remote, sends > 1) : null;
+            if (laid === 'landed') { dropConflict(); break; }
+            if (laid === 'moving') { dropConflict(); this.roundMoving.push(current.id); break; }
+            if (laid) {
+              dropConflict();
+              current = laid;
+              baseline = laid.server_updated_at!;
+            } else if (serverMoved) {
               const now: Conflict = {
                 element_id: current.id,
                 type: current.type,
@@ -3567,17 +3660,29 @@ export class SyncEngine {
             }
             const body = this.outgoing(current);
             sentStamp = current.local_updated_at;
+            if (pageBaseOf(current)?.story !== undefined) await this.folder.noteSent(current.id, storyOf(current));
             const sent = await patchOver(this.client, current.type, current.id, body, remote);
             if ('moved' in sent) {
               if (sends < SENDS_PER_ROUND) { remote = sent.moved; continue; }
               // It moved every time. Nothing was replaced, so nothing is said: the edit stays unsent and a
               // round of its own comes for it.
-              if (conflict) conflicts.splice(conflicts.indexOf(conflict), 1);
+              dropConflict();
+              if (this.policy === 'pause-and-review') {
+                // Under review only a page laid together is sent more than once: from here it asks.
+                const now: Conflict = {
+                  element_id: current.id, type: current.type, detected_at: nowIso(),
+                  local_updated_at: current.local_updated_at, server_updated_at: (sent.moved ?? remote).updated_at, fields: ['story'],
+                };
+                conflicts.push(now);
+                this.onConflict(now);
+                break;
+              }
               this.roundMoving.push(current.id);
               console.info('[atlas:sync] push: it kept changing on OnlyWorlds — left for the next round', { id: current.id });
               break;
             }
             const response = sent.landed;
+            const went = current;
             // The body sent carried `current.local_updated_at`; an edit that
             // landed while this request was in flight keeps the element dirty
             // (it used to be stamped clean and never uploaded).
@@ -3585,7 +3690,7 @@ export class SyncEngine {
             // and a mark taken out here comes back with it, since keel keeps hiding it (conv. 173).
             // OnlyWorlds has the edit: a refusal to note it here stays dirty, and the next round sends it again.
             if (await this.localStep(failures, current.id, current.type, 'update', 'note_edit',
-              () => this.folder.stampServerUpdatedAt(current.id, current.type, response.updated_at, current.local_updated_at ?? '', stampKeptOf(response)))) updates++;
+              () => this.folder.stampServerUpdatedAt(went.id, went.type, response.updated_at, went.local_updated_at ?? '', stampKeptOf(response), { story: heldStory(went, response) }))) updates++;
             break;
           }
         }
@@ -4508,6 +4613,9 @@ export class SyncEngine {
                 settledIds.add(op.id);
               }
               if (adopt !== 'no') continue;
+              const laid = await this.layPulled(failures, local, op.element);
+              if (laid === 'held') { heldStop = true; continue; }
+              if (laid) { updates++; pulledIds.push(op.id); continue; }
               conflicts.push({
                 element_id: op.id,
                 type: op.type,
@@ -4840,6 +4948,9 @@ export class SyncEngine {
           if (typeof adopt === 'object') { conflicts.push(adopt.conflict); continue; }
           if (adopt === 'adopted') settledIds.add(remote.id);
           if (adopt !== 'no') continue;
+          const laid = await this.layPulled(failures, local, remote);
+          if (laid === 'held') continue;
+          if (laid) { updates++; pulledIds.push(remote.id); continue; }
           // Both sides changed since last sync → conflict.
           conflicts.push({
             element_id: remote.id,

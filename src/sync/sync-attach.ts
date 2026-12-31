@@ -27,7 +27,9 @@ import { askAboutPin, pinQuestionOut } from './pin-ask';
 import { toastManager, type ToastAction } from '../ui/toast-manager';
 import type { FolderStore } from '../store/folder-store';
 import type { Element, KeyRefusal, WorldRegistryEntry, SyncEngineState } from '../core/types';
-import { navigate, settingsHash } from '../core/router';
+import { navigate, settingsHash, shareHash } from '../core/router';
+import { inText } from '../core/bidi';
+import { nameOrUnnamed } from '../core/type-words';
 import { failureToastOnce, classifyFailure } from './sync-failure-copy';
 import { noteRoundIssues } from './sync-issues';
 import { buildFailureDetails, type FixId } from '../core/problems';
@@ -1344,6 +1346,7 @@ function emitConflictToasts(
     }));
   }
 
+  if (result.both_texts_ids && from.current) sayBothTexts(result.both_texts_ids, from.worldId);
 
   // A proposal the keeper did not take is no overwrite under any policy: it
   // waits in the review, which says why (conv. 163). Nor is a copy with no record
@@ -1410,6 +1413,26 @@ export function heldCopyLine(n: number): string {
   return n === 1
     ? 'One element waits for you to choose: this copy has no record of what OnlyWorlds held, so Atlas cannot tell which is newer. Nothing was sent.'
     : `${n} elements wait for you to choose: these copies have no record of what OnlyWorlds held, so Atlas cannot tell which is newer. Nothing was sent.`;
+}
+
+/** A page somebody else changed in the same paragraph as this copy: both texts are on it, said once with the way there. */
+export function bothTextsLine(name: string | null, n = 1): string {
+  return name !== null ? `Somebody else changed ${inText(name)} too. Both texts are on the page.`
+    : `Somebody else changed ${n} pages too. Both texts are on each of them.`;
+}
+
+function sayBothTexts(ids: readonly string[], worldId: string | null): void {
+  const one = ids.length === 1 ? getState().data.elements.find(e => e.id === ids[0]) : undefined;
+  toastManager.show(bothTextsLine(one ? nameOrUnnamed(one, { word: 'page' }) : ids.length === 1 ? 'a page' : null, ids.length), 'info', 12000, {
+    dedupeKey: 'both-texts',
+    actions: [{
+      label: ids.length === 1 ? 'Open the page' : 'Open the pages',
+      run: () => {
+        if (!worldId || getState().active?.worldId !== worldId) { toastManager.info('Another world is open now. Switch back to see the page.'); return; }
+        navigate(shareHash(worldId, ids.length === 1 ? ids[0] : undefined));
+      },
+    }],
+  });
 }
 
 /** One such toast on screen at a time: a later round's count is said in it, in place. */

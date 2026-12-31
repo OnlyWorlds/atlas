@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.166.0',
+    date: '2026-12-31',
+    theme: 'Two saves, one page',
+    entries: [
+      {
+        id: 'two-saves-one-page',
+        title: 'A page two people saved before a sync has both texts',
+        body: 'When you and somebody else both changed the text of a page, Atlas used to ask which copy to keep. Now it lays the two texts together. Where you both changed the same paragraph, heading or point, both are kept, theirs first, and a line says so and opens the page. Atlas still asks when something besides the text differs, such as the name, or when it does not know which text you both began from.',
+        tags: ['sharing', 'sync'],
+      },
+    ],
+  },
+  {
     version: '1.164.1',
     date: '2026-12-31',
     theme: 'Two people, one moment',
