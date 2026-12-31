@@ -134,6 +134,12 @@ interface OpenHeading {
   after: string[];
 }
 
+/**
+ * A text that was left and could not be written, by its page: it is open again, as it was typed, when somebody comes
+ * back to the page, whatever else was open meanwhile. For as long as Atlas is.
+ */
+const unwritten = new Map<string, { at: OpenText; markdown: string; json: JSONContent }>();
+
 /** After so long an open text asks again, where a word was being composed or a menu was open. */
 const BUSY_MS = 400;
 
@@ -476,6 +482,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   async function writeHeading(at: OpenHeading, made: Pick<HeadingBlock, 'kind' | 'text' | 'level'>): Promise<boolean> {
     const words = wordsOf({ id: '', ...made });
     let both = false;
+    const stood = at.stands;
     const saved = await editBlocks(at.pageId, blocks => {
       const i = blocks.findIndex(b => b.id === at.blockId);
       const now = wordsOf(blocks[i]);
@@ -490,9 +497,11 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
         if (open === at && editingBlockId === was) editingBlockId = at.blockId;
       }
       // Until it has landed, either may be what the file says.
-      at.stands.push(words);
+      at.stands = [...at.stands, words];
       return blocks;
     });
+    // Not written: the next one writes it, and either may be what the file says.
+    if (!saved && at.stands !== stood) at.stands = [words, ...stood];
     if (saved) at.stands = at.stands.slice(Math.max(0, at.stands.indexOf(words)));
     if (saved && both) sayBoth(at.pageId);
     return saved;
@@ -581,15 +590,15 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     if (both) sayBoth(at.pageId);
   }
 
-  /** Save what is typed in the open text. */
-  async function flushProseSave(last: '' | 'leaving' | 'closing' = ''): Promise<void> {
+  /** Save what is typed in the open text; false where it could not be written. */
+  async function flushProseSave(last: '' | 'leaving' | 'closing' = ''): Promise<boolean> {
     if (pendingProseTimer !== null) {
       window.clearTimeout(pendingProseTimer);
       pendingProseTimer = null;
     }
     const snap = pendingProseSnap;
     pendingProseSnap = null;
-    if (snap && text) await saveText(text, snap, last);
+    return snap && text ? saveText(text, snap, last) : true;
   }
 
   /** What the open text says and no save has put in the page yet, made the pending snapshot; false when there is nothing. */
@@ -606,7 +615,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    * into the block stack. Returns the save promise, or null when no heading
    * edit is open or it says what it said. No teardown — callers decide.
    */
-  function captureHeadingEdit(): Promise<unknown> | null {
+  function captureHeadingEdit(): Promise<boolean> | null {
     const at = open;
     const headingInput = blocksHost?.querySelector<HTMLInputElement>('.atlas-share-heading-input');
     if (!at || !headingInput) return null;
@@ -615,16 +624,35 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     return writeHeading(at, made);
   }
 
-  /** Commit whatever's open (prose flush / heading input), then close the editor. */
-  async function commitOpenEdit(): Promise<void> {
-    if (!editingBlockId) return;
-    await captureHeadingEdit();
+  /** The commit that is on its way. */
+  let committing: Promise<boolean> | null = null;
+
+  /**
+   * Commit whatever's open (prose flush / heading input), then close the editor. One that could not be written stays
+   * open with what was typed in it, and false is given back: whoever asked goes no further.
+   */
+  function commitOpenEdit(): Promise<boolean> {
+    if (!editingBlockId) return Promise.resolve(true);
+    committing ??= commitOpen().finally(() => { committing = null; });
+    return committing;
+  }
+
+  async function commitOpen(): Promise<boolean> {
+    if (await captureHeadingEdit() === false) return false;
+    const at = text;
+    let closed = false;
     // The freshest content, even if no transaction fired since the last
-    // debounce reset; a block nobody typed in is not written.
-    if (captureProse()) await flushProseSave('closing');
+    // debounce reset, and what is typed while it is written; a block nobody typed in is not written.
+    while (text === at && captureProse()) {
+      if (!await flushProseSave('closing')) return false;
+      closed = true;
+    }
+    // Another page was chosen meanwhile, and that closed it.
+    if (text !== at) return true;
     // A card's line they put in it is a card again once it is closed.
-    else if (text?.lines.length && proseMount) await saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, 'closing');
+    if (!closed && text?.lines.length && proseMount && !await saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, 'closing')) return false;
     teardownEditSession();
+    return true;
   }
 
   function teardownEditSession(): void {
@@ -652,11 +680,31 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    */
   function flushAndTeardown(pageId: string | null): void {
     if (pageId && pageId !== 'list') {
-      if (captureProse()) void flushProseSave('closing');
-      else if (text?.lines.length && proseMount) void saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, 'closing');
-      else void captureHeadingEdit(); // null when no heading edit is open
+      if (text && proseMount && (captureProse() || text.lines.length)) {
+        const left = { at: text, markdown: proseMount.getMarkdown(), json: proseMount.getJson() };
+        void saveText(text, left, 'closing').then(saved => {
+          if (saved) return;
+          unwritten.set(pageId, left);
+          // Somebody who came back before this was known finds it now.
+          if (mountedView === pageId && !disposed && !editingBlockId) openUnwritten(pageId);
+        });
+      } else void captureHeadingEdit(); // null when no heading edit is open
     }
     teardownEditSession();
+  }
+
+  /** Open again what was left on this page and could not be written; where its block is gone meanwhile, it is written. */
+  function openUnwritten(pageId: string): void {
+    const left = unwritten.get(pageId);
+    const page = elOf(pageId);
+    if (!left || !page || previewMode || viewOnly) return;
+    if (blocksHere(page).some(b => b.id === left.at.blockId && b.kind === 'prose')) {
+      editingBlockId = left.at.blockId;
+      renderBlocks(pageId);
+      return;
+    }
+    unwritten.delete(pageId);
+    void saveText(left.at, left, 'closing').then(saved => { if (!saved) unwritten.set(pageId, left); });
   }
 
   const onPageHide = (): Promise<unknown> | undefined => {
@@ -676,7 +724,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
 
   async function addBlock(pageId: string, kind: 'heading' | 'prose'): Promise<void> {
     bothAt = null;
-    await commitOpenEdit();
+    if (!await commitOpenEdit()) return;
     const page = elOf(pageId);
     if (!page) return;
     const block: PageBlock = kind === 'heading'
@@ -691,7 +739,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   /** "+ element card": pick the element first, then add + open for configuring. */
   async function addElementCard(pageId: string): Promise<void> {
     bothAt = null;
-    await commitOpenEdit();
+    if (!await commitOpenEdit()) return;
     // A page can't card itself — exclude it from the pick.
     const picked = await pickElement({ title: 'Add an element', excludeIds: [pageId] });
     if (!picked) return;
@@ -715,7 +763,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    */
   async function addCircleBlock(pageId: string): Promise<void> {
     bothAt = null;
-    await commitOpenEdit();
+    if (!await commitOpenEdit()) return;
     const picked = await pickElement({
       restrictToType: 'collective',
       title: 'Whose knowledge? (a circle)',
@@ -735,7 +783,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    */
   async function addMapBlock(pageId: string): Promise<void> {
     bothAt = null;
-    await commitOpenEdit();
+    if (!await commitOpenEdit()) return;
     const picked = await pickElement({ restrictToType: 'map', title: 'Which map?' });
     if (!picked) return;
     const page = elOf(pageId);
@@ -759,7 +807,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   /** "+ collection": pick the first member, then add + open for growing. */
   async function addCollectionBlock(pageId: string): Promise<void> {
     bothAt = null;
-    await commitOpenEdit();
+    if (!await commitOpenEdit()) return;
     const picked = await pickElement({ title: 'Start a collection with…', excludeIds: [pageId] });
     if (!picked) return;
     const page = elOf(pageId);
@@ -773,7 +821,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   /** "+ chart": add a saved chart as a block (pick which one in the editor). */
   async function addChartBlock(pageId: string): Promise<void> {
     bothAt = null;
-    await commitOpenEdit();
+    if (!await commitOpenEdit()) return;
     if (pageCharts.length === 0) {
       toasts.show('Save a chart in the Charts room first, then add it here.', 'info');
       return;
@@ -788,7 +836,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
 
   async function moveBlock(pageId: string, blockId: string, dir: -1 | 1): Promise<void> {
     bothAt = null;
-    await commitOpenEdit();
+    if (!await commitOpenEdit()) return;
     await editBlocks(pageId, blocks => {
       const i = blocks.findIndex(b => b.id === blockId);
       const j = i + dir;
@@ -801,7 +849,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
 
   async function deleteBlock(pageId: string, blockId: string): Promise<void> {
     bothAt = null;
-    await commitOpenEdit();
+    if (!await commitOpenEdit()) return;
     const page = elOf(pageId);
     if (!page) return;
     const block = blocksHere(page).find(b => b.id === blockId);
@@ -935,6 +983,16 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       const page = elOf(pageId);
       const now = page && blocksHere(page).find((b): b is ProseBlock => b.id === block.id && b.kind === 'prose');
       if (page && now) text = openText(page, blocksHere(page), block.id);
+      const left = unwritten.get(pageId);
+      if (left && left.at.blockId === block.id) {
+        // Left here and not written: as it was typed, made from the page it was made from.
+        unwritten.delete(pageId);
+        text = left.at;
+        showProse({ ...block, markdown: left.markdown, richtextJson: left.json });
+        proseBaseline = null;
+        scheduleProseSave(left);
+        return;
+      }
       showProse(now ?? block);
       if (text) learnWritten(text, (now ?? block).markdown, proseMount!.getMarkdown(), proseMount!.writes);
     }).catch(err => {
@@ -956,8 +1014,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   }
 
   async function commitThenRender(pageId: string): Promise<void> {
-    await commitOpenEdit();
-    renderBlocks(pageId);
+    if (await commitOpenEdit()) renderBlocks(pageId);
   }
 
   /** Patch one card block's config (discrete clicks — no debounce needed). */
@@ -1493,7 +1550,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     focus: 'none' | 'editor' | ((editor: HTMLElement) => HTMLElement | null | undefined),
   ): Promise<void> {
     bothAt = null;
-    await commitOpenEdit();
+    if (!await commitOpenEdit()) return;
     const page = elOf(pageId);
     const block = page ? blocksHere(page).find(b => b.id === blockId) : undefined;
     if (!block) { renderBlocks(pageId); return; } // gone meanwhile: nothing to open
@@ -1779,7 +1836,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   async function publishPage(pageId: string, slug: string): Promise<void> {
     const client = sharingClientForActiveWorld();
     if (!client || viewOnly) return; // it writes the mirror back (conv. 149)
-    await commitOpenEdit();
+    if (!await commitOpenEdit()) return;
     // A just-blurred name/intent patch is still queued in the write chain
     // (blur fires on the publish click's mousedown) — let it land before
     // reading the page, or the payload ships the stale title.
@@ -1820,7 +1877,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   async function republishPage(pageId: string): Promise<void> {
     const client = sharingClientForActiveWorld();
     if (!client || viewOnly) return; // it writes the mirror back (conv. 149)
-    await commitOpenEdit();
+    if (!await commitOpenEdit()) return;
     await writeChain; // same stale-title guard as publishPage
     const page = elOf(pageId);
     const pub = page ? pagePubOf(page) : null;
@@ -2592,7 +2649,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     header.className = 'atlas-middle-header atlas-share-detail-header';
     // D1 drill-in: the clickable room-name prefix IS the back affordance.
     header.appendChild(makeDrillInPrefix('Pages', () => {
-      void commitOpenEdit().then(() => navigate(shareHash(worldId)));
+      void commitOpenEdit().then(closed => { if (closed) navigate(shareHash(worldId)); });
     }));
 
     const picon = document.createElement('span');
@@ -2638,7 +2695,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       : `<span class="material-symbols-outlined">visibility</span> <span class="atlas-share-action-word">Preview</span>`;
     previewBtn.addEventListener('click', () => {
       void (async () => {
-        await commitOpenEdit();
+        if (!await commitOpenEdit()) return;
         previewMode = !previewMode;
         buildDetail(pageId);
       })();
@@ -2654,7 +2711,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     fullPreview.innerHTML = `<span class="material-symbols-outlined">open_in_new</span> <span class="atlas-share-action-word">Full page</span>`;
     fullPreview.addEventListener('click', () => {
       void (async () => {
-        await commitOpenEdit();
+        if (!await commitOpenEdit()) return;
         await writeChain; // pending edits land before the snapshot
         const current = elOf(pageId);
         if (current) {
@@ -2673,7 +2730,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     copyPayload.innerHTML = `<span class="material-symbols-outlined">data_object</span> <span class="atlas-share-action-word">Copy JSON</span>`;
     copyPayload.addEventListener('click', () => {
       void (async () => {
-        await commitOpenEdit();
+        if (!await commitOpenEdit()) return;
         await writeChain; // pending name/intent patches land before the snapshot
         const current = elOf(pageId);
         if (!current) return;
@@ -2707,7 +2764,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     publishBtn.innerHTML = `<span class="material-symbols-outlined">public</span> <span class="atlas-share-action-word">${pubNow && !pubNow.revoked ? 'Published' : 'Publish'}</span>`;
     publishBtn.addEventListener('click', () => {
       void (async () => {
-        await commitOpenEdit();
+        if (!await commitOpenEdit()) return;
         if (previewMode) previewMode = false;
         metaExpanded = true;
         buildDetail(pageId);
@@ -2778,6 +2835,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     blocksSection.appendChild(blocksHost);
     body.appendChild(blocksSection);
     renderBlocks(pageId);
+    if (!editingBlockId) openUnwritten(pageId);
   }
 
   /**

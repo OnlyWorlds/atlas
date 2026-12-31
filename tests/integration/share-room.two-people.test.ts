@@ -384,4 +384,82 @@ describe('a page open while somebody else changes it', () => {
     expect(await story()).toBe(START.replace('The mists.', 'Theirs.\n\nMine.'));
     expect(toasts.info).toHaveBeenCalledWith(BOTH_TEXTS);
   });
+
+  describe('a text that could not be written', () => {
+    const refuse = (): (() => void) => {
+      const write = store.updateElementWith.bind(store);
+      store.updateElementWith = async () => { throw new Error('disk full'); };
+      return () => { store.updateElementWith = write; };
+    };
+    it('at Done stays open with what was typed in it, and the next Done writes it', async () => {
+      await openBlock('The mists.');
+      const again = refuse();
+      editor.type('The mists, mine.');
+      await done();
+      expect([rows()[1], editor.text, toasts.problem.mock.calls.length]).toEqual(['open', 'The mists, mine.', 1]);
+      // Nothing else is opened over it either.
+      rowOf('The end.').querySelector<HTMLElement>('.atlas-share-block-content')!.click();
+      await settle();
+      expect(rows()[1]).toBe('open');
+      again();
+      await done();
+      expect(await story()).toBe(START.replace('The mists.', 'The mists, mine.'));
+      expect(rows()[1]).toBe('The mists, mine.');
+    });
+    it('on another page being chosen is there again when one comes back, with what somebody else wrote meanwhile', async () => {
+      await openBlock('The mists.');
+      const again = refuse();
+      editor.type('The mists, mine.');
+      window.location.hash = `#/w/${WID}/share`;
+      await settle();
+      again();
+      expect(await story()).toBe(START);
+      await comesDown(START.replace('The end.', 'The very end.'));
+      window.location.hash = `#/w/${WID}/share/${pageId}`;
+      await settle();
+      expect([rows()[1], editor.text]).toEqual(['open', 'The mists, mine.']);
+      await done();
+      expect(await story()).toBe(START.replace('The mists.', 'The mists, mine.').replace('The end.', 'The very end.'));
+    });
+    it('and whose block is gone meanwhile is written when one comes back', async () => {
+      await openBlock('The mists.');
+      const again = refuse();
+      editor.type('The mists, mine.');
+      window.location.hash = `#/w/${WID}/share`;
+      await settle();
+      again();
+      await store.updateElement(pageId, { ...pageBlocksPatch([{ id: 'h', kind: 'heading', text: 'Barovia', level: 1 }], () => 'Strahd') } as Partial<Element>);
+      await list();
+      window.location.hash = `#/w/${WID}/share/${pageId}`;
+      await settle();
+      expect(await story()).toBe('# Barovia\n\nThe mists, mine.');
+    });
+    it('a heading too', async () => {
+      await openBlock('Barovia');
+      const again = refuse();
+      const input = host.querySelector<HTMLInputElement>('.atlas-share-heading-input')!;
+      input.value = 'The Valley';
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await settle();
+      expect([rows()[0], host.querySelector<HTMLInputElement>('.atlas-share-heading-input')!.value]).toEqual(['open', 'The Valley']);
+      again();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await settle();
+      expect(await story()).toBe(START.replace('Barovia', 'The Valley'));
+    });
+  });
+
+  it('letters typed while Done writes are written too', async () => {
+    await openBlock('The mists.');
+    const write = store.updateElementWith.bind(store);
+    store.updateElementWith = async (id, mutate) => { const made = await write(id, mutate); await new Promise(r => setTimeout(r, 8)); return made; };
+    editor.type('The mists, mine.');
+    host.querySelector<HTMLElement>('.is-editing .atlas-share-block-done')!.click();
+    await new Promise(r => setTimeout(r, 4));
+    editor.type('The mists, mine, late.');
+    await settle();
+    await settle();
+    expect(await story()).toBe(START.replace('The mists.', 'The mists, mine, late.'));
+    expect(rows()[1]).toBe('The mists, mine, late.');
+  });
 });
