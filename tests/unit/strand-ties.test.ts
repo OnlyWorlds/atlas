@@ -81,7 +81,7 @@ describe('what a three asks, for every filled subset', () => {
   const TABLE: Array<[string, { o?: boolean; c?: boolean; l?: boolean }, ThreeSlot | null, ThreeSlot | null]> = [
     ['the opener', { o: true }, 'character', 'opener'],
     ['a Character', { c: true }, 'opener', 'character'],
-    ['a Location', { l: true }, 'opener', 'location'],
+    ['a Location', { l: true }, 'character', 'location'],
     ['the opener and a Character', { o: true, c: true }, 'location', 'opener'],
     ['the opener and a Location', { o: true, l: true }, 'character', 'opener'],
     ['a Character and a Location', { c: true, l: true }, 'opener', 'character'],
@@ -104,6 +104,7 @@ describe('what a three asks, for every filled subset', () => {
 
   it('a skipped one is passed over; one asked for is asked out of order while it is empty', () => {
     expect(askedThree(three({ o: true }), s => s === 'character')).toBe('location');
+    expect(askedThree(three({ l: true }), s => s === 'character')).toBe('opener');
     expect(askedThree(three({ o: true }), s => s !== 'opener')).toBeNull();
     expect(askedThree(three({ o: true }), () => false, 'location')).toBe('location');
     expect(askedThree(three({ o: true, l: true }), () => false, 'location')).toBe('character');
@@ -157,7 +158,7 @@ describe('the questions', () => {
     expect(ask('opener', { character: 'C' })).toBe('Create a story, or something that happened with Mara.');
     expect(ask('location', { character: 'C' })).toBe('Create a Location for Mara.');
     expect(ask('opener', { character: null, location: 'L' })).toBe('Create a story, or something that happened at Grey Harbour.');
-    expect(ask('character', { character: null, location: 'L' })).toBe('Create a Character.');
+    expect(ask('character', { character: null, location: 'L' })).toBe('Create a Character at Grey Harbour.');
   });
 });
 

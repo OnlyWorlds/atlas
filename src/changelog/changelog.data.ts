@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.159.0',
+    date: '2026-12-31',
+    theme: 'After a Location, who is there',
+    entries: [
+      {
+        id: 'who-is-there-first',
+        title: 'Begin with a Location, and Atlas asks who is there',
+        body: 'Whoever starts a world with an inn or an island often has somebody in it in mind. Home now asks for that Character next, and for what happened there after.',
+        tags: ['home', 'onboarding'],
+      },
+    ],
+  },
+  {
     version: '1.158.0',
     date: '2026-12-31',
     theme: 'After your first three, a map',

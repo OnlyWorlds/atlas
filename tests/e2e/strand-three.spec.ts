@@ -313,7 +313,21 @@ for (const tag of ['', ' @firefox']) {
     const harbour = await idByName(page, 'Grey Harbour');
     expect(await markOnDisk(page)).toEqual({ character: null, location: harbour });
 
+    // Who is there comes before what happened.
+    await expect(field(page, 'name')).toBeFocused();
+    await expect(title(page)).toHaveText('Create a Character at Grey Harbour.');
+    await page.keyboard.type('Mara');
+    await tabTo(page, '[data-tie="here"]');
+    await page.keyboard.press('Space');
+    await expect(tick(page, 'here')).not.toBeChecked();
+    await tabTo(page, '[data-strand-key="card:character:make"]');
+    await page.keyboard.press('Enter');
+    await expect(boxName(page, 'character')).toHaveText('Mara');
+    const mara = await idByName(page, 'Mara');
+    expect((await onDisk(page, mara)).location ?? null).toBeNull();
+
     // The kind by the arrows, its focus kept across the redraw.
+    await expect(title(page)).toHaveText('Create a story, or something that happened at Grey Harbour.');
     await expect(field(page, 'name')).toBeFocused();
     await page.keyboard.type('The Founding');
     await tabTo(page, '[data-kind-choice="narrative"]');
@@ -325,17 +339,6 @@ for (const tag of ['', ' @firefox']) {
     await expect(boxName(page, 'event')).toHaveText('The Founding');
     const founding = await idByName(page, 'The Founding');
     expect((await onDisk(page, founding)).locations).toEqual([harbour]);
-
-    await expect(title(page)).toHaveText('Create a Character.');
-    await page.keyboard.type('Mara');
-    await tabTo(page, '[data-tie="here"]');
-    await page.keyboard.press('Space');
-    await expect(tick(page, 'here')).not.toBeChecked();
-    await tabTo(page, '[data-strand-key="card:character:make"]');
-    await page.keyboard.press('Enter');
-    await expect(boxName(page, 'character')).toHaveText('Mara');
-    const mara = await idByName(page, 'Mara');
-    expect((await onDisk(page, mara)).location ?? null).toBeNull();
     expect((await onDisk(page, founding)).characters).toEqual([mara]);
 
     // The box's own ticks: the press, a tick, the focus still on it, Escape back to the press.
@@ -343,7 +346,7 @@ for (const tag of ['', ' @firefox']) {
     await page.keyboard.press('Enter');
     await tabTo(page, '[data-strand-key="tie:character:here"]');
     await page.keyboard.press('Space');
-    await expect(belongs(page, 'character')).toHaveText('was involved, is in Grey Harbour now');
+    await expect(belongs(page, 'character')).toHaveText('is in Grey Harbour now');
     await expect(page.locator('[data-strand-key="tie:character:here"]')).toBeFocused();
     expect((await onDisk(page, mara)).location).toBe(harbour);
     await page.keyboard.press('Escape');

@@ -13,7 +13,7 @@ import { mayAdd } from '../core/may-change';
 import { strandBegun } from '../core/strand';
 import { strandWhole } from '../core/strand-journey';
 import {
-  askedThree, firstThreeWords, markOfThree, THREE_SLOTS, threeSlot, type ThreeSlot,
+  askedThree, firstThreeWords, markOfThree, threeOrder, threeSlot, type ThreeSlot,
 } from '../core/strand-ties';
 import { act, holdActs, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard } from './home-strand-card';
@@ -91,7 +91,7 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
   // The doors' question heads the first card.
   const under = begun ? level : level === 2 ? 3 : 4;
   const first = top ?? asked ?? 'opener';
-  const order: ThreeSlot[] = [first, ...THREE_SLOTS.filter(s => s !== first)];
+  const order = threeOrder(first);
   const grid = document.createElement('ol');
   grid.className = 'atlas-home-strand-grid is-three';
   order.forEach((slot, i) => {

@@ -320,6 +320,10 @@ describe('the start', () => {
     expect(asked()).toBe('location');
     expect(document.activeElement).toBe(card().querySelector('[data-field="name"]'));
     await create('Grey Harbour');
+    // Under a Location: who is there, then what happened, in the cells too.
+    expect([asked(), title(), cells()]).toEqual(['character', 'Create a Character at Grey Harbour.', ['location', 'character', 'opener']]);
+    press('card:character:skip');
+    expect(asked()).toBe('opener');
     press('card:opener:skip');
     press('opener:add');
     typeIn('name', 'The thaw');
