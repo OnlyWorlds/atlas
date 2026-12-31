@@ -123,6 +123,8 @@ async function wholeStrand(page: Page, opts: { rest?: boolean; map?: boolean; na
   }
   if (opts.map) await put(page, 'map', MAP, 'The Coast');
   await setMark(page, { narrative: S, event: E, location: opts.unplaced ? null : L });
+  // Home's own question of the first map is put off: this file reads the lines and the boxes (where-is-it.spec.ts reads that).
+  await page.evaluate(async id => { (await import('/src/core/strand-lines.ts' as string)).noteStrandLine(id, 'hidden', 'whole:map'); }, wid);
   await reopenHome(page, wid);
   return wid;
 }
@@ -772,12 +774,12 @@ test('on a phone, the location\'s line opens its page with the map in its drawer
 
 test('on a phone, Pin it on a map readies the pin: the map says so, and a tap on it places the place', async ({ page }) => {
   await wholeStrand(page, { map: true });
-  await page.locator('[data-role="home-strand"] [data-strand-key="line:location:pin-map"]').click();
+  await page.locator('[data-role="home-strand"] [data-strand-key="line:location:pin-map"]').tap();
   await expect(page.locator('body.atlas-drawer-right-open')).toHaveCount(1);
   // The page's own pin button sits under the drawer here; the map itself says what the next tap does.
   const hint = page.locator('.atlas-right .atlas-map-placement-hint');
   await expect(hint).toBeVisible();
-  await expect(hint).toContainText('Tap the map to place Saltmere Quay');
+  await expect(hint).toContainText('Tap where Saltmere Quay is');
   await page.waitForTimeout(600); // the drawer slides in: measure where it stops
   const map = page.locator('.atlas-right .atlas-map-canvas-container');
   const b = (await map.boundingBox())!;

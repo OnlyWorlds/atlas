@@ -32,6 +32,7 @@ const CENSUS: Record<string, Entry> = {
   },
   'src/middle/home-guide.ts': { acts: ["'guide-back'", "'data-create-any'"] },
   'src/middle/home-picture.ts': { link: ["'home-picture-see'"], native: ["'home-picture-open'"] },
+  'src/middle/home-map-question.ts': { acts: ["'whole:later'"] },
   'src/middle/home-strand-box.ts': { link: ['`${slot}:open`', "'data-role', role"] },
   'src/middle/home-strand-card.ts': {
     link: ["'data-act', 'writing'"],
@@ -72,6 +73,7 @@ const COUNTS: Record<string, number> = {
   'src/middle/home-grow.ts': 5,
   'src/middle/home-guide.ts': 2,
   'src/middle/home-picture.ts': 2,
+  'src/middle/home-map-question.ts': 1,
   'src/middle/home-strand-box.ts': 2,
   'src/middle/home-strand-card.ts': 3,
   'src/middle/home-strand-room.ts': 1,

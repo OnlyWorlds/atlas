@@ -10,9 +10,8 @@
  * Collects: name, optional location (via element picker), optional image url,
  * optional local image file (stored in media via addMedia).
  *
- * On submit:
- *   create flow      → createMap → if file, addMedia → updateMap(image_media_id) → refresh → return map
- *   configure flow   → updateMap → if file, addMedia → updateMap(image_media_id) → refresh → return map
+ * On submit: with a file, the one write of a Map's picture (`map-picture.ts`: read, put into the world, then the Map
+ * in one create or update); without one, createMap or updateMap. Then refresh, and the map is returned.
  */
 
 import { BaseModal } from './modal-base';
@@ -22,7 +21,9 @@ import { problemFor } from '../core/problems';
 import { getState, patchSlice } from '../core/state';
 import { getActiveStore } from '../core/active-store';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
-import { readImageDimsFromFile, readImageDimsFromUrl, IMAGELESS_MAP_SIZE, smallMapImageHint } from './image-dims';
+import { readImageDimsFromUrl, IMAGELESS_MAP_SIZE, smallMapImageHint } from './image-dims';
+import { NOT_A_PICTURE, readPicture, writeMapPicture, type PictureTarget } from './map-picture';
+import { newElementId } from '../store/folder-store';
 import { showMapTab } from '../tabs/right/map-index-tab';
 import type { WorldMap } from '../core/types';
 import { escapeText, escapeAttr } from '../core/dom-utils';
@@ -317,9 +318,9 @@ class MapCreateModal extends BaseModal {
     const errorBox = body.querySelector<HTMLElement>('[data-role="error"]')!;
     const submitBtn = body.querySelector<HTMLButtonElement>('[data-action="submit"]')!;
 
-    // Set once createMap succeeds, so pressing Create again after a later
-    // step failed (the image file, the refresh) does not make a second map.
-    let createdMapId: string | null = null;
+    // The new map's id is chosen here, and that it exists is kept: pressing Create again after a later
+    // step failed (the refresh) finishes that map and makes no second one.
+    const target: PictureTarget = { mapId: this.opts.existingMapId ?? newElementId(), exists: isConfigure };
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       errorBox.hidden = true;
@@ -360,8 +361,17 @@ class MapCreateModal extends BaseModal {
 
         // Decode dimensions BEFORE persisting so the record carries them.
         let initialDims: { w: number; h: number } | null = null;
-        if (file) initialDims = await readImageDimsFromFile(file);
-        else if (url) initialDims = await readImageDimsFromUrl(url);
+        if (file) {
+          initialDims = await readPicture(file);
+          if (!initialDims) {
+            errorBox.textContent = `${NOT_A_PICTURE} Choose another, or save the map without one.`;
+            errorBox.hidden = false;
+            submitBtn.disabled = false;
+            submitBtn.textContent = isConfigure ? 'Save' : 'Create';
+            cancelBtn.hidden = false;
+            return;
+          }
+        } else if (url) initialDims = await readImageDimsFromUrl(url);
 
         const patch: Partial<WorldMap> = {
           name,
@@ -387,22 +397,10 @@ class MapCreateModal extends BaseModal {
           if (hint) this.toasts.info(hint);
         }
 
-        let map: WorldMap;
-        if (isConfigure && this.opts.existingMapId) {
-          map = await store.updateMap(this.opts.existingMapId, patch);
-        } else if (createdMapId) {
-          // A later step failed after the create last time: finish that map
-          // rather than make a second one.
-          map = await store.updateMap(createdMapId, patch);
-        } else {
-          map = await store.createMap(patch);
-          createdMapId = map.id;
-        }
-
-        if (file) {
-          const media = await store.addMedia(map.id, file, 'base-image');
-          map = await store.updateMap(map.id, { image_media_id: media.id });
-        }
+        const map = file && initialDims ? await writeMapPicture(store, target, file, initialDims, patch)
+          : target.exists ? await store.updateMap(target.mapId, patch)
+          : await store.createMap({ id: target.mapId, ...patch });
+        target.exists = true;
 
         const elements = await refreshElementsAfterWrite(store);
 

@@ -33,6 +33,7 @@ import { GRID_OPEN_ATTR, afterPress, gridClosed, watchLeave } from './home-grid-
 import { isSkipped, memory, type StrandContext } from './home-strand-model';
 import { actsRow, promiseRow, stampOf, type StrandPanelOptions } from './home-strand-acts';
 import { buildBoxDoors, type MenuItem } from './home-strand-room';
+import { buildMapQuestion } from './home-map-question';
 
 const homeRoot = (): HTMLElement => document.querySelector<HTMLElement>('.atlas-world-home') ?? document.body;
 
@@ -318,10 +319,13 @@ export function wholeLink(label: string, role: string, run: () => void): HTMLBut
 
 /** R8: a strand of five is whole. Picture and the Web as links; the line takes the focus after the last write. */
 export function buildWholeLine(c: StrandContext, opts: StrandPanelOptions): HTMLElement {
+  const wrap = document.createElement('div');
+  wrap.className = 'atlas-home-strand-whole';
+  wrap.setAttribute('data-role', 'strand-whole');
+  wrap.tabIndex = -1;
+  const where = buildMapQuestion(c, opts);
+  if (where) wrap.appendChild(where);
   const p = document.createElement('p');
-  p.className = 'atlas-home-strand-whole';
-  p.setAttribute('data-role', 'strand-whole');
-  p.tabIndex = -1;
   const story = c.strand.narrative!;
   // No tab is named: Home shows its Picture and Strand tabs only from its next opening, so the
   // sentence offers the picture itself (a stranger read "the Picture tab" with none on screen).
@@ -332,5 +336,6 @@ export function buildWholeLine(c: StrandContext, opts: StrandPanelOptions): HTML
     wholeLink('the Web', 'strand-whole-web', () => openWebOn(c.worldId, story.id)),
     document.createTextNode(', which draws these links among everything else you make.'),
   );
-  return p;
+  wrap.appendChild(p);
+  return wrap;
 }

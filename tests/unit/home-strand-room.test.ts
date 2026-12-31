@@ -42,8 +42,12 @@ const whole = (eventExtra: Record<string, unknown> = {}): Element[] => [
   el('narrative', N, { supertype: 'Book', events: [E], protagonist: C, story: 'A tale.' }), el('event', E, { locations: [L], ...eventExtra }),
   el('location', L, { name: 'The Quay' }), el('location', L2, { name: 'The Library' }), el('character', C, { location: L2, name: 'Odile' }),
 ];
-function world(elements: Element[], entry: Partial<WorldRegistryEntry> = {}): void {
-  patchSlice('registry', { ...defaultRegistry(), worlds: [{ id: W, name: 'W', state: 'local-only', ...entry } as WorldRegistryEntry] });
+/** Home's question of the first map put off with Later (`home-map-question.ts`): while it stands, the Location's line gives way to it. */
+const LATER = 'whole:map';
+function world(elements: Element[], entry: Partial<WorldRegistryEntry> = {}, later = true): void {
+  const said = linesOf(entry);
+  const strand_lines = { ...said, hidden: [...said.hidden, ...(later ? [LATER] : [])] };
+  patchSlice('registry', { ...defaultRegistry(), worlds: [{ id: W, name: 'W', state: 'local-only', ...entry, strand_lines } as WorldRegistryEntry] });
   patchSlice('active', { worldId: W, meta: { id: W, name: 'W', x_strand: { narrative: N, event: E, location: L } } } as never);
   patchSlice('data', { elements, loading: false } as never);
 }
@@ -291,7 +295,7 @@ describe('the × (W4, G2, G8)', () => {
     expect(line('event')).toBeNull();
     for (const slot of ['narrative', 'location', 'character']) expect(line(slot), slot).not.toBeNull();
     const entry = getState().registry.worlds.find(w => w.id === W);
-    expect(linesOf(entry)).toEqual({ hidden: [`event:${E}`], opened: [] });
+    expect(linesOf(entry)).toEqual({ hidden: [LATER, `event:${E}`], opened: [] });
     // G8: the focus asked for the box's first control once the line is gone.
     expect(memory.askFocus).toEqual({ worldId: W, key: 'box:event' });
     // Nothing of it in the world's elements.

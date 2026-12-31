@@ -24,7 +24,8 @@
  *       dialog, nothing filled in); a map, "[Pin it on a map]." (the map `mapFor` names, opened with the
  *       location's page, the pin readied as +pin readies it, so the next press on the map places it;
  *       on a narrow window the right drawer); gone once a
- *       settled pin places it on a map in view.
+ *       settled pin places it on a map in view. Not drawn while "Where is it all?" stands below
+ *       (`home-map-question.ts`), whose first door Create a map in the ⋯ then opens.
  *     Where they are now: no line.
  *
  *   A line that goes during a visit (×, a pin placed, a room opened in another tab) keeps its height as
@@ -59,7 +60,8 @@ import { lineKey, linesOf, noteStrandLine, strandLine, type LineFacts, type Line
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 import { getTierForNarrative, getWritingLabels, isWritingInitialized } from './writing-helpers';
 import { gridActsIn } from './home-grow';
-import { isNarrow, openDrawer } from '../layout/narrow-layout';
+import { navigateWithMap } from '../tabs/right/map-open';
+import { mapQuestionOf, pressDrawMap } from './home-map-question';
 import { createMapDialog } from '../ui/map-create-modal';
 import { toastManager } from '../ui/toast-manager';
 import { flightKey, memory, type StrandContext } from './home-strand-model';
@@ -199,25 +201,9 @@ export function lineFacts(slot: StrandSlot, el: Element, c: StrandContext): Line
     f.acts = gridActsIn(c.worldId);
     f.hasMap = hasMapIn(c.byId);
     f.placed = placedOn(el.id, c.byId);
+    f.asked = mapQuestionOf(c) !== null;
   }
   return f;
-}
-
-/**
- * Go to a map's address; on a narrow window, open the right drawer (the map) once that page has
- * settled. The listener is added before the navigation: `navigate` always fires a hashchange, a
- * synthetic one when the address is already the act's.
- */
-function navigateWithMap(to: string): void {
-  if (isNarrow()) {
-    const once = (e: HashChangeEvent): void => {
-      window.removeEventListener('hashchange', once);
-      // A synthetic event (the address did not change) carries no newURL.
-      if ((e.newURL || window.location.href).endsWith(to) && isNarrow()) openDrawer('right');
-    };
-    window.addEventListener('hashchange', once);
-  }
-  navigate(to);
 }
 
 // ---- The line's hold (G2) ----
@@ -306,6 +292,8 @@ export function buildStrandLine(slot: StrandSlot, el: Element, c: StrandContext,
  */
 function mapAct(kind: 'create-map' | 'pin-map', el: Element, c: StrandContext, then: string, redraw: () => void): void {
   if (kind === 'create-map') {
+    // While "Where is it all?" stands, its first door is the one way to a map.
+    if (mapQuestionOf(c)) { void pressDrawMap(c.worldId, redraw, then); return; }
     void createMapDialog(toastManager, {}).then(made => {
       if (!made || getState().active?.worldId !== c.worldId) return;
       memory.askFocus = { worldId: c.worldId, key: then };

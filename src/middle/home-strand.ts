@@ -36,6 +36,7 @@ import { buildEditCard, buildMakeCard } from './home-strand-card';
 import { buildFilledBox, buildSameLine, buildWholeLine } from './home-strand-box';
 import { buildStrandLine, holdStrandLines, resetLineHold } from './home-strand-room';
 import { buildThreePanel } from './home-three';
+import { resetMapQuestion } from './home-map-question';
 import { holdsOnlyFirst } from './home-three-acts';
 import { scrollAfterMake, scrollForStart } from './home-scroll';
 
@@ -100,6 +101,7 @@ export function openHeadLatch(onReveal: () => void): StrandHeadLatch {
   rowHold = null;
   memory.threeTop = null;
   resetLineHold();
+  resetMapQuestion();
   return currentLatch;
 }
 
@@ -469,4 +471,5 @@ export function resetStrandTabForTests(): void {
   currentLatch = null;
   rowHold = null;
   resetLineHold();
+  resetMapQuestion();
 }

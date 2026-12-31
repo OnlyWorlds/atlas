@@ -58,8 +58,14 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.158.0',
     date: '2026-12-31',
-    theme: 'Draw on a map with a finger',
+    theme: 'After your first three, a map',
     entries: [
+      {
+        id: 'where-is-it-all',
+        title: 'Your first map is a shore you draw, with your Location on it',
+        body: 'Once your world has a story, a Character and a Location, Home asks where it all is. Press Draw its map and draw a shore with your finger or the mouse, or press Bring a picture and choose a map you have. Then put your Location on it with one more press, and whoever is there stands beside it. A file that is no picture makes no map.',
+        tags: ['maps', 'onboarding'],
+      },
       {
         id: 'draw-with-a-finger',
         title: 'Drawing on a map works with a finger, and asks the name on the map',
