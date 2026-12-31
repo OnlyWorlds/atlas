@@ -15,8 +15,9 @@
  * of mine is taken away only where I left it as it was. The texts are untrusted and of any length: the search is
  * bounded, and what it leaves unfound is matched by its place.
  */
-import { inOneOrder, lineOf, paragraphsOf, withLf, type Paragraph } from './page-text';
-import { readUnits, tightAfter, unitsOf, withMark, type TextUnit } from './page-units';
+import { asOneList, together, type Piece } from './page-pieces';
+import { inOneOrder, lineOf, withLf, type Paragraph } from './page-text';
+import { readUnits, tightAfter, unitsOf, type TextUnit } from './page-units';
 
 /** What each block of the page wrote when the text was opened, or last written: those before it, its own, those after. */
 export interface OpenBase { before: readonly string[]; own: string; after: readonly string[] }
@@ -38,11 +39,8 @@ const LETTERS = 2_000_000;
 /** How much of two paragraphs is the same at least, for one to be the other changed. */
 const ALIKE = 0.3;
 
-/** Points gone back over at most to the first of a list. */
-const WALK = 1000;
-
 /** What became of the paragraphs of a text in another. */
-interface Fate {
+export interface Fate {
   /** Where each stands in the other text: as it was or changed, in the order both have. -1: it isn't there. */
   to: Int32Array;
   /** Where each that isn't there stands instead, to the letter: it was moved. */
@@ -62,7 +60,7 @@ function alike(a: string, b: string): number {
   return long === 0 ? 1 : (head + tail) / long;
 }
 
-function fateOf(was: readonly Paragraph[], is: readonly Paragraph[], idOf: (says: string) => number, stays?: readonly [number, number]): Fate {
+export function fateOf(was: readonly Paragraph[], is: readonly Paragraph[], idOf: (says: string) => number, stays?: readonly [number, number]): Fate {
   const [a, b] = [was.map(p => idOf(p.says)), is.map(p => idOf(p.says))];
   const to = inOneOrder(a, b, stays);
   const moved = new Int32Array(a.length).fill(-1);
@@ -128,7 +126,7 @@ function pairUp(xs: readonly number[], ys: readonly number[], was: readonly Para
   return left;
 }
 
-export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '', points: ReadonlyMap<string, string> = new Map()): Merged {
+export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = ''): Merged {
   const ids = new Map<string, number>();
   const idOf = (says: string): number => { let id = ids.get(says); if (id === undefined) ids.set(says, id = ids.size); return id; };
   const own = readUnits(base.own);
@@ -138,8 +136,7 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
   const now = withLf(theirs);
   const there = unitsOf(now);
   const typed = withLf(mine);
-  // One the editor only writes its own way says what it says in the page.
-  const here = unitsOf(typed).map(u => ({ ...u, says: points.get(u.says) ?? u.says }));
+  const here = unitsOf(typed);
   // Of a card and a paragraph of the open text that changed places, the card moved: the caret may be in the other.
   const they = fateOf(page, there, idOf, [first, first + own.length]);
   const me = fateOf(own, here, idOf);
@@ -259,114 +256,5 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
   }
   if (at.length === 0) return { stood, marked, text: mine, both, edits: [] };
   asOneList(pieces, here, j => drop[j] === 1 && !puts.get(j)?.some(k => there[k].list === here[j].list));
-  const joined = (list: readonly Piece[]): string => list.map((p, k) => (k > 0 ? between(list[k - 1], p, here) : '') + p.text).join('');
-  return { stood, marked, text: joined(pieces), both, edits: at.map(e => ({ at: e.at, put: joined(pieces.slice(e.from, e.to)), drop: e.drop })) };
-}
-
-/** A unit as it is written in what is put together, and the text it comes from; `gap` before it in its list, `at`: the one of mine it is or stands before, `stead`: the one it is put for. */
-interface Piece { unit: TextUnit; j: number; of: readonly TextUnit[]; whole: string; text: string; gap?: string; at: number; stead?: number }
-
-/** What lies between two of them: what lay there, in a list what lies between its points, and else an empty line. */
-function between(a: Piece, b: Piece, here: readonly TextUnit[]): string {
-  if (a.of === b.of && b.j === a.j + 1 && (a.of === here || b.gap === undefined)) return a.whole.slice(a.unit.to, b.unit.from);
-  if (a.unit.list && a.unit.list === b.unit.list) return b.gap ?? '\n';
-  return tightAfter(a.whole, a.of, a.j) && tightAfter(b.whole, b.of, b.j - 1) && b.unit.list && b.unit.number <= 1 ? '\n' : '\n\n';
-}
-
-/** Whether the list a point is in is loose there; null where it is the only one. */
-function looseAt(p: Piece): boolean | null {
-  for (const k of [p.j, p.j - 1]) if (p.of[k]?.list === p.unit.list && p.of[k + 1]?.list === p.unit.list) return !tightAfter(p.whole, p.of, k);
-  return null;
-}
-
-/** Points of two hands in one list have one mark and stand as close as mine do, and their numbers run on from the first; one hand's list stays as it is. */
-function asOneList(pieces: Piece[], here: readonly TextUnit[], gone: (j: number) => boolean): void {
-  for (let from = 0; from < pieces.length;) {
-    const { list } = pieces[from].unit;
-    let to = from + 1;
-    let was = pieces[from].of === here ? pieces[from].unit.number : 0;
-    for (; list && to < pieces.length && pieces[to].unit.list === list; to++) {
-      if (pieces[to].of !== here) continue;
-      // Mine that begins again at one is another list right after the first.
-      if (pieces[to].unit.number === 1 && was > 1) break;
-      was = pieces[to].unit.number;
-    }
-    const run = pieces.slice(from, to);
-    from = to;
-    if (!list) continue;
-    const mine = run.filter(p => p.of === here);
-    // The points of mine it is made of; those that were taken away count too: the first number is the list's.
-    const ofMine = run.map(p => (p.of === here ? p.j : p.stead ?? -1)).filter(j => here[j]?.list === list);
-    if (ofMine.length === 0) for (const j of [run[0].at - 1, run[0].at]) if (here[j]?.list === list && gone(j)) ofMine.push(j);
-    if (ofMine.length === 0) {
-      // Theirs alone, less what I took away of it.
-      const { of, j } = run[0];
-      let k = j;
-      while (k > j - WALK && of[k - 1]?.list === list) k--;
-      if (list !== '-' && (k < j || run.some((p, n) => p.j !== j + n))) run.forEach((p, n) => { p.text = withMark(p.text, p.unit, `${of[k].number + n}${list[1]}`); });
-      continue;
-    }
-    let first = ofMine.reduce((a, b) => Math.min(a, b));
-    let last = ofMine.reduce((a, b) => Math.max(a, b));
-    while (here[first - 1]?.list === list && gone(first - 1)) first--;
-    while (here[last + 1]?.list === list && gone(last + 1)) last++;
-    if (run.length === mine.length && last - first + 1 === mine.length) continue;
-    let loose: boolean | null = null;
-    for (const hand of [mine, run]) for (const p of hand) if ((loose ??= looseAt(p)) !== null) break;
-    for (const p of run) p.gap = loose ? '\n\n' : '\n';
-    if (list === '-') {
-      let mark = (mine[0] ?? run[0]).unit.mark;
-      for (const p of run) if (p.of === here) mark = p.unit.mark; else p.text = withMark(p.text, p.unit, mark);
-      continue;
-    }
-    const numbers = here.slice(first, last + 1).filter(u => u.list === list).map(u => u.number);
-    const least = numbers.reduce((a, b) => Math.min(a, b));
-    const step = numbers.length > 1 && numbers.every(n => n === least) ? 0 : 1;
-    run.forEach((p, k) => { p.text = withMark(p.text, p.unit, `${least + k * step}${list[1]}`); });
-  }
-}
-
-/**
- * An editor writes some paragraphs its own way ("* a" as "- a"). `forms` holds, for each it wrote otherwise, the
- * paragraph as it stands in the page, so one nobody typed in is neither a change of mine nor saved as one.
- */
-export function learnForms(forms: Map<string, string>, stands: string, written: string): void {
-  const [was, is] = [withLf(stands), withLf(written)];
-  if (was === is) return;
-  const [a, b] = [paragraphsOf(was), paragraphsOf(is)];
-  const own = new Set(a.map(p => p.says));
-  const ids = new Map<string, number>();
-  const to = a.length === b.length ? null : fateOf(a, b, says => { let id = ids.get(says); if (id === undefined) ids.set(says, id = ids.size); return id; }).to;
-  a.forEach((p, i) => {
-    const q = b[to ? to[i] : i];
-    // A form that is another paragraph of the page as it stands says which one it is.
-    if (q && q.says !== p.says && !own.has(q.says) && !forms.has(q.says)) forms.set(q.says, was.slice(p.from, p.to));
-  });
-}
-
-/** What the editor wrote, each paragraph it only wrote its own way as it stands in the page. */
-export function inForms(forms: ReadonlyMap<string, string>, written: string): string {
-  if (forms.size === 0) return written;
-  const text = withLf(written);
-  let out = '';
-  let at = 0;
-  for (const p of paragraphsOf(text)) {
-    const form = forms.get(p.says);
-    if (form === undefined) continue;
-    out += text.slice(at, p.from) + form;
-    at = p.to;
-  }
-  return out + text.slice(at);
-}
-
-/** The same for the points of its lists, and only to tell what is no change: `mergeOpen` reads mine with it. */
-export function learnPoints(points: Map<string, string>, stands: string, written: string): void {
-  const [a, b] = [readUnits(stands), readUnits(written)];
-  const own = new Set(a.map(p => p.says));
-  const ids = new Map<string, number>();
-  const to = a.length === b.length ? null : fateOf(a, b, says => { let id = ids.get(says); if (id === undefined) ids.set(says, id = ids.size); return id; }).to;
-  a.forEach((p, i) => {
-    const q = b[to ? to[i] : i];
-    if (q && q.says !== p.says && !own.has(q.says) && !points.has(q.says)) points.set(q.says, p.says);
-  });
+  return { stood, marked, text: together(pieces, here), both, edits: at.map(e => ({ at: e.at, put: together(pieces.slice(e.from, e.to), here), drop: e.drop })) };
 }

@@ -507,7 +507,6 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     const editor = editorOf(at);
     if (met.merged && met.merged.edits.length > 0 && editor) {
       if (!editor.take(met.merged.edits)) showProse?.({ id: at.blockId, kind: 'prose', markdown: met.text }, editor.caret());
-      learnWritten(at, met.text, editorOf(at)!.getMarkdown());
     }
     if (met.merged?.both) bothAt = at.blockId;
   }
@@ -528,7 +527,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       if (met.merged && !closing && editor?.busy()) { waits = true; return null; }
       both = !!met.merged?.both;
       if (met.merged) takeIn(at, met);
-      if (editor) written = editor === editorOf(at) ? editor.getMarkdown() : editorOf(at)!.getMarkdown();
+      if (editor) { written = editorOf(at)!.getMarkdown(); learnWritten(at, met.text, written, editorOf(at)!.writes); }
       const json = editorOf(at)?.getJson() ?? (met.merged?.edits.length ? null : snap.json);
       let blocks = withOpen(at, met.base, met.text, json);
       const story = compilePageStory(blocks, resolveName);
@@ -559,6 +558,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       const met = meetPage(at, now, written, getState().data.elements);
       if (!met.merged) return null;
       takeIn(at, met);
+      learnWritten(at, met.text, editorOf(at)!.getMarkdown(), editorOf(at)!.writes);
       both = met.merged.both;
       if (unsaved) scheduleProseSave({ markdown: editorOf(at)!.getMarkdown(), json: editorOf(at)!.getJson() });
       else proseBaseline = editorOf(at)!.getMarkdown();
@@ -924,7 +924,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       const now = page && blocksHere(page).find((b): b is ProseBlock => b.id === block.id && b.kind === 'prose');
       if (page && now) text = openText(page, blocksHere(page), block.id);
       showProse(now ?? block);
-      if (text) learnWritten(text, (now ?? block).markdown, proseMount!.getMarkdown());
+      if (text) learnWritten(text, (now ?? block).markdown, proseMount!.getMarkdown(), proseMount!.writes);
     }).catch(err => {
       console.error('[share-room] editor chunk failed to load', err);
       host.innerHTML = '';

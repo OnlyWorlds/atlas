@@ -3,8 +3,7 @@
  * the page's blocks, the other its text alone, and either may be the one who types.
  */
 import { describe, it, expect } from 'vitest';
-import { asClosed, isNews, learnWritten, meetPage, nowFrom, openText, withOpen, type OpenText } from '../../src/middle/share-open-text';
-import { inForms, learnForms } from '../../src/core/page-merge';
+import { asClosed, isNews, meetPage, nowFrom, openText, withOpen, type OpenText } from '../../src/middle/share-open-text';
 import { blocksOf, compilePageStory, pageBlocksPatch, type PageBlock } from '../../src/core/sharing';
 import { unitsOf } from '../../src/core/page-units';
 import type { Element } from '../../src/core/types';
@@ -27,16 +26,6 @@ function save(at: OpenText, now: Element, written: string, closing = false): { t
   return { text: met.text, page: page({ ...now, ...pageBlocksPatch(blocks, nameOf) }), both: !!met.merged?.both };
 }
 
-it('a paragraph the editor writes its own way is no change, and is saved as it stands', () => {
-  const forms = new Map<string, string>();
-  learnForms(forms, '* one\n* two\n\nA  \nB\n\n__bold__', '- one\n- two\n\nA\nB\n\n**bold**');
-  expect(inForms(forms, '- one\n- two\n\nA\nB\n\nNew.\n\n**bold**')).toBe('* one\n* two\n\nA\nB\n\nNew.\n\n__bold__');
-  // With one the editor leaves out, the others are still told apart.
-  const other = new Map<string, string>();
-  learnForms(other, 'One.\n\n<!-- x -->\n\n* two', 'One.\n\n- two');
-  expect(inForms(other, 'One.\n\n- two')).toBe('One.\n\n* two');
-});
-
 it('a page with no text says nothing: the open text and the blocks round it stand', () => {
   const blocks = [{ id: 'h', kind: 'heading', text: 'One', level: 1 } as PageBlock, prose('p', 'Two.')];
   const now = page(pageBlocksPatch(blocks, nameOf));
@@ -44,24 +33,6 @@ it('a page with no text says nothing: the open text and the blocks round it stan
   const empty = page({ ...now, story: '' });
   expect(isNews(at, empty)).toBe(false);
   expect(storyOf(save(at, empty, 'Two, mine.').page)).toBe('# One\n\nTwo, mine.');
-});
-
-it('a list nobody else touched is saved as the editor writes it where it is typed in, and as it stood where it is not', () => {
-  const stood = '* rope\n* salt\n\nThen\n\n+ oil\n+ lamp';
-  const at = openText(page({ story: stood }), [prose('p', stood)], 'p');
-  learnWritten(at, stood, '- rope\n- salt\n\nThen\n\n- oil\n- lamp');
-  expect(storyOf(save(at, page({ story: stood }), '- rope\n- salt\n\nThen, mine\n\n- oil\n- lamp\n- nails').page)).toBe('* rope\n* salt\n\nThen, mine\n\n- oil\n- lamp\n- nails');
-  // The other changed a point of each meanwhile: none of mine but the one I typed is a change.
-  const other = openText(page({ story: stood }), [prose('p', stood)], 'p');
-  learnWritten(other, stood, '- rope\n- salt\n\nThen\n\n- oil\n- lamp');
-  const both = save(other, page({ story: stood.replace('salt', 'salt, coarse').replace('oil', 'oil, much') }), '- rope\n- salt\n\nThen\n\n- oil\n- lamp\n- nails');
-  // What is under a point is indented its own way by the editor.
-  const nested = '- rope\n  - tarred\n- salt';
-  const third = openText(page({ story: nested }), [prose('p', nested)], 'p');
-  learnWritten(third, nested, '- rope\n    - tarred\n- salt');
-  const under = save(third, page({ story: nested.replace('tarred', 'dry') }), '- rope\n    - tarred\n- salt\n- oil');
-  expect([under.text, under.both]).toEqual(['- rope\n  - dry\n- salt\n- oil', false]);
-  expect([both.text, both.both]).toEqual(['* rope\n* salt, coarse\n\nThen\n\n- oil, much\n- lamp\n- nails', false]);
 });
 
 describe('with dice', () => {

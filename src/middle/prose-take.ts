@@ -153,3 +153,12 @@ function become(tr: Transaction, node: ProseNode, pos: number, next: readonly Pr
   }
   tr.replaceWith(pos, pos + node.nodeSize, next);
 }
+
+/** What the editor would write of a text, were it opened with it; null for one it can't hold. */
+export function writtenBy(editor: Editor, markdown: string): string | null {
+  try {
+    const doc = editor.schema.nodeFromJSON(convertLinkMarksToChips(editor.markdown!.parse(markdown)));
+    doc.check();
+    return serializeDocToMarkdown(doc.toJSON() as JSONContent);
+  } catch { return null; }
+}

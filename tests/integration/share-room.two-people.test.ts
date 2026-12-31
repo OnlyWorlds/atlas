@@ -35,7 +35,7 @@ vi.mock('../../src/middle/share-editor', () => ({
         editor.took++;
         return true;
       },
-      focus: () => {}, caret: () => null, busy: () => editor.busy, destroy: () => { node.remove(); },
+      focus: () => {}, caret: () => null, busy: () => editor.busy, writes: (text: string) => text, destroy: () => { node.remove(); },
     };
   },
 }));

@@ -33,7 +33,7 @@ import type { Element } from '../core/types';
 import type { JSONContent } from '@tiptap/core';
 import { currentLore } from '../core/parlor-room';
 import type { MergeEdit } from '../core/page-merge';
-import { takeEdits } from './prose-take';
+import { takeEdits, writtenBy } from './prose-take';
 
 export interface ShareEditorOptions {
   /** Prose host — the editor takes over this element (already carries the prose CSS class). */
@@ -58,6 +58,8 @@ export interface ShareEditorHandle {
   caret(): number | null;
   /** What somebody else changed in this text, made in it with the caret and all that is typed where they are; false: draw it anew. */
   take(edits: readonly MergeEdit[]): boolean;
+  /** What it would write of a text, were it opened with it. */
+  writes(markdown: string): string | null;
   /** Something is held that another text would take: a word being composed, a menu, a picker or a dialog. */
   busy(): boolean;
   destroy(): void;
@@ -282,6 +284,7 @@ export function mountShareEditor(opts: ShareEditorOptions): ShareEditorHandle {
       roomRoot.scrollTop += line() - was;
       return true;
     },
+    writes: (markdown) => writtenBy(editorHandle.editor, markdown),
     busy: () => editorHandle.editor.view.composing
       || document.querySelector('.atlas-mention-popover, .atlas-prose-context-menu, .atlas-modal-overlay') !== null,
     destroy: () => {
