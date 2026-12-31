@@ -116,10 +116,18 @@ describe('a name no place of its own had room for', () => {
     expect([...pick([{ ...big, further: () => [box(100, 200), box(300, 300)] }, small, pin]).moved]).toEqual([['big', box(300, 300)]]);
   });
 
-  it('is not asked where else it could stand while its own place is free, off the screen, or its name printed already', () => {
+  it('is not asked where else it could stand while its own place is free, or its name printed already', () => {
     const never = () => { throw new Error('asked'); };
-    pick([cand('free', box(0, 0), { further: never }), cand('away', box(-500, 0), { further: never })]);
+    pick([cand('free', box(0, 0), { further: never })]);
     pick([cand('pin', box(0, 100), { pri: 1, name: 'gela' }), cand('zone', box(300, 300), { pri: 2, name: 'gela', further: never })]);
+  });
+
+  it('with its own place out of sight it comes into sight where it can, and else stays where it is', () => {
+    const own = box(400, 900);
+    const { chosen, moved } = pick([cand('large', own, { name: 'isle', further: () => [own, box(400, 400)] }), cand('gone', box(-500, 0), { further: () => [box(-400, 0)] }), cand('plain', box(0, 900))]);
+    expect([[...chosen], [...moved]]).toEqual([[['gone', 0], ['plain', 0]], [['large', box(400, 400)]]]);
+    // Printed in sight already by a Pin of that name: once is enough.
+    expect(pick([cand('pin', box(0, 0), { pri: 1, name: 'isle' }), cand('large', own, { pri: 2, name: 'isle', further: () => [box(400, 400)] })]).moved.size).toBe(0);
   });
 
   it('two of them never take one place, nor one over a Pin or across the edge', () => {
@@ -134,9 +142,11 @@ describe('a name no place of its own had room for', () => {
     const places = lineNamePlaces(own, at, [{ x: 100, y: 300 }, { x: 900, y: 300 }], VIEW.w, 16);
     expect(places.slice(0, 2)).toEqual([own, box(470, 278)]);
     expect(places.slice(4, -1).map(p => (p.x0 + p.x1) / 2)).toEqual([380, 380, 620, 620, 260, 260, 740, 740]);
-    expect(places[places.length - 1]).toEqual(box(470, 262)); // over a Pin that stands on the line
+    expect(places[places.length - 1]).toEqual(box(470, 266)); // its foot 2 px over a Pin of 16 that stands on the line
+    // The same where names stand on their lines and not under them.
+    expect(lineNamePlaces(box(470, 292), at, [], VIEW.w, 16).pop()).toEqual(box(470, 266));
     // A line of one spot, or none, throws nothing.
-    expect(lineNamePlaces(own, at, [at, at], VIEW.w, 16)).toEqual([own, box(470, 278), box(470, 262)]);
+    expect(lineNamePlaces(own, at, [at, at], VIEW.w, 16)).toEqual([own, box(470, 278), box(470, 266)]);
     expect(lineNamePlaces(own, at, [], VIEW.w, 16)).toHaveLength(3);
   });
 
@@ -151,6 +161,8 @@ describe('a name no place of its own had room for', () => {
     // Too narrow for its name: the point farthest inside is not even looked for.
     const sliver = ring.map(p => ({ x: p.x === 400 ? 240 : p.x, y: p.y }));
     expect(areaNamePlaces(own, at, sliver, () => { throw new Error('asked'); }, VIEW.w)).toHaveLength(2);
+    // Something smaller lies there: the name would seem to be its.
+    expect(areaNamePlaces(own, at, ring, () => null, VIEW.w)).toEqual([own, box(270, 178)]);
     // A bay reaches into where the name would stand.
     const bay = [...ring.slice(0, 2), { x: 400, y: 290 }, { x: 310, y: 300 }, { x: 400, y: 310 }, ...ring.slice(2)];
     expect(areaNamePlaces(own, at, bay, () => ({ x: 300, y: 300 }), VIEW.w)).toHaveLength(2);

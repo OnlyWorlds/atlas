@@ -112,3 +112,33 @@ test('names measured while the markers still glide after a zoom stand where they
   expect(rest.find(([name]: any[]) => name.startsWith('The path'))![3]).toBeLessThan(-30);
   expect(gliding).toEqual(rest);
 });
+
+test('a zoom whose markers take their time: names and who stands at a Pin come out where they do at rest', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  const { w, map } = await world(page);
+  await page.evaluate(async ({ map }) => {
+    const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+    const inn = api.getState().data.elements.find((e: any) => e.type === 'location');
+    await store.createElement('character', { name: 'Mara', location: inn.id });
+    await store.createPin({ map_id: map, element_id: inn.id, element_type: 'location', x: 900, y: 1000 });
+    api.patchData(await store.listElements());
+  }, { map });
+  await page.evaluate(async to => { (await import('/src/tabs/right/map-open.ts' as string)).navigateWithMap(to); }, `#/w/${w}/map/${map}`);
+  await expect(page.locator('[data-standing]')).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.addStyleTag({ content: '.leaflet-zoom-anim .leaflet-zoom-animated { transition-duration: 4s !important; }' });
+  await page.locator('.leaflet-control-zoom-in').click();
+  await page.waitForTimeout(900); // the zoom counts as over after a quarter of a second, and the pass has run
+  const [after, rest] = await page.evaluate(async id => {
+    const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
+    const { refreshLabelDensity } = await import('/src/tabs/right/map-label-density.ts' as string);
+    const entry = mapTabCache.get(id);
+    const where = () => [...entry.container.querySelectorAll('.atlas-zone-label, .leaflet-2d-pin-label, .atlas-standing-box')].map((e: any) => [e.textContent, e.classList.contains('atlas-label-culled'), e.style.marginLeft, e.style.marginTop, e.style.left, e.style.top]);
+    const a = where();
+    for (const x of entry.container.getAnimations({ subtree: true })) x.finish();
+    refreshLabelDensity(entry); entry.afterLabels();
+    return [a, where()];
+  }, map);
+  expect(rest.length).toBeGreaterThanOrEqual(4);
+  expect(after).toEqual(rest);
+});

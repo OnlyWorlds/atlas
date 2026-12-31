@@ -18,7 +18,7 @@
 
 import L from 'leaflet';
 import { storageToLeaflet } from './CoordinateUtils';
-import { poleOfInaccessibility, polygonArea, clipLineToLand, landSpansAlong, type Point } from './ZoneGeometry';
+import { poleOfInaccessibility, pointInPolygon, polygonArea, clipLineToLand, landSpansAlong, type Point } from './ZoneGeometry';
 import { escapeText, hexColourOr } from '../../core/dom-utils';
 import { inkPoints, inkMinSegment, inkPatternId, type InkTreatment, type InkPattern } from '../../core/map-ink';
 // view-only-ok: its updateZone is the overlay's own redraw, not a store write (conv. 149).
@@ -126,6 +126,8 @@ interface ZoneEntry {
   underLayers: L.Path[];
   /** An inked line's name along it: an SVG text on the hit layer's path. */
   labelAlong?: SVGTextElement;
+  /** Its outline's innermost point, as last worked out, and the points it was worked out from. */
+  innermost?: { of: Point[]; at: Point };
 }
 
 let overlaySeq = 0;
@@ -542,12 +544,30 @@ export class ZoneOverlay {
     return (this.entries.get(id)?.shape.points ?? []).map(p => this.onContainer(p));
   }
 
-  /** An area's point farthest from its shore, in container pixels; worked out once per shape. */
-  getInnermostPoint(id: string): Point {
-    const points = this.entries.get(id)?.shape.points ?? [];
-    let pole = innermost.get(points);
-    if (!pole) { pole = poleOfInaccessibility(points); innermost.set(points, pole); }
-    return this.onContainer(pole);
+  /**
+   * An area's point farthest from its shore, in container pixels, or null where a smaller area in sight lies there.
+   * Worked out once per outline: a sync hands every zone a new list of the same points.
+   */
+  getInnermostPoint(id: string): Point | null {
+    const entry = this.entries.get(id);
+    if (!entry) return null;
+    const { points } = entry.shape;
+    if (!entry.innermost || !pointsEqual(entry.innermost.of, points)) entry.innermost = { of: points, at: poleOfInaccessibility(points) };
+    const { at } = entry.innermost;
+    const size = Math.abs(polygonArea(points));
+    for (const [other, e] of this.entries) {
+      if (other === id || e.shape.mode !== 'polygon' || !this.isZoneVisible(other)) continue;
+      if (pointInPolygon(at, e.shape.points) && Math.abs(polygonArea(e.shape.points)) < size) return null;
+    }
+    return this.onContainer(at);
+  }
+
+  /** Whether any of the zone's bounds is in sight. */
+  isOnScreen(id: string, screen: { w: number; h: number }): boolean {
+    const bounds = (this.entries.get(id)?.visibleLayer as { getBounds?: () => L.LatLngBounds } | undefined)?.getBounds?.();
+    if (!bounds?.isValid()) return false;
+    const a = this.map.latLngToContainerPoint(bounds.getNorthWest()), b = this.map.latLngToContainerPoint(bounds.getSouthEast());
+    return Math.max(a.x, b.x) > 0 && Math.min(a.x, b.x) < screen.w && Math.max(a.y, b.y) > 0 && Math.min(a.y, b.y) < screen.h;
   }
 
   private onContainer(p: Point): Point {
@@ -1002,8 +1022,6 @@ export class ZoneOverlay {
     });
   }
 }
-
-const innermost = new WeakMap<Point[], Point>();
 
 /** A treatment of a map style: its names are lettering on the drawing. An island of the sea keeps its chip. */
 export function isLettered(ink: InkTreatment | undefined): ink is InkTreatment {

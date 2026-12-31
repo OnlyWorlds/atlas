@@ -100,8 +100,8 @@ function inside(b: Box, screen: Box): boolean {
  * placement 0 without competing: they cannot collide with anything the user
  * can see, and hiding them would only make the next pan flash. Returns id →
  * index of the chosen box; absent = culled. Whoever is left without a place
- * then tries its `further` ones, in the same order: the box taken there is
- * handed back in `moved`.
+ * in sight then tries its `further` ones, in the same order: the box taken
+ * there is handed back in `moved`.
  */
 export function chooseVisibleLabels(
   cands: readonly LabelCandidate[],
@@ -116,6 +116,8 @@ export function chooseVisibleLabels(
   const chosen = new Map<string, number>();
   const screen: Box = { x0: 0, y0: 0, x1: viewport.w, y1: viewport.h };
   const onScreen = obstacles.filter(o => overlaps(o.box, screen));
+  // Kept, but where nobody sees it: an island that fills the screen has its shore, and its name, below it.
+  const away = new Set<string>();
   const clearOf = (piece: Box, owner: string | undefined): boolean => {
     const pb = padded(piece);
     return !placed.some(b => overlaps(pb, b)) && !onScreen.some(o => o.id !== owner && overlaps(pb, o.box));
@@ -125,6 +127,7 @@ export function chooseVisibleLabels(
     if (c.name && names.has(c.name)) continue;
     if (!overlaps(c.boxes[0], screen)) {
       chosen.set(c.id, 0);
+      if (c.further && !(c.name && names.has(c.name))) away.add(c.id);
       if (c.name) names.add(c.name);
       continue;
     }
@@ -142,11 +145,12 @@ export function chooseVisibleLabels(
   }
   if (!moved) return chosen;
   for (const c of sorted) {
-    if (!c.further || chosen.has(c.id) || (c.name && names.has(c.name))) continue;
+    if (!c.further || !(away.has(c.id) || (!chosen.has(c.id) && !(c.name && names.has(c.name))))) continue;
     const box = c.further().find(b => inside(b, screen) && clearOf(b, c.owner));
     if (!box) continue;
     placed.push(box);
     moved.set(c.id, box);
+    chosen.delete(c.id);
     if (c.name) names.add(c.name);
   }
   return chosen;
@@ -241,6 +245,8 @@ export function alongLabelPlacements(
   return out;
 }
 
+/** Between a Pin and a line's name over it. */
+const PIN_AIR_PX = 2;
 /** A name moved in from the screen's side stands this far from it. */
 const EDGE_PX = 2;
 /** `box` moved sideways until it lies on the screen, by at most half its width: what it names still stands under it. */
@@ -253,7 +259,7 @@ function slidIn(box: Box, w: number): Box {
 /**
  * Where else the name of a line may stand. `first` is its own place, by its anchor `at`: there again, moved in from the
  * screen's side, and over the line; then under and over it further along (`ALONG_SHARES`); last over its own place, clear
- * of a Pin that stands on the line there (`icon`, half a Pin's height). `points` in container px.
+ * of a Pin that stands on the line there (`icon`: how far a Pin reaches up from its point). `points` in container px.
  */
 export function lineNamePlaces(first: Box, at: { x: number; y: number }, points: readonly { x: number; y: number }[], w: number, icon: number): Box[] {
   const spots = [at];
@@ -273,7 +279,8 @@ export function lineNamePlaces(first: Box, at: { x: number; y: number }, points:
     const under: Box = { x0: first.x0 + p.x - at.x, x1: first.x1 + p.x - at.x, y0: first.y0 + p.y - at.y, y1: first.y1 + p.y - at.y };
     return [under, { ...under, y0: 2 * p.y - under.y1, y1: 2 * p.y - under.y0 }].map(b => slidIn(b, w));
   });
-  return [...places, { ...places[1], y0: places[1].y0 - icon, y1: places[1].y1 - icon }];
+  const foot = at.y - icon - PIN_AIR_PX;
+  return [...places, { ...places[0], y0: foot - (first.y1 - first.y0), y1: foot }];
 }
 
 /** Whether a box lies within a ring: its corners inside, and none of the ring's points in it. */
@@ -284,10 +291,11 @@ function boxInRing(b: Box, ring: readonly { x: number; y: number }[]): boolean {
 
 /**
  * Where else the name of an area may stand: its own place moved in from the screen's side, then inside the area where
- * the whole name fits (round `pole`, its point farthest from the shore), then over it. `ring` and `pole` in container
- * px; the pole is asked for only when the area is larger than the name.
+ * the whole name fits (round `pole`, its point farthest from the shore; null where something smaller lies there, whose
+ * name it would seem), then over it. `ring` and `pole` in container px; the pole is asked for only when the area is
+ * larger than the name.
  */
-export function areaNamePlaces(first: Box, at: { x: number; y: number }, ring: readonly { x: number; y: number }[], pole: () => { x: number; y: number }, w: number): Box[] {
+export function areaNamePlaces(first: Box, at: { x: number; y: number }, ring: readonly { x: number; y: number }[], pole: () => { x: number; y: number } | null, w: number): Box[] {
   const out = [slidIn(first, w)];
   if (ring.length < 3) return out;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -295,8 +303,8 @@ export function areaNamePlaces(first: Box, at: { x: number; y: number }, ring: r
   const nw = first.x1 - first.x0, nh = first.y1 - first.y0;
   if (x1 - x0 > nw && y1 - y0 > nh) {
     const p = pole();
-    const within: Box = { x0: p.x - nw / 2, x1: p.x + nw / 2, y0: p.y - nh / 2, y1: p.y + nh / 2 };
-    if (boxInRing(within, ring)) out.push(within);
+    const within: Box | null = p && { x0: p.x - nw / 2, x1: p.x + nw / 2, y0: p.y - nh / 2, y1: p.y + nh / 2 };
+    if (within && boxInRing(within, ring)) out.push(within);
   }
   const foot = y0 - Math.max(2, first.y0 - at.y);
   const mid = (x0 + x1) / 2;
@@ -483,11 +491,22 @@ const PIN_LABEL_HALF_WIDTH = 75;
  * after the frame's own layout and the reads are free.
  */
 const scheduled = new WeakSet<MapTabCacheEntry>();
+/**
+ * After a zoom Leaflet lets its markers glide to where they belong, and counts the zoom as over by a clock of its own:
+ * on a slow machine this pass comes while they are on the way. Whatever is left of the way is taken at once, so that
+ * every box read here, and by who stands at the Pins after it, is where the thing will be.
+ */
+function endGlide(container: HTMLElement): void {
+  for (const a of container.getAnimations?.({ subtree: true }) ?? []) {
+    if ((a as CSSTransition).transitionProperty === 'transform') a.finish();
+  }
+}
 export function scheduleLabelDensity(entry: MapTabCacheEntry): void {
   if (scheduled.has(entry)) return;
   scheduled.add(entry);
   requestAnimationFrame(() => setTimeout(() => {
     scheduled.delete(entry);
+    endGlide(entry.container);
     refreshLabelDensity(entry);
     entry.afterLabels?.();
   }, 0));
@@ -732,8 +751,8 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
         boxes: [ink],
         // Lettering on a styled map stands where its style puts it; a name twice as long as what it names, moved away
         // from its own place, would name something else.
-        further: el.classList.contains('atlas-zone-label-ink') || extent * 2 < ink.x1 - ink.x0 ? undefined : () => line
-          ? lineNamePlaces(ink, anchor, overlay.getOutline(id), viewport.w, iconHalf)
+        further: el.classList.contains('atlas-zone-label-ink') || extent * 2 < ink.x1 - ink.x0 || !overlay.isOnScreen(id, viewport) ? undefined : () => line
+          ? lineNamePlaces(ink, anchor, overlay.getOutline(id), viewport.w, iconHalf + iconLift)
           : areaNamePlaces(ink, anchor, overlay.getOutline(id), () => overlay.getInnermostPoint(id), viewport.w),
         name: labelNameKey(el.textContent),
       });

@@ -193,6 +193,24 @@ describe('one Location left', () => {
     expect([pins(s), asking()]).toEqual([[BELL.id], false]);
     expect([line(), getState().ui.pinPlacement]).toEqual([null, null]);
   });
+  it('the second press of a quick two finds the map still waiting, and does nothing', async () => {
+    const s = arm([MAP, BELL]);
+    const first = press();
+    await vi.waitFor(() => expect(pins(s)).toHaveLength(1));
+    await wait(100); // the Pin is written, and the world read again
+    expect(getState().ui.pinPlacement).not.toBeNull();
+    await press();
+    expect([pins(s).length, asking()]).toEqual([1, false]);
+    await first;
+    expect(getState().ui.pinPlacement).toBeNull();
+  });
+  it('Another one, pressed while the last one is being put down, keeps the map waiting', async () => {
+    arm([MAP, BELL]);
+    const first = press();
+    anotherOne().click();
+    await first;
+    expect(line()).toEqual(TODAY);
+  });
   it('a finger taps where it stands', () => {
     arm([MAP, BELL]); togglePutting(M); notePress('touch'); togglePutting(M);
     expect(line()![0]).toBe('Tap where The Drowned Bell stands');

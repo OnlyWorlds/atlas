@@ -4176,6 +4176,8 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
 
 .atlas-map-pane .leaflet-2d-pin-label .pin-label-text {
   display: inline-block;
+  /* A name wider than its box stands in the middle of it too, as the density layer reckons, and not off to the right. */
+  margin: 0 -200px;
   padding: 1px 6px;
   /* Canvas chrome: floats over the user's map artwork, so it holds its own
      dark scrim in both themes (see --atlas-canvas-scrim-rgb). */

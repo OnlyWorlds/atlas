@@ -63,13 +63,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'a-name-for-what-you-drew',
         title: 'A path keeps its name on the map',
-        body: 'The name of a line or an area used to vanish when a pin, another name or the edge of the map was in its way. Now it looks for room: over the line or further along it, inside the area or above it. Names that showed before stay where they were.',
+        body: 'The name of a line or an area used to vanish when a pin, another name or the edge of the map was in its way. Now it looks for room: over the line or further along it, inside the area or above it. An area that fills the screen has its name in sight too.',
         tags: ['maps'],
       },
       {
         id: 'names-in-their-places-after-a-zoom',
         title: 'Names keep apart after a zoom',
-        body: 'On a phone or a busy computer, names on a map could end up over each other, or cut off at its side, after zooming in or out. They find their places now, whether or not the map has come to rest.',
+        body: 'On a phone or a busy computer, names on a map could end up over each other, or cut off at its side, after zooming in or out, and people beside their pin could stand away from it. A long name now stands in the middle under its pin.',
         tags: ['maps', 'fix'],
       },
       {
