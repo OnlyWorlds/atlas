@@ -40,6 +40,8 @@ const isRule = (line: string): boolean => '-*_'.includes(line[line.length - 1]) 
 const QUOTE_ENDS = /^ {0,3}>[ \t>]*(?:`{3}|~{3}|#)/;
 /** The line under a paragraph's that makes it a heading. */
 const UNDERLINE = /^ {0,3}(?:-+|=+)$/;
+/** A table's second line: with it, every line under it is a row, and no line underlines it. */
+const isTable = (first: string, second: string): boolean => first.includes('|') && /^[ \t:|-]+$/.test(second) && second.includes('-') && second.includes('|');
 
 /** How far in a line begins, a tab reaching to the next fourth. */
 function indentOf(line: string): number {
@@ -62,6 +64,7 @@ export function unitsOf(text: string): TextUnit[] {
   let [margin, under, empty] = [0, 0, 0];
   /** How far in the open point's words begin, and its last line as it stands from there. */
   let [words, last] = [0, ''];
+  let table = false;
   const close = (): void => {
     if (!unit) return;
     // As far out as what is under a point goes together: under "9." the editor writes it a letter less far in than under "10.".
@@ -79,6 +82,7 @@ export function unitsOf(text: string): TextUnit[] {
     under = mark ? margin + sign.length + 1 : 0;
     lines = [mark ? `${unit.list} ${line.slice(mark[0].length)}`.trimEnd() : line];
     empty = 0;
+    table = false;
     if (mark) {
       last = line.slice(mark[0].length);
       const far = mark[0].length - margin - sign.length;
@@ -89,6 +93,7 @@ export function unitsOf(text: string): TextUnit[] {
   const goesOnInPoint = (): boolean => empty === 0 && indentOf(last) < 4 && !(/^ *(?:`{3}|~{3}|#)/.test(last) && indentOf(last) < Math.min(4, words)) && !isRule(last);
   const add = (at: number, line: string): void => {
     for (; empty > 0; empty--) lines.push('');
+    table ||= !unit!.list && isTable(lines[lines.length - 1], line);
     lines.push(line);
     if (unit!.list) last = outBy(line, words);
     unit!.to = at + line.length;
@@ -128,7 +133,7 @@ export function unitsOf(text: string): TextUnit[] {
     // A number other than one, or a mark alone, begins no list under a line of a paragraph.
     const opens = !!mark && mark[0].length < line.length && /^1?\D$/.test(mark[2]);
     if (mark && (!goesOn || open!.list || opens)) begin(from, line, mark, opens);
-    else if (goesOn && special && !open!.list && !quoted && UNDERLINE.test(line)) { add(from, line); open!.ends = true; }
+    else if (goesOn && special && !open!.list && !quoted && UNDERLINE.test(line) && !table) { add(from, line); open!.ends = true; }
     else if (rule) begin(from, line, null, sign !== '-', true);
     else if (goesOn && !(special && OTHER.test(line) && !(quoted && sign === '>'))) add(from, line);
     else begin(from, line, null, special && OTHER.test(line), sign === '#' && OTHER.test(line));
