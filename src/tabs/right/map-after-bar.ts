@@ -7,7 +7,8 @@
  * the placement every Pin has (`ui.pinPlacement`), **It is The inn** gives the Location the area just drawn as its
  * Zone. Neither is done by itself.
  *
- * Where its words end with an area, on a Map with no picture, style or colour, it offers the **sea** round it (§3.11).
+ * Where its words end with an area, on a Map with no picture and no style, it offers one ground: the **green** of a wood
+ * where the area's name is one (§3.12), else the **sea** round it, on a Map with no colour (§3.11).
  *
  * Where a Location's Pin lies inside an area, the bar asks one thing more, once for that area: "What is The island?"
  * (§3.10). Its two answers stand alone until one is pressed, or the bar goes; then the bar's own acts are back.
@@ -22,7 +23,8 @@ import { mayChange } from '../../core/may-change';
 import { isOnSomeMap } from '../../core/on-map';
 import { strandView } from '../../core/strand';
 import { nameOrUnnamed } from '../../core/type-words';
-import type { Element, WorldMap } from '../../core/types';
+import { resolveStyle } from '../../core/world-styles';
+import type { Element, WorldMap, Zone } from '../../core/types';
 import { worldIsViewOnly } from '../../core/view-only';
 import { isKeptHere, refreshElementsAfterWrite } from '../../sync/sync-attach';
 import { isTourFlagActive } from '../../tour/tour-flag';
@@ -36,7 +38,9 @@ import { layoutUnderlayFor } from './layout-underlay';
 import { mapShows, whenMapLeft } from './map-left';
 import { openOnMap } from './map-open';
 import { isSeaColour, mayTakeSea, SEA_COLOUR } from './map-sea';
+import { groundOffered, isWoodColour, mayHoldWoods, mayTakeGreen, WOOD_COLOUR } from './map-wood';
 import { mapTabCache, type MapTabCacheEntry } from './map-tab-cache';
+import { getZoneShape, liesInAnotherArea } from './zone-derived';
 import { getActiveDraft, isGivenZoneName, startDrawing } from './zone-drawing';
 import type { DrawMode } from './zone-stroke';
 
@@ -51,23 +55,24 @@ export interface BarFacts {
   draw: { mode: DrawMode; trace: boolean };
   /** What is asked of an area with a Location in it, in the place of the acts. */
   asks?: AreaAsked | null;
-  /** The words end with an area, so the sea is offered round it; `made`: by a press in this bar, which may take it back. */
-  sea?: { made: boolean };
+  /** The words end with an area, so a ground is offered for it; `made`: by a press in this bar, which may take it back. */
+  ground?: { zone: string; made: Ground | null };
 }
 
-export type BarAct = 'put' | 'is' | 'draw' | 'sea' | 'page';
+type Ground = 'sea' | 'green';
+export type BarAct = 'put' | 'is' | 'draw' | Ground | 'page';
 
 /**
- * The bar's acts in their order, and which of them a narrow one keeps in sight: the first, the sea and Draw more, the
+ * The bar's acts in their order, and which of them a narrow one keeps in sight: the first, the ground and Draw more, the
  * rest behind ⋯. Two acts are no list, so both stand. An area kept under the Location's own name is that Location:
  * "It is" comes first then, and to put it on itself is the odd one.
  */
-export function barActs(f: Pick<BarFacts, 'area'>, location: { zoneless: boolean; name: string } | null, narrow: boolean, sea = false): { shown: BarAct[]; behind: BarAct[] } {
+export function barActs(f: Pick<BarFacts, 'area'>, location: { zoneless: boolean; name: string } | null, narrow: boolean, ground: Ground | null = null): { shown: BarAct[]; behind: BarAct[] } {
   const onto: BarAct[] = !location ? [] : !f.area || !location.zoneless ? ['put'] : sameName(f.area.name, location.name) ? ['is', 'put'] : ['put', 'is'];
-  const water: BarAct[] = sea ? ['sea'] : [];
-  const all: BarAct[] = onto.length ? [...onto, ...water, 'draw', 'page'] : ['draw', ...water, 'page'];
+  const its: BarAct[] = ground ? [ground] : [];
+  const all: BarAct[] = onto.length ? [...onto, ...its, 'draw', 'page'] : ['draw', ...its, 'page'];
   if (!narrow || all.length <= 2) return { shown: all, behind: [] };
-  const shown = all.filter((a, i) => i === 0 || a === 'draw' || a === 'sea');
+  const shown = all.filter((a, i) => i === 0 || a === 'draw' || a === ground);
   return { shown, behind: all.filter(a => !shown.includes(a)) };
 }
 
@@ -84,9 +89,9 @@ export function locationToPut(worldId: string): { el: Element; name: string; zon
 
 export const onTheMap = (name: string): string => `${inText(name)} is on the map.`;
 
-/** Under this width the bar has two rows, or three (`fitFirst`); the sea takes some more. */
+/** Under this width the bar has two rows, or three (`fitFirst`); a ground takes some more. */
 const NARROW_PX = 520;
-const SEA_PX = 100;
+const GROUND_PX = 100;
 
 let bar: { entry: MapTabCacheEntry; root: HTMLElement; offs: Array<() => void> } | null = null;
 
@@ -105,7 +110,7 @@ export function showKeptBar(entry: MapTabCacheEntry, toasts: ToastManager, k: { 
   showMapBar(entry, toasts, {
     says: onTheMap(k.name),
     page: k.zoneId, area: k.mode === 'polygon' ? { id: k.zoneId, name: k.name } : null, draw: { mode: k.mode, trace: k.trace }, asks,
-    ...(k.mode === 'polygon' ? { sea: { made: false } } : {}),
+    ...(k.mode === 'polygon' ? { ground: { zone: k.zoneId, made: null } } : {}),
   }, k.focus);
 }
 
@@ -145,21 +150,21 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   root.append(says, acts, x);
 
   let narrow: boolean | null = null;
-  let water: SeaAct | null = null;
+  let stood: GroundAct | null = null;
   const draw = (): void => {
-    const sea = seaAct(entry, f);
-    const now = slot.clientWidth > 0 && slot.clientWidth < NARROW_PX + (sea ? SEA_PX : 0);
-    if (now === narrow && water && sea) {
+    const ground = groundAct(entry, f);
+    const now = slot.clientWidth > 0 && slot.clientWidth < NARROW_PX + (ground ? GROUND_PX : 0);
+    if (now === narrow && stood && ground && GROUND[stood].of === GROUND[ground].of) {
       // The same button turns, so it keeps the focus.
-      if (sea !== water) acts.querySelector('[data-act="sea"]')!.textContent = SEA_WORDS[sea];
-    } else if (now !== narrow || sea !== water) {
+      if (ground !== stood) acts.querySelector(`[data-act="${GROUND[ground].of}"]`)!.textContent = GROUND[ground].says;
+    } else if (now !== narrow || ground !== stood) {
       const had = acts.contains(document.activeElement);
       root.classList.toggle('is-narrow', now);
-      fillActs(acts, entry, toasts, f, now, sea);
+      fillActs(acts, entry, toasts, f, now, ground);
       if (had) acts.querySelector('button')?.focus({ preventScroll: true });
     }
     narrow = now;
-    water = sea;
+    stood = ground;
     fitFirst(acts, now);
   };
   slot.appendChild(root);
@@ -185,8 +190,8 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
       whenMapLeft(entry.mapId, entry.worldId, closeMapBar),
       // A placement armed elsewhere has a line of its own, and there is never a second.
       subscribe(() => { if (getState().ui.pinPlacement) closeMapBar(); }),
-      // What the sea's press says is read from the Map, whoever changed it.
-      ...(f.sea && !f.asks ? [subscribe(() => { if (seaAct(entry, f) !== water) afterPress(() => { if (bar?.root === root) draw(); }); })] : []),
+      // What the ground's press says is read from the Map and the area, whoever changed them.
+      ...(f.ground && !f.asks ? [subscribe(() => { if (groundAct(entry, f) !== stood) afterPress(() => { if (bar?.root === root) draw(); }); })] : []),
     ],
   };
   if (focus) acts.querySelector('button')?.focus({ preventScroll: true });
@@ -219,16 +224,18 @@ function button(label: string, act: string, run: () => void): HTMLButtonElement 
   return b;
 }
 
-function fillActs(into: HTMLElement, entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts, narrow: boolean, sea: SeaAct | null): void {
+function fillActs(into: HTMLElement, entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts, narrow: boolean, ground: GroundAct | null): void {
   if (f.asks) { into.replaceChildren(...answers(entry, toasts, f, f.asks)); return; }
   const loc = locationToPut(entry.worldId);
   const name = loc ? inText(nameOrUnnamed(loc.el)) : '';
-  const { shown, behind } = barActs(f, loc, narrow, sea !== null);
+  const { shown, behind } = barActs(f, loc, narrow, ground && GROUND[ground].of);
+  const itsGround = (): HTMLButtonElement => button(ground ? GROUND[ground].says : '', ground ? GROUND[ground].of : '', () => { void turnGround(entry, toasts, f); });
   const make: Record<BarAct, () => HTMLButtonElement> = {
     put: () => button(`Put ${name} on it`, 'put', () => { if (loc) putOnMap(entry, toasts, f, loc.el.id); }),
     is: () => button(`It is ${name}`, 'is', () => { if (loc && f.area) void giveZone(entry, toasts, f, loc.el.id, f.area.id); }),
     draw: () => button('Draw more', 'draw', () => { closeMapBar(); startDrawing(entry, f.draw.mode, toasts, { trace: f.draw.trace }); }),
-    sea: () => button(sea ? SEA_WORDS[sea] : '', 'sea', () => { void turnSea(entry, toasts, f); }),
+    sea: itsGround,
+    green: itsGround,
     page: () => button('Open its page', 'page', () => { closeMapBar(); openOnMap(f.page); }),
   };
   into.replaceChildren(...shown.map(a => make[a]()));
@@ -255,46 +262,72 @@ function fillActs(into: HTMLElement, entry: MapTabCacheEntry, toasts: ToastManag
   into.append(more, list);
 }
 
-// ---- Sea round it ----
+// ---- Make it green, Sea round it ----
 
-type SeaAct = 'on' | 'off';
-const SEA_WORDS: Record<SeaAct, string> = { on: 'Sea round it', off: 'No sea' };
+type GroundAct = 'sea' | 'no-sea' | 'green' | 'no-green';
+const GROUND: Record<GroundAct, { of: Ground; says: string; doing: string }> = {
+  sea: { of: 'sea', says: 'Sea round it', doing: 'putting the sea on the map' },
+  'no-sea': { of: 'sea', says: 'No sea', doing: 'taking the sea off the map' },
+  green: { of: 'green', says: 'Make it green', doing: 'making the area green' },
+  'no-green': { of: 'green', says: 'No green', doing: 'taking the green off the area' },
+};
 
-/** What a press on the sea does to the Map as it is now; null where it is not offered. */
-function seaAct(entry: MapTabCacheEntry, f: BarFacts): SeaAct | null {
-  const s = getState();
-  if (!f.sea || f.asks || s.active?.worldId !== entry.worldId || worldIsViewOnly() || isTourFlagActive()) return null;
-  const world = s.registry.worlds.find(w => w.id === entry.worldId);
-  const map = s.data.elements.find((e): e is WorldMap => e.type === 'map' && e.id === entry.mapId);
-  if (!map || world?.demo === true || !mayChange(world, map)) return null;
-  if (f.sea.made && isSeaColour(map.background_color)) return 'off';
-  // A map laid out over another one shows that one's ground: there is a picture on it, though not its own.
-  return mayTakeSea(map) && !layoutUnderlayFor(map, s.data.elements) ? 'on' : null;
+const ownColour = (zone: Element): unknown => (zone as { atlas_color?: unknown }).atlas_color;
+const takesGreen = (zone: Element): boolean =>
+  mayTakeGreen(getZoneShape(zone as Zone), ownColour(zone), resolveStyle(getState().styles.rules, zone as Zone).color);
+
+/** Asked at every change of anything, and worked out once for each list. */
+let lies: { elements: Element[]; zone: string; map: string; so: boolean } | null = null;
+function liesInAnother(zone: string, map: string, elements: Element[]): boolean {
+  if (lies?.elements !== elements || lies.zone !== zone || lies.map !== map) lies = { elements, zone, map, so: liesInAnotherArea(zone, map, elements) };
+  return lies.so;
 }
 
-/** The Maps a press is being written for: a second one meanwhile is the same press. */
+/** What a press on the ground does as the Map and the area are now; null where none is offered. */
+function groundAct(entry: MapTabCacheEntry, f: BarFacts): GroundAct | null {
+  const s = getState();
+  const { elements } = s.data;
+  if (!f.ground || f.asks || s.active?.worldId !== entry.worldId || worldIsViewOnly() || isTourFlagActive()) return null;
+  const world = s.registry.worlds.find(w => w.id === entry.worldId);
+  const map = elements.find((e): e is WorldMap => e.type === 'map' && e.id === entry.mapId);
+  if (!map || world?.demo === true) return null;
+  const { made } = f.ground;
+  const zone = elements.find(e => e.type === 'zone' && e.id === f.ground!.zone);
+  const may = (el: Element | undefined): el is Element => !!el && mayChange(world, el);
+  if (made === 'sea' && may(map) && isSeaColour(map.background_color)) return 'no-sea';
+  if (made === 'green' && may(zone) && isWoodColour(ownColour(zone))) return 'no-green';
+  if (groundOffered(zone?.name, (zone as Zone | undefined)?.subtype) === 'green') return may(zone) && mayHoldWoods(map, elements) && takesGreen(zone) ? 'green' : null;
+  // A map laid out over another one shows that one's ground: there is a picture on it, though not its own.
+  return may(map) && mayTakeSea(map) && !layoutUnderlayFor(map, elements) && !liesInAnother(f.ground.zone, map.id, elements) ? 'sea' : null;
+}
+
+/** The elements a press is being written for: a second one meanwhile is the same press. */
 const turning = new Set<string>();
 
-/** The Map's Background colour and nothing else. The bar stays, and reads from the Map what came of it. */
-async function turnSea(entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts): Promise<void> {
+/** The Map's Background colour or the area's own, and nothing else. The bar stays, and reads from them what came of it. */
+async function turnGround(entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts): Promise<void> {
   const store = getActiveStore();
-  const act = seaAct(entry, f);
-  const key = `${entry.worldId} ${entry.mapId}`;
-  if (!store || !act || !f.sea || turning.has(key)) return;
+  const act = groundAct(entry, f);
+  const { ground } = f;
+  if (!store || !act || !ground) return;
+  const id = GROUND[act].of === 'sea' ? entry.mapId : ground.zone;
+  const key = `${entry.worldId} ${id}`;
+  if (turning.has(key)) return;
   turning.add(key);
-  const sea = f.sea;
+  // Compared inside the write: a colour, a picture or a style given meanwhile stays, and only this water or green goes.
+  const change = (el: Element): Record<string, unknown> | null => {
+    const map = el as WorldMap;
+    if (act === 'no-sea') return isSeaColour(map.background_color) ? { background_color: null } : null;
+    if (act === 'no-green') return isWoodColour(ownColour(el)) ? { atlas_color: null } : null;
+    if (!(act === 'sea' ? mayTakeSea(map) : takesGreen(el))) return null;
+    ground.made = GROUND[act].of;
+    return act === 'sea' ? { background_color: SEA_COLOUR } : { atlas_color: WOOD_COLOUR };
+  };
   let now: Element | null = null;
   try {
-    // Compared inside the write: a colour, a picture or a style it was given meanwhile stays, and only this water goes.
-    now = await store.updateElementWith(entry.mapId, el => {
-      const map = el as WorldMap;
-      if (act === 'off') return isSeaColour(map.background_color) ? { background_color: null } as unknown as Partial<Element> : null;
-      if (!mayTakeSea(map)) return null;
-      sea.made = true;
-      return { background_color: SEA_COLOUR } as Partial<Element>;
-    });
+    now = await store.updateElementWith(id, el => change(el) as Partial<Element> | null);
   } catch (err) {
-    showProblem(err, { doing: act === 'on' ? 'putting the sea on the map' : 'taking the sea off the map', toasts });
+    showProblem(err, { doing: GROUND[act].doing, toasts });
   }
   try {
     await refreshElementsAfterWrite(store);
@@ -349,9 +382,9 @@ export function placedFromBar(placement: { elementId: string }): boolean {
   return true;
 }
 
-function showPlaced(entry: MapTabCacheEntry, toasts: ToastManager, back: BarFacts, id: string, sea?: BarFacts['sea']): void {
+function showPlaced(entry: MapTabCacheEntry, toasts: ToastManager, back: BarFacts, id: string, ground?: BarFacts['ground']): void {
   const el = getState().data.elements.find(e => e.id === id);
-  showMapBar(entry, toasts, { says: onTheMap(el ? nameOrUnnamed(el, { start: true }) : 'It'), page: id, area: null, draw: back.draw, asks: askedOn(entry, { location: id }), sea });
+  showMapBar(entry, toasts, { says: onTheMap(el ? nameOrUnnamed(el, { start: true }) : 'It'), page: id, area: null, draw: back.draw, asks: askedOn(entry, { location: id }), ground });
 }
 
 /** A Pin put down from anywhere else, which a toast says. True: it lies in an area to be asked about, so the bar says it. */
@@ -418,7 +451,7 @@ async function beSomewhere(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   const is = `${inText(it)} is a Location`;
   showMapBar(entry, toasts, {
     says: inIt ? `${inText(q.location.name)} is in ${inText(nameOrUnnamed(island))} now. ${is}.` : err ? `${is} now. ${inText(q.location.name)} is not in it yet.` : `${is}.`,
-    page: island.id, area: null, draw: f.draw, asks: err ? { ...q, rest: island.id } : null, sea: { made: false },
+    page: island.id, area: null, draw: f.draw, asks: err ? { ...q, rest: island.id } : null, ground: { zone: q.zone.id, made: null },
   }, had);
 }
 
@@ -435,7 +468,7 @@ async function giveZone(entry: MapTabCacheEntry, toasts: ToastManager, back: Bar
     const now = await store.updateElementWith(id, el =>
       (linkIdOf((el as unknown as Record<string, unknown>).zone) === null ? { zone: zoneId } as Partial<Element> : null));
     if (!(await refreshElementsAfterWrite(store)) || bar?.root !== root) return;
-    if (linkIdOf((now as unknown as Record<string, unknown> | null)?.zone) === zoneId) showPlaced(entry, toasts, back, id, { made: false });
+    if (linkIdOf((now as unknown as Record<string, unknown> | null)?.zone) === zoneId) showPlaced(entry, toasts, back, id, { zone: zoneId, made: null });
     else showMapBar(entry, toasts, back);
   } catch (err) {
     showProblem(err, { doing: 'giving the Location its Zone', toasts });
