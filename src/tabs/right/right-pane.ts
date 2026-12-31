@@ -41,6 +41,8 @@ import { renderGate } from '../../ui/render-gate';
 import { copyLine, worldIsCopiedBy } from '../../core/world-copy';
 import { drawnFrame } from './map-frame';
 import { missingLabel, nameOrUnnamed } from '../../core/type-words';
+import { backFromRightPane } from '../../layout/narrow-layout';
+import { shownBeneath } from '../../middle/room-nav';
 import { appWords } from '../../core/app-words';
 import { KEY_SIGN_IN_ENDED_PILL, signInEndedMark } from '../../sync/sign-in-ended';
 
@@ -221,8 +223,28 @@ export function mountRightPane(mount: RightPaneMount): () => void {
       const m = elements.find(e => e.type === 'map' && e.id === t.mapId);
       return [t.kind, t.mapId, t.label ?? null, !!m, m?.name ?? null];
     });
-    if (!tabBarGate.changed([JSON.stringify([activeIndex, family, drawn])])) return;
+    const beneath = shownBeneath();
+    if (!tabBarGate.changed([JSON.stringify([activeIndex, family, drawn, beneath])])) return;
+    // Drawn anew under the focus, the same press has it again.
+    const focused = tabBar.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    const again = focused?.classList.contains('atlas-tab-back') ? '.atlas-tab-back'
+      : focused?.dataset.tabMapId ? `[data-tab-map-id="${CSS.escape(focused.dataset.tabMapId)}"]`
+      : focused?.dataset.tabKind ? `[data-tab-kind="${focused.dataset.tabKind}"]` : null;
+    drawTabs(tabs, activeIndex, family, beneath);
+    if (again) tabBar.querySelector<HTMLElement>(again)?.focus({ preventScroll: true });
+  }
+
+  function drawTabs(tabs: RightTabRef[], activeIndex: number, family: boolean, beneath: ReturnType<typeof shownBeneath>): void {
     tabBar.innerHTML = '';
+    // The way back where the drawer covers all of it (a phone; shown by CSS, as the strip's own toggles are).
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'atlas-tab-back';
+    back.title = `Back to ${beneath.name}`;
+    back.setAttribute('aria-label', back.title);
+    back.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${beneath.icon}</span>`;
+    back.addEventListener('click', backFromRightPane);
+    tabBar.appendChild(back);
     tabs.forEach((tab, idx) => {
       if (tab.kind === 'family' && !family) return;
       const btn = document.createElement('button');
@@ -340,8 +362,10 @@ export function mountRightPane(mount: RightPaneMount): () => void {
     if (!active) return;
     const bar = tabBar.getBoundingClientRect();
     const tab = active.getBoundingClientRect();
+    // The way back stands over the row's beginning, however far it is scrolled.
+    const left = bar.left + back.getBoundingClientRect().width;
     if (tab.right > bar.right) tabBar.scrollLeft += tab.right - bar.right;
-    else if (tab.left < bar.left) tabBar.scrollLeft -= bar.left - tab.left;
+    else if (tab.left < left) tabBar.scrollLeft -= left - tab.left;
   }
 
   const unsubState = subscribe(render);

@@ -27,6 +27,7 @@ import { isDrawerOpen, onNarrowChange, toggleDrawer, type DrawerName } from '../
 import { ELEMENT_ICONS } from '../core/constants';
 import { elementHash } from '../core/router';
 import { escapeText } from '../core/dom-utils';
+import { inText } from '../core/bidi';
 import { renderGate } from '../ui/render-gate';
 import { afterPress, pressHeld } from '../ui/press';
 import { nameOrUnnamed } from '../core/type-words';
@@ -61,6 +62,19 @@ const ROOMS: RoomDef[] = [
   // Settings dropped from the strip (Titus): the sidebar footer gear
   // is the one settings entrance. Route + gear-as-toggle unaffected.
 ];
+
+/**
+ * What the middle pane shows, for the press that leads back to it from the drawer over it: its sign, and its name as
+ * it stands after "Back to". An element's page goes by its element, everything else by its room.
+ */
+export function shownBeneath(): { icon: string; name: string } {
+  const s = getState();
+  const room = ROOMS.find(r => r.id === s.middleMode);
+  if (room) return { icon: room.icon, name: room.label };
+  if (s.middleMode === 'settings') return { icon: 'settings', name: 'Settings' };
+  const el = s.data.elements.find(e => e.id === parseHash(window.location.hash).elementId);
+  return el ? { icon: ELEMENT_ICONS[el.type] ?? 'category', name: inText(nameOrUnnamed(el)) } : { icon: 'arrow_back', name: 'the page' };
+}
 
 export interface RoomNavMount {
   target: HTMLElement;

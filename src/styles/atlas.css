@@ -18804,7 +18804,42 @@ body.atlas-narrow-sidebar .atlas-room-nav-search-kbd {
   background: rgba(var(--atlas-ink-rgb), 0.06);
 }
 
+/* The way back from the right drawer, first in its row of tabs: only where the drawer covers all the rest. */
+.atlas-tab-back { display: none; }
+
 @media (max-width: 560px) {
+  body.atlas-narrow:not(.atlas-touring) .atlas-right {
+    width: 100% !important;
+    border-left: 0;
+    box-shadow: none;
+  }
+
+  body:not(.atlas-touring) .atlas-tab-back {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 48px;
+    width: 48px;
+    padding: 0;
+    border: 0;
+    border-right: 1px solid var(--atlas-divider);
+    /* The panel's tint on a floor of its own: the tabs scroll by under it. */
+    background: linear-gradient(var(--atlas-bg-panel), var(--atlas-bg-panel)), var(--atlas-bg);
+    color: var(--atlas-text-soft);
+    cursor: pointer;
+  }
+
+  body:not(.atlas-touring) .atlas-tab-back .material-symbols-outlined {
+    font-size: 22px;
+  }
+
+  body:not(.atlas-touring) .atlas-tab-back:focus-visible {
+    outline-offset: -2px;
+  }
+
   body:not(.atlas-touring) .atlas-middle-room-nav {
     height: 48px;
   }
@@ -19051,6 +19086,13 @@ body.atlas-narrow-sidebar .atlas-room-nav-search-kbd {
 
   body:not(.atlas-touring) .atlas-filter-btn.named.muted::before {
     width: 20px;
+  }
+}
+
+@media (max-width: 560px) and (pointer: coarse) {
+  /* The row a finger high, its way back with it. */
+  body:not(.atlas-touring) .atlas-tab {
+    height: 44px;
   }
 }
 
