@@ -276,6 +276,8 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
     if (j >= 0 && same(own[i], here[j])) drop[j] = 1;
     else if (j >= 0 && theyWrote > 0) both = true;
     const away = they.moved[first + i];
+    // Nowhere for either, and in what each wrote, it may be: they joined it to another, I changed it past knowing.
+    if (away < 0 && j < 0 && me.moved[i] < 0 && theyWrote > 0 && iWrote > 0) both = true;
     if (away >= from && away < end) continue;
     // Removed, or moved out of the open text to a place that is theirs: mine goes, unless I changed it.
     if (me.moved[i] >= 0) drop[me.moved[i]] = 1;

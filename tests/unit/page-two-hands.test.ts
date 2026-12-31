@@ -172,6 +172,9 @@ it('words the editor writes otherwise, changed by both, with a new line after mi
     expect(text).toContain(`${words} mine`);
     expect(said).toBe(true);
   }
+  // They took out the empty line before it, so it is part of the one above for them.
+  const was = '__One__ *two*\n\n__Three__ *four*';
+  expect(both(was, was.replace('\n\n', '\n'), p => p.typeAfter('four', ' mine').enter().type('New'))[1]).toBe(true);
 });
 
 describe('where the editor is drawn anew the caret is among the same letters', () => {
