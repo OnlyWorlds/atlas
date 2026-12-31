@@ -38,7 +38,7 @@ Before the v2 port (2026-07-12) the zone visuals were local-only because the old
 | `atlas_richtext_json` | Narrative | the TipTap document behind `story`; every atlas write keeps `story === serialize(sidecar)` (conv. 116) | maybe, if the schema grows rich text |
 | `atlas_aliases` | any element | `string[]` of alternate names for linking, the picker and search | **yes**: writers, pickers and search all want it |
 | `atlas_dismissed_suggestions` | Narrative | element ids dismissed from the context pane's Potentials, and names no element has (`name:<name>`) | no, UI state |
-| `atlas_page_blocks` | Narrative, subtype `page` | the page's block stack, the source of truth (heading, prose, element card, circle, collection, map, chart; `src/core/sharing.ts`) | no, composition is presentation |
+| `atlas_page_blocks` | Narrative, subtype `page` | the page's block stack, how this machine sets the page's text (heading, prose, element card, circle, collection, map, chart; `src/core/sharing.ts`); a block that writes a line holds in `said` the name that line had at the last save here | no, composition is presentation |
 | `atlas_page_refs` | page | the flat element-id mirror of the blocks' bindings, so a re-key (the Settings re-key or Route 2, both on the kernel) can follow them (`blocksOf()` heals nested ids) | no, mechanics |
 | `atlas_page_intent` | page | show / reference / publish (kept in the model, hidden in the UI) | probably not |
 | `atlas_page_theme` | page | the page's theme tokens (`parsePageTheme`, carried into the publish payload) | no, visual preference |
@@ -46,7 +46,7 @@ Before the v2 port (2026-07-12) the zone visuals were local-only because the old
 | `atlas_baseline_unknown` | any linked element | `true` beside keel's stamp when a file with no baseline met an id keel holds with other content (conv. 192): the stamp is no known history, so the copy reads as changed and a review row holds it; written only with that stamp (`stampedBody` through its `kept`), dropped by the next push stamp, never kept by a pull, gone with a cleared baseline; never sent | no, sync's own note |
 | `atlas_page_pub` | page | the published-state mirror `{id, slug, published_at, updated_at, revoked, content_sig}` from the sharing backend; a display cache (the API rows are the truth), per folder | no, sharing metadata |
 
-A page's canonical `story` carries a derived plain-markdown compilation of its blocks (synced, readable by other tools, regenerated on every blocks save, never hand-edited). The published artifact is a frozen snapshot on the sharing backend: `SHARING_CONTRACT.md`.
+A page's canonical `story` is its text, a plain-markdown compilation of its blocks regenerated on every blocks save (synced, readable by other tools). Somebody else, or another tool, may change it: the blocks are laid along it when they are read (DESIGN_SHARING #74). The published artifact is a frozen snapshot on the sharing backend: `SHARING_CONTRACT.md`.
 
 ## Server-authored, kept as received (`SERVER_AUTHOR_FIELDS`)
 

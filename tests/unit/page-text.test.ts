@@ -103,6 +103,12 @@ describe('a card, circle, collection, map or chart is found by its line', () => 
     expect(ids(blocksOf(withText(page, '[ The Count · element card ]\n\n[ Ireena · element card ]\n\nWolves.'), WORLD)).slice(0, 2)).toEqual(['a', 'b']);
   });
 
+  it('of two renamed elements\' cards the one that is left is told by the name it was saved under', () => {
+    const page = saved([card('a', 'e-strahd'), card('b', 'e-ireena', { variant: 'full' })], WORLD);
+    const now = [el('e-strahd', 'The Count'), el('e-ireena', 'Tatyana')];
+    expect(ids(blocksOf(withText(page, 'Wolves.\n\n[ Ireena · element card ]'), now)).slice(1)).toEqual(['b']);
+  });
+
   it('a card somebody turned to another element is that element\'s, and mine is not written over it', () => {
     const page = saved([card('a', 'e-strahd', { variant: 'full' })], WORLD);
     const read = blocksOf(withText(page, '[ Ireena · element card ]'), WORLD);
@@ -214,6 +220,12 @@ describe('edited since publish', () => {
     expect(editedSincePublish(page, was, [el('e-strahd', 'The Count')])).toBe(false);
     expect(editedSincePublish(withText(page, `${textOf(page)}\n\nTwo.`), was, WORLD)).toBe(true);
     expect(editedSincePublish({ ...page, name: 'Other' }, was, WORLD)).toBe(true);
+  });
+
+  it('the name kept with a card is no edit, nor is a save under its element\'s new name', () => {
+    const blocks = [prose('p', 'One.'), card('c', 'e-strahd')];
+    const was = pub(sigBefore(savedBefore(blocks, WORLD), blocks));
+    for (const now of [WORLD, [el('e-strahd', 'The Count')]]) expect(editedSincePublish(saved(blocks, now), was, now)).toBe(false);
   });
 
   it('what is published as it is shown is no edit once it is saved', () => {

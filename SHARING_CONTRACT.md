@@ -16,7 +16,7 @@ Atlas users compose **pages** — ordered stacks of blocks (heading / prose / el
 
 | Decision | Value |
 |---|---|
-| Page storage in the world | prose/composition = a Narrative `subtype: "page"`; composition config in atlas-local fields (never hits worldapi); canonical `story` = derived plain-markdown mirror |
+| Page storage in the world | prose/composition = a Narrative `subtype: "page"`; composition config in atlas-local fields (never hits worldapi); canonical `story` = the page's text, compiled from the blocks and read back where somebody else changed it |
 | Block model v1 | `heading` / `prose` / `element-card` / `circle` (added later — a knower's compiled knowledge, frozen into the payload at publish; backend-opaque like all blocks) — extensible without migration |
 | **Live pages** | **DEFERRED entirely — v1 is frozen-only** (Anchor §3.1). `is_live` stays in the schema as a reserved column, default false, unused. The "World Showcase" v1 = a frozen page you republish |
 | Slug namespace | **global** (`show.onlyworlds.com/<slug>`), uniqueness enforced at publish, **min length 4**, `[a-z0-9-]`, max 40, no leading/trailing `-` |

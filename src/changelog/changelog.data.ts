@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.162.0',
+    date: '2026-12-31',
+    theme: 'A page two people build',
+    entries: [
+      {
+        id: 'a-page-for-two',
+        title: 'What somebody else writes on your page is on it',
+        body: 'In a shared world, a paragraph or a heading another person changes on a page you built now shows on it, and your next save keeps it. Until now your page did not show it, and your next save took it out of the world. Your cards, maps and charts stay as you set them.',
+        tags: ['sharing', 'sync'],
+      },
+      {
+        id: 'both-texts-are-here',
+        title: 'Two people in one text of a page keep both',
+        body: 'When somebody changes the text or the heading you have open on a page, theirs stays, yours stands right after it, and a line says so. What they change elsewhere on the page just shows while you write.',
+        tags: ['sharing', 'sync'],
+      },
+      {
+        id: 'a-card-on-their-page',
+        title: 'An element\'s card on a shared page is a card for everybody',
+        body: 'On a page somebody else built, an element\'s card used to be a line of text in brackets. It is a small card now, where one element alone has that name. Maps, charts, collections and circles are still shown as their line.',
+        tags: ['sharing'],
+      },
+    ],
+  },
+  {
     version: '1.161.0',
     date: '2026-12-31',
     theme: 'A sea round the island',

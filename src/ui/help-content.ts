@@ -142,6 +142,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       'stack blocks: headings, text, cards, collections, maps, charts, circles',
       'preview exactly what a visitor will see',
       'write a long page: with four headings or more it gets a table of contents by itself, and each heading a link you can send',
+      'build a page with somebody else in a shared world: what they write shows on it, and your cards, maps and charts stay as you set them',
       'publish a page at its own address when the world is online',
       'see what each card, map pin and collection shares before you publish, with a button to that block',
       'copy any page as JSON to use elsewhere',
