@@ -8,7 +8,7 @@
  * point map-tab.ts's subscriber calls.
  */
 
-import type { Element, Pin } from '../../core/types';
+import type { Element, Pin, WorldMap } from '../../core/types';
 import { getState } from '../../core/state';
 import { ELEMENT_ICONS } from '../../core/constants';
 import { typeName } from '../../core/type-words';
@@ -22,6 +22,8 @@ import { medianNearestNeighbour, pinScaleForSpacing, scheduleLabelDensity } from
 import { refreshSubmapDoor, refreshUpButton, SUBMAP_PIN_HINT } from './map-submap-door';
 import { noteLayer, setLayerHidden } from './map-layer-switches';
 import { mapZoneDate, pinShownOnMap, revealOnMap } from './map-date-bar';
+import { mapStyleOf } from '../../core/map-ink';
+import { hasPicture } from './map-wood';
 import { refreshStanding } from './standing-pins';
 // view-only-ok: its updatePin calls are the Leaflet manager's, a redraw, not a store write (conv. 149).
 
@@ -51,6 +53,10 @@ export function syncPins(entry: MapTabCacheEntry): void {
   // so all pins on a single map look coherent; switching tint via the visual
   // settings popover triggers a syncPins re-call → all pins re-skin live.
   const prefs = getEffectiveMapPrefs(entry.mapId);
+  // With no picture under them the signs stand on sand, wood and water, each on a small dark round (atlas.css). A style
+  // prints them in its ink, and the teardrop is a ground of its own.
+  const map = byId.get(entry.mapId) as WorldMap | undefined;
+  entry.container.classList.toggle('atlas-map-pins-round', !!map && prefs.pin_style !== 'pin-shape' && !mapStyleOf(map) && !hasPicture(map, elements));
 
   for (const existing of entry.manager.getAllPins()) {
     if (!mineIds.has(existing.id)) entry.manager.removePin(existing.id);
