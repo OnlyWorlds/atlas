@@ -72,6 +72,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'An area or a path you drew used to stand on the Picture as a square joined to nothing. If no link leads to it, it is now counted in a line underneath. If it is the shore of a Location, that Location stands there for both.',
         tags: ['home'],
       },
+      {
+        id: 'story-or-event-plainly',
+        title: 'A story or an Event, asked in plainer words',
+        body: 'The card that begins with a story asks which of two kinds yours is. It now says them as you would: a story somebody tells, as long as you like, or something that happened, with a beginning and an end.',
+        tags: ['onboarding'],
+      },
     ],
   },
   {
