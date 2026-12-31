@@ -41,12 +41,13 @@ interface StoryForm {
   /**
    * What a point holds stands under its words, a list inside it four in, a second paragraph after an empty line;
    * before, the third list in a row stood ten in and read as text, and code under a number fell out of its point.
+   * Marks within marks are written within each other, and a tag somebody typed is words.
    */
-  listsEven: boolean;
+  whole: boolean;
 }
 
 /** The story as Atlas writes it now. */
-const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true, listsEven: true };
+const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true, whole: true };
 
 /**
  * Every form Atlas shipped before today's, newest first. A scene saved in any of them and not since
@@ -54,12 +55,12 @@ const FORM: StoryForm = { chipEscape: escapeLinkLabel, textKept: true, listsEven
  * the serializer's bytes change.
  */
 const PAST_FORMS: readonly StoryForm[] = [
-  // 1.125.96 to 1.162.0: a list three deep or more was written too far in, what a numbered point holds not far enough
-  { chipEscape: escapeLinkLabel, textKept: true, listsEven: false },
+  // 1.125.96 to 1.162.0: a list three deep or more was written too far in, what a numbered point holds not far enough, marks within marks side by side
+  { chipEscape: escapeLinkLabel, textKept: true, whole: false },
   // 1.125.36 to 1.125.95: a line starting "- ", "# ", "> " or "1. ", and "~~", were written as typed, and code was escaped
-  { chipEscape: escapeLinkLabel, textKept: false, listsEven: false },
-  { chipEscape: ESCAPE_1125_34, textKept: false, listsEven: false },
-  { chipEscape: OLD_CHIP_ESCAPE, textKept: false, listsEven: false },
+  { chipEscape: escapeLinkLabel, textKept: false, whole: false },
+  { chipEscape: ESCAPE_1125_34, textKept: false, whole: false },
+  { chipEscape: OLD_CHIP_ESCAPE, textKept: false, whole: false },
 ];
 
 interface SerializeContext {
@@ -206,7 +207,7 @@ function serializeBlock(node: JSONContent, ctx: SerializeContext): void {
 
 function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolean): void {
   if (!Array.isArray(node.content)) return;
-  const even = ctx.form.listsEven;
+  const even = ctx.form.whole;
   const indent = even ? '' : '  '.repeat(ctx.listDepth);
   let counter = ordered ? (node.attrs?.start ?? 1) : 0;
 
@@ -251,8 +252,48 @@ function serializeList(node: JSONContent, ctx: SerializeContext, ordered: boolea
   });
 }
 
+const SIGNS: Record<string, string> = { bold: '**', italic: '*', strike: '~~' };
+
+/**
+ * Marks that go on from one piece of text to the next stay open between them: "**a *very* old**", where each piece in
+ * signs of its own gave "**a *****very***** old**", which reads as something else. White space at the edge of a mark stands
+ * outside of its signs, which are read as signs only beside a letter. A link is written round each piece by itself, inside
+ * the signs: not every reader draws what is bold inside a link.
+ */
+function serializeRuns(nodes: JSONContent[], ctx: SerializeContext): void {
+  const open: string[] = [];
+  let space = '';
+  const close = (to: number): void => {
+    while (open.length > to) ctx.out.push(SIGNS[open.pop()!]);
+  };
+  const marksOf = (n: JSONContent | undefined): string[] =>
+    (!n || n.type === 'hardBreak' ? [] : n.marks ?? []).map(m => m.type).filter(type => SIGNS[type]);
+  nodes.forEach((node, i) => {
+    const marks = marksOf(node);
+    const stays = open.findIndex(m => !marks.includes(m));
+    if (stays >= 0) close(stays);
+    /** How many pieces from here on have it. */
+    const reach = (m: string): number => { let k = i; while (marksOf(nodes[k]).includes(m)) k++; return k; };
+    const fresh = marks.filter(m => !open.includes(m)).reverse().map(m => ({ m, to: reach(m) })).sort((a, b) => b.to - a.to);
+    const bare = { ...node, marks: (node.marks ?? []).filter(m => !SIGNS[m.type]) };
+    const words = node.type === 'text' && !bare.marks.some(m => m.type === 'code') ? node.text ?? '' : null;
+    const [, before, core, after] = words === null ? ['', '', '', ''] : /^(\s*)([^]*?)(\s*)$/.exec(words)!;
+    ctx.out.push(space, before);
+    space = after;
+    if (words !== null && !core) return;
+    for (const { m } of fresh) { open.push(m); ctx.out.push(SIGNS[m]); }
+    serializePieces([words === null ? bare : { ...bare, text: core }], ctx);
+  });
+  close(0);
+  ctx.out.push(space);
+}
+
 function serializeInline(nodes: JSONContent[] | undefined, ctx: SerializeContext): void {
   if (!Array.isArray(nodes)) return;
+  if (ctx.form.whole) serializeRuns(nodes, ctx); else serializePieces(nodes, ctx);
+}
+
+function serializePieces(nodes: JSONContent[], ctx: SerializeContext): void {
   for (const node of nodes) {
     if (node.type === 'text') {
       const text = node.text ?? '';
@@ -354,13 +395,17 @@ function escapeLineStart(line: string): string {
   return block ? line.slice(0, at) + '\\' + rest : line;
 }
 
+/** What somebody typed that the reader would take for HTML: a tag it has a form for, a comment, an entity. "<name>" is words already. */
+const TYPED_HTML = /<(?=!--|\/?(?:b|strong|i|em|s|del|strike|code|p|h[1-6]|ul|ol|li|blockquote|pre|br|hr|a)(?:\s[^<>]*)?\/?>)|&(?=(?:lt|gt|quot|amp|nbsp|#\d{1,7}|#x[\da-f]{1,6});)/gi;
+
 function escapeInline(text: string, form: StoryForm): string {
   // Conservative escaping: only characters that would otherwise start
   // markdown syntax mid-paragraph. Avoid over-escaping which makes round-
   // trips visually noisy.
   const marks = text.replace(/([\\`*_])/g, '\\$1');
   // two tildes open a struck-out run; one alone ("~5 km") is written as typed
-  return form.textKept ? marks.replace(/~{2,}/g, run => '\\~'.repeat(run.length)) : marks;
+  const tildes = form.textKept ? marks.replace(/~{2,}/g, run => '\\~'.repeat(run.length)) : marks;
+  return form.whole ? tildes.replace(TYPED_HTML, '\\$&') : tildes;
 }
 
 function withFreshSub(ctx: SerializeContext): SerializeContext {

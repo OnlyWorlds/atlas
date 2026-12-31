@@ -115,6 +115,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'When a text was opened from its file, two points under a numbered point became one under the other, and a third level of bullets turned into plain text with dashes. Each level now comes back where you put it.',
         tags: ['writing', 'fix'],
       },
+      {
+        id: 'bold-within-italics',
+        title: 'Italics inside bold come back as italics',
+        body: 'Bold words with italics among them, opened from the file, came back with asterisks around them, and more of them each time. A tag you typed as words, such as <br>, was gone the next time. Both now come back as you typed them.',
+        tags: ['writing', 'fix'],
+      },
     ],
   },
   {

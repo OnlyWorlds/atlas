@@ -4,6 +4,7 @@
  * is the style sheet's (`.atlas-as-typed`).
  */
 import type { AnyExtension, Editor } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { AS_TYPED, isKeptBlock } from '../core/kept-as-typed';
 
@@ -11,6 +12,25 @@ const CLASS = 'atlas-as-typed';
 
 interface ListToken { type: string; tokens?: ListToken[]; items?: ListToken[] }
 interface Attribute { parseHTML?: (el: HTMLElement) => unknown }
+
+/**
+ * Code holds letters alone, so a paragraph drawn into it would lose its links, its pictures and what is bold in it. Where
+ * it has any, the caret steps over the edge and nothing is joined; plain words join it as in any editor.
+ */
+function staysApart(editor: Editor, way: -1 | 1): boolean {
+  const { state, view } = editor;
+  const { empty, $from } = state.selection;
+  if (!empty || $from.depth !== 1 || !$from.parent.isTextblock || $from.parentOffset !== (way < 0 ? 0 : $from.parent.content.size)) return false;
+  const beside = state.doc.maybeChild($from.index(0) + way);
+  if (!beside?.isTextblock || beside.type.name === $from.parent.type.name) return false;
+  const [first, second] = way < 0 ? [beside, $from.parent] : [$from.parent, beside];
+  if (first.type.name !== 'codeBlock') return false;
+  let plain = true;
+  second.forEach(node => { if (!node.isText || node.marks.length > 0) plain = false; });
+  if (plain) return false;
+  view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, way < 0 ? $from.before() - 1 : $from.after() + 1)).scrollIntoView());
+  return true;
+}
 
 const withKept = (codeBlock: AnyExtension): AnyExtension => (codeBlock as AnyExtension & { extend(config: object): AnyExtension }).extend({
   addAttributes(this: { parent?: () => Record<string, Attribute> }) {
@@ -23,16 +43,20 @@ const withKept = (codeBlock: AnyExtension): AnyExtension => (codeBlock as AnyExt
   },
   addKeyboardShortcuts(this: { editor: Editor; parent?: () => Record<string, (props: { editor: Editor }) => boolean> }) {
     const own = this.parent?.() ?? {};
-    return {
-      ...own,
+    const back = (key: string) => (props: { editor: Editor }): boolean => {
+      const { empty, $anchor } = props.editor.state.selection;
+      const kept = empty && isKeptBlock($anchor.parent.type.name, $anchor.parent.attrs);
       // At its first letter there is nothing before it to take out; the block would turn into a paragraph, its marks escaped.
-      Backspace: (props: { editor: Editor }) => {
-        const { empty, $anchor } = props.editor.state.selection;
-        const kept = empty && isKeptBlock($anchor.parent.type.name, $anchor.parent.attrs);
-        if (kept && $anchor.parentOffset === 0 && $anchor.parent.content.size > 0) return true;
-        return own.Backspace?.(props) ?? false;
-      },
+      if (kept && $anchor.parentOffset === 0 && $anchor.parent.content.size > 0) return true;
+      return staysApart(props.editor, -1) || (own[key]?.(props) ?? false);
     };
+    const on = (key: string) => (props: { editor: Editor }): boolean => staysApart(props.editor, 1) || (own[key]?.(props) ?? false);
+    const keys = { ...own };
+    for (const with_ of ['', 'Mod-', 'Shift-', 'Alt-', 'Ctrl-', 'Meta-']) {
+      keys[`${with_}Backspace`] = back(`${with_}Backspace`);
+      keys[`${with_}Delete`] = on(`${with_}Delete`);
+    }
+    return keys;
   },
 });
 
@@ -41,11 +65,54 @@ const withKept = (codeBlock: AnyExtension): AnyExtension => (codeBlock as AnyExt
  * first line under a point and not off the next, so of two points side by side there the second came under the first.
  * What a point says is a paragraph to it: of `marked`'s own piece of text it takes the letters and leaves what is bold.
  */
+const NUMBERED = /^( {0,3})(\d{1,9}[.)])(?=[ \t]|$)/;
+
+/**
+ * The list a text begins with, what stands under a point too near its edge moved in as far as Markdown asks: two in is how
+ * many write it under "1.", and how Atlas wrote code and quotes there before 1.162.1. Null where nothing is moved.
+ */
+function underItsNumber(src: string): string | null {
+  if (!NUMBERED.test(src)) return null;
+  const lines = src.split('\n');
+  let moved = false;
+  let empty = false;
+  /** How far in the words of the point stand, and how far what is under it is moved; -1 before its first line. */
+  let [base, words, by] = [0, 0, -1];
+  let n = 0;
+  for (; n < lines.length; n++) {
+    const line = lines[n];
+    if (!line.trim()) { empty = true; continue; }
+    const at = line.length - line.trimStart().length;
+    const point = NUMBERED.exec(line);
+    if (point && (n === 0 || at < base + 2)) [base, words, by] = [at, at + point[2].length + 1, -1];
+    else if (line[0] === '\t') by = Math.max(by, 0);
+    else if (at >= base + 2) {
+      if (by < 0) by = Math.max(0, words - at);
+      if (by > 0) { lines[n] = ' '.repeat(by) + line; moved = true; }
+    } else if (empty || /^(?:[-+*]\s|#{1,6}\s|>|```|~~~)/.test(line.trimStart())) break;
+    empty = false;
+  }
+  return moved ? lines.join('\n') : null;
+}
+
 const withOwnIndent = (list: AnyExtension): AnyExtension => {
   const own = (list as unknown as { config: { parseMarkdown(token: ListToken, helpers: unknown): unknown } }).config;
   const asParagraph = (t: ListToken): ListToken => (t.type === 'text' && t.tokens ? { ...t, type: 'paragraph' } : t);
   return (list as AnyExtension & { extend(config: object): AnyExtension }).extend({
-    markdownTokenizer: null,
+    markdownTokenizer: {
+      name: 'orderedList',
+      level: 'block',
+      start: () => -1,
+      tokenize: (src: string, _before: unknown, lexer: { blockTokens(text: string): Array<ListToken & { raw: string }> }) => {
+        const further = underItsNumber(src);
+        const list = further === null ? undefined : lexer.blockTokens(further)[0];
+        if (list?.type !== 'list') return undefined;
+        // Of the same lines, as they were typed.
+        const lines = list.raw.split('\n').length;
+        const typed = src.split('\n').slice(0, lines).join('\n');
+        return { ...list, raw: list.raw.endsWith('\n') ? typed : typed.trimEnd() };
+      },
+    },
     parseMarkdown: (token: ListToken, helpers: unknown) =>
       own.parseMarkdown({ ...token, items: token.items?.map(item => ({ ...item, tokens: item.tokens?.map(asParagraph) })) }, helpers),
   });
