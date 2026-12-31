@@ -8,9 +8,9 @@
  * is saved as the editor writes it.
  */
 import { fateOf } from './page-merge';
-import { asOneList, together, type Piece } from './page-pieces';
+import { asOneList, listsIn, together, type Piece } from './page-pieces';
 import { inOneOrder, withLf } from './page-text';
-import { unitsOf, type TextUnit } from './page-units';
+import { signOf, unitsOf, withMark, type TextUnit } from './page-units';
 
 /** Those from `at` to `end` of what the editor wrote are those from `from` to `to` of the text. */
 interface Part { at: number; end: number; from: number; to: number }
@@ -71,27 +71,30 @@ export function asItStood({ stands, units, written, parts }: Wording, typed: str
   const now = unitsOf(text);
   const ids = new Map<string, number>();
   const { to, moved } = fateOf(written, now, says => { let id = ids.get(says); if (id === undefined) ids.set(says, id = ids.size); return id; });
-  const same = (i: number, j: number): boolean => j >= 0 && written[i].says === now[j].says;
+  /** The editor writes one sign, so another was typed, in a list that stands as typed. */
+  const same = (i: number, j: number): boolean => j >= 0 && written[i].says === now[j].says && signOf(written[i]) === signOf(now[j]);
   /** The part that begins at each of what is typed, and the one of the text that each other was. */
   const begins = new Map<number, Part>();
   const was = new Map<number, number>();
+  const wroteAs = new Map<number, number>();
   for (const part of parts) {
     const j = to[part.at];
     let whole = same(part.at, j);
     for (let i = part.at + 1; whole && i < part.end; i++) whole = to[i] === j + i - part.at && same(i, to[i]);
     const one = part.end - part.at === 1;
     if (whole) begins.set(j, part);
-    else if (one && moved[part.at] >= 0) begins.set(moved[part.at], part);
-    else if (part.to - part.from === part.end - part.at) for (let i = part.at; i < part.end; i++) if (to[i] >= 0) was.set(to[i], part.from + i - part.at);
+    else if (one && moved[part.at] >= 0 && same(part.at, moved[part.at])) begins.set(moved[part.at], part);
+    else if (part.to - part.from === part.end - part.at) for (let i = part.at; i < part.end; i++) if (to[i] >= 0) { was.set(to[i], part.from + i - part.at); wroteAs.set(to[i], i); }
   }
-  if (begins.size === 0) return typed;
   const pieces: Piece[] = [];
+  /** Where each stands in what is typed, and stood in what the editor wrote and in the text; -1: it didn't. */
+  const places: Place[] = [];
   const kept = new Set<number>();
   let at = 0;
   for (let j = 0; j < now.length;) {
     const part = begins.get(j);
     if (part) {
-      for (let i = part.from; i < part.to; i++) { kept.add(i); pieces.push({ unit: units[i], j: i, at: i, of: units, whole: stands, text: stands.slice(units[i].from, units[i].to) }); }
+      for (let i = part.from; i < part.to; i++) { kept.add(i); pieces.push({ unit: units[i], j: i, at: i, of: units, whole: stands, text: stands.slice(units[i].from, units[i].to) }); places.push(part.to - part.from === part.end - part.at ? { now: j + i - part.from, wrote: part.at + i - part.from, stood: i } : { now: -1, wrote: -1, stood: i }); }
       at = part.to;
       j += part.end - part.at;
       continue;
@@ -99,8 +102,42 @@ export function asItStood({ stands, units, written, parts }: Wording, typed: str
     const stead = was.get(j);
     if (stead !== undefined) { at = stead + 1; if (units[stead].list === now[j].list) kept.add(stead); }
     pieces.push({ unit: now[j], j, at: stead ?? at, of: now, whole: text, text: text.slice(now[j].from, now[j].to), ...(stead === undefined ? {} : { stead }) });
+    places.push({ now: j, wrote: wroteAs.get(j) ?? -1, stood: stead ?? -1 });
     j++;
   }
+  withMarks(pieces, places, units, written, now);
   asOneList(pieces, units, i => !kept.has(i));
-  return together(pieces, units);
+  return pieces.length > 0 ? together(pieces, units) : typed;
+}
+
+interface Place { now: number; wrote: number; stood: number }
+
+/**
+ * Each point with the number that is typed, and the sign its list has in the text: the editor writes "1)" as "1.", and
+ * a list whose points all have one number with numbers that run on. What it was seen to write otherwise stays as it stood.
+ */
+function withMarks(pieces: Piece[], places: readonly Place[], units: readonly TextUnit[], written: readonly TextUnit[], now: readonly TextUnit[]): void {
+  const [is, wrote, stood] = [now, written, units].map(listsIn);
+  const kindAt = (k: number): string => (places[k]?.now >= 0 ? now[places[k].now].list : '');
+  for (let from = 0; from < pieces.length;) {
+    let to = from + 1;
+    while (to < pieces.length && kindAt(to) === kindAt(from) && is[places[to].now] === is[places[from].now]) to++;
+    const known = places.slice(from, to).filter(p => p.wrote >= 0 && p.stood >= 0 && units[p.stood].list === kindAt(from) && written[p.wrote].list === kindAt(from));
+    const run = kindAt(from) ? pieces.slice(from, to) : [];
+    let [near, next] = [known[0], 0];
+    run.forEach((piece, k) => {
+      const place = places[from + k];
+      if (known[next] === place) near = known[next++];
+      if (!near) return;
+      const typed = now[place.now];
+      const typedSign = signOf(typed) !== signOf(written[near.wrote]);
+      const sign = signOf(typedSign ? typed : units[near.stood]);
+      if (typed.list === '-') { if (typedSign) piece.unit = { ...piece.unit, own: true }; return; }
+      const one = stood[near.stood]?.one && !wrote[near.wrote]?.one;
+      const number = one || (near === place && typed.number === written[near.wrote].number) ? units[near.stood].number : typed.number;
+      if (piece.unit.number !== number || signOf(piece.unit) !== sign) piece.text = withMark(piece.text, piece.unit, `${number}${sign}`);
+      piece.unit = { ...piece.unit, mark: `${number}${sign}`, number, own: true };
+    });
+    from = to;
+  }
 }

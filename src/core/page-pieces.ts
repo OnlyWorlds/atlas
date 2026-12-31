@@ -2,24 +2,28 @@
  * A text put together of two hands' paragraphs and points (`page-merge.ts`, `page-forms.ts`): what lies between them, and
  * the marks and numbers of a list both are in. Pure.
  */
-import { tightAfter, withMark, type TextUnit } from './page-units';
-
-/** Points gone back over at most to the first of a list. */
-const WALK = 1000;
+import { signOf, tightAfter, withMark, type TextUnit } from './page-units';
 
 /** A unit as it is written in what is put together, and the text it comes from; `gap` before it in its list, `at`: the one of mine it is or stands before, `stead`: the one it is put for. */
 export interface Piece { unit: TextUnit; j: number; of: readonly TextUnit[]; whole: string; text: string; gap?: string; at: number; stead?: number }
 
+/** Whether one can stand on the line right after the other, and both still be what they are. */
+const touches = (a: Piece, b: Piece): boolean => a.unit.ends || (b.unit.opens && !(/^ {0,3}>/.test(a.text) && /^ {0,3}>/.test(b.text)));
+
 /** What lies between two of them: what lay there, in a list what lies between its points, and else an empty line. */
 function between(a: Piece, b: Piece, here: readonly TextUnit[]): string {
   if (a.of === b.of && b.j === a.j + 1 && (a.of === here || b.gap === undefined)) return a.whole.slice(a.unit.to, b.unit.from);
+  const inList = a.unit.list !== '' && a.unit.list === b.unit.list;
   // One put for mine lies where mine lay.
   const [i, k] = [a, b].map(p => (p.of === here ? p.j : p.stead ?? -2));
   const mine = a.of === here ? a.whole : b.of === here ? b.whole : null;
-  if (mine !== null && i >= 0 && k === i + 1 && here[i].list === a.unit.list && here[k].list === b.unit.list) return mine.slice(here[i].to, here[k].from);
-  if (a.unit.list && a.unit.list === b.unit.list) return b.gap ?? '\n';
-  // A list goes right under a paragraph that had nothing after it, where that is how it stood.
-  return (tightAfter(a.whole, a.of, a.j) || (!a.unit.list && a.j === a.of.length - 1)) && tightAfter(b.whole, b.of, b.j - 1) && b.unit.list && b.unit.number <= 1 ? '\n' : '\n\n';
+  if (mine !== null && i >= 0 && k === i + 1 && here[i].list === a.unit.list && here[k].list === b.unit.list) {
+    const lay = mine.slice(here[i].to, here[k].from);
+    if (inList || touches(a, b) || /\n[ \t]*\n/.test(lay)) return lay;
+  }
+  if (inList) return b.gap ?? '\n';
+  // What stood right under a paragraph's last line, or begins the text, goes there.
+  return (tightAfter(a.whole, a.of, a.j) || (!a.unit.list && a.j === a.of.length - 1)) && tightAfter(b.whole, b.of, b.j - 1) && touches(a, b) ? '\n' : '\n\n';
 }
 
 /** Whether the list a point is in is loose there; null where it is the only one. */
@@ -28,54 +32,88 @@ function looseAt(p: Piece): boolean | null {
   return null;
 }
 
-/** Numbers that neither run on nor are all one say something themselves (years): a point there keeps the one it was given. */
-const areOwn = (numbers: readonly number[]): boolean => !numbers.every((n, k) => n === numbers[0] + k) && !numbers.every(n => n === numbers[0]);
+/** A numbered list as one text has it. */
+export interface NumberedList {
+  /** Its first point, and that one's number. */
+  first: number;
+  start: number;
+  /** Its numbers run on from the first, or are all the same (`one`); else they say something themselves (years). */
+  runs: boolean;
+  one: boolean;
+  /** It begins where the numbered list before it ended. */
+  goesOn: boolean;
+}
 
-/** Points of two hands in one list have one mark and stand as close as mine do, and their numbers run on from the first; one hand's list stays as it is. */
-export function asOneList(pieces: Piece[], here: readonly TextUnit[], gone: (j: number) => boolean): void {
-  for (let from = 0; from < pieces.length;) {
-    const { list } = pieces[from].unit;
-    let to = from + 1;
-    let was = pieces[from].of === here ? pieces[from].unit.number : 0;
-    for (; list && to < pieces.length && pieces[to].unit.list === list; to++) {
-      if (pieces[to].of !== here) continue;
-      // Mine that begins again at one is another list right after the first.
-      if (pieces[to].unit.number === 1 && was > 1) break;
-      was = pieces[to].unit.number;
+/** The numbered list each unit of a text is in. */
+export function listsIn(units: readonly TextUnit[]): (NumberedList | undefined)[] {
+  const out: (NumberedList | undefined)[] = new Array(units.length);
+  let before: { list: NumberedList; end: number; sign: string } | null = null;
+  for (let j = 0; j < units.length;) {
+    if (units[j].list !== '1.') { j++; continue; }
+    const [first, start, sign] = [j, units[j].number, signOf(units[j])];
+    let [runs, one] = [true, true];
+    // One that begins again at one is another list right after the first.
+    for (j++; j < units.length && units[j].list === '1.' && signOf(units[j]) === sign && !(units[j].number === 1 && units[j - 1].number > 1); j++) {
+      runs &&= units[j].number === start + j - first;
+      one &&= units[j].number === start;
     }
+    const list: NumberedList = { first, start, runs: runs || one, one: one && j - first > 1, goesOn: before !== null && before.list.runs && before.sign === sign && start === before.end + 1 };
+    out.fill(list, first, j);
+    before = { list, end: units[j - 1].number, sign };
+  }
+  return out;
+}
+
+/** The highest number a point can have. */
+const MOST = 999_999_999;
+
+/**
+ * Points of two hands in one list stand as close as mine do and have the marks mine have; one hand's list stays as it
+ * is. `begins` says at which number the list that begins with a piece does, after one that ended at `before`: from there
+ * its numbers run on. A number that says something itself (`own`) stays; without `begins` all do.
+ */
+export function asOneList(pieces: Piece[], here: readonly TextUnit[], gone: (j: number) => boolean, begins?: (p: Piece, before: number | null) => number): void {
+  const known = new Map<readonly TextUnit[], (NumberedList | undefined)[]>();
+  const listOf = (p: Piece): NumberedList | undefined => { let lists = known.get(p.of); if (!lists) known.set(p.of, lists = listsIn(p.of)); return lists[p.j]; };
+  /** Another list than the one before it, in the text both come from. */
+  const another = (a: Piece | undefined, b: Piece): boolean => b.unit.list === '1.' && !!a && listOf(a) !== listOf(b);
+  let before: number | null = null;
+  for (let from = 0; from < pieces.length;) {
+    const { list, own } = pieces[from].unit;
+    let to = from + 1;
+    const last = new Map([[pieces[from].of, pieces[from]]]);
+    for (; list && to < pieces.length && pieces[to].unit.list === list && !pieces[to].unit.own === !own && !another(last.get(pieces[to].of), pieces[to]); to++) last.set(pieces[to].of, pieces[to]);
     const run = pieces.slice(from, to);
     from = to;
     if (!list) continue;
     const mine = run.filter(p => p.of === here);
-    // The points of mine it is made of; those that were taken away count too: the first number is the list's.
+    // The points of mine it is made of; those that were taken away count too.
     const ofMine = run.map(p => (p.of === here ? p.j : p.stead ?? -1)).filter(j => here[j]?.list === list);
     if (ofMine.length === 0) for (const j of [run[0].at - 1, run[0].at]) if (here[j]?.list === list && gone(j)) ofMine.push(j);
-    if (ofMine.length === 0) {
-      // Theirs alone, less what I took away of it.
-      const { of, j } = run[0];
-      let k = j;
-      while (k > j - WALK && of[k - 1]?.list === list) k--;
-      if (list !== '-' && !areOwn(of.slice(k, run.reduce((a, p) => Math.max(a, p.j), j) + 1).map(u => u.number)) && (k < j || run.some((p, n) => p.j !== j + n))) run.forEach((p, n) => { p.text = withMark(p.text, p.unit, `${of[k].number + n}${list[1]}`); });
-      continue;
-    }
-    let first = ofMine.reduce((a, b) => Math.min(a, b));
-    let last = ofMine.reduce((a, b) => Math.max(a, b));
+    let first = ofMine.reduce((a, b) => Math.min(a, b), Infinity);
+    let end = ofMine.reduce((a, b) => Math.max(a, b), -1);
     while (here[first - 1]?.list === list && gone(first - 1)) first--;
-    while (here[last + 1]?.list === list && gone(last + 1)) last++;
-    if (run.length === mine.length && last - first + 1 === mine.length) continue;
-    let loose: boolean | null = null;
-    for (const hand of [mine, run]) for (const p of hand) if ((loose ??= looseAt(p)) !== null) break;
-    for (const p of run) p.gap = loose ? '\n\n' : '\n';
+    while (here[end + 1]?.list === list && gone(end + 1)) end++;
+    const whole = ofMine.length === 0 || (run.length === mine.length && end - first + 1 === mine.length);
+    if (!whole) {
+      let loose: boolean | null = null;
+      for (const hand of [mine, run]) for (const p of hand) if ((loose ??= looseAt(p)) !== null) break;
+      for (const p of run) p.gap = loose ? '\n\n' : '\n';
+    }
+    let mark = (mine[0] ?? run[0]).unit.mark;
     if (list === '-') {
-      let mark = (mine[0] ?? run[0]).unit.mark;
-      for (const p of run) if (p.of === here) mark = p.unit.mark; else p.text = withMark(p.text, p.unit, mark);
+      if (!whole && !own) for (const p of run) if (p.of === here) mark = p.unit.mark; else p.text = withMark(p.text, p.unit, mark);
       continue;
     }
-    const numbers = here.slice(first, last + 1).filter(u => u.list === list).map(u => u.number);
-    if (areOwn(numbers)) continue;
-    const least = numbers.reduce((a, b) => Math.min(a, b));
-    const step = numbers.length > 1 && numbers.every(n => n === least) ? 0 : 1;
-    run.forEach((p, k) => { p.text = withMark(p.text, p.unit, `${least + k * step}${list[1]}`); });
+    if (own || !begins) { before = run[run.length - 1].unit.number; continue; }
+    const start = begins(run[0], before);
+    const step = listOf(mine[0] ?? run[0])!.one ? 0 : 1;
+    run.forEach((p, k) => {
+      if (p.of === here) mark = p.unit.mark;
+      const number = start + k * step;
+      if ((p.unit.number !== number || (mine.length > 0 && signOf(p.unit) !== mark.slice(-1))) && number <= MOST) p.text = withMark(p.text, p.unit, `${number}${mark.slice(-1)}`);
+    });
+    before = start + (run.length - 1) * step;
   }
 }
 

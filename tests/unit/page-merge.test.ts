@@ -131,8 +131,8 @@ describe('a list is laid along point by point', () => {
   });
   it('beside a paragraph with no empty line between, the two are told apart', () => {
     expect(both('We need\n- rope\n- salt', 'We still need\n- rope\n- salt', 'We need\n- rope\n- salt\n- oil')).toEqual(['We still need\n- rope\n- salt\n- oil', false]);
-    // No list: a year at a line's start, a rule, an underlined heading, code.
-    expect(['It was in\n1984. Then', 'Head\n---\n\n* * *', '```\n- a\n- b\n\n- c\n```\n\n- d', 'x\n1. a\n2. b\n# H', '- a\n  ```\n- b\n  ```\n- c'].map(text => unitsOf(text).map(u => u.list))).toEqual([[''], ['', ''], ['', '', '-'], ['', '1.', '1.', ''], ['-', '-']]);
+    // No list: a year at a line's start, a rule, an underlined heading, code. Code that isn't closed under its point ends with it.
+    expect(['It was in\n1984. Then', 'Head\n---\n\n* * *', '```\n- a\n- b\n\n- c\n```\n\n- d', 'x\n1. a\n2. b\n# H', '- a\n  ```\n- b\n  ```\n- c'].map(text => unitsOf(text).map(u => u.list))).toEqual([[''], ['', ''], ['', '-'], ['', '1.', '1.', ''], ['-', '-', '-']]);
   });
   it('what they put before or after a list is in it, and before a paragraph it is a block of its own', () => {
     const base: OpenBase = { before: ['We need'], own: '- rope\n- salt', after: [D] };

@@ -15,9 +15,9 @@
  * of mine is taken away only where I left it as it was. The texts are untrusted and of any length: the search is
  * bounded, and what it leaves unfound is matched by its place.
  */
-import { asOneList, together, type Piece } from './page-pieces';
+import { asOneList, listsIn, together, type Piece } from './page-pieces';
 import { inOneOrder, lineOf, withLf, type Paragraph } from './page-text';
-import { contentOf, readUnits, tightAfter, unitsOf, withContent, type TextUnit } from './page-units';
+import { contentOf, readUnits, tightAfter, unitsOf, withContent, withMark, type TextUnit } from './page-units';
 
 /** What each block of the page wrote when the text was opened, or last written: those before it, its own, those after. */
 export interface OpenBase { before: readonly string[]; own: string; after: readonly string[] }
@@ -52,9 +52,12 @@ export interface Fate {
 
 /** How much of two texts is the same at their ends, of the longer: what typing in one leaves. */
 function alike(a: string, b: string): number {
-  // The mark two points share is no likeness.
-  if (a.startsWith('- ') && b.startsWith('- ')) return alike(a.slice(2), b.slice(2));
-  if (/^1[.)] /.test(a) && a.slice(0, 3) === b.slice(0, 3)) return alike(a.slice(3), b.slice(3));
+  // The mark two points have is no likeness.
+  const [markA, markB] = [a, b].map(says => /^(?:-|\d{1,9}[.)]) /.exec(says)?.[0].length ?? 0);
+  if (markA > 0 && markB > 0) return alikeIn(a.slice(markA), b.slice(markB));
+  return alikeIn(a, b);
+}
+function alikeIn(a: string, b: string): number {
   // A point with more under it is still that point.
   const line = a.indexOf('\n') < 0 ? a : a.slice(0, a.indexOf('\n'));
   if (line && line.length < Math.max(a.length, b.length) && b.startsWith(line) && (b.length === line.length || b[line.length] === '\n')) return 0.9;
@@ -132,22 +135,59 @@ function pairUp(xs: readonly number[], ys: readonly number[], was: readonly Para
   return left;
 }
 
+/**
+ * The units of a text and of others made from it, where a list's numbers say something themselves in any of them (years),
+ * or two hands had it begin at two others: there a point's number is part of what it says, in all of them.
+ */
+function numbersSaid(was: readonly TextUnit[], others: readonly (readonly TextUnit[])[]): (readonly TextUnit[])[] {
+  const texts = [was, ...others];
+  const lists = texts.map(listsIn);
+  const starts = new Set(lists[0].map(list => list?.start));
+  const anew = lists.map(of => of.some(list => list && !starts.has(list.start)));
+  if (lists.every(of => of.every(list => !list || list.runs)) && !(anew[1] && anew[2])) return texts;
+  const ids = new Map<string, number>();
+  const idOf = (says: string): number => { let id = ids.get(says); if (id === undefined) ids.set(says, id = ids.size); return id; };
+  type List = NonNullable<(typeof lists)[0][0]>;
+  /** One of the lists that are one, over the texts. */
+  const over = new Map<List, List>();
+  const top = (list: List): List => { let at = list; while (over.has(at)) at = over.get(at)!; if (at !== list) over.set(list, at); return at; };
+  const saying = new Set<List>();
+  const begun = new Map<number, number>();
+  others.forEach((units, k) => {
+    const fate = fateOf(was, units, idOf);
+    was.forEach((unit, i) => {
+      const [a, j] = [lists[0][i], fate.to[i] >= 0 ? fate.to[i] : fate.moved[i]];
+      const b = lists[k + 1][j];
+      if (!a || !b) return;
+      const [x, y] = [top(a), top(b)];
+      if (x !== y) over.set(y, x);
+      if (b.first !== j || b.goesOn || b.start === unit.number) return;
+      if (begun.has(i) && begun.get(i) !== b.start) saying.add(a);
+      begun.set(i, b.start);
+    });
+  });
+  for (const of of lists) for (const list of of) if (list && !list.runs) saying.add(list);
+  const own = new Set([...saying].map(top));
+  return texts.map((units, k) => units.map((unit, i) => (lists[k][i] && own.has(top(lists[k][i]!)) ? { ...unit, own: true, says: unit.mark + unit.says.slice(2) } : unit)));
+}
+
 export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '', level = 0): Merged {
   const ids = new Map<string, number>();
   const idOf = (says: string): number => { let id = ids.get(says); if (id === undefined) ids.set(says, id = ids.size); return id; };
   const ownText = withLf(base.own);
-  const own = unitsOf(ownText);
   const before = base.before.flatMap(readUnits);
-  const page = [...before, ...own, ...base.after.flatMap(readUnits)];
   const first = before.length;
+  const n = unitsOf(ownText).length;
   const now = withLf(theirs);
-  const there = unitsOf(now);
   const typed = withLf(mine);
-  const here = unitsOf(typed);
+  const round = base.after.flatMap(readUnits);
+  // What I typed is laid among the page's blocks as they were, so the three are read alike.
+  const [page, there, all] = numbersSaid([...before, ...unitsOf(ownText), ...round], [unitsOf(now), [...before, ...unitsOf(typed), ...round]]);
+  const own = page.slice(first, first + n);
+  const here = all.slice(first, all.length - round.length);
   // Of a card and a paragraph of the open text that changed places, the card moved: the caret may be in the other.
   const they = fateOf(page, there, idOf, [first, first + own.length]);
   const me = fateOf(own, here, idOf);
-  const n = own.length;
 
   /** The paragraph after mine of the one `i`, or of the last before it that I still have in its place. */
   const after = new Int32Array(n + 1);
@@ -196,6 +236,9 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
   /** Mine as it was, in its place or where I moved it. */
   const untouched = (i: number): number => { const j = me.to[i]; return j >= 0 ? (same(own[i], here[j]) ? j : -1) : me.moved[i]; };
   let both = false;
+  /** Which of the page's paragraphs each of mine is; -1: I added it. */
+  const ownOf = new Int32Array(here.length).fill(-1);
+  for (let i = 0; i < n; i++) for (const j of [me.moved[i], me.to[i]]) if (j >= 0) ownOf[j] = i;
 
   // What I added, by the place it follows: the same of theirs is not put there again.
   const added = new Map<string, number>();
@@ -205,11 +248,18 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
     added.set(key, (added.get(key) ?? 0) + 1);
   }
 
+  /** One of theirs that is none of the page's, moved or changed. */
+  const isNew = new Uint8Array(there.length).fill(1);
+  for (const of of [they.to, they.moved]) for (const j of of) if (j >= 0) isNew[j] = 0;
+  let next = 0;
+  for (let i = 0; i < first; i++) if (they.to[i] >= 0) next = they.to[i] + 1;
   for (let i = 0; i < n; i++) {
-    if (they.to[first + i] >= 0) continue;
+    if (they.to[first + i] >= 0) { next = they.to[first + i] + 1; continue; }
     // Removed or moved by them: it goes where I left it as it was, in its place.
     const j = me.to[i];
     if (j >= 0 && same(own[i], here[j])) drop[j] = 1;
+    // Where they wrote something instead, it may be this one, changed past knowing.
+    else if (j >= 0 && next < there.length && isNew[next]) both = true;
     const away = they.moved[first + i];
     if (away >= from && away < end) continue;
     // Removed, or moved out of the open text to a place that is theirs: mine goes, unless I changed it.
@@ -223,9 +273,13 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
     const [was, is, typedIn] = [contentOf(ownText, own[i]), contentOf(now, there[j]), contentOf(typed, here[at])];
     const [a, b, c] = [was, is, typedIn].map(p => unitsOf(p.text)[0]);
     if (!a || !b || !c || a.list || b.list || c.list || (!same(a, b) && !same(a, c) && !same(b, c))) return null;
+    // A number that says something itself is as whoever changed it left it.
+    const [first, now1, mine1] = [own[i], there[j], here[at]].map(u => (u.own ? u.mark : ''));
+    if (first !== now1 && first !== mine1 && now1 !== mine1) return null;
     const under = mergeOpen({ before: [], own: was.text, after: [] }, is.text, typedIn.text, '', level + 1);
     both ||= under.both;
-    return withContent(typed, here[at], under.text, typedIn.pad || is.pad);
+    const text = withContent(typed, here[at], under.text, typedIn.pad || is.pad);
+    return first === now1 ? text : withMark(text, here[at], now1);
   };
   let last = 0;
   let shift = 0;
@@ -239,7 +293,8 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
       const mineAt = untouched(i);
       if (mineAt >= 0) { drop[mineAt] = 1; put(mineAt, j); continue; }
       const at = me.to[i];
-      if (at < 0) put(after[i], j);
+      // Where I wrote something in its place, that may be this one, changed past knowing.
+      if (at < 0) { put(after[i], j); if (after[i] < here.length && ownOf[after[i]] < 0) both = true; }
       else if (!same(here[at], there[j])) {
         const one = inOnePoint(i, j, at);
         if (one !== null) { anew.set(at, one); continue; }
@@ -277,7 +332,38 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
     for (const k of list) pieces.push({ unit: there[k], j: k, of: there, whole: now, text: now.slice(there[k].from, there[k].to), at: j, ...(goes ? { stead: j } : {}) });
     if (j < here.length && !goes) pieces.push({ unit: here[j], j, at: j, of: here, whole: typed, text: other ?? typed.slice(here[j].from, here[j].to) });
   }
+  const [lists, theirLists] = [listsIn(here), listsIn(there)];
+  /**
+   * The number a list begins with, as whoever changed it left it: at the point `p`, or where the list `p` was in began,
+   * what stood before it there being gone; one that went on from the list before it still does.
+   */
+  const begins = (p: Piece, before: number | null): number => {
+    const i = p.of === here ? ownOf[p.j] : was[p.j] >= 0 && was[p.j] < n ? was[p.j] : movedFrom[p.j] < n ? movedFrom[p.j] : -1;
+    const at = [p.of === there ? p.j : i >= 0 ? Math.max(they.to[first + i], they.moved[first + i]) : -1, p.of === here ? p.j : i >= 0 ? Math.max(me.to[i], me.moved[i]) : -1];
+    const stood = own[i]?.list === '1.' ? own[i].number : null;
+    let number: number | null = null;
+    let goesOn = false;
+    /** Where it doesn't begin a list in either text, what stood before it is gone. */
+    let start: number | null = null;
+    let begun = false;
+    for (const [units, of, j] of [[here, lists, at[1]], [there, theirLists, at[0]]] as const) {
+      const list = of[j];
+      if (!list) continue;
+      if (list.first === j) begun = true; else start ??= list.start;
+      goesOn ||= list.first === j && list.goesOn;
+      if (units[j].number !== stood && (number === null || list.first === j)) number = list.start;
+    }
+    if (number === null) return (begun ? stood : start) ?? p.unit.number;
+    return goesOn && before !== null ? before + 1 : number;
+  };
+  asOneList(pieces, here, j => drop[j] === 1 && !puts.get(j)?.some(k => there[k].list === here[j].list), begins);
+  // A list of mine that begins at another number now is told to the editor by its first point.
+  const told = new Set(at.map(e => e.at));
+  pieces.forEach((p, k) => {
+    if (p.of !== here || told.has(p.j) || anew.has(p.j) || lists[p.j]?.first !== p.j || pieces[k - 1]?.unit.list === '1.' || p.text === typed.slice(p.unit.from, p.unit.to)) return;
+    at.push({ at: p.j, drop: true, from: k, to: k + 1 });
+  });
+  at.sort((a, b) => a.at - b.at);
   if (at.length === 0) return { stood, marked, text: mine, both, edits: [] };
-  asOneList(pieces, here, j => drop[j] === 1 && !puts.get(j)?.some(k => there[k].list === here[j].list));
   return { stood, marked, text: together(pieces, here), both, edits: at.map(e => ({ at: e.at, put: together(pieces.slice(e.from, e.to), here), drop: e.drop })) };
 }

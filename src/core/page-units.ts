@@ -1,47 +1,71 @@
 /**
  * What two people write in, of a text (`page-merge.ts`): its paragraphs, and in a list its points, each with whatever is
- * indented under it. Pure, one pass over the lines.
+ * indented under it. Pure, a fixed number of passes over the lines.
  *
- * A point says the same whatever its number and mark are ("2. rope" and "3. rope", "* rope" and "- rope"), and however
- * far what is under it is indented with them. A list may stand right under a paragraph's last line. Code is read as code.
+ * Code between fences and an HTML comment are one from their first line to their last, whatever stands in them; they, a
+ * quote, a heading and a rule are each one of their own, with an empty line beside them or none. A fence or a comment
+ * that is never closed is read as any other line.
+ *
+ * A point says the same whatever its number and sign are ("2. rope" and "3) rope", "* rope" and "- rope"), and however
+ * far what is under it is indented with them. Where a list's numbers say something themselves (years), a point's own is
+ * part of what it says: only several texts together tell that (`numbersSaid` in `page-merge.ts`).
  */
 import { withLf, type Paragraph } from './page-text';
 
 export interface TextUnit extends Paragraph {
-  /** The kind of list it is a point of: '-', '1.' or '1)'; '' for a paragraph. */
-  list: '' | '-' | '1.' | '1)';
+  /** The kind of list it is a point of, bullets or numbers; '' for a paragraph. */
+  list: '' | '-' | '1.';
   /** A point's mark as it is written, and its number. */
   mark: string;
   number: number;
+  /** It begins right under a paragraph's last line too; nothing goes on in it on the line after its last. */
+  opens: boolean;
+  ends: boolean;
+  /** Its number says something itself, and is in `says`. */
+  own?: boolean;
 }
 
 const MARK = /^( {0,3})([-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
-const FENCE = /^ *(`{3,}|~{3,})/;
-/** A line that ends a point it stands under with no indent: a heading, a quote or code. */
-const OTHER = /^ {0,3}(?:#{1,6}(?: |$)|>|`{3}|~{3})/;
-const isRule = (line: string): boolean => '-*_'.includes(line[line.length - 1]) && /^(?:-{3,}|\*{3,}|_{3,})$/.test(line.replace(/[ \t]/g, ''));
-const indentOf = (line: string): number => { let n = 0; while (line[n] === ' ' || line[n] === '\t') n++; return line[0] === '\t' ? Math.max(n, 4) : n; };
+/** Code's first line, and its last. */
+const FENCE = /^ {0,3}(?:(`{3,})[^`]*$|(~{3,}))/;
+const SHUT = /^ {0,3}(`{3,}|~{3,})$/;
+const COMMENT = /^ {0,3}<!--/;
+/** A line that begins a block of its own, wherever it stands. */
+const OTHER = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|<!--|`{3,}[^`]*$|~{3,})/;
+const isRule = (line: string): boolean => '-*_'.includes(line[line.length - 1]) && /^ {0,3}[-*_]/.test(line) && /^(?:-{3,}|\*{3,}|_{3,})$/.test(line.replace(/[ \t]/g, ''));
+/** The line under a paragraph's that makes it a heading. */
+const UNDERLINE = /^ {0,3}(?:-+|=+)$/;
+
+/** How far in a line begins, a tab reaching to the next fourth. */
+function indentOf(line: string): number {
+  let far = 0;
+  for (let i = 0; line[i] === ' ' || line[i] === '\t'; i++) far += line[i] === ' ' ? 1 : 4 - far % 4;
+  return far;
+}
+/** A line `by` less far in, or as much less as it is in at all. */
+function outBy(line: string, by: number): string {
+  let [far, i] = [0, 0];
+  for (; far < by && (line[i] === ' ' || line[i] === '\t'); i++) far += line[i] === ' ' ? 1 : 4 - far % 4;
+  return ' '.repeat(Math.max(0, far - by)) + line.slice(i);
+}
 
 /** The units of a text whose line ends are LF. */
 export function unitsOf(text: string): TextUnit[] {
   const out: TextUnit[] = [];
   let unit: TextUnit | null = null;
   let lines: string[] = [];
-  let [margin, under] = [0, 0];
-  /** The fence of the code one is in. */
-  let fence = '';
-  let empty = 0;
+  let [margin, under, empty] = [0, 0, 0];
   const close = (): void => {
     if (!unit) return;
     unit.says = lines.join('\n');
     out.push(unit);
     unit = null;
   };
-  const begin = (from: number, line: string, mark: RegExpExecArray | null): void => {
+  const begin = (from: number, line: string, mark: RegExpExecArray | null, opens = false, ends = false): void => {
     close();
     const sign = mark?.[2] ?? '';
     const numbered = /^\d/.test(sign);
-    unit = { from, to: from + line.length, says: '', list: !sign ? '' : !numbered ? '-' : sign.endsWith('.') ? '1.' : '1)', mark: sign, number: numbered ? parseInt(sign, 10) : 0 };
+    unit = { from, to: from + line.length, says: '', list: !sign ? '' : numbered ? '1.' : '-', mark: sign, number: numbered ? parseInt(sign, 10) : 0, opens, ends };
     margin = mark ? mark[1].length : 0;
     under = mark ? margin + sign.length + 1 : 0;
     lines = [mark ? `${unit.list} ${line.slice(mark[0].length)}`.trimEnd() : line];
@@ -49,9 +73,10 @@ export function unitsOf(text: string): TextUnit[] {
   };
   const add = (at: number, line: string): void => {
     for (; empty > 0; empty--) lines.push('');
-    lines.push(unit!.list ? line.slice(Math.min(under, indentOf(line))) : line);
+    lines.push(unit!.list ? outBy(line, under) : line);
     unit!.to = at + line.length;
   };
+  const shuts = shutsIn(text);
   for (let at = 0; at <= text.length;) {
     const nl = text.indexOf('\n', at);
     const end = nl < 0 ? text.length : nl;
@@ -63,24 +88,75 @@ export function unitsOf(text: string): TextUnit[] {
       if (open?.list) empty++; else close();
       continue;
     }
-    if (fence) {
-      if (open) add(from, line); else begin(from, line, null);
-      const shut = FENCE.exec(line)?.[1];
-      if (shut && shut[0] === fence[0] && shut.length >= fence.length && line.trim() === shut) fence = '';
+    if (open?.list && indentOf(line) > margin + 1) { add(from, line); continue; }
+    // What a line begins with says whether it can be any of these; most begin with a letter.
+    const sign = line.trimStart()[0];
+    const special = '-*+_0123456789`~<>#='.includes(sign);
+    // Code and a comment go to their last line.
+    const last = sign === '`' || sign === '~' ? shuts.fence(line, end) : sign === '<' && COMMENT.test(line) ? shuts.comment(text.indexOf('<!--', from)) : -1;
+    if (last >= 0) {
+      begin(from, line, null, true, true);
+      while (at <= last) {
+        const stop = text.indexOf('\n', at) < 0 ? text.length : text.indexOf('\n', at);
+        add(at, text.slice(at, stop).trimEnd());
+        at = stop + 1;
+      }
       continue;
     }
-    // What a line begins with says whether it can be any of these; most begin with a letter.
-    const sign = line[indentOf(line)];
-    const mark = !'-*+0123456789'.includes(sign) || isRule(line) ? null : MARK.exec(line);
-    if (open?.list && indentOf(line) > margin + 1) add(from, line);
+    const rule = special && isRule(line);
+    const mark = !special || rule ? null : MARK.exec(line);
+    /** The last line is of a paragraph this one may go on in. */
+    const goesOn = open !== null && !open.ends && !(open.list && empty > 0);
+    const quoted = !!open && !open.list && lines[0].trimStart()[0] === '>';
     // A number other than one, or a mark alone, begins no list under a line of a paragraph.
-    else if (mark && (!open || open.list || (mark[0].length < line.length && (/^1?\D$/.test(mark[2]))))) begin(from, line, mark);
-    else if (open && !(open.list && (empty > 0 || isRule(line) || OTHER.test(line)))) add(from, line);
-    else begin(from, line, null);
-    fence = (sign === '`' || sign === '~' ? FENCE.exec(line)?.[1] : undefined) ?? (mark ? FENCE.exec(line.slice(mark[0].length))?.[1] : undefined) ?? '';
+    const opens = !!mark && mark[0].length < line.length && /^1?\D$/.test(mark[2]);
+    if (mark && (!goesOn || open!.list || opens)) begin(from, line, mark, opens);
+    else if (goesOn && special && !open!.list && !quoted && UNDERLINE.test(line)) { add(from, line); open!.ends = true; }
+    else if (rule) begin(from, line, null, sign !== '-', true);
+    else if (goesOn && !(special && OTHER.test(line) && !(quoted && sign === '>'))) add(from, line);
+    else begin(from, line, null, special && OTHER.test(line), sign === '#' && OTHER.test(line));
   }
   close();
   return out;
+}
+
+/** Where code and comments end, looked for once in all: past the last sign of an end nothing is searched. */
+function shutsIn(text: string): { fence: (line: string, end: number) => number; comment: (from: number) => number } {
+  /** The lines that can be code's last, by their sign: where each ends, and the longest from there on. */
+  let found: Record<string, { ends: number[]; long: number[]; most: number[] }> | null = null;
+  /** The next end of a comment; -1: there is none any more. */
+  let comment = 0;
+  return {
+    fence: (line, end) => {
+      const first = FENCE.exec(line);
+      if (!first) return -1;
+      if (!found) {
+        found = { '`': { ends: [], long: [], most: [] }, '~': { ends: [], long: [], most: [] } };
+        for (let at = 0; at <= text.length;) {
+          const nl = text.indexOf('\n', at);
+          const stop = nl < 0 ? text.length : nl;
+          const shut = SHUT.exec(text.slice(at, stop).trimEnd())?.[1];
+          if (shut) { found[shut[0]].ends.push(stop); found[shut[0]].long.push(shut.length); }
+          at = stop + 1;
+        }
+        for (const { long, most } of Object.values(found)) for (let k = long.length - 1; k >= 0; k--) most[k] = Math.max(long[k], most[k + 1] ?? 0);
+      }
+      const sign = first[1] ?? first[2];
+      const { ends, long, most } = found[sign[0]];
+      let [lo, hi] = [0, ends.length];
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (ends[mid] <= end) lo = mid + 1; else hi = mid; }
+      if ((most[lo] ?? 0) < sign.length) return -1;
+      while (long[lo] < sign.length) lo++;
+      return ends[lo];
+    },
+    comment: from => {
+      // "<!-->" is one whole.
+      if (comment >= 0 && comment < from + 2) comment = text.indexOf('-->', from + 2);
+      if (comment < 0) return -1;
+      const end = text.indexOf('\n', comment);
+      return end < 0 ? text.length : end;
+    },
+  };
 }
 
 /** The empty lines between two that follow each other in one text: none, in a tight list. */
@@ -91,6 +167,9 @@ export const tightAfter = (text: string, units: readonly TextUnit[], j: number):
   return next < 0 || next >= units[j + 1].from;
 };
 
+/** The sign of a point's mark: "*" of "* a", ")" of "2) a". */
+export const signOf = (unit: TextUnit): string => unit.mark.slice(-1);
+
 /** A point's text with another mark, what is indented under it moved with it. */
 export function withMark(text: string, unit: TextUnit, mark: string): string {
   if (!unit.list || mark === unit.mark) return text;
@@ -99,15 +178,19 @@ export function withMark(text: string, unit: TextUnit, mark: string): string {
   const [first, ...rest] = text.split('\n');
   const line = first.slice(0, at) + mark + first.slice(at + unit.mark.length);
   if (wider === 0) return [line, ...rest].join('\n');
-  return [line, ...rest.map(l => (!l.startsWith(' ') ? l : wider > 0 ? ' '.repeat(wider) + l : l.slice(Math.min(-wider, Math.max(0, indentOf(l) - 1)))))].join('\n');
+  // Never so far out that it falls out of its point.
+  const least = at + mark.length + 1;
+  return [line, ...rest.map(l => { const far = indentOf(l); return !l.trim() || far < at + 2 ? l : wider > 0 ? ' '.repeat(wider) + l : outBy(l, Math.min(-wider, Math.max(0, far - least))); })].join('\n');
 }
 
 /** What a point holds, as a text of its own: its line without the mark, and what is under it moved out; `pad` is how far in it was. */
 export function contentOf(text: string, unit: TextUnit): { text: string; pad: number } {
   const [line, ...under] = text.slice(unit.from, unit.to).split('\n');
-  const pad = indentOf(under.find(l => l.trim()) ?? '');
-  const head = line.slice(line.indexOf(unit.mark) + unit.mark.length).trimStart();
-  return { text: [head, ...under.map(l => l.slice(Math.min(pad, indentOf(l))))].join('\n'), pad };
+  const margin = line.indexOf(unit.mark);
+  let pad = 0;
+  for (const l of under) { const far = l.trim() ? indentOf(l) : 0; if (far > margin + 1 && (pad === 0 || far < pad)) pad = far; }
+  const head = line.slice(margin + unit.mark.length).trimStart();
+  return { text: [head, ...under.map(l => outBy(l, pad))].join('\n'), pad };
 }
 
 /** A point's text again, holding `content`, what is under its line `pad` in. */

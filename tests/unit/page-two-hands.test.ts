@@ -24,20 +24,17 @@ describe('a number that says something itself', () => {
     expect(alone(YEARS, p => p.replace('1066', '1').replace('1215', '2').replace('1348', '3'))).toBe(PLAIN);
     expect(alone(YEARS, p => p.replace('1215.', '1215)'))).toBe(YEARS.replace('1215.', '1215)'));
   });
-  it('stays as somebody else corrected it, and stands twice where both changed its point', () => {
+  it('stays as somebody else corrected it, and the point stands twice where both did', () => {
     const [was, now] = [YEARS, YEARS.replace('1215', '1216')].map(list => `${list}\n\nEnd`);
     expect(both(was, now, p => p.typeAfter('End', ' mine'))).toEqual([`${now} mine`, false]);
     expect(both(was, now, p => p.typeAfter('Plague', ' mine'))).toEqual([now.replace('Plague', 'Plague mine'), false]);
-    expect(both(was, now, p => p.typeAfter('Magna', ' mine'))).toEqual([now.replace('1216. Magna', '1216. Magna\n1215. Magna mine'), true]);
+    expect(both(was, now, p => p.typeAfter('Magna', ' mine'))).toEqual([now.replace('Magna', 'Magna mine'), false]);
     expect(both(was, now, p => p.replace('1215', '1217'))).toEqual([now.replace('1216. Magna', '1216. Magna\n1217. Magna'), true]);
   });
   it('and a list they make years of, or plain, or begin at another number, is as they made it', () => {
     for (const [was, now] of [[PLAIN, YEARS], [YEARS, PLAIN], [PLAIN, '5. Hastings\n6. Magna\n7. Plague'], ['1215. Magna', '1216. Magna']]) {
       expect(both(`${was}\n\nEnd`, `${now}\n\nEnd`, p => p.typeAfter('End', ' mine'))).toEqual([`${now}\n\nEnd mine`, false]);
-      const [text, said] = both(`${was}\n\nEnd`, `${now}\n\nEnd`, p => p.typeAfter('Magna', ' mine'));
-      expect(said).toBe(true);
-      for (const line of now.split('\n')) expect(text.split('\n')).toContain(line);
-      expect(text).toContain('Magna mine');
+      expect(both(`${was}\n\nEnd`, `${now}\n\nEnd`, p => p.typeAfter('Magna', ' mine'))).toEqual([`${now.replace('Magna', 'Magna mine')}\n\nEnd`, false]);
     }
   });
 });
@@ -71,10 +68,11 @@ describe('code and a comment with an empty line in them are one, whatever stands
     const under = (block: string): string => `- wolves\n\n${block.replace(/^(?=.)/gm, '  ')}\n- ravens`;
     for (const block of [CODE, '> said he', '<!-- a\n\nb -->']) {
       const theirs = block.replace(/a|he/, '$& theirs');
-      expect(both(under(block), under(theirs), p => p.typeAfter('wolves', ' mine'))).toEqual([`- wolves mine\n${theirs.replace(/^(?=.)/gm, '  ')}\n- ravens`, false]);
+      // The editor writes no empty line between a point's words and what stands under them; a list with a comment it leaves as typed.
+      const tight = ([out, said]: [string, boolean]): [string, boolean] => [out.replace(/\n\n(?= +(?:```|>|<!--))/, '\n'), said];
+      expect(tight(both(under(block), under(theirs), p => p.typeAfter('wolves', ' mine')))).toEqual(tight([under(theirs).replace('wolves', 'wolves mine'), false]));
       const deep = (b: string): string => `- beasts\n${under(b).replace(/^(?=.)/gm, '    ')}\n- end`;
-      const [out, said] = both(deep(block), deep(theirs), p => p.typeAfter('ravens', ' mine'));
-      expect([out.replace(/\n\n(?= +(?:```|>|<!--))/, '\n'), said]).toEqual([deep(theirs).replace('wolves\n\n', 'wolves\n').replace('ravens', 'ravens mine'), false]);
+      expect(tight(both(deep(block), deep(theirs), p => p.typeAfter('ravens', ' mine')))).toEqual(tight([deep(theirs).replace('ravens', 'ravens mine'), false]));
     }
   });
 });
