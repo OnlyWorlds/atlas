@@ -3,97 +3,21 @@
  * two folders, one OnlyWorlds. By hand first, each promise once; then dice.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { FakeDirHandle } from '../fixtures/fake-fs';
-import { FakeOwApiClient } from '../fixtures/fake-ow-client';
-import { FsFolderStore } from '../../src/store/folder-store-fs';
-import { SyncEngine } from '../../src/sync/sync-engine';
-import { PAGE_BASE, type PageBase } from '../../src/core/page-base';
+import { isBaselineUnknown } from '../../src/core/baseline-unknown';
+import { stampedBody } from '../../src/store/sync-stamp';
+import { PAGE_BASE } from '../../src/core/page-base';
 import { buildWorldExport } from '../../src/import/export-world';
 import { toV2WireShape } from '../../src/sync/ow-v2-client-adapter';
-import type { Element, ElementType } from '../../src/core/types';
+import type { Element } from '../../src/core/types';
 import { aPage, dice, edited, wordsOf, type Dice } from '../fixtures/page-dice';
+import { anew, everybody, ID, online, open, page, server, tick, type Policy, type Side } from '../fixtures/page-sides';
 
-const ID = '00000000-0000-4000-8000-0000000000f1';
 const HERO = '00000000-0000-4000-8000-0000000000f2';
-const page = (...paragraphs: string[]): string => paragraphs.join('\n\n');
 const [A, B, C] = ['The inn stands.', 'The road is wet.', 'The door is shut.'];
-type Policy = 'local-wins' | 'pause-and-review';
+const both = (story: string, policy: Policy = 'pause-and-review'): Promise<[Side, Side]> => everybody(story, policy, ['ada', 'bram']) as Promise<[Side, Side]>;
 
-let now = 0;
-const tick = (): string => new Date(++now).toISOString();
-let server: FakeOwApiClient;
-let open: Side[];
-
-/** One person's folder, engine and way to OnlyWorlds, which can lose an answer. */
-class Side {
-  root = new FakeDirHandle('w');
-  store!: FsFolderStore;
-  engine!: SyncEngine;
-  /** Before the next update reaches OnlyWorlds; its answer is lost where this says so. */
-  between: (() => Promise<void> | void) | null = null;
-  lose = false;
-  updates = 0;
-  /** Holds words another tool left with no stamp: they count, and go up, from the next change made here. */
-  loose = false;
-  constructor(readonly who: string, readonly policy: Policy) {
-    this.root.put('world.json', JSON.stringify({ id: who, name: 'W' }));
-    this.root.put('elements/narrative/.keep', '');
-  }
-  async start(): Promise<this> {
-    this.engine?.stop();
-    this.store = new FsFolderStore({ clock: tick, tabId: `${this.who}${now}`, disableHeartbeat: true, forceTakeLock: true });
-    await this.store.open(this.root as unknown as FileSystemDirectoryHandle);
-    await this.store.listElements();
-    await this.store.awaitTidies();
-    const client = new Proxy(server, {
-      get: (of, key) => {
-        const value = Reflect.get(of, key, of) as unknown;
-        if (typeof value !== 'function') return value;
-        if (key !== 'updateElement') return (value as (...a: unknown[]) => unknown).bind(of);
-        return async (type: ElementType, id: string, body: Record<string, unknown>, opts?: { ifMatch?: number }) => {
-          const act = this.between;
-          this.between = null;
-          await act?.();
-          this.updates++;
-          const answer = await of.updateElement(type, id, toV2WireShape(body, type, 'update'), opts);
-          if (this.lose) { this.lose = false; throw new TypeError('Failed to fetch'); }
-          return answer;
-        };
-      },
-    });
-    this.engine = new SyncEngine({ folder: this.store, client, policy: this.policy });
-    return this;
-  }
-  path(): string { return this.root.list().find(p => p.startsWith('elements/narrative/') && p.endsWith(`${ID.slice(-8)}.json`))!; }
-  file(): Record<string, unknown> { return JSON.parse(this.root.get(this.path())!) as Record<string, unknown>; }
-  get story(): string { return this.file().story as string; }
-  get base(): PageBase | undefined { return this.file()[PAGE_BASE] as PageBase | undefined; }
-  write(story: string, more: Record<string, unknown> = {}): Promise<Element> { this.loose = false; return this.store.updateElement(ID, { story, ...more } as Partial<Element>); }
-  /** Another tool writes the file: with the stamp the folder's rule asks for, or without. */
-  async outside(story: string, stamped: boolean): Promise<void> {
-    this.root.put(this.path(), JSON.stringify({ ...this.file(), story, ...(stamped ? { local_updated_at: tick() } : {}) }));
-    this.loose = !stamped;
-    await this.store.rescanDisk();
-  }
-  rows = async () => (await this.store.readSyncState()).conflicts;
-}
-
-const online = (): string => (server.__server_get('narrative', ID) as Record<string, unknown>).story as string;
-
-async function both(story: string, policy: Policy = 'pause-and-review'): Promise<[Side, Side]> {
-  await server.createElement('narrative', { id: ID, name: 'The inn', subtype: 'page', story });
-  open = [new Side('ada', policy), new Side('bram', policy)];
-  for (const side of open) { await side.start(); await side.engine.syncNow(); }
-  return open as [Side, Side];
-}
-
-beforeEach(() => {
-  now = Date.parse('2026-12-31T10:00:00.000Z');
-  server = new FakeOwApiClient();
-  server.setClock(tick);
-  open = [];
-});
-afterEach(() => { for (const side of open) side.engine.stop(); });
+beforeEach(anew);
+afterEach(anew);
 
 for (const policy of ['pause-and-review', 'local-wins'] as const) describe(`both changed the page before a sync (${policy})`, () => {
   it('at a push: the two texts are one page on both sides, with no row and nothing asked', async () => {
@@ -188,6 +112,102 @@ for (const policy of ['pause-and-review', 'local-wins'] as const) describe(`both
     expect(r.both_texts_ids).toBeUndefined();
     expect(online()).toBe(page(`${A} Bram, on a hill.`, B, 'Ada.'));
   });
+
+  it('a push that took a paragraph out landed with no answer, and I put it back: it stays back', async () => {
+    for (const changed of [page(A, B), page(C, A, B)]) {
+      anew();
+      const [ada] = await both(page(A, B, C), policy);
+      await ada.write(changed);
+      ada.lose = true;
+      await ada.engine.pushOnce();
+      expect(online()).toBe(changed);
+      await ada.write(page(A, B, C));
+      const r = await ada.engine.pushOnce();
+      expect([online(), ada.story, r.conflicts]).toEqual([page(A, B, C), page(A, B, C), []]);
+    }
+  });
+
+  it('no answer, and somebody went on in what I changed or took out: it asks, once, and nothing is written over', async () => {
+    for (const [was, mine, theirs, then] of [
+      [page('Teh inn has 3 rooms.', B), page('The inn has 3 rooms.', B), page('The inn has 3 rooms. And a bar.', B), null],
+      [page(A, B, C), page(A, B), page(A, B, 'Bram.'), page(A, B, C)],
+    ]) {
+      anew();
+      const [ada, bram] = await both(was!, policy);
+      await ada.write(mine!);
+      ada.lose = true;
+      await ada.engine.pushOnce();
+      await bram.engine.pullNow();
+      await bram.write(theirs!);
+      await bram.engine.pushOnce();
+      if (then) await ada.write(then);
+      const r = await ada.engine.syncNow();
+      expect(r.conflicts).toMatchObject([{ element_id: ID, sent_unanswered: true }]);
+      expect([ada.story, online()]).toEqual([then ?? mine, theirs]);
+      expect(await ada.rows()).toHaveLength(1);
+      // It stays held, and is not said each round; the person's choice settles it.
+      const again = await ada.engine.syncNow();
+      if (policy === 'local-wins') expect(again.conflicts).toEqual([]);
+      expect([await ada.rows(), online()]).toMatchObject([[{ element_id: ID }], theirs]);
+      await ada.engine.resolveConflict(ID, 'overwrite-mine');
+      expect([online(), await ada.rows()]).toEqual([then ?? mine, []]);
+    }
+  });
+
+  for (const tries of [1, 2]) it(`a push that arrives late, ${tries === 1 ? 'after the next round read the page' : 'behind another that never arrived'}, is known again`, async () => {
+    const [ada] = await both(page(A, B), policy);
+    const real = server.updateElement.bind(server);
+    let late: (() => Promise<unknown>) | null = null;
+    let n = 0;
+    server.updateElement = async (...args) => {
+      if (++n === 1) { late = () => real(...args); throw new TypeError('Failed to fetch'); }
+      if (n <= tries) throw new TypeError('Failed to fetch');
+      if (n === tries + 1) await late!();
+      return real(...args);
+    };
+    await ada.write(page(`${A} Ada.`, B));
+    await ada.engine.pushOnce();
+    if (tries === 2) { await ada.write(page(`${A} Ada, and`, B)); await ada.engine.pushOnce(); }
+    await ada.write(page(`${A} Ada, and more.`, B));
+    const r = await ada.engine.pushOnce();
+    expect([online(), r.conflicts, r.both_texts_ids]).toEqual([page(`${A} Ada, and more.`, B), [], undefined]);
+  });
+
+  it('a sync stopped while it reads what waits lays nothing', async () => {
+    const [ada, bram] = await both(page(A, B), policy);
+    await ada.write(page(A, B, 'Ada.'));
+    await ada.engine.pushOnce();
+    await bram.write(page(`${A} Bram.`, B));
+    const before = bram.root.get(bram.path());
+    const [read, get] = [bram.store.readSyncState.bind(bram.store), bram.store.getElement.bind(bram.store)];
+    let armed = false;
+    bram.store.getElement = async id => { armed = true; return get(id); };
+    bram.store.readSyncState = async () => { const state = await read(); if (armed) bram.engine.stop(); return state; };
+    await bram.engine.pushOnce();
+    expect(bram.root.get(bram.path())).toBe(before);
+  });
+
+  it('an unlink while the two are laid gets no stamp back', async () => {
+    for (const at of ['readSyncState', 'layStory'] as const) {
+      anew();
+      const [ada, bram] = await both(page(A, B), policy);
+      await ada.write(page(A, B, 'Ada.'));
+      await ada.engine.pushOnce();
+      await bram.write(page(`${A} Bram.`, B));
+      const real = (bram.store[at] as (...args: unknown[]) => Promise<unknown>).bind(bram.store);
+      const get = bram.store.getElement.bind(bram.store);
+      let [armed, done] = [false, false];
+      bram.store.getElement = async id => { armed = true; return get(id); };
+      (bram.store as unknown as Record<string, unknown>)[at] = async (...args: unknown[]) => {
+        const out = at === 'layStory' ? null : await real(...args);
+        if (armed && !done) { done = true; bram.engine.stop(); await bram.store.resetSyncBaseline(); }
+        return at === 'layStory' ? real(...args) : out;
+      };
+      await bram.engine.pushOnce();
+      expect(done).toBe(true);
+      expect([bram.file().server_updated_at, bram.base, bram.story]).toEqual([undefined, undefined, page(`${A} Bram.`, B)]);
+    }
+  });
 });
 
 describe('what is known of the text both began from', () => {
@@ -224,6 +244,17 @@ describe('what is known of the text both began from', () => {
     await ada.engine.pushOnce();
     await bram.engine.pushOnce();
     expect(online()).toBe(page(`${A} Ada.`, B, 'Bram.', 'A tool.'));
+  });
+
+  it('an older Atlas on the same folder never sends it, and reads it as a baseline like any other', async () => {
+    const [ada] = await both(page(A, B));
+    await ada.write(page(A, B, C));
+    // The one name 1.124.30 and every version since strips on the wire, on export and on import, and reads for `true` alone.
+    expect(PAGE_BASE).toBe('atlas_baseline_unknown');
+    expect(isBaselineUnknown(ada.file())).toBe(false);
+    // What such a version leaves after its own push: the name is gone, and the page asks until its next stamp here.
+    const { [PAGE_BASE]: _gone, ...left } = ada.file();
+    expect(stampedBody(left as Element, tick(), left.local_updated_at as string)).not.toHaveProperty(PAGE_BASE);
   });
 
   it('a re-key of an element the page names leaves the text OnlyWorlds had as it is', async () => {
@@ -404,11 +435,8 @@ describe('dice: two folders, one OnlyWorlds, edits, other tools, lost answers, r
   for (const policy of ['pause-and-review', 'local-wins'] as const) it(`no word is lost, no paragraph stands twice, and it settles (${policy})`, async () => {
     let [rows, said] = [0, 0];
     for (let seed = 1; seed <= RUNS; seed++) {
-      now = Date.parse('2026-12-31T10:00:00.000Z');
-      server = new FakeOwApiClient();
-      server.setClock(tick);
+      anew();
       const r = await thrown(seed, policy);
-      for (const side of open) side.engine.stop();
       if (r.rows) rows++;
       said += r.both;
     }

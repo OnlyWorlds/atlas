@@ -3,20 +3,26 @@
  * began from when both changed the page before a sync. Pure.
  *
  * One local-only field, an object, so a re-key, which rewrites addresses in every text at the top of a file, passes
- * over it, and so the text and the stamp it is for are always one write:
+ * over it, and so the text and the stamp it is for are always one write. It stands under the name of sync's own note
+ * about a baseline (`baseline-unknown.ts`): `true` there says nothing is known of what OnlyWorlds had, this object says
+ * what is. An older Atlas on the same folder, back to 1.124.30, reads only `true`, never sends the name, and drops it
+ * with every stamp; under a name of its own it would send the text to OnlyWorlds.
  *   - `at`: the stamp OnlyWorlds had the text at. It counts only while the copy's `server_updated_at` is the same;
  *   - `sum`: a short hash of that text;
  *   - `story`: the text itself, from the first change of the text here until OnlyWorlds has it. Written only over a text
  *     whose hash is `sum`: another tool's edit can leave a file looking as OnlyWorlds has it;
- *   - `sent`: the text a push took along and has no answer for yet.
+ *   - `sent`: the texts pushes took along and have no answer for yet, the last one last.
  * Without the field, or with one that doesn't fit, nothing is known, and a page both changed is asked about.
  */
 import type { Element } from './types';
+import { BASELINE_UNKNOWN } from './baseline-unknown';
 import { isPageNarrative } from './sharing';
 
-export const PAGE_BASE = 'atlas_page_base';
+export const PAGE_BASE = BASELINE_UNKNOWN;
+/** Texts with no answer that are kept: each could still arrive while OnlyWorlds' copy stands where it stood. */
+const SENT_KEPT = 3;
 
-export interface PageBase { at: string; sum: string; story?: string; sent?: string }
+export interface PageBase { at: string; sum: string; story?: string; sent?: string[] }
 
 export function storyOf(el: unknown): string {
   const story = (el as Record<string, unknown> | null | undefined)?.story;
@@ -43,7 +49,7 @@ export function pageBaseOf(el: Element): PageBase | null {
   return {
     at: raw.at, sum: raw.sum,
     ...(typeof raw.story === 'string' ? { story: raw.story } : {}),
-    ...(typeof raw.sent === 'string' ? { sent: raw.sent } : {}),
+    ...(Array.isArray(raw.sent) ? { sent: raw.sent.filter(text => typeof text === 'string') } : {}),
   };
 }
 
@@ -62,7 +68,7 @@ export function heldStory(sent: unknown, answer: unknown): string | undefined {
 
 function put(next: Element, base: PageBase | null): Element {
   const rec = next as Record<string, unknown>;
-  if (base) rec[PAGE_BASE] = base; else delete rec[PAGE_BASE];
+  if (base) rec[PAGE_BASE] = base; else if (typeof rec[PAGE_BASE] === 'object') delete rec[PAGE_BASE];
   return next;
 }
 
@@ -84,5 +90,6 @@ export function changedFrom(was: Element, next: Element): Element {
 /** A push takes the text along; null: nothing to note. */
 export function sending(el: Element, story: string): Element | null {
   const base = pageBaseOf(el);
-  return !base || base.story === undefined || base.sent === story ? null : put({ ...el }, { ...base, sent: story });
+  if (!base || base.story === undefined || base.sent?.slice(-1)[0] === story) return null;
+  return put({ ...el }, { ...base, sent: [...(base.sent ?? []).filter(text => text !== story), story].slice(-SENT_KEPT) });
 }

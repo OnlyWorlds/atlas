@@ -397,18 +397,32 @@ export function mergeWhole(base: string, theirs: string, mine: string): { text: 
   return { text, both };
 }
 
+/** How often each stands in a list. */
+function tally(list: readonly string[]): Map<string, number> {
+  const of = new Map<string, number>();
+  for (const one of list) of.set(one, (of.get(one) ?? 0) + 1);
+  return of;
+}
+
 /**
- * Whether a text sent with no answer is in theirs, `base` being what it was made from. A push lands whole or not at all:
- * where every paragraph it changed or added stands in theirs, and none it took out, it landed. Where only some words it
- * brought are there, somebody may have gone on in them, and it can't be told; `likely`
- * where one of its paragraphs, too long to be written twice by chance, is.
+ * Whether a text sent with no answer is in theirs, `base` being what it was made from. A push lands whole or not at all.
+ * `yes`: theirs is that text, or has every paragraph it brought and none it took out. `no`: nothing of it is there, not a
+ * paragraph, a word or an order it brought, and nothing it took out is missing. Anything between is `unsure`: it
+ * landed and somebody went on in it, or somebody else did the same.
  */
-export function sentLanded(base: string, sent: string, theirs: string): 'yes' | 'likely' | 'unsure' | 'no' {
-  const [had, went, there] = [base, sent, theirs].map(text => new Set(unitsOf(withLf(text)).map(unit => unit.says)));
-  const made = [...went].filter(says => !had.has(says));
-  const allThere = made.length > 0 && made.every(says => there.has(says));
-  if (allThere && ![...had].some(says => !went.has(says) && there.has(says))) return 'yes';
-  if (made.some(says => says.length >= 20 && there.has(says))) return 'likely';
-  const [hadWords, wentWords, thereWords] = [base, sent, theirs].map(text => new Set(text.match(/[\p{L}\p{N}]{4,}/gu)));
-  return allThere || [...wentWords].some(word => !hadWords.has(word) && thereWords.has(word)) ? 'unsure' : 'no';
+export function sentLanded(base: string, sent: string, theirs: string): 'yes' | 'unsure' | 'no' {
+  const [was, went, now] = [base, sent, theirs].map(text => withLf(text).trim());
+  if (went === now) return 'yes';
+  const units = [was, went, now].map(text => unitsOf(text).map(unit => unit.says));
+  const [had, brought, there] = units.map(tally);
+  const n = (of: Map<string, number>, says: string): number => of.get(says) ?? 0;
+  const made = [...brought.keys()].filter(says => n(brought, says) > n(had, says));
+  const out = [...had.keys()].filter(says => n(brought, says) < n(had, says));
+  if (made.length > 0 && made.every(says => n(there, says) >= n(brought, says)) && out.every(says => n(there, says) <= n(brought, says))) return 'yes';
+  if (made.some(says => n(there, says) > n(had, says)) || out.some(says => n(there, says) < n(had, says))) return 'unsure';
+  const [hadWords, broughtWords, thereWords] = [was, went, now].map(text => tally(text.match(/[\p{L}\p{N}]+/gu) ?? []));
+  if ([...broughtWords.keys()].some(word => n(broughtWords, word) > n(hadWords, word) && n(thereWords, word) > n(hadWords, word))) return 'unsure';
+  // Only moved: the paragraphs all three have, each once, in the order each has them.
+  const [a, b, c] = units.map(list => list.filter(says => [had, brought, there].every(of => n(of, says) === 1)).join('\u0000'));
+  return a !== b && a !== c ? 'unsure' : 'no';
 }

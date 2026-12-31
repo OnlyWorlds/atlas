@@ -55,15 +55,29 @@ describe('sentLanded', () => {
     expect(sentLanded(page(A, B), sent, sent)).toBe('yes');
     expect(sentLanded(page(A, B), sent, page(`${A} Mine.`, `${B} Theirs.`, 'New here.', 'More.'))).toBe('yes');
   });
-  it('is not there where none of it is', () => {
+  it('is there where it only took something out, or only moved it', () => {
+    expect(sentLanded(page(A, B, C), page(A, B), page(A, B))).toBe('yes');
+    expect(sentLanded(page(A, B, C), page(C, A, B), page(C, A, B))).toBe('yes');
+    expect(sentLanded(page(A, A, B), page(A, B), page(A, B))).toBe('yes');
+  });
+  it('is not there where nothing of it is, and nothing it took out is missing', () => {
     expect(sentLanded(page(A, B), sent, page(A, `${B} Theirs.`))).toBe('no');
     expect(sentLanded(page(A, B), page(B), page(A, B, 'Theirs.'))).toBe('no');
+    expect(sentLanded(page(A, B, C), page(C, A, B), page(A, B, C, 'Theirs.'))).toBe('no');
   });
-  it('likely is, where one long paragraph of it stands beside what somebody changed', () => {
-    expect(sentLanded(page(A, B), page(`${A} And mine too.`, `${B} Mine.`), page(`${A} And mine too.`, `${B} Mine. Theirs.`))).toBe('likely');
-  });
-  it('cannot be told where somebody went on in it, or where what it took out still stands', () => {
-    expect(sentLanded(page(A, B), sent, page(`${A} Mine. Theirs.`, B))).toBe('unsure');
-    expect(sentLanded(page(A, B), page(A, 'New here.'), page(A, B, 'New here.'))).toBe('unsure');
+  it('cannot be told where somebody went on in it, or did what it did', () => {
+    for (const [was, went, now] of [
+      [page(A, B), sent, page(`${A} Mine. Theirs.`, B)],
+      [page(A, B), page(A, 'New here.'), page(A, B, 'New here.')],
+      [page(A, B), page(`${A} And mine too.`, `${B} Mine.`), page(`${A} And mine too.`, `${B} Mine. Theirs.`)],
+      // Taken out, and somebody wrote on elsewhere.
+      [page(A, B, C), page(A, B), page(A, B, 'Theirs.')],
+      [page(A, A, B), page(A, B), page(A, B, 'Theirs.')],
+      // Moved, and somebody wrote on.
+      [page(A, B, C), page(C, A, B), page(C, A, B, 'Theirs.')],
+      // One small word mended, and one added.
+      ['Teh inn has 3 rooms.', 'The inn has 3 rooms.', 'The inn has 3 rooms. And a bar.'],
+      ['The inn', 'The inn, 4 up', 'The old inn, 4 up'],
+    ]) expect(sentLanded(was, went, now), went).toBe('unsure');
   });
 });

@@ -334,10 +334,8 @@ export const ATLAS_LOCAL_ONLY_FIELDS = [
   // A copy with no record of what OnlyWorlds held (conv. 192, `core/baseline-unknown.ts`): true beside
   // keel's stamp when a file with no baseline met an id keel holds with other content. Written only with
   // a sync stamp, dropped by the next push stamp and by every pull; never sent.
+  // An object under the same name is a page's text as OnlyWorlds had it (`core/page-base.ts`).
   'atlas_baseline_unknown',
-  // What OnlyWorlds had of a page's text, for two saves before one sync (`core/page-base.ts`). Written with
-  // a sync stamp and with the text's first change after it, dropped by every stamp whose text isn't known; never sent.
-  'atlas_page_base',
 ] as const;
 
 /**

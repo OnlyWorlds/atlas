@@ -436,6 +436,8 @@ export interface Conflict {
   change_seq?: number;
   /** Keep this copy found it changed on OnlyWorlds while the review was open (M6). */
   changed_while_open?: true;
+  /** A page whose push had no answer, and that changed on OnlyWorlds since: held under every policy, for it can't be told whether this copy's text is there. */
+  sent_unanswered?: true;
 }
 
 /** One edit keel holds as a proposal (conv. 163; SyncState.proposed). */

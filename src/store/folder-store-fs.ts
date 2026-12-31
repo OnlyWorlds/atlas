@@ -130,8 +130,8 @@ interface LayoutScan {
   survivors: Map<string, { filename: string; body: Element; spelling: LinkSpelling | null; stamp: FileStamp }>;
 }
 import { PerIdWriteChain } from './write-chain';
-import { stampedBody, editedBody, editedSince, isStill, laidBody, type LaidStory, type StampOpts } from './sync-stamp';
-import { PAGE_BASE, sending, standsOn, storyOf } from '../core/page-base';
+import { stampedBody, editedBody, editedSince, isStill, laidBody, type LaidStory, type PageRead, type StampOpts } from './sync-stamp';
+import { sending, standsOn, storyOf } from '../core/page-base';
 import { scrubReferrers } from './scrub-links';
 import { isKnownOf, KNOWN_OF_DROPS_LOCAL, KNOWN_OF_REFUSAL, stubShape } from '../sync/known-of';
 import { withoutSeatSecret } from '../core/seat';
@@ -2105,15 +2105,15 @@ export class FsFolderStore implements FolderStore {
       const existing = await this.getElement(id);
       if (existing) return { created: false, element: existing };
       const now = this.clock();
-      const { server_updated_at: _drop, [PAGE_BASE]: _base, ...rest } = body as Element & Record<string, unknown>;
-      const elem: Element = {
+      const { server_updated_at: _drop, ...rest } = body;
+      const elem: Element = standsOn({
         ...rest,
         created_at: body.created_at ?? now,
         id,
         type,
         name: body.name ?? '',
         local_updated_at: now,
-      };
+      }, undefined);
       // The old element's binding: same directory layout, same link spelling,
       // so a re-key in someone else's folder changes names, not dialect.
       const from = opts?.bindingFrom ? this.fileIndex.get(opts.bindingFrom) : undefined;
@@ -2813,7 +2813,7 @@ export class FsFolderStore implements FolderStore {
       const existing = await this.readForWrite(id);
       if (!existing) return;
       // The mark says what the baseline is (conv. 192): it goes with it.
-      const { server_updated_at: _drop, [BASELINE_UNKNOWN]: _mark, [PAGE_BASE]: _base, ...rest } = existing as Element & Record<string, unknown>;
+      const { server_updated_at: _drop, [BASELINE_UNKNOWN]: _mark, ...rest } = existing as Element & Record<string, unknown>;
       const filename = this.fileOrMadeName(id, existing.name);
       const dir = await this.dirForElement(id, existing.type);
       await this.writeElementFile(dir, filename, rest as Element);
@@ -2889,7 +2889,7 @@ export class FsFolderStore implements FolderStore {
    */
   async applyServerRecordIfUnchanged(
     type: ElementType, record: Record<string, unknown>, server_updated_at: string,
-    expectedLocalUpdatedAt: string | null, expectedStory?: string,
+    expectedLocalUpdatedAt: string | null, page?: PageRead,
   ): Promise<boolean> {
     const id = record.id as string;
     if (!id) throw new Error('applyServerRecord: record missing id');
@@ -2901,16 +2901,16 @@ export class FsFolderStore implements FolderStore {
       // adopts the disk body into the cache; a file that will not parse
       // throws CorruptFileError, which pauses the round with the file named.
       const current = await this.readForWrite(id);
-      if (!isStill(current, expectedLocalUpdatedAt, expectedStory)) return false;
+      if (!isStill(current, expectedLocalUpdatedAt, page)) return false;
       await this.applyServerRecordUnchained(type, record, server_updated_at);
       return true;
     });
   }
 
-  async layStory(id: string, from: { local_updated_at: string | null; story: string }, laid: LaidStory): Promise<Element | null> {
+  async layStory(id: string, from: PageRead & { local_updated_at: string | null }, laid: LaidStory): Promise<Element | null> {
     return this.writeChain.run(id, async () => {
       const current = await this.readForWrite(id);
-      if (!current || !isStill(current, from.local_updated_at, from.story)) return null;
+      if (!current || !isStill(current, from.local_updated_at, from)) return null;
       const next = laidBody(current, laid, this.clock());
       await this.writeElementAndRename(current.type, id, next);
       return structuredClone(next);
@@ -2954,7 +2954,6 @@ export class FsFolderStore implements FolderStore {
         if (opts.dropLocal?.includes(field)) continue;
         if (field === HIDDEN_SHOWN_ONLINE) continue; // the record is keel's word on the mark (conv. 170)
         if (field === BASELINE_UNKNOWN) continue; // keel's record is a known history (conv. 192)
-        if (field === PAGE_BASE) continue; // of the text this record replaces
         if (stub && KNOWN_OF_DROPS_LOCAL.includes(field)) continue; // a mirror of a field the stub leaves unset
         const value = (existing as Record<string, unknown>)[field];
         if (value !== undefined) preserved[field] = value;

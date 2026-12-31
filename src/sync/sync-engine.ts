@@ -52,7 +52,7 @@ import { BASELINE_UNKNOWN, hasNoBaseline, isBaselineUnknown, readableBaseline } 
 import { copyDiff, narratorMayBeFilled, theirsOf } from './same-copy';
 import { numberFieldsFor } from '../editor/field-schema';
 import { KIND_WAITS_MESSAGE, KindFaultError, kindFailure, kindFaultOf } from './kind-fault';
-import { begunFrom, heldStory, PAGE_BASE, pageBaseOf, storyOf, sumOf } from '../core/page-base';
+import { begunFrom, heldStory, pageBaseOf, storyOf, sumOf } from '../core/page-base';
 import { mergeWhole, sentLanded } from '../core/page-merge';
 import { isPageNarrative } from '../core/sharing';
 import { changeSeqOf, isMoved, patchOver, preconditionCurrent, SENDS_PER_ROUND, type ServedElement } from './change-seq';
@@ -726,8 +726,8 @@ export class SyncEngine {
   /** An element's body as sent: sync stamps off, links to kept or left elements left out (keel keeps them). */
   private outgoing(elem: Element): Record<string, unknown> {
     // The mark of a copy with no record of what OnlyWorlds held is sync's own note (conv. 192), and so is a page's
-    // text as OnlyWorlds had it: never sent.
-    const { [BASELINE_UNKNOWN]: _mark, [PAGE_BASE]: _base, ...body } = stripSyncFields(elem);
+    // text as OnlyWorlds had it, under the same name: never sent.
+    const { [BASELINE_UNKNOWN]: _mark, ...body } = stripSyncFields(elem);
     // A number held as "" (an outside writer's empty) is unset: keel refuses `int("")` and takes null,
     // so it goes as null, and Keep this copy's "empties" stays true for a number too.
     for (const f of numberFieldsFor(elem.type)) if (body[f] === '') body[f] = null;
@@ -776,9 +776,11 @@ export class SyncEngine {
    * together (`mergeWhole`), written here over OnlyWorlds' copy as the baseline, and given back to be sent. `landed`:
    * nothing of this copy was left to send. `moving`: the file changed under each try. Null: it isn't known what both began
    * from, something else differs too, or a proposal or a copy with no record waits: the policy decides, as for anything.
-   * `refused`: the last send was, so what is noted as sent did not land.
+   * `unsure`: a push had no answer, and it can't be told whether its text is in theirs; laid on a guess a paragraph could
+   * stand twice or be gone, so it asks, whatever the policy. `refused`: the text of a send just refused. It did not land
+   * then; one sent before may have, late, the same text among them.
    */
-  private async layPage(read: Element, remote: ServedElement, refused = false): Promise<Element | 'landed' | 'moving' | null> {
+  private async layPage(read: Element, remote: ServedElement, refused: string | null = null): Promise<Element | 'landed' | 'moving' | 'unsure' | null> {
     if (this.readOnly || !isPageNarrative(read) || isKnownOf(remote) || isHiddenMark(read) !== isHiddenMark(remote)) return null;
     const theirs = storyOf(remote);
     let local: Element | null = read;
@@ -795,20 +797,24 @@ export class SyncEngine {
         if (row?.proposal || row?.no_baseline || this.proposedNow(state.proposed).some(p => p.element_id === read.id)) return null;
         rowStands = !!row;
       }
-      const sent = pageBaseOf(local)?.sent;
-      const landed = sent === undefined || refused ? 'no' : sentLanded(begun, sent, theirs);
-      // Not sure whether mine is in theirs: a paragraph could stand twice, so it asks where asking is the policy.
-      if ((landed === 'unsure' || landed === 'likely') && this.policy === 'pause-and-review') return null;
+      const sent = pageBaseOf(local)?.sent ?? [];
+      const went = refused === null ? sent : [...sent.filter(text => text !== refused), refused];
+      // The last one first, unless theirs is one of them to the letter.
+      const came = went.reverse().sort((a, b) => Number(sumOf(b) === sumOf(theirs)) - Number(sumOf(a) === sumOf(theirs)))
+        .map(text => ({ text, is: sentLanded(begun, text, theirs) })).find(one => one.is === 'yes' || (one.is === 'unsure' && one.text !== refused));
+      if (came?.is === 'unsure') return 'unsure';
       const mine = storyOf(local);
-      const { text, both } = mergeWhole(landed === 'yes' || landed === 'likely' ? sent! : begun, theirs, mine);
-      const from = { local_updated_at: local.local_updated_at ?? null, story: mine };
+      const { text, both } = mergeWhole(came?.text ?? begun, theirs, mine);
+      const from = { local_updated_at: local.local_updated_at ?? null, server_updated_at: local.server_updated_at, story: mine };
       const seal = remote[LEFT_OUT_SEAL];
       // First, so no refused write leaves a row beside a page that needs none: a round that finds it unlaid asks again.
       if (rowStands) await this.folder.updateSyncState(s => ({ conflicts: s.conflicts.filter(c => c.element_id !== read.id) }));
       rowStands = false;
+      // An unlink since: nothing is written back over the baseline it cleared (the store compares it once more).
+      if (this.stopped) return 'moving';
       let out: Element | 'landed' | null;
       if (sumOf(text) === sumOf(theirs)) {
-        out = await this.folder.applyServerRecordIfUnchanged(local.type, body, remote.updated_at, from.local_updated_at, mine) ? 'landed' : null;
+        out = await this.folder.applyServerRecordIfUnchanged(local.type, body, remote.updated_at, from.local_updated_at, from) ? 'landed' : null;
       } else {
         out = await this.folder.layStory(local.id, from, { story: text, theirs, at: remote.updated_at, ...(typeof seal === 'string' && seal ? { seal } : {}) });
       }
@@ -824,6 +830,7 @@ export class SyncEngine {
   private async layPulled(failures: PerElementFailure[], local: Element, remote: ServedElement): Promise<boolean | 'held'> {
     let laid: Awaited<ReturnType<SyncEngine['layPage']>> = null;
     if (!await this.pullWrite(failures, local.id, local.type, async () => { laid = await this.layPage(local, remote); })) return 'held';
+    if (laid === 'unsure') return false;
     if (laid !== null && laid !== 'landed') this.laidByPull = true;
     return laid !== null;
   }
@@ -3276,6 +3283,8 @@ export class SyncEngine {
     // OnlyWorlds held holds its id on the push, a create, an adopt or an update: nothing is sent
     // or read for it until the person chooses.
     const heldNoBaseline = new Set((stateAtStart.conflicts ?? []).filter(c => c.no_baseline).map(c => c.element_id));
+    /** Pages held for a push that had no answer: under local wins too, until the person chooses or the texts can be laid. */
+    const heldPages = new Set((stateAtStart.conflicts ?? []).filter(c => c.sent_unanswered).map(c => c.element_id));
     // keel's stub is never pushed (conv. 155, I4): the store never lists one as changed.
     const keptCreates = allChanged.filter(e => !e.server_updated_at && keptAtStart.has(e.id));
     // A hidden element this key cannot put online (folder spec §4.8, conv. 170) is held with what is
@@ -3637,7 +3646,10 @@ export class SyncEngine {
             const serverMoved = sends > 1 || moveOrder === null || moveOrder === 1;
 
             // A page both changed: the two texts are laid together here, and go up over the copy just read.
-            const laid: Element | 'landed' | 'moving' | null = serverMoved ? await this.layPage(current, remote, sends > 1) : null;
+            const found: Awaited<ReturnType<SyncEngine['layPage']>> = serverMoved ? await this.layPage(current, remote, sends > 1 ? storyOf(current) : null) : null;
+            const laid = found === 'unsure' ? null : found;
+            // Its row stands already: held, and not said anew each round.
+            if (serverMoved && !laid && this.policy === 'local-wins' && heldPages.has(current.id)) { untold(); break; }
             if (laid === 'landed') { drop(); break; }
             if (laid === 'moving') { drop(); this.roundMoving.push(current.id); break; }
             const fields = serverMoved && !laid ? copyDiff(current, stripServerOnlyFields(remote), current.type) : [];
@@ -3655,14 +3667,15 @@ export class SyncEngine {
                 local_updated_at: current.local_updated_at,
                 server_updated_at: remote.updated_at,
                 fields,
+                ...(found === 'unsure' ? { sent_unanswered: true as const } : {}),
               };
               if (conflict) conflicts[conflicts.indexOf(conflict)] = now;
               else { conflicts.push(now); this.onConflict(now); }
               conflict = now;
               // Keep local change on disk; do NOT push. Baseline stays.
               if (this.policy === 'pause-and-review') break;
-              if (moveOrder === null || stampOrder(current.local_updated_at, baseline) === null) {
-                // Nor can a local stamp that cannot be read say this copy is the newer: never over keel's move.
+              if (found === 'unsure' || moveOrder === null || stampOrder(current.local_updated_at, baseline) === null) {
+                // A page whose last push had no answer asks. Nor can a local stamp that cannot be read say this copy is the newer: never over keel's move.
                 reviewHeld.push(now);
                 break;
               }

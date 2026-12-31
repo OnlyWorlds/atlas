@@ -115,9 +115,13 @@ export function laidBody(existing: Element, laid: LaidStory, now: string): Eleme
   return standsOn(next, laid.theirs);
 }
 
-/** The copy is still the one a decision was made on: its stamp, and for a page its text. */
-export function isStill(el: Element | null, local_updated_at: string | null, story?: string): boolean {
-  return (el?.local_updated_at ?? null) === local_updated_at && (story === undefined || storyOf(el) === story);
+/** What a page said, and the stamp of OnlyWorlds it stood on, when two saves of it were laid together. */
+export interface PageRead { story: string; server_updated_at: string | undefined }
+
+/** The copy is still the one a decision was made on: its stamp, and for a page its text and its baseline (an unlink clears it). */
+export function isStill(el: Element | null, local_updated_at: string | null, page?: PageRead): boolean {
+  if ((el?.local_updated_at ?? null) !== local_updated_at) return false;
+  return !page || (storyOf(el) === page.story && el?.server_updated_at === page.server_updated_at);
 }
 
 export function stampedBody(
@@ -132,12 +136,13 @@ export function stampedBody(
   // live folder, or Make Online, pushed and stamped while the old agent mark stayed for good).
   // `kept`: what keel wrote into the element on that write and the copy keeps with the stamp, in the
   // same write (the review profile's mark on a seat's new element, conv. 168).
-  const next: Element = standsOn(dropLastWriter({ ...existing, ...kept, server_updated_at: serverUpdatedAt }), opts.story);
+  const next: Element = dropLastWriter({ ...existing, ...kept, server_updated_at: serverUpdatedAt });
   // conv. 192: the mark that this stamp is no known history rides only the stamp that says so (in
   // `kept`); every other stamp is a write keel answered or a copy adopted as keel's, and drops it.
   if ((next as Record<string, unknown>)[BASELINE_UNKNOWN] !== true || kept?.[BASELINE_UNKNOWN] !== true) {
     delete (next as Record<string, unknown>)[BASELINE_UNKNOWN];
   }
+  standsOn(next, opts.story);
   // keel's word on the hidden mark (`hiddenWordOf`): kept only while the file holds the mark and the
   // answer showed it; an answer with no body leaves the word as it was.
   // A first stamp with no answer body (a `/bulk` echo) is a create keel took, which takes the mark or
