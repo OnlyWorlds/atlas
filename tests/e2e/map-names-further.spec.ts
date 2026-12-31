@@ -81,3 +81,34 @@ for (const width of [320, 360, 375, 390]) {
     expect(await top(page)).toBe(was);
   });
 }
+
+test('names measured while the markers still glide after a zoom stand where they would at rest', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  const { w, map } = await world(page);
+  await page.evaluate(async ({ map }) => {
+    const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+    const inn = api.getState().data.elements.find((e: any) => e.type === 'location');
+    await store.createPin({ map_id: map, element_id: inn.id, element_type: 'location', x: 1000, y: 1000 });
+    api.patchData(await store.listElements());
+  }, { map });
+  await page.evaluate(async to => { (await import('/src/tabs/right/map-open.ts' as string)).navigateWithMap(to); }, `#/w/${w}/map/${map}`);
+  await page.waitForTimeout(500); // the drawer slides in, and the map takes its size
+  await expect.poll(async () => (await names(page)).names.length).toBe(3);
+  const [rest, gliding] = await page.evaluate(async id => {
+    const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
+    const { refreshLabelDensity } = await import('/src/tabs/right/map-label-density.ts' as string);
+    const entry = mapTabCache.get(id);
+    const labels = [...entry.container.querySelectorAll('.leaflet-marker-icon')].filter((e: any) => e.querySelector('span')) as HTMLElement[];
+    const where = () => labels.map(e => [e.textContent, e.classList.contains('atlas-label-culled'), Math.round(parseFloat(e.style.marginLeft)), Math.round(parseFloat(e.style.marginTop))]);
+    refreshLabelDensity(entry);
+    const a = where();
+    for (const e of labels) e.style.translate = '0 -50px'; // on their way
+    refreshLabelDensity(entry);
+    const b = where();
+    for (const e of labels) e.style.translate = '';
+    return [a, b];
+  }, map);
+  // At rest the path's name stands over the Pin on it: measured on the way, its own place would seem free.
+  expect(rest.find(([name]: any[]) => name.startsWith('The path'))![3]).toBeLessThan(-30);
+  expect(gliding).toEqual(rest);
+});

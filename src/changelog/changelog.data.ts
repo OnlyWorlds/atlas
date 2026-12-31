@@ -67,6 +67,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['maps'],
       },
       {
+        id: 'names-in-their-places-after-a-zoom',
+        title: 'Names keep apart after a zoom',
+        body: 'On a phone or a busy computer, names on a map could end up over each other, or cut off at its side, after zooming in or out. They find their places now, whether or not the map has come to rest.',
+        tags: ['maps', 'fix'],
+      },
+      {
         id: 'the-last-location-put',
         title: 'Put a Location here ends with the last one',
         body: 'Once every Location in your world is on the map, the map stops waiting for more. If the last one lies in an area you drew, you are asked what that area is, as after any other pin. Another one still lets you go on.',

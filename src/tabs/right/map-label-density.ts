@@ -434,11 +434,15 @@ function alongFaceKey(el: globalThis.Element): string {
   return Array.from(el.classList).filter(c => c !== LABEL_CULLED_CLASS).sort().join(' ');
 }
 
-/** One rect read of a rendered span, before any write this pass makes. */
-function calibrate(el: HTMLElement, anchor: { x: number; y: number }, origin: DOMRect): LabelMetrics | null {
+/**
+ * One read of a rendered span, before any write this pass makes. Against the label's own element, which Leaflet stands
+ * at the anchor and its margins move from there, never against the map: a pass after a zoom can run while the markers
+ * still glide to their new places, and measured on the way every name was placed where it does not stand.
+ */
+function calibrate(el: HTMLElement): LabelMetrics | null {
   const span = el.querySelector('span') as HTMLElement | null;
   if (!span) return null;
-  const r = span.getBoundingClientRect();
+  const r = span.getBoundingClientRect(), own = el.getBoundingClientRect();
   if (r.width === 0) return null;
   const cs = getComputedStyle(span);
   const font = cs.font || `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
@@ -449,8 +453,8 @@ function calibrate(el: HTMLElement, anchor: { x: number; y: number }, origin: DO
   return {
     chromeW: r.width - tw,
     h: r.height,
-    dx: r.left - origin.left - anchor.x,
-    dy: r.top - origin.top - anchor.y,
+    dx: r.left - own.left + (parseFloat(el.style.marginLeft) || 0),
+    dy: r.top - own.top + (parseFloat(el.style.marginTop) || 0),
     calibratedW: r.width,
     font,
     upper,
@@ -573,11 +577,11 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
   if (!zoneMetrics) { zoneMetrics = new Map(); zoneMetricsByEntry.set(entry, zoneMetrics); }
   const calibratedNow = new Set<string>();
   if (pinsAuto && viewport.w > 0) {
-    for (const { el, anchor } of pinLabelEls) {
+    for (const { el } of pinLabelEls) {
       if (el.classList.contains(LABEL_CULLED_CLASS) || el.style.display === 'none') continue;
       // As numbers: a browser hands 16.119999999999997px back as 16.12px, and no name would be found at its anchor.
       if (Math.abs(parseFloat(el.style.marginLeft) + PIN_LABEL_HALF_WIDTH) > 0.01 || Math.abs(parseFloat(el.style.marginTop) - iconHalf - gap) > 0.01) continue;
-      pinMetrics = calibrate(el, anchor, origin);
+      pinMetrics = calibrate(el);
       if (pinMetrics) break;
     }
     // The last pass moved or culled every one of them, as it does on a map with a few Pins close together: one goes
@@ -587,16 +591,15 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
       back.el.classList.remove(LABEL_CULLED_CLASS);
       back.el.style.marginLeft = defaultMarginLeft;
       back.el.style.marginTop = defaultMarginTop;
-      pinMetrics = calibrate(back.el, back.anchor, origin);
+      pinMetrics = calibrate(back.el);
     }
   }
   if (zonesAuto && viewport.w > 0) {
-    for (const { el, anchor } of zoneLabelEls) {
+    for (const { el } of zoneLabelEls) {
       if (el.classList.contains(LABEL_CULLED_CLASS)) continue;
       const face = labelFace(el);
       if (calibratedNow.has(face)) continue;
-      // A name the last pass moved is measured from where it was moved to.
-      const m = calibrate(el, { x: anchor.x + (parseFloat(el.style.marginLeft) || 0), y: anchor.y + (parseFloat(el.style.marginTop) || 0) }, origin);
+      const m = calibrate(el);
       if (m) { zoneMetrics.set(face, m); calibratedNow.add(face); }
     }
   }
