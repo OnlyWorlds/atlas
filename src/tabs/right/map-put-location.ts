@@ -1,7 +1,9 @@
 /**
  * Laying Locations out on a map by hand (the toolbar's "Put a Location here"). One press arms the map; each
  * press on it then asks which Location stands there, by a search of those not on this map yet, or a new one by
- * the name typed. It stays armed for the next, until Done, Escape, the button again, or another map or world.
+ * the name typed. With one alone left the line over the map names it and a press puts it there, unless Another one
+ * was pressed (map-left-to-put.ts). It stays armed for the next, until Done, Escape, the button again, or another
+ * map or world.
  * The waiting state is `ui.pinPlacement` with no element, so the cursor, the line over the map, Escape and what
  * a zone's click does are the ones a single pin's placement has (map-placement-hint.ts).
  */
@@ -18,6 +20,7 @@ import { pickElement } from '../../ui/element-picker-modal';
 import { showProblem } from '../../ui/problem-fixes';
 import { sayQuietly } from '../../ui/say-quietly';
 import type { ToastManager } from '../../ui/toast-manager';
+import { oneToPut, pinnedOn } from './map-left-to-put';
 import { clampToCanvas, mapOnScreen } from './map-tab-pin-drag';
 import { revealPinsOnMap } from './map-tab-pins';
 import { drawingGivesWay } from './zone-drawing';
@@ -73,6 +76,9 @@ export function togglePutting(mapId: string): void {
   patchSlice('ui', { ...getState().ui, pinPlacement: on ? { elementId: null, mapId, worldId: getState().active?.worldId ?? '' } : null });
 }
 
+/** The one Location a press is putting down now: a second press before it stands is none. */
+let puttingOne: string | null = null;
+
 /** A press on the armed map: who stands here? Closing the question puts nothing down, and the map stays armed. */
 export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, size: MapSize, toasts: ToastManager): Promise<void> {
   const store = getActiveStore();
@@ -125,13 +131,18 @@ export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, si
     requestPushIfLinked();
     await place(made.id, name);
   };
-  const onMap = new Set<string>();
-  for (const e of getState().data.elements) if (e.type === 'pin' && e.map_id === entry.mapId && typeof e.element_id === 'string') onMap.add(e.element_id);
+  const one = oneToPut();
+  if (one) {
+    if (puttingOne === one.id) return;
+    puttingOne = one.id;
+    try { await place(one.id, nameOrUnnamed(one, { start: true })); } finally { puttingOne = null; }
+    return;
+  }
   // With no Location at all there is nothing to search; with all of them on the map the search still says so of a name.
   if (!loreFor(null).some(e => e.type === 'location')) { await makeNew(''); return; }
   let typed: string | null = null;
   const picked = await pickElement({
-    restrictToType: 'location', excludeIds: [...onMap], title: 'Which Location stands here?', already: 'is on this map already.', none: 'Every Location is on this map already. Type a new name.',
+    restrictToType: 'location', excludeIds: [...pinnedOn(entry.mapId)], title: 'Which Location stands here?', already: 'is on this map already.', none: 'Every Location is on this map already. Type a new name.',
     create: { label: 'New Location', run: name => { typed = name; } },
   });
   if (picked && !held(picked.id)) toasts.info('That Location is not in the world any more, so it was not put on the map.');

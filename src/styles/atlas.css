@@ -4022,7 +4022,8 @@ button.atlas-element-sync-dot {
   font-size: 16px;
   color: var(--atlas-accent-text);
 }
-.atlas-map-placement-hint-cancel {
+.atlas-map-placement-hint-acts { display: inline-flex; flex: 0 0 auto; gap: 6px; }
+.atlas-map-placement-hint-cancel, .atlas-map-placement-hint-another {
   background: rgba(var(--atlas-ink-rgb), 0.08);
   border: none;
   border-radius: 999px;
@@ -4031,14 +4032,21 @@ button.atlas-element-sync-dot {
   padding: 2px 9px;
   cursor: pointer;
 }
-.atlas-map-placement-hint.is-edge .atlas-map-placement-hint-text { display: none; }
-.atlas-map-placement-hint [data-action='grow-map'] { color: var(--atlas-accent-text); }
+/* One Location is left, and named: its presses go under the words where one row is too narrow, and the name alone is
+   cut. The icon and its gap take 24. */
+.atlas-map-placement-hint.has-one { flex-wrap: wrap; justify-content: center; row-gap: 6px; padding-block: 7px; border-radius: 18px; }
+.atlas-map-placement-hint.has-one > .atlas-map-placement-hint-text { display: flex; min-width: 0; white-space: pre; }
+.atlas-map-placement-hint.has-one > :is(.atlas-map-placement-hint-text, [data-role='map-edge']) { max-width: calc(100% - 24px); }
+.atlas-map-placement-hint-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.atlas-map-placement-hint-another[hidden] { display: none; }
+.atlas-map-placement-hint.is-edge > .atlas-map-placement-hint-text { display: none; }
+.atlas-map-placement-hint :is([data-action='grow-map'], .atlas-map-placement-hint-another) { color: var(--atlas-accent-text); }
 /* A finger's height for the line's presses. */
 @media (pointer: coarse), (max-width: 1099px) {
   .atlas-map-placement-hint { padding-block: 4px; }
-  .atlas-map-placement-hint-cancel { min-height: 32px; padding: 2px 12px; font-size: 12px; }
+  .atlas-map-placement-hint-cancel, .atlas-map-placement-hint-another { min-height: 32px; padding: 2px 12px; font-size: 12px; }
 }
-.atlas-map-placement-hint-cancel:hover {
+.atlas-map-placement-hint-cancel:hover, .atlas-map-placement-hint-another:hover {
   background: rgba(var(--atlas-ink-rgb), 0.16);
   color: var(--atlas-text);
 }
@@ -7811,7 +7819,7 @@ button.atlas-sync-pill-refresh[aria-disabled="true"]:focus-visible,
 .atlas-zone-draft-shapes > :last-child { margin-left: -1px; border-radius: 0 12px 12px 0; }
 
 .atlas-zone-draft-ask { font-size: 13px; font-weight: 700; white-space: nowrap; }
-.atlas-zone-draft-overlay .atlas-input { flex: 1 1 160px; min-width: 0; width: 180px; min-height: 30px; box-sizing: border-box; border-color: rgba(var(--atlas-ink-rgb), 0.32); background: rgba(var(--atlas-ink-rgb), 0.08); color: var(--atlas-text); }
+.atlas-zone-draft-overlay .atlas-input { flex: 1 1 160px; min-width: 0; width: 180px; min-height: 30px; box-sizing: border-box; border-color: rgba(var(--atlas-ink-rgb), 0.32); background: rgba(var(--atlas-ink-rgb), 0.08); color: var(--atlas-text); text-overflow: ellipsis; }
 .atlas-zone-draft-overlay .atlas-input:focus { border-color: var(--atlas-cyan); }
 .atlas-zone-draft-ask-acts { display: inline-flex; gap: 6px; }
 
@@ -7907,11 +7915,15 @@ body.atlas-placing .atlas-zone-draft-overlay { display: none; }
 .atlas-map-bar-x { border-color: transparent; }
 .atlas-map-bar-rest { position: absolute; top: calc(100% + 6px); right: 0; z-index: 1; display: flex; flex-direction: column; gap: 4px; max-width: 100%; padding: 6px; border: 1px solid rgba(var(--atlas-accent-rgb), 0.35); border-radius: 14px; background: rgba(var(--atlas-canvas-scrim-rgb), 0.95); }
 .atlas-map-bar-rest .atlas-map-bar-btn { border-color: transparent; text-align: start; }
-/* Two rows and never more: the words with their ×, then the presses. */
+/* Two rows: the words with their ×, then the presses. A first press too long to stand whole beside the others has a
+   third, above them (`fitFirst`). */
 .atlas-map-bar.is-narrow { flex-wrap: wrap; width: calc(100% - 12px); padding: 6px 6px 8px 14px; }
 .atlas-map-bar.is-narrow .atlas-map-bar-says { flex: 1 1 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .atlas-map-bar.is-narrow .atlas-map-bar-acts { order: 1; flex: 1 0 100%; margin-left: -8px; }
 .atlas-map-bar.is-narrow .atlas-map-bar-btn.is-first { flex: 1 1 auto; }
+.atlas-map-bar.is-narrow .atlas-map-bar-acts.has-long { flex-wrap: wrap; }
+.atlas-map-bar.is-narrow .has-long > .atlas-map-bar-btn.is-first { flex: 1 0 100%; }
+.atlas-map-bar.is-narrow .has-long > .atlas-map-bar-btn[data-act="draw"] { flex: 1 1 0; }
 /* What is The island? (map-area-question.ts): the words with their ×, then two answers of one weight, each said whole. */
 .atlas-map-bar.is-asking, .atlas-map-bar.is-asking.is-narrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; padding: 8px 8px 8px 14px; }
 .atlas-map-bar.is-asking .atlas-map-bar-says { display: block; align-self: center; }
@@ -19723,6 +19735,10 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-line { margin: 0; display: flex; align-items: flex-start; gap: 4px; color: var(--atlas-text-soft); font-size: 0.86rem; font-style: italic; line-height: 1.45; }
 .atlas-home-strand-line-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .atlas-home-strand .atlas-home-strand-line .atlas-home-strand-line-link { min-height: 0; padding: 0; font-size: inherit; font-style: inherit; line-height: inherit; vertical-align: baseline; }
+/* Links and no words between them: presses in one row, upright, that wrap where it is too narrow. */
+.atlas-home-strand-line.is-presses { align-items: center; font-style: normal; }
+.atlas-home-strand-line.is-presses .atlas-home-strand-line-text { display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.atlas-home-strand-line.is-presses .atlas-btn-ghost { font-size: 0.86rem; }
 .atlas-home-strand-line-x { flex: 0 0 auto; display: inline-grid; place-items: center; width: 18px; height: calc(0.86rem * 1.45); padding: 0; border: 0; border-radius: 4px; background: none; color: var(--atlas-text-muted); font: inherit; font-style: normal; font-size: 0.95rem; line-height: 1; cursor: pointer; }
 .atlas-home-strand-line-x:hover { color: var(--atlas-text); background: var(--atlas-bg-hover); }
 .atlas-home-strand-line-x:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 1px; }
@@ -19892,6 +19908,8 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   .atlas-home-strand .atlas-home-map-under > .atlas-btn-link { min-height: 44px; min-width: 44px; text-align: start; }
   .atlas-home-map-under > p > a { display: inline-block; padding: 12px 6px; margin: -12px -6px; }
   .atlas-home-strand .atlas-home-strand-line-x { width: 44px; height: 44px; margin: -12px -13px -12px -13px; }
+  /* Beside a press it lies over nothing of it. */
+  .atlas-home-strand .atlas-home-strand-line.is-presses .atlas-home-strand-line-x { margin: 0 -13px 0 0; }
   .atlas-home-strand-make .atlas-input, .atlas-home-strand-pick .atlas-input, .atlas-home-strand-field .atlas-input { min-height: 44px; }
 }
 .atlas-strand-offer { margin: 4px 0 10px; max-width: 680px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

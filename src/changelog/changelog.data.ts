@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.160.0',
+    date: '2026-12-31',
+    theme: 'The first map, with less to read past',
+    entries: [
+      {
+        id: 'two-presses-to-a-map',
+        title: 'Two buttons over your Location begin its map',
+        body: 'While your world has no map yet, Draw its map and Bring a picture stand as two buttons over your Location on Home. They were two links in one thin line, easy to miss on a phone.',
+        tags: ['home', 'maps', 'onboarding'],
+      },
+      {
+        id: 'the-one-location-left',
+        title: 'Put a Location here knows when only one is left',
+        body: 'When a single Location is not on the map yet, the line over the map names it, and one press puts it there. For a different one, press Another one and Atlas asks which, as before.',
+        tags: ['maps'],
+      },
+      {
+        id: 'whole-name-on-the-bar',
+        title: 'After you draw, the whole name of your Location is on the button',
+        body: 'On a phone, "Put The Drowned Bell on it" was cut short. A name that does not fit beside the other buttons now has a row of its own.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'what-one-may-have-drawn',
+        title: 'What is this? An island, a wood, a kingdom',
+        body: 'The name field after a drawing now suggests what it could be, for an area and for a line. Leave it empty and the shape is still called New zone or New line, and you can rename it later.',
+        tags: ['maps'],
+      },
+    ],
+  },
+  {
     version: '1.159.0',
     date: '2026-12-31',
     theme: 'The island you drew is a Location',

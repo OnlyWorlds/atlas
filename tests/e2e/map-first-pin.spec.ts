@@ -218,14 +218,15 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
     await expect.poll(async () => (await frame())[1]).toBeGreaterThan(h);
     expect((await frame())[0]).toBe(w);
     // The map stands anew at its new size, and waits for the press.
-    await expect(hint.locator('.atlas-map-placement-hint-text')).toHaveText('Click where a Location stands');
+    await expect(hint.locator('.atlas-map-placement-hint-text')).toHaveText('Click where Skerrow mill stands');
     await expect(hint.locator('[data-role="map-edge"]')).toHaveCount(0);
     await expect(litSide).toHaveCount(0);
     await page.waitForTimeout(400);
     const now = await edge();
     await page.mouse.click(now.x + now.width / 2, now.y + now.height * 0.05); // what was beside it before
-    await page.locator('.atlas-picker-row').first().click();
     await expect.poll(async () => (await made(page)).filter((e: any) => e.type === 'pin').length).toBe(1);
+    await expect(page.locator('[data-role="picker-search"]')).toHaveCount(0); // the one Location left was named, and is not asked for
+    await expect(hint.locator('.atlas-map-placement-hint-text')).toHaveText('Click where a Location stands');
     // Below or left of it nothing grows: the line says where it ends, and no more.
     await page.mouse.click(now.x + now.width / 2, now.y + now.height + Math.max(16, now.height * 0.04));
     await expect(hint.locator('[data-role="map-edge"]')).toBeVisible();
@@ -233,6 +234,76 @@ for (const size of [{ name: 'desk', width: 1366, height: 650 }, { name: 'phone',
     expect(errors).toEqual([]);
   });
 }
+
+test('one Location left: the line names it, whole or cut, its presses always whole; a press puts it there, or asks after Another one', async ({ page }) => {
+  await emptyMap(page, [{ type: 'location', name: 'The Drowned Bell' }]);
+  const hint = page.locator('.atlas-map-placement-hint');
+  const words = hint.locator('.atlas-map-placement-hint-text');
+  const search = page.locator('[data-role="picker-search"]');
+  const pinned = async () => (await made(page)).filter((e: any) => e.type === 'pin').length;
+  const pressMap = async (dy: number) => { const b = (await page.locator('.atlas-map-canvas-container').boundingBox())!; await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2 + dy); };
+  const patch = (run: string, name: string) => page.evaluate(async ([run, name]) => {
+    const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+    const at = api.getState().data.elements.find((e: any) => e.type === 'location');
+    if (run === 'rename') await store.updateElement(at.id, { name }); else await store.createElement('location', { name });
+    api.patchData(await store.listElements());
+  }, [run, name]);
+  await put(page).click();
+  const long = `The Lighthouse of ${'the Seven Drowned Sisters '.repeat(4).trim()}`;
+  for (const [width, height] of [[1366, 860], [390, 844], [320, 700]]) {
+    await page.setViewportSize({ width, height });
+    if (width < 1100) await page.evaluate(async () => { (await import('/src/layout/narrow-layout.ts' as string)).openDrawer('right'); });
+    await page.waitForTimeout(500);
+    for (const [name, whole] of [['The Drowned Bell', true], [long, false]] as const) {
+      await patch('rename', name);
+      await expect(words).toHaveText(`Click where ${name} stands`);
+      const seen = await hint.evaluate(root => {
+        const r = (e: Element) => e.getBoundingClientRect(), box = r(root), map = r(root.parentElement!);
+        const name = root.querySelector<HTMLElement>('.atlas-map-placement-hint-name')!, text = root.querySelector('.atlas-map-placement-hint-text')!;
+        const presses = [...root.querySelectorAll<HTMLElement>('button')];
+        const end = document.createRange(); end.selectNodeContents(text.lastChild!);
+        return {
+          inMap: box.left >= map.left && box.right <= map.right,
+          presses: presses.map(b => b.textContent), whole: presses.every(b => b.scrollWidth <= b.clientWidth && r(b).left >= box.left && r(b).right <= box.right && r(b).bottom <= box.bottom),
+          oneRow: new Set(presses.map(b => r(b).top)).size === 1, name: name.scrollWidth <= name.clientWidth, stands: end.getBoundingClientRect().right <= box.right,
+        };
+      });
+      expect([width, seen]).toEqual([width, { inMap: true, presses: ['Another one', 'Done'], whole: true, oneRow: true, name: whole, stands: true }]);
+    }
+    await shot(page, `map-one-left-${width}`);
+  }
+  await page.setViewportSize({ width: 1366, height: 860 });
+  await page.waitForTimeout(500);
+  await patch('rename', 'The Drowned Bell');
+  // Another one: asked as ever, and closing the question puts nothing down.
+  await hint.getByRole('button', { name: 'Another one' }).click();
+  await expect(words).toHaveText('Click where a Location stands');
+  await expect(hint.getByRole('button')).toHaveText(['Done']);
+  await pressMap(0);
+  await expect(search).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveCount(0);
+  expect(await pinned()).toBe(0);
+  // Armed anew it is named again; a second Location that comes meanwhile is asked about, and one put leaves one.
+  await page.keyboard.press('Escape');
+  await expect(hint).toHaveCount(0);
+  await put(page).click();
+  await expect(words).toHaveText('Click where The Drowned Bell stands');
+  await patch('make', 'Keld Head');
+  await expect(words).toHaveText('Click where a Location stands');
+  await pressMap(0);
+  await expect(search).toBeFocused();
+  await page.keyboard.type('Keld Head');
+  await page.keyboard.press('Enter');
+  await expect.poll(pinned).toBe(1);
+  await expect(words).toHaveText('Click where The Drowned Bell stands');
+  await pressMap(60);
+  await expect.poll(pinned).toBe(2);
+  await expect(search).toHaveCount(0);
+  await expect(words).toHaveText('Click where a Location stands');
+  await hint.getByRole('button', { name: 'Done' }).click();
+  await expect(hint).toHaveCount(0);
+});
 
 test('a map\'s Height changed on its page while it stands open: it is drawn anew with its pins, and nothing is thrown', async ({ page }) => {
   const errors: string[] = [];

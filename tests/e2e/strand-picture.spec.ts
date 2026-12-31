@@ -433,7 +433,7 @@ for (const tag of ['', ' @firefox']) {
     await expect.poll(() => page.evaluate(() => window.location.hash)).toBe(`#/w/${wid}/element/${C}`);
     // A world with no map: the location's line offers the two ways to a first one, which act and stay buttons.
     await wholeStrand(page);
-    for (const [kind, name] of [['draw-map', 'Draw its map'], ['bring-picture', 'bring a picture']]) {
+    for (const [kind, name] of [['draw-map', 'Draw its map'], ['bring-picture', 'Bring a picture']]) {
       const make = page.locator(`[data-role="home-strand"] [data-role="strand-line"] [data-line-link="${kind}"]`);
       await expect(make).toHaveText(name);
       await expect(make).not.toHaveAttribute('role', 'link');
@@ -1017,7 +1017,7 @@ async function movesAsLinesGo(page: Page): Promise<{ hide: Record<string, number
   // The event undated, no map: every line drawn.
   await wholeStrand(page, { event: { start_date: null } });
   await expect(lineWordsIn(page, 'event')).toHaveText('Give it a date to place it on the timeline in Charts.');
-  await expect(lineWordsIn(page, 'location')).toHaveText('Draw its map or bring a picture to put it on.');
+  await expect(lineWordsIn(page, 'location')).toHaveText('Draw its mapBring a picture');
   // 1. The character's x.
   let before = await boxTops(page);
   await lineIn(page, 'character').locator('.atlas-home-strand-line-x').click();
@@ -1046,7 +1046,7 @@ async function movesAsLinesGo(page: Page): Promise<{ hide: Record<string, number
   await expect(page.locator('[data-role="home-strand"] [data-strand-key="location:draw-map"]')).toHaveText('Draw its map');
   before = await boxTops(page);
   await put(page, 'map', MAP, 'The Coast', { width: 2000, height: 2000 });
-  await expect(lineWordsIn(page, 'location')).toHaveText('Draw its map or bring a picture to put it on.');
+  await expect(lineWordsIn(page, 'location')).toHaveText('Draw its mapBring a picture');
   await put(page, 'marker', MARK, '', { map_id: MAP, x: 10, y: 10 });
   await expect(lineWordsIn(page, 'location')).toHaveText('Pin it on a map.');
   // C3: the box's door follows the line.

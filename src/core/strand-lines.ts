@@ -1,6 +1,7 @@
 /**
  * The strand's lines (Atlas 1.122.0): one italic line above a filled box that points at a room and
- * carries its link inline, and the record of which lines are done with in this browser.
+ * carries its link inline, or two presses side by side where a world's first map is begun, and the
+ * record of which lines are done with in this browser.
  *
  *   `strandLine` is the whole rule, pure: given what the box knows (its slot, the reader, the facts read
  *   from the world on this draw) and the record, either no line or its pieces, the link among them. The
@@ -109,11 +110,14 @@ export function strandLine(f: LineFacts, rec: StrandLines): LinePiece[] | null {
       if (!f.acts || f.placed) return null;
       return f.hasMap
         ? [{ link: 'pin-map', text: 'Pin it on a map' }, { text: '.' }]
-        : [{ link: 'draw-map', text: 'Draw its map' }, { text: ' or ' }, { link: 'bring-picture', text: 'bring a picture' }, { text: ' to put it on.' }];
+        : [{ link: 'draw-map', text: 'Draw its map' }, { link: 'bring-picture', text: 'Bring a picture' }];
     case 'now':
       return null;
   }
 }
+
+/** A line of links and no other words: drawn as presses with an edge, not as links in a sentence. */
+export const isPresses = (pieces: readonly LinePiece[]): boolean => pieces.every(p => 'link' in p);
 
 /** A line's words as read aloud or tested. */
 export const lineWords = (pieces: readonly LinePiece[]): string => pieces.map(p => p.text).join('');

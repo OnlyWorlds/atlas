@@ -130,7 +130,7 @@ for (const size of SIZES) test.describe(size.name, () => {
     const hand = size.touch ? await finger(page) : mouse(page);
     await expect(question(page).locator('.atlas-home-doors-title')).toHaveText('Where is it all?');
     // The same two ways stand over the Location's box, whatever the strand holds.
-    await expect(page.locator('[data-slot="location"] .atlas-home-strand-line-text')).toHaveText('Draw its map or bring a picture to put it on.');
+    await expect(page.locator('[data-slot="location"] [data-line-link]')).toHaveText(['Draw its map', 'Bring a picture']);
 
     await hand.press(question(page).locator('[data-act="draw"]'));
     await expect(strip(page)).toBeVisible();
@@ -149,7 +149,13 @@ for (const size of SIZES) test.describe(size.name, () => {
     await expect(field(page)).toBeVisible();
     // A keyboard at hand, the caret is in the name; under a finger nothing brings one up.
     if (size.touch) await expect(field(page)).not.toBeFocused(); else await expect(field(page)).toBeFocused();
-    await expect(field(page)).toHaveAttribute('placeholder', 'New zone');
+    await expect(page.getByRole('textbox', { name: 'What is this?', exact: true })).toHaveAttribute('placeholder', 'an island, a wood, a kingdom');
+    // All of it is read in the empty field.
+    expect(await field(page).evaluate((e: HTMLInputElement) => {
+      const s = getComputedStyle(e), x = document.createElement('canvas').getContext('2d')!;
+      x.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+      return x.measureText(e.placeholder).width <= e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    })).toBe(true);
     expect(await points(page)).toBeGreaterThan(8);
     await expect(page.locator('.atlas-zone-draft-marker')).toHaveCount(0);
     expect(await held(page, 'zone')).toEqual([]);
@@ -324,6 +330,43 @@ test.describe('a finger', () => {
     expect(locations.map(l => l.zone)).toEqual([zone.id]);
   });
 
+  test('the bar\'s first press says the Location\'s whole name: beside the others where it fits, else in a row of its own, and again at another width', async ({ page }) => {
+    const { inn } = await firstThree(page);
+    const hand = await finger(page);
+    const look = () => bar(page).evaluate(root => {
+      const [first, draw, more] = [...root.querySelectorAll<HTMLElement>('.atlas-map-bar-acts > button')], r = (e: HTMLElement) => e.getBoundingClientRect();
+      const words = document.createRange(); words.selectNodeContents(first);
+      const room = r(first).width - 2 * parseFloat(getComputedStyle(first).paddingLeft) - 2;
+      const inside = [first, draw, more].every(e => r(e).left >= r(root).left && r(e).right <= r(root).right && r(e).height >= 44);
+      return { above: r(first).bottom <= r(draw).top, whole: words.getBoundingClientRect().width <= room + 0.5, title: first.title, others: r(draw).top === r(more).top, inside };
+    });
+    const long = `The Lighthouse of ${'the Seven Drowned Sisters '.repeat(4).trim()}`;
+    for (const [name, above, whole] of [['The inn', false, true], ['The Drowned Bell', true, true], [long, true, false]] as const) {
+      await page.evaluate(async ({ inn, name }) => {
+        const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+        await store.updateElement(inn, { name }); api.patchData(await store.listElements());
+      }, { inn, name });
+      // From Home for the first, from the bar for the next.
+      if (name === 'The inn') await hand.press(question(page).locator('[data-act="draw"]')); else await hand.press(bar(page).locator('[data-act="draw"]'));
+      await expect(strip(page)).toBeVisible();
+      await settled(page);
+      await hand.drag(await island(page, 0.2));
+      await expect(field(page)).toBeVisible();
+      await settled(page);
+      await hand.press(strip(page).locator('[data-action="keep"]'));
+      await expect(bar(page).locator('[data-act="put"]')).toHaveText(`Put ${name} on it`);
+      expect([name, await look()]).toEqual([name, { above, whole, title: whole ? '' : `Put ${name} on it`, others: true, inside: true }]);
+      if (name !== 'The Drowned Bell') continue;
+      // A wider pane takes it back into the one row, and a narrower one gives it its own again.
+      await page.setViewportSize({ width: 520, height: 844 });
+      await expect.poll(look).toEqual({ above: false, whole: true, title: '', others: true, inside: true });
+      await page.setViewportSize({ width: 320, height: 844 });
+      await expect.poll(look).toEqual({ above: true, whole: true, title: '', others: true, inside: true });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect.poll(look).toEqual({ above: true, whole: true, title: '', others: true, inside: true });
+    }
+  });
+
   test('a name of two hundred letters leaves the question its mark and the answer its end', async ({ page }) => {
     const { w, inn } = await firstThree(page);
     await page.evaluate(async ({ w, inn }) => {
@@ -375,6 +418,20 @@ test.describe('a finger', () => {
     }, { w, inn });
     await expect(question(page)).toHaveCount(0);
     const hand = await finger(page);
+    // Its two ways are presses a finger high, side by side; where they do not fit, one goes under the other.
+    const line = page.locator('[data-slot="location"] [data-role="strand-line"]');
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const rects = await line.locator('button').evaluateAll(all => all.map(b => { const r = b.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, height: r.height, slanted: getComputedStyle(b).fontStyle !== 'normal', edge: getComputedStyle(b).borderTopWidth }; }));
+      const [draw, bring, x] = rects;
+      const cell = (await page.locator('[data-slot="location"]').boundingBox())!;
+      for (const r of [draw, bring]) { expect(r.height).toBeGreaterThanOrEqual(44); expect([r.slanted, r.edge]).toEqual([false, '1px']); expect(r.right).toBeLessThanOrEqual(cell.x + cell.width); }
+      if (width === 390) expect(bring.y).toBe(draw.y);
+      expect(bring.x >= draw.right || bring.y >= draw.y + draw.height).toBe(true);
+      expect(x.x).toBeGreaterThanOrEqual(Math.max(draw.right, bring.right));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     await hand.press(page.locator('[data-line-link="draw-map"]'));
     await expect(strip(page)).toBeVisible();
     await settled(page);

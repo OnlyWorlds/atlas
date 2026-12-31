@@ -78,7 +78,7 @@ describe('strandLine: each slot\'s line, and when it goes', () => {
 
   it('the location in its three states: no map, a map it is not on, placed', () => {
     expect(strandLine(f('location', { acts: true, hasMap: false, placed: false }), NO_LINES)).toEqual([
-      { link: 'draw-map', text: 'Draw its map' }, { text: ' or ' }, { link: 'bring-picture', text: 'bring a picture' }, { text: ' to put it on.' },
+      { link: 'draw-map', text: 'Draw its map' }, { link: 'bring-picture', text: 'Bring a picture' },
     ]);
     expect(strandLine(f('location', { acts: true, hasMap: true, placed: false }), NO_LINES)).toEqual([
       { link: 'pin-map', text: 'Pin it on a map' }, { text: '.' },

@@ -153,9 +153,10 @@ export interface UiState {
   rightActiveIndex: number;
   /**
    * When set, the next click on the active map drops a pin for this element. With no element, each click on the
-   * map `mapId` asks which Location stands there, one after another (map-put-location.ts).
+   * map `mapId` asks which Location stands there, one after another (map-put-location.ts); where one alone is left it
+   * is that one (map-left-to-put.ts), unless `another` was asked for.
    */
-  pinPlacement: { elementId: string } | { elementId: null; mapId: string; worldId: string } | null;
+  pinPlacement: { elementId: string } | { elementId: null; mapId: string; worldId: string; another?: true } | null;
   /**
    * When set, a zone is in edit mode on this map. Vertex dots become
    * draggable handles; segment hover overlays accept clicks for inserting

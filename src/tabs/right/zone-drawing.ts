@@ -296,6 +296,7 @@ function again(): void {
   redraw();
 }
 
+/** The name of a shape kept with nothing typed. */
 const defaultName = (mode: DrawMode): string =>
   findUniqueZoneName(mode === 'polygon' ? 'New zone' : 'New line', getState().data.elements.filter((e): e is Zone => e.type === 'zone'));
 
@@ -405,8 +406,7 @@ function refresh(): void {
   const d = active;
   if (!d) return;
   paintToolbar(d.entry, d.mode);
-  d.overlay.update({ finger: d.finger, mode: d.mode, count: d.points.length, trace: d.trace !== null },
-    d.asking ? { placeholder: defaultName(d.mode) } : null);
+  d.overlay.update({ finger: d.finger, mode: d.mode, count: d.points.length, trace: d.trace !== null }, d.asking);
 }
 
 /**

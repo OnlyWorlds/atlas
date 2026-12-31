@@ -15,6 +15,7 @@ import { startDrawing, cancelDrawing } from '../../src/tabs/right/zone-drawing';
 import { mapTabCache } from '../../src/tabs/right/map-tab-cache';
 import { pickElement } from '../../src/ui/element-picker-modal';
 import { rescanNow } from '../../src/core/live-folder';
+import { notePress, resetLastPointerForTests } from '../../src/core/last-pointer';
 
 const A = 'w-a', B = 'w-b', M = '00000000-0000-4000-8000-0000000000a1';
 const el = (n: number, type: string, x: Record<string, unknown> = {}) => ({ id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`, type, name: `${type}${n}`, ...x });
@@ -107,7 +108,7 @@ describe('the question', () => {
     const put = async (name: string) => { const p = putLocationAt({ mapId: M, worldId: A } as never, { x: 5, y: 5 }, { width: 10, height: 10 }, t); await wait(); enter(type(name)); await p; };
     for (const coarse of [true, false]) {
       vi.stubGlobal('matchMedia', () => ({ matches: coarse }));
-      const rows: any[] = [{ id: M, type: 'map', name: 'm' }, el(1, 'location', { name: 'Skerrow' })];
+      const rows: any[] = [{ id: M, type: 'map', name: 'm' }, el(1, 'location', { name: 'Skerrow' }), el(2, 'location', { name: 'Keld' })];
       world(A, [...rows]); tabs(); setActiveStore(fakeStore(rows) as never);
       togglePutting(M); await put('Beck Side'); await put('Keld Head'); togglePutting(M);
       togglePutting(M); await put('Mossdale'); togglePutting(M);
@@ -158,6 +159,101 @@ describe('the question', () => {
     let got: any = 'open'; void pickElement({ restrictToType: 'location' }).then(e => { got = e?.name ?? null; });
     await wait(); enter(type('keld')); await wait();
     expect(got).toBe('Keld');
+  });
+});
+
+describe('one Location left', () => {
+  const MAP = { id: M, type: 'map', name: 'm' };
+  const BELL = el(1, 'location', { name: 'The Drowned Bell' }), KELD = el(2, 'location', { name: 'Keld' });
+  const pinOf = (n: number, of: { id: string }) => el(n, 'pin', { map_id: M, element_id: of.id, x: 1, y: 1 });
+  const TODAY = ['Click where a Location stands', 'Done'], BELLS = ['Click where The Drowned Bell stands', 'Another one', 'Done'];
+  const line = (): (string | null)[] | null => {
+    const hint = document.querySelector('.atlas-map-placement-hint');
+    return hint && [hint.querySelector('.atlas-map-placement-hint-text')!.textContent, ...[...hint.querySelectorAll('button:not([hidden])')].map(b => b.textContent)];
+  };
+  const press = () => putLocationAt({ mapId: M, worldId: A } as never, { x: 5, y: 5 }, { width: 10, height: 10 }, toasts);
+  const asking = () => document.querySelector('[data-role="picker-search"]') !== null;
+  const anotherOne = () => document.querySelector<HTMLButtonElement>('[data-action="another-one"]')!;
+  /** The rows as the store and the page hold them; `now` changes the page's alone, as a read of the folder does. */
+  const arm = (rows: any[]) => {
+    const canvas = document.createElement('div'); canvas.className = 'atlas-map-canvas-container'; document.body.append(canvas);
+    notePress('mouse');
+    world(A, [...rows]); tabs(); const s = fakeStore(rows); setActiveStore(s as never); togglePutting(M);
+    return s;
+  };
+  const now = (elements: unknown[]) => patchSlice('data', { ...getState().data, elements } as never);
+  const pins = (s: ReturnType<typeof fakeStore>) => s.createPin.mock.calls.map(c => c[0].element_id);
+  afterEach(() => resetLastPointerForTests());
+
+  it('the line names it, and a press puts it there without a question; then the line and the press are as with none left', async () => {
+    const s = arm([MAP, BELL, KELD, pinOf(3, KELD)]);
+    expect(line()).toEqual(BELLS);
+    // A second press while the first is written is none.
+    await Promise.all([press(), press()]);
+    expect([pins(s), asking()]).toEqual([[BELL.id], false]);
+    expect(line()).toEqual(TODAY);
+    expect(getState().ui.pinPlacement).not.toBeNull();
+    void press(); await wait();
+    expect(asking()).toBe(true);
+  });
+  it('a finger taps where it stands', () => {
+    arm([MAP, BELL]); togglePutting(M); notePress('touch'); togglePutting(M);
+    expect(line()![0]).toBe('Tap where The Drowned Bell stands');
+  });
+  it('Another one: the line is the plain one again, and the press asks; armed anew, it is named again', async () => {
+    const s = arm([MAP, BELL]);
+    anotherOne().focus(); anotherOne().click();
+    expect(line()).toEqual(TODAY);
+    expect(document.activeElement!.textContent).toBe('Done');
+    const p = press(); await wait();
+    expect([asking(), pins(s)]).toEqual([true, []]);
+    enter(type('Beck Side')); await p;
+    expect(pins(s)).toHaveLength(1);
+    expect(line()).toEqual(TODAY); // still for another one
+    togglePutting(M); togglePutting(M);
+    expect(line()).toEqual(BELLS);
+  });
+  it('none, or two and more: nothing is named, and the press asks', async () => {
+    for (const rows of [[MAP], [MAP, BELL, pinOf(3, BELL)], [MAP, BELL, KELD]]) {
+      document.body.innerHTML = ''; patchSlice('ui', { ...getState().ui, pinPlacement: null });
+      const s = arm(rows);
+      expect(line()).toEqual(TODAY);
+      void press();
+      await vi.waitFor(() => expect(document.querySelector('[data-modal]')).not.toBeNull());
+      expect(pins(s)).toEqual([]);
+    }
+  });
+  it('the line follows the world while the map waits, and keeps the focus on its press: a second one comes, it goes, the named one is renamed, put or deleted', () => {
+    arm([MAP, BELL]);
+    const done = [...document.querySelectorAll('button')].pop()!; done.focus();
+    now([MAP, BELL, KELD]); expect(line()).toEqual(TODAY);
+    now([MAP, KELD]); expect(line()).toEqual(['Click where Keld stands', 'Another one', 'Done']);
+    now([MAP, { ...KELD, name: 'Keld Head' }]); expect(line()![0]).toBe('Click where Keld Head stands');
+    expect(document.activeElement).toBe(done);
+    now([MAP, KELD, pinOf(3, KELD)]); expect(line()).toEqual(TODAY);
+    now([MAP]); expect(line()).toEqual(TODAY);
+    // A Pin of it on another map leaves it to put on this one.
+    now([MAP, KELD, { ...pinOf(3, KELD), map_id: 'elsewhere' }]); expect(line()).toEqual(['Click where Keld stands', 'Another one', 'Done']);
+  });
+  it('the press reads afresh: what came since the line was drawn decides, whatever the line had time to say', async () => {
+    const s = arm([MAP, BELL]);
+    expect(line()).toEqual(BELLS);
+    getState().data.elements.push(KELD as never); // nobody was told
+    expect(line()).toEqual(BELLS);
+    void press(); await wait();
+    expect([asking(), pins(s)]).toEqual([true, []]);
+  });
+  it('while the line says that the map ends here, a change of the world leaves the press that makes it larger its words', () => {
+    arm([MAP, BELL]);
+    const done = document.querySelector('.atlas-map-placement-hint-cancel')!;
+    const grow = document.createElement('button'); grow.className = 'atlas-map-placement-hint-cancel'; grow.textContent = 'Make it taller';
+    document.querySelector('.atlas-map-placement-hint-text')!.after(grow);
+    now([MAP, BELL, KELD]);
+    expect([grow.textContent, done.textContent]).toEqual(['Make it taller', 'Done']);
+  });
+  it('a name with markup in it is only a name', () => {
+    arm([MAP, el(1, 'location', { name: '<b>Bell</b>' })]);
+    expect([line()![0], document.querySelector('.atlas-map-placement-hint b')]).toEqual(['Click where <b>Bell</b> stands', null]);
   });
 });
 
