@@ -513,19 +513,30 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
 
   /**
    * Save the open text, put together with what somebody else changed in the page since it was opened or last written.
-   * `closing`: nobody goes on in it. While a word is composed or a menu is open what they changed waits, and so does
-   * the save.
+   * While a word is composed or a menu is open what they changed waits, and so does the save; but as the page is left
+   * (`leaving`) or the text closed (`closing`) it is written at once, and the editor alone goes without what they changed.
    */
-  async function saveText(at: OpenText, snap: { markdown: string; json: JSONContent | null }, closing = false): Promise<boolean> {
+  async function saveText(at: OpenText, snap: { markdown: string; json: JSONContent | null }, last: '' | 'leaving' | 'closing' = ''): Promise<boolean> {
     let written = snap.markdown;
     let [both, waits] = [false, false];
+    const madeFrom = at.bases;
+    let apart = false;
     const saved = await editBlocks(at.pageId, (_, now) => {
       const editor = editorOf(at);
       if (editor) written = editor.getMarkdown();
       const elements = getState().data.elements;
       const met = meetPage(at, now, written, elements);
-      if (met.merged && !closing && editor?.busy()) { waits = true; return null; }
+      apart = !!met.merged && !!editor?.busy();
+      if (apart && !last) { waits = true; return null; }
       both = !!met.merged?.both;
+      if (apart) {
+        // The editor is still made from mine: what was put together comes to it as theirs, once it can.
+        const own = withOpen(at, met.base, met.mine, null);
+        const blocks = withOpen(at, met.base, met.text, null);
+        at.bases = [{ story: compilePageStory(own, resolveName), blocks: own }];
+        if (both) bothAt = at.blockId;
+        return last === 'closing' ? asClosed(at, now, blocks, compilePageStory(blocks, resolveName), elements) : blocks;
+      }
       if (met.merged) takeIn(at, met);
       if (editor) { written = editorOf(at)!.getMarkdown(); learnWritten(at, met.text, written, editorOf(at)!.writes); }
       const json = editorOf(at)?.getJson() ?? (met.merged?.edits.length ? null : snap.json);
@@ -533,11 +544,12 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
       const story = compilePageStory(blocks, resolveName);
       // Until it has landed, either may be what the file says.
       at.bases = [met.base, { story, blocks }];
-      if (closing) blocks = asClosed(at, now, blocks, story, elements);
+      if (last === 'closing') blocks = asClosed(at, now, blocks, story, elements);
       return blocks;
     });
     if (waits) { if (text === at) scheduleProseSave({ markdown: written, json: snap.json ?? { type: 'doc' } }, BUSY_MS); return false; }
     if (saved) at.bases = at.bases.slice(-1);
+    else if (apart) at.bases = madeFrom;
     if (saved && text === at) proseBaseline = written;
     if (saved && both) sayBoth(at.pageId);
     return saved;
@@ -570,14 +582,14 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
   }
 
   /** Save what is typed in the open text. */
-  async function flushProseSave(closing = false): Promise<void> {
+  async function flushProseSave(last: '' | 'leaving' | 'closing' = ''): Promise<void> {
     if (pendingProseTimer !== null) {
       window.clearTimeout(pendingProseTimer);
       pendingProseTimer = null;
     }
     const snap = pendingProseSnap;
     pendingProseSnap = null;
-    if (snap && text) await saveText(text, snap, closing);
+    if (snap && text) await saveText(text, snap, last);
   }
 
   /** What the open text says and no save has put in the page yet, made the pending snapshot; false when there is nothing. */
@@ -609,9 +621,9 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     await captureHeadingEdit();
     // The freshest content, even if no transaction fired since the last
     // debounce reset; a block nobody typed in is not written.
-    if (captureProse()) await flushProseSave(true);
+    if (captureProse()) await flushProseSave('closing');
     // A card's line they put in it is a card again once it is closed.
-    else if (text?.lines && proseMount) await saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, true);
+    else if (text?.lines && proseMount) await saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, 'closing');
     teardownEditSession();
   }
 
@@ -640,8 +652,8 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
    */
   function flushAndTeardown(pageId: string | null): void {
     if (pageId && pageId !== 'list') {
-      if (captureProse()) void flushProseSave(true);
-      else if (text?.lines && proseMount) void saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, true);
+      if (captureProse()) void flushProseSave('closing');
+      else if (text?.lines && proseMount) void saveText(text, { markdown: proseMount.getMarkdown(), json: proseMount.getJson() }, 'closing');
       else void captureHeadingEdit(); // null when no heading edit is open
     }
     teardownEditSession();
@@ -653,7 +665,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     if (!mountedView || mountedView === 'list') return;
     // Only what changed: an open, untouched block
     // used to rewrite the page on every flush.
-    if (proseMount) return captureProse() ? flushProseSave() : undefined;
+    if (proseMount) return captureProse() ? flushProseSave('leaving') : undefined;
     return captureHeadingEdit() ?? undefined; // best-effort, same as prose
   };
   window.addEventListener('pagehide', onPageHide);

@@ -321,6 +321,41 @@ describe('a page open while somebody else changes it', () => {
     expect(await story()).toBe(START.replace('The mists.', 'Mine, again.'));
   });
 
+  it('left with a menu open and theirs not met yet: it is written at once, theirs with it, and the open editor is left alone', async () => {
+    await openBlock('The mists.');
+    editor.type('The mists, mine.');
+    editor.busy = true;
+    await comesDown(START.replace('The mists.', 'The mists, theirs.').replace('The end.', 'The very end.'));
+    expect(await story()).not.toContain('mine');
+    await flushBeforeLeavingWorld();
+    const both = START.replace('The mists.', 'The mists, theirs.\n\nThe mists, mine.').replace('The end.', 'The very end.');
+    expect(await story()).toBe(both);
+    expect(editor.text).toBe('The mists, mine.');
+    // Nobody left after all: theirs stands beside it once the menu is closed, and nothing stands twice.
+    editor.type('The mists, mine, still.');
+    editor.busy = false;
+    await new Promise(r => setTimeout(r, 450));
+    await settle();
+    expect(rows()).toEqual(['Barovia', 'The mists, theirs.', 'line', 'open', 'card', 'The very end.']);
+    expect(editor.text).toBe('The mists, mine, still.');
+    await done();
+    expect(await story()).toBe(both.replace('mine.', 'mine, still.'));
+  });
+
+  it('left with a menu open and a save that fails: it is written by the next one, whole', async () => {
+    await openBlock('The mists.');
+    editor.type('The mists.\n\nMine.');
+    editor.busy = true;
+    await comesDown(START.replace('The end.', 'The very end.').replace('The mists.', 'The mists, theirs.'));
+    const write = store.updateElementWith.bind(store);
+    store.updateElementWith = async (_id, mutate) => { mutate((await store.getElement(pageId))!); throw new Error('disk full'); };
+    await flushBeforeLeavingWorld();
+    store.updateElementWith = write;
+    window.location.hash = `#/w/${WID}/share`;
+    await settle();
+    expect(await story()).toBe(START.replace('The end.', 'The very end.').replace('The mists.', 'The mists, theirs.\n\nMine.'));
+  });
+
   it('left while theirs came: both are in the page, and the line is said on the way out', async () => {
     await openBlock('The mists.');
     editor.type('Mine.');

@@ -50,7 +50,8 @@ export interface MetText {
   base: TextBase;
   /** The open text with what they changed, and the edits that make it so; null where they changed nothing. */
   merged: Merged | null;
-  /** What to save in the open block. */
+  /** What is typed, as it is saved with nobody else there; and what to save in the open block. */
+  mine: string;
   text: string;
 }
 
@@ -67,7 +68,7 @@ export function meetPage(at: OpenText, now: Element, written: string, elements: 
   const story = storyOf(now).trim() ? storyOf(now) : base.story;
   const merged = mergeOpen({ before: texts.slice(0, i), own: texts[i] ?? '', after: texts.slice(i + 1) }, story, mine, mark);
   const blocks = laidRound(at, now, base, merged, mark, elements);
-  return known ? { base: { story: storyOf(now), blocks }, merged: null, text: mine } : { base: { story, blocks }, merged, text: merged.text };
+  return known ? { base: { story: storyOf(now), blocks }, merged: null, mine, text: mine } : { base: { story, blocks }, merged, mine, text: merged.text };
 }
 
 /**
