@@ -33,6 +33,7 @@ import { isPageNarrative, pageBlocksFromStory } from '../core/sharing';
 import type { Element, ElementType, PerElementFailure } from '../core/types';
 import type { OwApiClient, BulkItem } from './sync-engine';
 import { isHostBlocked, isHostRefusal, REPLACED_HELD_LINE } from './sync-engine';
+import { patchOver, SENDS_PER_ROUND } from './change-seq';
 import { isKnownOf } from './known-of';
 import { isHiddenMark } from '../core/hidden-mark';
 import { stampWordOf } from '../core/door-trail';
@@ -689,9 +690,13 @@ export async function mergeLocalIntoApi(
         }
         const s = await sendable(m.id);
         if (!s) continue;
-        let response: Awaited<ReturnType<typeof adapter.updateElement>>;
+        let sent: Awaited<ReturnType<typeof patchOver>> = { moved: m.server };
         try {
-          response = await adapter.updateElement(m.type, m.id, s.body);
+          // Over the record the plan read, then over each one a refusal brings: this copy goes up, never
+          // over a change unseen by this step. One that is gone answers as it always did.
+          for (let sends = 0; sends < SENDS_PER_ROUND && 'moved' in sent; sends++) {
+            sent = await patchOver(adapter, m.type, m.id, s.body, sent.moved);
+          }
         } catch (err) {
           if (!isOwProposed(err)) throw err;
           // A seat on a reviewed world (conv. 163): keel took the
@@ -706,6 +711,13 @@ export async function mergeLocalIntoApi(
           counts.proposed++;
           continue;
         }
+        if ('moved' in sent) {
+          // It changed there before each send. The copy stays an unsent edit on the record the plan read,
+          // so the world's first round finds that both changed.
+          await folder.stampServerUpdatedAt(m.id, m.type, m.server.updated_at, null, stampWordOf(m.server));
+          continue;
+        }
+        const response = sent.landed;
         // The server's full post-PATCH record lands locally (PATCH is partial:
         // fields the local copy lacks stay on the server; the store keeps the
         // file's atlas-only fields). Guarded like every push stamp (conv. 96):

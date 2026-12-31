@@ -585,7 +585,7 @@ export class OwV2ClientAdapter implements OwApiClient {
   /**
    * PATCH. `opts.ifMatch`: keel's `If-Match` with the counter of the copy the caller
    * read; a moved element answers 412 with the live one as `current` (adapted here) and nothing is
-   * written. Sent only by Keep this copy on a copy with no record of what OnlyWorlds held (conv. 192, M6).
+   * written. Every update sends it where the copy it read came with a counter (`patchOver`).
    */
   async updateElement(type: ElementType, id: string, body: Record<string, unknown>, opts?: { ifMatch?: number }): Promise<ServerRecord> {
     const wireBody = toV2WireShape(body, type, 'update');

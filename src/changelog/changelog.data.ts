@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.164.1',
+    date: '2026-12-31',
+    theme: 'Two people, one moment',
+    entries: [
+      {
+        id: 'saved-at-the-same-moment',
+        title: 'A change saved at the same moment as yours is seen',
+        body: 'Before Atlas sends an edit, it checks whether somebody else changed the element. A change that landed just after that check was written over without a word. Now OnlyWorlds refuses the edit, and Atlas treats it like any element you both changed.',
+        tags: ['sync'],
+      },
+    ],
+  },
+  {
     version: '1.164.0',
     date: '2026-12-31',
     theme: 'A page two people build',
