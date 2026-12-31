@@ -135,7 +135,8 @@ it('who types alone changes the one they typed in, and all the rest stays byte f
     if (spots.length === 0) continue;
     const spot = dice.pick(spots);
     const year = dice.pick(datesOf(text))?.split('. ')[0];
-    if (year && dice.roll(2)) {
+    // Years that run on are a list to the editor, and their numbers nobody's to type over.
+    if (year && p.find(`${year}.`) >= 0 && dice.roll(2)) {
       // The same number may stand in two lists: the first is typed over.
       p.replace(`${year}.`, '777.').save();
       expect(p.story, `run ${run}\n${text}`).toBe(text.replace(new RegExp(`^${year}\\.`, 'm'), '777.'));
@@ -195,6 +196,8 @@ it('of two, no word is lost, nothing is left open, what stands twice is said, an
         const what = dice.roll(3) === 0 ? 'redo' as const : 'undo' as const;
         p.editor.commands[what]();
         undone = true;
+        // My own words that this brought back, where they had changed them meanwhile: that is what was asked for.
+        both ||= [...said(p.says()).values()].some(n => n > 1);
         counts[p.says() === before ? 'refused' : 'undone']++;
         log.push(`-- ${what}\n${p.says()}`);
         const wrong = `run ${run}\n${log.join('\n')}`;

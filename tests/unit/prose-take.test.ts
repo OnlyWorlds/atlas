@@ -106,6 +106,16 @@ describe('the open editor takes what they changed', () => {
     expect(theyWrite(now, now.replace('Beasts', 'Beasts\n\n| a |\n|---|\n| b |').replace(/\| Beast [^]*mill \|\n\n/, ''))).toBe(true);
     expect(handle!.getMarkdown()).toBe('Beasts\n\n| a |\n|---|\n| b |\n\nEnding.');
   });
+  it('it says the whole text then, or is to be drawn anew: a bare address and a name for a sign are no difference', () => {
+    const was = 'See https://a.test/x_y now.\n\nSalt &amp; oil.\n\n1984\\. A year.\n\nEnd.';
+    const now = was.replace('End.', 'The end.');
+    open(was);
+    const { edits, text } = mergeOpen({ before: [], own: was, after: [] }, now, was);
+    expect(takeEdits(handle!.editor, edits, `${text} And more.`)).toBe(false);
+    expect(handle!.getMarkdown()).toContain('\n\nEnd.');
+    expect(takeEdits(handle!.editor, edits, text)).toBe(true);
+    expect(handle!.getMarkdown()).toContain('\n\nThe end.');
+  });
   it('taken away whole, an empty text is left', () => {
     open(TEXT);
     expect(takeEdits(handle!.editor, [0, 1, 2].map(at => ({ at, put: '', drop: true })))).toBe(true);

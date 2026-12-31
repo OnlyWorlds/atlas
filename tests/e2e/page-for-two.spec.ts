@@ -249,3 +249,23 @@ test('where the page has no blocks a card\'s line is a card, and a text he adds 
   await expect.poll(() => story(page, id)).toBe('# Barovia\n\nThe mists never lift.\n\n[ Strahd · element card ]\n\nWolves on the road.');
   await expect(blocks(page).nth(1).locator('.atlas-share-card.is-compact')).toBeVisible();
 });
+
+test('undo by keyboard takes back what Ada typed, and never what came in between', async ({ page }) => {
+  const id = await adasPage(page);
+  await openText(page, 1);
+  const mine = page.locator('.atlas-share-prose-rich .ProseMirror');
+  await expect(mine).toBeFocused();
+  await pressUntilEnd(page);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Hers');
+  await comesDown(page, id, '# Barovia\n\nThe mists never lift.\n\nHis own.\n\n[ Strahd \u00b7 element card ]');
+  await expect(mine.locator('p')).toHaveText(['The mists never lift.', 'His own.', 'Hers']);
+  await page.keyboard.type(' and later');
+  for (let n = 0; n < 6; n++) await page.keyboard.press('ControlOrMeta+z');
+  await expect(mine.locator('p').nth(1)).toHaveText('His own.');
+  await expect(mine).not.toContainText('later');
+  for (let n = 0; n < 6; n++) await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(mine.locator('p')).toHaveText(['The mists never lift.', 'His own.', 'Hers and later']);
+  await page.locator('.atlas-share-block-done').click();
+  await expect.poll(() => story(page, id)).toBe('# Barovia\n\nThe mists never lift.\n\nHis own.\n\nHers and later\n\n[ Strahd \u00b7 element card ]');
+});

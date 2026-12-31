@@ -40,6 +40,8 @@ export interface NumberedList {
   /** Its numbers run on from the first, or are all the same (`one`); else they say something themselves (years). */
   runs: boolean;
   one: boolean;
+  /** It is one point: no telling whether its numbers would. */
+  alone: boolean;
   /** It begins where the numbered list before it ended. */
   goesOn: boolean;
 }
@@ -57,7 +59,7 @@ export function listsIn(units: readonly TextUnit[]): (NumberedList | undefined)[
       runs &&= units[j].number === start + j - first;
       one &&= units[j].number === start;
     }
-    const list: NumberedList = { first, start, runs: runs || one, one: one && j - first > 1, goesOn: before !== null && before.list.runs && before.sign === sign && start === before.end + 1 };
+    const list: NumberedList = { first, start, runs: runs || one, one: one && j - first > 1, alone: j - first === 1, goesOn: before !== null && before.list.runs && before.sign === sign && start === before.end + 1 };
     out.fill(list, first, j);
     before = { list, end: units[j - 1].number, sign };
   }
@@ -87,14 +89,10 @@ export function asOneList(pieces: Piece[], here: readonly TextUnit[], gone: (j: 
     from = to;
     if (!list) continue;
     const mine = run.filter(p => p.of === here);
-    // The points of mine it is made of; those that were taken away count too.
-    const ofMine = run.map(p => (p.of === here ? p.j : p.stead ?? -1)).filter(j => here[j]?.list === list);
-    if (ofMine.length === 0) for (const j of [run[0].at - 1, run[0].at]) if (here[j]?.list === list && gone(j)) ofMine.push(j);
-    let first = ofMine.reduce((a, b) => Math.min(a, b), Infinity);
-    let end = ofMine.reduce((a, b) => Math.max(a, b), -1);
-    while (here[first - 1]?.list === list && gone(first - 1)) first--;
-    while (here[end + 1]?.list === list && gone(end + 1)) end++;
-    const whole = ofMine.length === 0 || (run.length === mine.length && end - first + 1 === mine.length);
+    // One hand's, less nothing that was taken away: beside it, or, where it is mine, in it and at its ends.
+    const beside = (j: number): boolean => here[j]?.list === list && gone(j);
+    const whole = mine.length === 0 ? !run.some(p => here[p.stead ?? -1]?.list === list) && !beside(run[0].at - 1) && !beside(run[0].at)
+      : run.length === mine.length && mine[mine.length - 1].j - mine[0].j + 1 === mine.length && !beside(mine[0].j - 1) && !beside(mine[mine.length - 1].j + 1);
     if (!whole) {
       let loose: boolean | null = null;
       for (const hand of [mine, run]) for (const p of hand) if ((loose ??= looseAt(p)) !== null) break;
@@ -107,7 +105,8 @@ export function asOneList(pieces: Piece[], here: readonly TextUnit[], gone: (j: 
     }
     if (own || !begins) { before = run[run.length - 1].unit.number; continue; }
     const start = begins(run[0], before);
-    const step = listOf(mine[0] ?? run[0])!.one ? 0 : 1;
+    const lists = [...mine, ...run].map(p => listOf(p)!);
+    const step = lists.find(l => !l.alone)?.one ? 0 : 1;
     run.forEach((p, k) => {
       if (p.of === here) mark = p.unit.mark;
       const number = start + k * step;

@@ -57,7 +57,10 @@ describe('with dice', () => {
     const word = (): string => `w${++made}.`;
     const sentence = (): string => `Here is what ${word()} says of the valley and of all who live in it`;
     const paragraph = (): string => {
-      const kind = lists ? roll(4) : 0;
+      const kind = lists ? roll(7) : 0;
+      if (kind === 4) return `\`\`\`\n${sentence()}\n\n- ${sentence()}\n\`\`\``;
+      if (kind === 5) return `<!-- ${sentence()}\n\n${sentence()} -->`;
+      if (kind === 6) return `${900 + roll(900)}. ${sentence()}`;
       return kind === 1 || kind === 2 ? `- ${sentence()}${roll(4) ? '' : `\n    - ${sentence()}`}` : kind === 3 ? `${1 + roll(9)}. ${sentence()}` : sentence();
     };
     const wrote = new Set<string>();

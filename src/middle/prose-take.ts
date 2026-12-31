@@ -1,6 +1,6 @@
 /**
  * What somebody else changed in an open text, made in its editor (`core/page-merge.ts` says what): each paragraph and
- * each point of a list they put in or took away on its own, and in one they changed only from its first letter that
+ * each point of a list they put in or took away on its own, and in one they changed only from its first word that
  * differs to its last. The caret and all that is typed stay where they are, and undo takes back only what was typed here
  * (`prose-undo.ts`).
  */
@@ -88,7 +88,11 @@ export function takeEdits(editor: Editor, edits: readonly MergeEdit[], text?: st
     console.warn('[prose-take] drawn anew instead', err);
     return false;
   }
-  if (text !== undefined && lettersIn(written(tr.doc)) !== lettersIn(text)) return false;
+  if (text !== undefined) {
+    // Read whole only where that isn't plain already: a bare address is a link to the editor, its words there twice.
+    const said = lettersIn(written(tr.doc));
+    if (said !== lettersIn(text) && said !== lettersIn(writtenBy(editor, text) ?? '')) return false;
+  }
   if (!tr.docChanged) return true;
   editor.view.dispatch(bringsTheirs(editor.state, tr).setMeta('preventUpdate', true));
   return true;

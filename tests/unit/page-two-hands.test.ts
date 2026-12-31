@@ -4,6 +4,8 @@
  */
 import { afterEach, describe, it, expect } from 'vitest';
 import { OpenPage } from '../fixtures/open-page';
+import { asItStood, wordingOf } from '../../src/core/page-forms';
+import { mergeOpen } from '../../src/core/page-merge';
 
 let page: OpenPage | null = null;
 afterEach(() => { page?.close(); page = null; });
@@ -116,4 +118,18 @@ describe('undo and redo take back only what was typed here', () => {
     p.editor.commands.redo();
     expect(p.says()).toContain('One line. later');
   });
+});
+
+it('of any length: ends that are never found, and lists that begin again and again, cost no more than their length', () => {
+  const n = 40_000;
+  const longer = (up: boolean): string => Array.from({ length: 1000 }, (_, i) => '`'.repeat(up ? 3 + i : 1003 - i)).join('\n');
+  for (const text of [
+    '```\n'.repeat(n), `${longer(true)}\n${'a\n'.repeat(n)}`, `${longer(false)}x\n${'a\n'.repeat(n)}`, '<!--\n'.repeat(n), `${'<!--\n'.repeat(n)}-->`, '- '.repeat(n), '- a\n\t\tb\n'.repeat(n / 4),
+    '1. a\n2. b\n'.repeat(n / 2), Array.from({ length: n / 2 }, (_, i) => `${(i * 7919) % 100_000}. word ${i}`).join('\n'),
+  ]) {
+    const at = performance.now();
+    mergeOpen({ before: [], own: text, after: [] }, `x${text}\n\nTheirs.`, `${text}\n\nMine.`);
+    asItStood(wordingOf(text, text, part => part), `${text}\n\nMine.`);
+    expect(performance.now() - at, text.slice(0, 20)).toBeLessThan(4000);
+  }
 });
