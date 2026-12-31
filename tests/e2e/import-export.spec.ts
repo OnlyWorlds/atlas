@@ -257,10 +257,14 @@ test('tabs switch between bring in and take out', async ({ page }) => {
 test('IE6: paste box shows live validity (green valid / red invalid)', async ({ page }) => {
   await setupWorld(page);
   await openImport(page);
-  // Not JSON → red border + inline error (debounced ~400ms; assertions auto-retry).
-  await page.fill('[data-role="paste"]', 'not json at all');
+  // JSON with a fault in it → red border + inline error (debounced ~400ms; assertions auto-retry).
+  await page.fill('[data-role="paste"]', '{"Character": [{"name": "A",}]}');
   await expect(page.locator('[data-role="paste"]')).toHaveClass(/is-invalid/);
   await expect(page.locator('.atlas-import-live.is-invalid')).toBeVisible();
+  // Plain words are notes: nothing is wrong with them, and the line says what they are.
+  await page.fill('[data-role="paste"]', 'not json at all');
+  await expect(page.locator('.atlas-import-live.is-note')).toContainText('These are notes, not a world yet.');
+  await expect(page.locator('[data-role="paste"]')).not.toHaveClass(/is-invalid/);
   // Recognizable OW shape → green border + inline read-out.
   await page.fill('[data-role="paste"]', JSON.stringify(FULL_WORLD));
   await expect(page.locator('[data-role="paste"]')).toHaveClass(/is-valid/);

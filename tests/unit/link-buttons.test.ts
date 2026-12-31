@@ -50,8 +50,9 @@ const CENSUS: Record<string, Entry> = {
   // One control: the rest of a list (left-rest, dropped-rest, said-rest).
   'src/middle/import-review.ts': { acts: ['data-action="${action}"'] },
   'src/middle/import-room.ts': {
-    acts: ['"convert-prompt"', '"ask-whats-new"', '"ask-names-alone"', '"example-copy"', '"example-download"', '"bring-in-first"'],
-    native: ['"back-to-start"', 'More ways to convert'],
+    // The answer to notes and to another app's export draws both by one line (`act`): a button for the prompt, an anchor to the docs.
+    acts: ["createElement('button')", '"convert-prompt"', '"ask-whats-new"', '"ask-names-alone"', '"example-copy"', '"example-download"', '"bring-in-first"'],
+    native: ['"back-to-start"', 'More ways to convert', 'a.href = EXPORTS_DOCS_URL'],
   },
   'src/middle/landing-account-worlds.ts': { link: ['"landing-worlds-settings"'], acts: ['"landing-worlds-retry"'] },
   'src/middle/settings-storage.ts': { acts: ['class="atlas-btn-link" data-action="change-atlas-root"'] },
@@ -86,7 +87,7 @@ const COUNTS: Record<string, number> = {
   'src/middle/import-names.ts': 1,
   'src/middle/import-pairs.ts': 2,
   'src/middle/import-review.ts': 1,
-  'src/middle/import-room.ts': 8,
+  'src/middle/import-room.ts': 9,
   'src/middle/landing-account-worlds.ts': 2,
   'src/middle/settings-storage.ts': 1,
   'src/middle/settings-world.ts': 2,

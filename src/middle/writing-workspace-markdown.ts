@@ -1,7 +1,7 @@
 /**
  * JSON → markdown serializer for the writing workspace.
  *
- * We use @tiptap/markdown to PARSE markdown into TipTap JSON on initial load.
+ * `story-reader.ts` PARSES markdown into TipTap JSON on initial load, by @tiptap/markdown.
  * We write our own SERIALIZER (JSON → markdown) because we need precise control
  * over our custom `elementChip` node — it must serialize as a markdown link
  * with the OW URL scheme: `[Display Name](ow://<type>/<uuid>)`.
@@ -9,6 +9,7 @@
  * Supported nodes (matches what StarterKit ships + our chip):
  *   - doc, paragraph, heading, blockquote, bulletList, orderedList, listItem,
  *     horizontalRule, hardBreak, text, codeBlock, elementChip
+ *   - what stands as typed (`core/kept-as-typed.ts`): written byte for byte
  *
  * Supported marks: bold, italic, strike, code (StarterKit defaults).
  *
@@ -18,6 +19,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { owLinkHref } from '../core/ow-links';
 import { escapeLinkLabel } from '@onlyworlds/sdk';
+import { isKeptBlock, isPicture } from '../core/kept-as-typed';
 
 /** How a chip's label is escaped in its link. */
 type ChipEscape = (label: string) => string;
@@ -104,16 +106,27 @@ export function pastStoriesOf(sidecar: JSONContent): string[] {
 
 function serializeWith(doc: JSONContent, form: StoryForm): string {
   const ctx: SerializeContext = { listDepth: 0, orderedCounters: [], out: [], form };
+  // What is written so far, up to the last block kept as typed: no white space of that is touched.
+  let done = '';
+  const tidied = (): string => ctx.out.join('').replace(/[ \t]+\n/g, '\n');
   if (doc.type === 'doc' && Array.isArray(doc.content)) {
     for (let i = 0; i < doc.content.length; i++) {
-      serializeBlock(doc.content[i], ctx);
+      if (isKeptBlock(doc.content[i]?.type, doc.content[i]?.attrs)) {
+        done += tidied() + textOf(doc.content[i]);
+        ctx.out = [];
+      } else serializeBlock(doc.content[i], ctx);
       // Separate top-level blocks with a blank line, except after the last.
       if (i < doc.content.length - 1) ctx.out.push('\n\n');
     }
   } else {
     serializeBlock(doc, ctx);
   }
-  return ctx.out.join('').replace(/[ \t]+\n/g, '\n').trimEnd();
+  return done + tidied().trimEnd();
+}
+
+/** The text of a code block, or of a block kept as typed. */
+function textOf(node: JSONContent): string {
+  return (Array.isArray(node.content) ? node.content : []).map(n => (n.type === 'text' ? n.text ?? '' : '')).join('');
 }
 
 function serializeBlock(node: JSONContent, ctx: SerializeContext): void {
@@ -163,14 +176,10 @@ function serializeBlock(node: JSONContent, ctx: SerializeContext): void {
       break;
     }
     case 'codeBlock': {
+      // One moved into a quote or a list is written as it stands there too.
+      if (isKeptBlock(node.type, node.attrs)) { ctx.out.push(textOf(node)); break; }
       const lang = node.attrs?.language ?? '';
-      ctx.out.push('```' + lang + '\n');
-      if (Array.isArray(node.content)) {
-        for (const text of node.content) {
-          if (text.type === 'text') ctx.out.push(text.text ?? '');
-        }
-      }
-      ctx.out.push('\n```');
+      ctx.out.push('```' + lang + '\n', textOf(node), '\n```');
       break;
     }
     // Inline nodes appearing at block level shouldn't happen, but be defensive.
@@ -235,7 +244,9 @@ function serializeInline(nodes: JSONContent[] | undefined, ctx: SerializeContext
       const id = attrs.id ?? '';
       const type = attrs.type ?? 'character';
       const label = (attrs.label ?? id) as string;
-      if (id) {
+      if (isPicture(attrs)) {
+        ctx.out.push(label);
+      } else if (id) {
         const safeLabel = ctx.form.chipEscape(String(label));
         ctx.out.push(applyMarks(`[${safeLabel}](${owLinkHref(type, id)})`, node.marks));
       } else {

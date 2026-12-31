@@ -92,6 +92,20 @@ describe('the open editor takes what they changed', () => {
     expect(beforeCaret()).toBe('Last');
     expect(merged).toBe(open(now).getMarkdown());
   });
+  it('a table they changed is one in the open text, and is written back as it stands', () => {
+    const table = '| Beast | Where |\n|---|:-:|\n| wolf | road |';
+    const was = `Beasts\n\n${table}\n\nEnd.`;
+    open(was);
+    caretAfter('End');
+    handle!.editor.commands.insertContent('ing');
+    expect(theyWrite(was, was.replace('| road |', '| road |\n| bat | mill |'))).toBe(true);
+    expect(handle!.getMarkdown()).toBe(`Beasts\n\n${table}\n| bat | mill |\n\nEnding.`);
+    expect(beforeCaret()).toBe('Ending');
+    // One they put in, and one they took away.
+    const now = handle!.getMarkdown();
+    expect(theyWrite(now, now.replace('Beasts', 'Beasts\n\n| a |\n|---|\n| b |').replace(/\| Beast [^]*mill \|\n\n/, ''))).toBe(true);
+    expect(handle!.getMarkdown()).toBe('Beasts\n\n| a |\n|---|\n| b |\n\nEnding.');
+  });
   it('taken away whole, an empty text is left', () => {
     open(TEXT);
     expect(takeEdits(handle!.editor, [0, 1, 2].map(at => ({ at, put: '', drop: true })))).toBe(true);
@@ -146,12 +160,12 @@ it('with dice: the editor says what the two texts say together, and the caret st
   const words = ['mist', 'wolf', 'road', 'count', 'night', 'home'];
   const line = (): string => Array.from({ length: 4 + roll(5) }, () => words[roll(6)]).join(' ');
   for (let run = 0; run < 150; run++) {
-    const block = (): string => [() => `${line()}.`, () => `${line()}.`, () => `${roll(2) ? '#' : '##'} ${line()}`, () => `- ${line()}\n- ${line()}`, () => `- ${line()}\n    - ${line()}\n    - ${line()}\n- ${line()}\n- ${line()}`, () => `1. ${line()}\n2. ${line()}\n3. ${line()}`][roll(6)]();
+    const block = (): string => [() => `${line()}.`, () => `${line()}.`, () => `${roll(2) ? '#' : '##'} ${line()}`, () => `- ${line()}\n- ${line()}`, () => `- ${line()}\n    - ${line()}\n    - ${line()}\n- ${line()}\n- ${line()}`, () => `1. ${line()}\n2. ${line()}\n3. ${line()}`, () => `| ${line()} | ${line()} |\n|---|---|\n| ${line()} | ${line()} |`, () => `<!-- ${line()} -->`][roll(8)]();
     const own = Array.from({ length: 1 + roll(6) }, block);
     const theirs = own.slice();
     for (let n = 1 + roll(3); n > 0; n--) {
       const i = roll(theirs.length + 1);
-      const points = theirs[i]?.split(/\n(?! )/) ?? [];
+      const points = /^(-|1\.) /.test(theirs[i] ?? '') ? theirs[i].split(/\n(?! )/) : [];
       if (points.length > 1 && roll(4) > 0) {
         const k = roll(points.length + 1);
         // Now and then under a point, in the middle or at its end.
@@ -172,7 +186,8 @@ it('with dice: the editor says what the two texts say together, and the caret st
     const merged = mergeOpen({ before: [], own: was, after: [] }, theirs.join('\n\n'), mine);
     expect(takeEdits(handle!.editor, merged.edits), `run ${run}`).toBe(true);
     const [said, now] = [handle!.getMarkdown(), beforeCaret()];
-    expect(now, `run ${run}`).toBe(before);
+    // In a block kept as typed, what they changed above the caret's line stands in the same block.
+    expect(now.split('\n').pop(), `run ${run}`).toBe(before.split('\n').pop());
     const [read, wanted] = [readUnits(said), readUnits(merged.text)];
     expect(read.map(u => u.says), `run ${run}`).toEqual(wanted.map(u => u.says));
     // Two lists one right after the other are one to the editor: their numbers are its own.

@@ -32,6 +32,7 @@ import { noteOpenedFromStory } from './story-notice';
 import { buildMentionItems } from './writing-workspace-mention-items';
 import { createChipPreview, type ChipPreviewController } from './writing-workspace-chip-preview';
 import { createLinkAllCorner } from './prose-linkall-corner';
+import { refusesLink } from './prose-link-existing';
 import { pushRecent } from './writing-workspace-recents';
 import { findAutolinkCandidateAt, convertAutolinkAt } from './writing-workspace-autolink';
 import { ElementCreateModal } from '../ui/element-create-modal';
@@ -140,7 +141,7 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
   function openInlineCreate(): void {
     const editor = editorHandle.editor;
     const { from, to } = editor.state.selection;
-    if (from === to) return;
+    if (from === to || refusesLink(editor)) return;
     const selectedText = editor.state.doc.textBetween(from, to, ' ', ' ').trim();
     if (!selectedText) return;
     new ElementCreateModal(toasts, {

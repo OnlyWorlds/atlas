@@ -119,6 +119,11 @@ describe('a list is laid along point by point', () => {
     expect(both(nested(9), `1. new\n${nested(9).replace(/^\d/gm, d => String(+d + 1)).replace('10. p8\n   -', '10. p8\n    -')}`, `${nested(9)}\n10. mine`)[0])
       .toBe(`1. new\n${nested(9).replace(/^\d/gm, d => String(+d + 1)).replace('10. p8\n   -', '10. p8\n    -')}\n11. mine`);
   });
+  it('numbers that say something themselves are nobody\'s to run on', () => {
+    const years = ['1066. battle', '1215. charter', '1346. battle again'].join('\n');
+    expect(mergeOpen({ before: [], own: years, after: [] }, years.replace('1215', '1100. a king\n1215'), years.replace('again', 'once more')).text)
+      .toBe('1066. battle\n1100. a king\n1215. charter\n1346. battle once more');
+  });
   it('a tight list stays tight, a loose one loose, and one mark goes through it', () => {
     expect(both('- a\n\n- b', '- a\n\n- x\n\n- b', '- a\n\n- b\n\n- y')).toEqual(['- a\n\n- x\n\n- b\n\n- y', false]);
     // An editor writes a loose list tight, and every mark as "-": none of it is a change of a point.

@@ -9,7 +9,7 @@ import type { Transaction } from '@tiptap/pm/state';
 import type { MergeEdit } from '../core/page-merge';
 import { inOneOrder } from '../core/page-text';
 import { readUnits } from '../core/page-units';
-import { convertLinkMarksToChips } from './writing-workspace-load';
+import { readBlocks } from './story-reader';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
 
 /** A block of the editor and the units it writes (`from` of them stand before it); a list's are its points, by where they begin. */
@@ -20,7 +20,7 @@ export function takeEdits(editor: Editor, edits: readonly MergeEdit[]): boolean 
   const { doc, schema } = editor.state;
   const written = (node: ProseNode): string => serializeDocToMarkdown({ type: 'doc', content: [node.toJSON() as JSONContent] });
   const read = (markdown: string): ProseNode[] =>
-    (markdown ? convertLinkMarksToChips(editor.markdown!.parse(markdown)).content ?? [] : []).map(json => schema.nodeFromJSON(json));
+    (markdown ? readBlocks(markdown) : []).map(json => schema.nodeFromJSON(json));
 
   const blocks: Block[] = [];
   let total = 0;
@@ -51,13 +51,22 @@ export function takeEdits(editor: Editor, edits: readonly MergeEdit[]): boolean 
       if (block.points) for (const edit of inside) changePoint(tr, block, edit, read(edit.put));
       else if (inside.length > 0) {
         const text = written(block.node);
-        const parts: string[] = [];
-        readUnits(text).forEach((unit, n) => {
+        const units = readUnits(text);
+        // What lies between two of it stays as it is: points kept as typed stand as close as they stood.
+        const gap = (n: number): string => (units[n - 1] && units[n] ? text.slice(units[n - 1].to, units[n].from) : '');
+        let whole = '';
+        let after = -1;
+        const add = (part: string, n: number, own: boolean): void => {
+          const beside = own && after === n - 1 ? gap(n) : units[n].list && readUnits(part)[0]?.list === units[n].list ? gap(n) || gap(n + 1) : '';
+          whole += (whole && (beside || '\n\n')) + part;
+          after = own ? n : -2;
+        };
+        units.forEach((unit, n) => {
           const edit = inside.find(e => e.at === block.from + n);
-          if (edit?.put) parts.push(edit.put);
-          if (!edit?.drop) parts.push(text.slice(unit.from, unit.to));
+          if (edit?.put) add(edit.put, n, false);
+          if (!edit?.drop) add(text.slice(unit.from, unit.to), n, true);
         });
-        const next = read(parts.join('\n\n'));
+        const next = read(whole);
         const goesOn = (one: ProseNode | undefined, list: Block | null): boolean => !!list?.points && !list.gone && one?.type === list.node.type;
         if (next.length > 0 && !goesOn(next[0], blocks[k - 1] ?? null) && !goesOn(next[next.length - 1], right)) become(tr, block.node, block.pos, next);
         else {
@@ -190,7 +199,7 @@ function becomeBlocks(tr: Transaction, node: ProseNode, pos: number, one: ProseN
 /** What the editor would write of a text, were it opened with it; null for one it can't hold. */
 export function writtenBy(editor: Editor, markdown: string): string | null {
   try {
-    const doc = editor.schema.nodeFromJSON(convertLinkMarksToChips(editor.markdown!.parse(markdown)));
+    const doc = editor.schema.nodeFromJSON({ type: 'doc', content: readBlocks(markdown) });
     doc.check();
     return serializeDocToMarkdown(doc.toJSON() as JSONContent);
   } catch { return null; }

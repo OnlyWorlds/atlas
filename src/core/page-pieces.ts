@@ -28,6 +28,9 @@ function looseAt(p: Piece): boolean | null {
   return null;
 }
 
+/** Numbers that neither run on nor are all one say something themselves (years): a point there keeps the one it was given. */
+const areOwn = (numbers: readonly number[]): boolean => !numbers.every((n, k) => n === numbers[0] + k) && !numbers.every(n => n === numbers[0]);
+
 /** Points of two hands in one list have one mark and stand as close as mine do, and their numbers run on from the first; one hand's list stays as it is. */
 export function asOneList(pieces: Piece[], here: readonly TextUnit[], gone: (j: number) => boolean): void {
   for (let from = 0; from < pieces.length;) {
@@ -52,7 +55,7 @@ export function asOneList(pieces: Piece[], here: readonly TextUnit[], gone: (j: 
       const { of, j } = run[0];
       let k = j;
       while (k > j - WALK && of[k - 1]?.list === list) k--;
-      if (list !== '-' && (k < j || run.some((p, n) => p.j !== j + n))) run.forEach((p, n) => { p.text = withMark(p.text, p.unit, `${of[k].number + n}${list[1]}`); });
+      if (list !== '-' && !areOwn(of.slice(k, run.reduce((a, p) => Math.max(a, p.j), j) + 1).map(u => u.number)) && (k < j || run.some((p, n) => p.j !== j + n))) run.forEach((p, n) => { p.text = withMark(p.text, p.unit, `${of[k].number + n}${list[1]}`); });
       continue;
     }
     let first = ofMine.reduce((a, b) => Math.min(a, b));
@@ -69,6 +72,7 @@ export function asOneList(pieces: Piece[], here: readonly TextUnit[], gone: (j: 
       continue;
     }
     const numbers = here.slice(first, last + 1).filter(u => u.list === list).map(u => u.number);
+    if (areOwn(numbers)) continue;
     const least = numbers.reduce((a, b) => Math.min(a, b));
     const step = numbers.length > 1 && numbers.every(n => n === least) ? 0 : 1;
     run.forEach((p, k) => { p.text = withMark(p.text, p.unit, `${least + k * step}${list[1]}`); });

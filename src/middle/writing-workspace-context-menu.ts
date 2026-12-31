@@ -30,7 +30,7 @@ import {
   countAutolinkHints, countChips, convertAllAutolinks, unlinkAllChips,
 } from './writing-workspace-autolink';
 import { NARRATIVE_RELATION_FIELDS } from './writing-workspace-derive';
-import { linkSelectionToExisting } from './prose-link-existing';
+import { linkSelectionToExisting, refusesLink } from './prose-link-existing';
 import { pushRecent } from './writing-workspace-recents';
 import { WRITING_INLINE_CREATE_EVENT, WRITING_SPLIT_EVENT } from '../core/hotkeys';
 import type { Element } from '../core/types';
@@ -75,7 +75,7 @@ export function createProseContextMenu(deps: {
   function openInlineCreate(): void {
     const editor = getEditorHandle()?.editor;
     // A view-only world takes no new element (conv. 149).
-    if (!editor || worldIsViewOnly()) return;
+    if (!editor || worldIsViewOnly() || refusesLink(editor)) return;
     const { from, to } = editor.state.selection;
     if (from === to) {
       toastManager.info(forPointer('Select some text first, then Ctrl+Shift+E', 'Select some text first'));
