@@ -113,9 +113,12 @@ describe('the doors without a folder picker ask before their first await', () =>
     expect(ask).toBeGreaterThan(-1);
     expect(ask).toBeLessThan(room.indexOf("await import('../ui/where-choice')"));
     // One file door for the drop and the chooser (`takeFile`, 1.88.3): a world-named file asks
-    // and opens at once; a name that says neither asks before the bytes are read (OW-1).
-    const opens = [...room.matchAll(/void openFileWorld\(file\)/g)].map(m => m.index!);
+    // and opens at once; a name that says neither asks before the bytes are read (OW-1). Both go by `openZip`
+    // (1.162.0), which tells another app's export from a world first and awaits: so the ask stands before it.
+    const opens = [...room.matchAll(/(?:void|await) openZip\(file\)/g)].map(m => m.index!);
     expect(opens).toHaveLength(2);
+    expect([...room.matchAll(/openFileWorld\(file\)/g)]).toHaveLength(1);
+    expect(room.slice(room.indexOf('const openZip = async'), room.indexOf('openFileWorld(file)'))).not.toContain('requestPersist');
     // openFileWorld (1.103: a world file from the room with no world lands on its home) opens
     // before any await of its own, so the ask before it still runs inside the gesture.
     const wrapper = room.indexOf('const openFileWorld = async');

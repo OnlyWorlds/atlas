@@ -4122,11 +4122,13 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   .atlas-map-switch [data-role='eye'] { mask-image: radial-gradient(circle at calc(50% + 7.5px) calc(50% + 5.5px), transparent 6.4px, #000 6.9px); }
   .atlas-map-toolbar-divider { display: none; }
 }
-/* On a phone the tools may wrap: the offer has the second row to itself from the start (the margin sends it there),
-   with its words. Were it to go there with the first eye, the map would jump down under the finger that has just put
-   something on it. Never by the toolbar's width alone: a laptop's narrow pane keeps one row and cuts what sticks out. */
+/* On a phone the tools may wrap: the offer, with its words, and the two at the end have the second row from the start.
+   Were one of them to go there with the first or the second eye, the map would jump down under the finger that has just
+   put something on it. Never by the toolbar's width alone: a laptop's narrow pane keeps one row and cuts what sticks out. */
 @media (max-width: 560px) {
-  .atlas-map-put { order: 9; margin-inline-end: 50%; }
+  .atlas-map-toolbar:has(> .atlas-map-put:not([hidden]))::after { content: ''; order: 8; flex: 0 0 100%; height: 0; }
+  .atlas-map-put { order: 9; margin-inline-end: auto; }
+  .atlas-map-put:not([hidden]) ~ :is([data-action='fit-to-image'], [data-action='open-map-element']) { order: 10; }
 }
 /* Said on the map while pins or zones are hidden: canvas chrome, the dark chip in both themes. */
 .atlas-map-hidden-line {
@@ -4174,6 +4176,8 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
 
 .atlas-map-pane .leaflet-2d-pin-label .pin-label-text {
   display: inline-block;
+  /* A name wider than its box stands in the middle of it too, as the density layer reckons, and not off to the right. */
+  margin: 0 -200px;
   padding: 1px 6px;
   /* Canvas chrome: floats over the user's map artwork, so it holds its own
      dark scrim in both themes (see --atlas-canvas-scrim-rgb). */
@@ -7909,7 +7913,7 @@ body.atlas-placing .atlas-zone-draft-overlay { display: none; }
 .atlas-map-bar-btn:disabled { opacity: 0.45; cursor: default; }
 .atlas-map-bar-btn:focus-visible { outline: 2px solid var(--atlas-accent-text); outline-offset: 2px; }
 .atlas-map-bar-btn.is-first { border-color: rgba(var(--atlas-accent-rgb), 0.55); background: rgba(var(--atlas-accent-rgb), 0.18); color: var(--atlas-accent-text); }
-.atlas-map-bar-btn[data-act="draw"], .atlas-map-bar-more, .atlas-map-bar-x { flex: 0 0 auto; }
+.atlas-map-bar-btn:is([data-act="draw"], [data-act="sea"]), .atlas-map-bar-more, .atlas-map-bar-x { flex: 0 0 auto; }
 .atlas-map-bar-btn .material-symbols-outlined { display: block; font-size: 18px; }
 .atlas-map-bar-more, .atlas-map-bar-x { display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
 .atlas-map-bar-x { border-color: transparent; }
@@ -12453,6 +12457,7 @@ td.atlas-writing-setup-promote-count {
 .atlas-import-paste-actions { scroll-margin: 8px; display: flex; gap: 8px; margin-top: 8px; align-items: center; }
 
 .atlas-import-error {
+  scroll-margin: 16px;
   margin: 10px 0 0;
   font-size: 12px;
   color: var(--atlas-danger);
@@ -12462,6 +12467,10 @@ td.atlas-writing-setup-promote-count {
   padding: 7px 10px;
   line-height: 1.5;
 }
+
+/* Notes, or another app's export: nothing is wrong, so it does not look it. */
+.atlas-import-error.is-kind { color: var(--atlas-text); background: rgba(var(--atlas-ink-rgb), 0.04); border-color: rgba(var(--atlas-ink-rgb), 0.16); }
+.atlas-import-error.is-kind .atlas-btn-link { font-size: inherit; }
 
 /* Review (post-parse) */
 .atlas-import-review {
@@ -18804,7 +18813,48 @@ body.atlas-narrow-sidebar .atlas-room-nav-search-kbd {
   background: rgba(var(--atlas-ink-rgb), 0.06);
 }
 
+/* The way back from the right drawer, first in its row of tabs: only where the drawer covers all the rest. */
+.atlas-tab-back { display: none; }
+
 @media (max-width: 560px) {
+  body.atlas-narrow:not(.atlas-touring) .atlas-right {
+    width: 100% !important;
+    border-left: 0;
+    box-shadow: none;
+  }
+
+  body:not(.atlas-touring) .atlas-tab-back {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 48px;
+    width: 48px;
+    padding: 0;
+    border: 0;
+    border-right: 1px solid var(--atlas-divider);
+    /* The panel's tint on a floor of its own: the tabs scroll by under it. */
+    background: linear-gradient(var(--atlas-bg-panel), var(--atlas-bg-panel)), var(--atlas-bg);
+    color: var(--atlas-text-soft);
+    cursor: pointer;
+  }
+
+  /* Beside it the Web and the family take what their words take, so the row begins whole. */
+  body:not(.atlas-touring) .atlas-tab:is([data-tab-kind="context"], [data-tab-kind="family"]) {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  body:not(.atlas-touring) .atlas-tab-back .material-symbols-outlined {
+    font-size: 22px;
+  }
+
+  body:not(.atlas-touring) .atlas-tab-back:focus-visible {
+    outline-offset: -2px;
+  }
+
   body:not(.atlas-touring) .atlas-middle-room-nav {
     height: 48px;
   }
@@ -19051,6 +19101,13 @@ body.atlas-narrow-sidebar .atlas-room-nav-search-kbd {
 
   body:not(.atlas-touring) .atlas-filter-btn.named.muted::before {
     width: 20px;
+  }
+}
+
+@media (max-width: 560px) and (pointer: coarse) {
+  /* The row a finger high, its way back with it. */
+  body:not(.atlas-touring) .atlas-tab {
+    height: 44px;
   }
 }
 

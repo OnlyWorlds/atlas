@@ -5,7 +5,9 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+  areaNamePlaces,
   chooseVisibleLabels,
+  lineNamePlaces,
   pinLabelPlacements,
   medianNearestNeighbour,
   pinScaleForSpacing,
@@ -63,6 +65,12 @@ describe('chooseVisibleLabels', () => {
     expect(chosen.has('other')).toBe(false);
   });
 
+  it('a name whose edge falls exactly on a pin\'s touches it: another side', () => {
+    const next = { id: 'p2', box: box(100, 100, 12.8, 12.8) };
+    expect(chooseVisibleLabels([cand('a', box(80, 112.8), { boxes: [box(80, 112.8), box(200, 100)] })], VIEW, [next]).get('a')).toBe(1);
+    expect(chooseVisibleLabels([cand('a', box(80, 113), { boxes: [box(80, 113), box(200, 100)] })], VIEW, [next]).get('a')).toBe(0);
+  });
+
   it('a heavy label never covers another pin: it takes a clear side or is culled (show\'s rule)', () => {
     const icon = { id: 'p1', box: box(100, 100, 32, 32) };
     const heavy = cand('a', box(110, 110), { owner: 'x', weight: 1000, pri: 0 });
@@ -95,6 +103,82 @@ describe('chooseVisibleLabels', () => {
     const chosen = chooseVisibleLabels([cand('off', box(-500, -500)), cand('on', box(10, 10))], VIEW);
     expect(chosen.get('off')).toBe(0);
     expect(chosen.get('on')).toBe(0);
+  });
+});
+
+describe('a name no place of its own had room for', () => {
+  const pick = (cands: LabelCandidate[], obstacles: Parameters<typeof chooseVisibleLabels>[2] = []) => {
+    const moved = new Map<string, Box>();
+    return { chosen: chooseVisibleLabels(cands, VIEW, obstacles, moved), moved };
+  };
+
+  it('looks further only after every other name has had its turn, so none that shows without it goes or moves', () => {
+    const big = cand('big', box(100, 100), { pri: 2, weight: 9, further: () => [box(100, 200)] });
+    const small = cand('small', box(100, 200), { pri: 3 });
+    const pin = cand('pin', box(100, 100), { pri: 1 });
+    const { chosen, moved } = pick([big, small, pin]);
+    expect([...chosen]).toEqual([['pin', 0], ['small', 0]]);
+    expect(moved.size).toBe(0); // its other place is the small one's own
+    expect([...pick([{ ...big, further: () => [box(100, 200), box(300, 300)] }, small, pin]).moved]).toEqual([['big', box(300, 300)]]);
+  });
+
+  it('is not asked where else it could stand while its own place is free, or its name printed already', () => {
+    const never = () => { throw new Error('asked'); };
+    pick([cand('free', box(0, 0), { further: never })]);
+    pick([cand('pin', box(0, 100), { pri: 1, name: 'gela' }), cand('zone', box(300, 300), { pri: 2, name: 'gela', further: never })]);
+  });
+
+  it('with its own place out of sight it comes into sight where it can, and else stays where it is', () => {
+    const own = box(400, 900);
+    const { chosen, moved } = pick([cand('large', own, { name: 'isle', further: () => [own, box(400, 400)] }), cand('gone', box(-500, 0), { further: () => [box(-400, 0)] }), cand('plain', box(0, 900))]);
+    expect([[...chosen], [...moved]]).toEqual([[['gone', 0], ['plain', 0]], [['large', box(400, 400)]]]);
+    // Printed in sight already by a Pin of that name: once is enough.
+    expect(pick([cand('pin', box(0, 0), { pri: 1, name: 'isle' }), cand('large', own, { pri: 2, name: 'isle', further: () => [box(400, 400)] })]).moved.size).toBe(0);
+  });
+
+  it('two of them never take one place, nor one over a Pin or across the edge', () => {
+    const pin = cand('pin', box(100, 100), { pri: 0 });
+    const a = cand('a', box(100, 100), { further: () => [box(400, 400)] }), b = cand('b', box(100, 100), { further: () => [box(400, 400), box(980, 0), box(600, 600), box(500, 500)] });
+    const { moved } = pick([pin, a, b], [{ id: 'p', box: box(600, 600, 10, 10) }]);
+    expect([...moved]).toEqual([['a', box(400, 400)], ['b', box(500, 500)]]);
+  });
+
+  it('a line: its own place, over it, then along it, each beneath or above the point it stands at', () => {
+    const at = { x: 500, y: 300 }, own = box(470, 306);
+    const places = lineNamePlaces(own, at, [{ x: 100, y: 300 }, { x: 900, y: 300 }], VIEW.w, 16);
+    expect(places.slice(0, 2)).toEqual([own, box(470, 278)]);
+    expect(places.slice(4, -1).map(p => (p.x0 + p.x1) / 2)).toEqual([380, 380, 620, 620, 260, 260, 740, 740]);
+    expect(places[places.length - 1]).toEqual(box(470, 266)); // its foot 2 px over a Pin of 16 that stands on the line
+    // The same where names stand on their lines and not under them.
+    expect(lineNamePlaces(box(470, 292), at, [], VIEW.w, 16).pop()).toEqual(box(470, 266));
+    // A line of one spot, or none, throws nothing.
+    expect(lineNamePlaces(own, at, [at, at], VIEW.w, 16)).toEqual([own, box(470, 278), box(470, 266)]);
+    expect(lineNamePlaces(own, at, [], VIEW.w, 16)).toHaveLength(3);
+  });
+
+  it('is moved in from the side by at most half its width', () => {
+    const ps = (x: number) => lineNamePlaces(box(x - 30, 306), { x, y: 300 }, [], VIEW.w, 16)[0].x0;
+    expect([ps(10), ps(990), ps(-10)]).toEqual([2, 938, -10]);
+  });
+
+  it('an area: beneath it, inside it where the whole name fits, over it', () => {
+    const ring = [{ x: 200, y: 200 }, { x: 400, y: 200 }, { x: 400, y: 400 }, { x: 200, y: 400 }], at = { x: 300, y: 400 }, own = box(270, 406);
+    expect(areaNamePlaces(own, at, ring, () => ({ x: 300, y: 300 }), VIEW.w)).toEqual([own, box(270, 292), box(270, 178)]);
+    // Too narrow for its name: the point farthest inside is not even looked for.
+    const sliver = ring.map(p => ({ x: p.x === 400 ? 240 : p.x, y: p.y }));
+    expect(areaNamePlaces(own, at, sliver, () => { throw new Error('asked'); }, VIEW.w)).toHaveLength(2);
+    // Something smaller lies there: the name would seem to be its.
+    expect(areaNamePlaces(own, at, ring, () => null, VIEW.w)).toEqual([own, box(270, 178)]);
+    // A bay reaches into where the name would stand.
+    const bay = [...ring.slice(0, 2), { x: 400, y: 290 }, { x: 310, y: 300 }, { x: 400, y: 310 }, ...ring.slice(2)];
+    expect(areaNamePlaces(own, at, bay, () => ({ x: 300, y: 300 }), VIEW.w)).toHaveLength(2);
+  });
+
+  it('a line of twenty thousand points costs no more than its points', () => {
+    const long = Array.from({ length: 20_000 }, (_, i) => ({ x: i / 20, y: 300 + Math.sin(i) }));
+    const t = performance.now();
+    for (let i = 0; i < 10; i++) lineNamePlaces(box(470, 306), { x: 500, y: 300 }, long, VIEW.w, 16);
+    expect(performance.now() - t).toBeLessThan(400);
   });
 });
 

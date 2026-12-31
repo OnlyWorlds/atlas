@@ -18,7 +18,7 @@
 
 import L from 'leaflet';
 import { storageToLeaflet } from './CoordinateUtils';
-import { poleOfInaccessibility, clipLineToLand, landSpansAlong, type Point } from './ZoneGeometry';
+import { poleOfInaccessibility, pointInPolygon, polygonArea, clipLineToLand, landSpansAlong, type Point } from './ZoneGeometry';
 import { escapeText, hexColourOr } from '../../core/dom-utils';
 import { inkPoints, inkMinSegment, inkPatternId, type InkTreatment, type InkPattern } from '../../core/map-ink';
 // view-only-ok: its updateZone is the overlay's own redraw, not a store write (conv. 149).
@@ -126,6 +126,8 @@ interface ZoneEntry {
   underLayers: L.Path[];
   /** An inked line's name along it: an SVG text on the hit layer's path. */
   labelAlong?: SVGTextElement;
+  /** Its outline's innermost point, as last worked out, and the points it was worked out from. */
+  innermost?: { of: Point[]; at: Point };
 }
 
 let overlaySeq = 0;
@@ -231,6 +233,7 @@ export class ZoneOverlay {
     for (const layer of [entry.visibleLayer, ...entry.underLayers]) {
       (layer as L.Path & { setLatLngs?: (l: L.LatLng[] | L.LatLng[][]) => void }).setLatLngs?.(latLngs);
     }
+    if (entry.shape.ink?.island) this.shoresMoved();
   }
 
   /**
@@ -243,6 +246,7 @@ export class ZoneOverlay {
       .sort((a, b) => (a.shape.ink?.layer ?? plainLayer) - (b.shape.ink?.layer ?? plainLayer));
     this.bringInOrder(ordered);
     this.inkOrdered = true;
+    this.seaOrder = [];
     for (const e of ordered) {
       if (e.labelAlong?.parentNode) e.labelAlong.parentNode.appendChild(e.labelAlong);
     }
@@ -262,10 +266,82 @@ export class ZoneOverlay {
   applyPlainOrder(ids: string[]): void {
     if (!this.inkOrdered) return;
     this.inkOrdered = false;
+    this.seaOrder = [];
     this.bringInOrder(ids.map(id => this.entries.get(id)).filter((e): e is ZoneEntry => Boolean(e)));
   }
 
   private inkOrdered = false;
+
+  /**
+   * Paint order on a map that wears the sea (DESIGN_MAPS.md §3.11): the shores of all the islands lowest (`drawShores`),
+   * then the land and the `waters` in it, the larger first, so a wood or a lake on an island stays to be seen, and an
+   * islet on the lake; then, in their plain order, the other areas with a colour of their own and the lines. Moves
+   * nothing while the order is the one it made last.
+   */
+  applySeaOrder(ids: string[], waters: ReadonlySet<string>): void {
+    const all = ids.map(id => this.entries.get(id)).filter((e): e is ZoneEntry => Boolean(e));
+    const size = new Map(all.filter(e => e.shape.ink?.island || waters.has(e.shape.id)).map(e => [e, polygonArea(e.shape.points)]));
+    const ordered = [...[...size.keys()].sort((a, b) => size.get(b)! - size.get(a)!), ...all.filter(e => !size.has(e))];
+    this.inkOrdered = true;
+    if (ordered.length !== this.seaOrder.length || ordered.some((e, i) => e !== this.seaOrder[i])) {
+      this.seaOrder = ordered;
+      this.bringInOrder(ordered);
+    }
+    // With the land, not after it: the browser then lays out one drawing, not two.
+    if (this.shoresOwed) this.drawShores();
+  }
+
+  private seaOrder: ZoneEntry[] = [];
+
+  /** An island came, went, was hidden or changed its outline: the shores are drawn again, once for all of it, before the next frame. */
+  private shoresMoved(): void {
+    if (this.shoresOwed) return;
+    this.shoresOwed = true;
+    queueMicrotask(() => { if (this.shoresOwed) this.drawShores(); });
+  }
+
+  private shoresOwed = false;
+  private shores: { outlines: L.Polygon; bands: SVGUseElement[] } | null = null;
+
+  /**
+   * The shore bands of all the islands in sight, each band one stroke round every one of them, the widest lowest: where
+   * two shores are close they share one water, and hundreds of islands cost six strokes. One path holds the outlines
+   * and draws nothing itself; the bands are its uses, so they follow it wherever Leaflet puts it.
+   */
+  private drawShores(): void {
+    this.shoresOwed = false;
+    const islands = [...this.entries.values()].filter(e => e.shape.ink?.island && e.visible && this.layerVisible);
+    const bands = islands[0]?.shape.ink?.shore ?? [];
+    if (this.disposed || bands.length === 0) {
+      this.shores?.bands.forEach(b => b.remove());
+      if (this.shores) this.layerGroup.removeLayer(this.shores.outlines);
+      this.shores = null;
+      return;
+    }
+    // As they are drawn now, an outline in somebody's hand too.
+    const outlines = islands.map(e => (e.visibleLayer as L.Polygon).getLatLngs() as L.LatLng[][]);
+    if (this.shores) { this.shores.outlines.setLatLngs(outlines); return; }
+    const layer = L.polygon(outlines, {
+      className: 'atlas-shores', fill: false, interactive: false, renderer: getZoneSvgRendererForMap(this.map),
+      // Not seen: how far beyond the pane an outline is still needed.
+      weight: bands[0].width,
+    }).addTo(this.layerGroup);
+    layer.bringToBack();
+    const path = layer.getElement() as SVGPathElement | undefined;
+    if (!path) return;
+    path.id = `atlas-shores-${this.seq}`;
+    // What a use sets itself counts only where the path says nothing.
+    for (const its of ['stroke', 'stroke-width', 'stroke-opacity']) path.removeAttribute(its);
+    const uses = bands.map(band => {
+      const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      for (const [k, v] of [['href', `#${path.id}`], ['class', 'atlas-shore'], ['stroke', band.color], ['stroke-width', String(band.width)], ['pointer-events', 'none']]) use.setAttribute(k, v);
+      return use;
+    });
+    path.after(...uses);
+    this.shores = { outlines: layer, bands: uses };
+  }
+
+  private disposed = false;
 
   private bringInOrder(ordered: ZoneEntry[]): void {
     for (const e of ordered) {
@@ -283,6 +359,7 @@ export class ZoneOverlay {
     }
     const entry = this.buildEntry(shape);
     this.entries.set(shape.id, entry);
+    if (shape.ink?.island) this.shoresMoved();
     if (!this.layerVisible) entry.visibleLayer.setStyle({ opacity: 0, fillOpacity: 0 });
   }
 
@@ -370,6 +447,7 @@ export class ZoneOverlay {
     if (!entry) return;
     this.hideVertexDots(entry);
     for (const u of entry.underLayers) this.layerGroup.removeLayer(u);
+    if (entry.shape.ink?.island) this.shoresMoved();
     this.layerGroup.removeLayer(entry.visibleLayer);
     if (entry.hitLayer) this.layerGroup.removeLayer(entry.hitLayer);
     if (entry.labelMarker) this.layerGroup.removeLayer(entry.labelMarker);
@@ -387,6 +465,7 @@ export class ZoneOverlay {
   setZoneVisible(id: string, visible: boolean): void {
     const entry = this.entries.get(id);
     if (!entry) return;
+    if (entry.shape.ink?.island && entry.visible !== visible) this.shoresMoved();
     entry.visible = visible;
     this.applyStyle(entry);
   }
@@ -394,6 +473,7 @@ export class ZoneOverlay {
   /** Toggle the entire zones layer (used by canvas toolbar "show/hide zones"). */
   setLayerVisible(visible: boolean): void {
     this.layerVisible = visible;
+    this.shoresMoved();
     for (const entry of this.entries.values()) {
       this.applyStyle(entry);
     }
@@ -459,6 +539,42 @@ export class ZoneOverlay {
     return { x: pt.x, y: pt.y };
   }
 
+  /** The zone's points in container pixels, as stored. */
+  getOutline(id: string): Point[] {
+    return (this.entries.get(id)?.shape.points ?? []).map(p => this.onContainer(p));
+  }
+
+  /**
+   * An area's point farthest from its shore, in container pixels, or null where a smaller area in sight lies there.
+   * Worked out once per outline: a sync hands every zone a new list of the same points.
+   */
+  getInnermostPoint(id: string): Point | null {
+    const entry = this.entries.get(id);
+    if (!entry) return null;
+    const { points } = entry.shape;
+    if (!entry.innermost || !pointsEqual(entry.innermost.of, points)) entry.innermost = { of: points, at: poleOfInaccessibility(points) };
+    const { at } = entry.innermost;
+    const size = Math.abs(polygonArea(points));
+    for (const [other, e] of this.entries) {
+      if (other === id || e.shape.mode !== 'polygon' || !this.isZoneVisible(other)) continue;
+      if (pointInPolygon(at, e.shape.points) && Math.abs(polygonArea(e.shape.points)) < size) return null;
+    }
+    return this.onContainer(at);
+  }
+
+  /** Whether any of the zone's bounds is in sight. */
+  isOnScreen(id: string, screen: { w: number; h: number }): boolean {
+    const bounds = (this.entries.get(id)?.visibleLayer as { getBounds?: () => L.LatLngBounds } | undefined)?.getBounds?.();
+    if (!bounds?.isValid()) return false;
+    const a = this.map.latLngToContainerPoint(bounds.getNorthWest()), b = this.map.latLngToContainerPoint(bounds.getSouthEast());
+    return Math.max(a.x, b.x) > 0 && Math.min(a.x, b.x) < screen.w && Math.max(a.y, b.y) > 0 && Math.min(a.y, b.y) < screen.h;
+  }
+
+  private onContainer(p: Point): Point {
+    const c = this.map.latLngToContainerPoint(storageToLeaflet(p, this.canvasHeight));
+    return { x: c.x, y: c.y };
+  }
+
   /**
    * An inked line's name along it, for the density layer: its text
    * element and the line it follows in container px, in reading order.
@@ -522,6 +638,7 @@ export class ZoneOverlay {
     if (typeof layer.setLatLngs !== 'function') return;
     const latLngs = points.map(p => storageToLeaflet(p, this.canvasHeight));
     layer.setLatLngs(latLngs);
+    if (entry.shape.ink?.island) this.shoresMoved();
     // Hit-overlay (line zones) needs the same update so click target stays
     // accurate during drag.
     if (entry.hitLayer) entry.hitLayer.setLatLngs(latLngs);
@@ -546,6 +663,7 @@ export class ZoneOverlay {
 
   /** Tear down — removes all layers and event subscriptions. */
   dispose(): void {
+    this.disposed = true;
     for (const id of Array.from(this.entries.keys())) this.removeZone(id);
     this.map.off('zoomend', this.reinkOnZoom);
     this.map.removeLayer(this.layerGroup);
@@ -571,7 +689,7 @@ export class ZoneOverlay {
 
     // Shore bands go in first, so they sit under the land they ring.
     const underLayers: L.Path[] = [];
-    if (shape.mode === 'polygon' && shape.ink?.shore) {
+    if (shape.mode === 'polygon' && shape.ink?.shore && !shape.ink.island) {
       for (const band of shape.ink.shore) {
         const u = L.polygon(latLngs, {
           color: band.color, weight: band.width, opacity: 1, fill: false, interactive: false, renderer,
@@ -853,7 +971,7 @@ export class ZoneOverlay {
         // The chip's hairline takes the zone's colour: with kinds
         // coloured, a river's name reads as a river's name.
         const span = labelEl.querySelector('span') as HTMLElement | null;
-        if (span && !ink) span.style.borderColor = color;
+        if (span && !isLettered(ink)) span.style.borderColor = color;
       }
     }
     // Selected styling: drop-shadow glow on the SVG path + show vertex dots.
@@ -867,7 +985,7 @@ export class ZoneOverlay {
         visibleEl.classList.remove('atlas-zone-selected');
       }
       visibleEl.classList.toggle('atlas-zone-hovered', Boolean(entry.hovered && !entry.selected && showShape));
-      visibleEl.classList.toggle('atlas-zone-ink', Boolean(ink));
+      visibleEl.classList.toggle('atlas-zone-ink', isLettered(ink));
     }
     if (entry.selected && showShape) {
       this.showVertexDots(entry);
@@ -897,12 +1015,17 @@ export class ZoneOverlay {
     const safe = escapeText(text);
     return L.divIcon({
       className: 'atlas-zone-label' + (below ? ' atlas-zone-label-below' : '')
-        + (ink ? ` atlas-zone-label-ink atlas-ink-${ink.kind}` : ''),
+        + (isLettered(ink) ? ` atlas-zone-label-ink atlas-ink-${ink.kind}` : ''),
       html: `<span>${safe}</span>`,
       iconSize: undefined as unknown as L.PointExpression,
       iconAnchor: [0, 0] as L.PointTuple,
     });
   }
+}
+
+/** A treatment of a map style: its names are lettering on the drawing. An island of the sea keeps its chip. */
+export function isLettered(ink: InkTreatment | undefined): ink is InkTreatment {
+  return ink !== undefined && !ink.island;
 }
 
 /** An inked line whose kind writes its name along it (rivers, roads). */
@@ -990,7 +1113,7 @@ function labelAnchorFor(shape: ZoneShape): Point {
   if (shape.mode === 'line') return lineMidAnchor(shape.points);
   // On a styled map an area's name is lettering inside it: the point
   // farthest from its outline, which a bay or a crescent cannot push outside.
-  if (shape.ink) return poleOfInaccessibility(shape.points);
+  if (isLettered(shape.ink)) return poleOfInaccessibility(shape.points);
   if (shape.labelBelow) return bottomCenter(shape.points);
   return centroid(shape.points);
 }

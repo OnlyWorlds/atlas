@@ -86,6 +86,11 @@ export interface InkTreatment {
   region?: 'land' | 'water';
   /** A line drawn only where it is on land (a river ends at the coast). */
   clipToLand?: boolean;
+  /**
+   * One of the islands of a sea, no kind of a style: its shore bands are drawn with those of all the others, under all
+   * the land (`ZoneOverlay.applySeaOrder`), and its name and its glow stay what they are on a plain map.
+   */
+  island?: boolean;
 }
 
 export interface MapStylePreset {

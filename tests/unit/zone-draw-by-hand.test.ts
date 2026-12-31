@@ -466,18 +466,18 @@ describe('the bar after it', () => {
   const keepIt = async (): Promise<void> => { stroke(island()); press(act('keep')); await vi.waitFor(() => expect(bar()).not.toBeNull()); };
   it('without a Location, or with one that is on a map: Draw more and its page', async () => {
     await keepIt();
-    expect(acts()).toEqual(['Draw more', 'Open its page']);
+    expect(acts()).toEqual(['Draw more', 'Sea round it', 'Open its page']);
     press('[data-role="map-bar"] [data-act="draw"]');
     expect([bar(), getActiveDraft()]).toEqual([null, { mode: 'polygon', mapId, markerCount: 0, asking: false, trace: true }]);
     const id = await withInn();
     await store.createPin({ map_id: mapId, element_id: id, element_type: 'location', x: 1, y: 1 }); await refresh();
     await keepIt();
-    expect(acts()).toEqual(['Draw more', 'Open its page']);
+    expect(acts()).toEqual(['Draw more', 'Sea round it', 'Open its page']);
   });
   it('Put The inn on it: its placement, one line at a time, and the bar says it once it stands', async () => {
     const id = await withInn();
     await keepIt();
-    expect(acts()).toEqual(['Put The inn on it', 'It is The inn', 'Draw more', 'Open its page']);
+    expect(acts()).toEqual(['Put The inn on it', 'It is The inn', 'Sea round it', 'Draw more', 'Open its page']);
     press('[data-role="map-bar"] [data-act="put"]');
     const placement = getState().ui.pinPlacement as { elementId: string };
     expect([placement.elementId, bar(), $('.atlas-map-placement-hint-text')!.textContent]).toEqual([id, null, 'Tap where The inn is']);
@@ -518,7 +518,7 @@ describe('the bar after it', () => {
     closeMapBar();
     await withInn({ zone: 'somewhere' } as never);
     startDrawing(entry, 'polygon', toasts); await keepIt();
-    expect(acts()).toEqual(['Put The inn on it', 'Draw more', 'Open its page']);
+    expect(acts()).toEqual(['Put The inn on it', 'Sea round it', 'Draw more', 'Open its page']);
     await withInn();
     startDrawing(entry, 'line', toasts); await keepIt();
     expect(acts()).toEqual(['Put The inn on it', 'Draw more', 'Open its page']);
@@ -526,18 +526,20 @@ describe('the bar after it', () => {
   it('an area kept under the Location\'s own name is that Location: "It is" comes first; under another name, or where it can\'t be, Put does', async () => {
     const keepAs = async (name: string): Promise<string[]> => { stroke(island()); field().value = name; press(act('keep')); await vi.waitFor(() => expect(bar()).not.toBeNull()); const a = acts(); closeMapBar(); return a; };
     await withInn();
-    expect(await keepAs('  the INN ')).toEqual(['It is The inn', 'Put The inn on it', 'Draw more', 'Open its page']);
+    expect(await keepAs('  the INN ')).toEqual(['It is The inn', 'Put The inn on it', 'Sea round it', 'Draw more', 'Open its page']);
     startDrawing(entry, 'polygon', toasts);
     expect((await keepAs('The inn yard'))[0]).toBe('Put The inn on it');
     startDrawing(entry, 'line', toasts);
     expect(await keepAs('The inn')).toEqual(['Put The inn on it', 'Draw more', 'Open its page']);
     await withInn({ zone: 'somewhere' } as never);
     startDrawing(entry, 'polygon', toasts);
-    expect(await keepAs('The inn')).toEqual(['Put The inn on it', 'Draw more', 'Open its page']);
-    // On a phone the first and Draw more are in sight.
+    expect(await keepAs('The inn')).toEqual(['Put The inn on it', 'Sea round it', 'Draw more', 'Open its page']);
+    // On a phone the first, the sea and Draw more are in sight.
     const area = { id: 'z', name: 'The island' };
     expect(barActs({ area }, { zoneless: true, name: 'the island' }, true)).toEqual({ shown: ['is', 'draw'], behind: ['put', 'page'] });
     expect(barActs({ area }, { zoneless: true, name: 'The inn' }, true)).toEqual({ shown: ['put', 'draw'], behind: ['is', 'page'] });
+    expect(barActs({ area }, { zoneless: true, name: 'The inn' }, true, true)).toEqual({ shown: ['put', 'sea', 'draw'], behind: ['is', 'page'] });
+    expect(barActs({ area }, null, true, true)).toEqual({ shown: ['draw', 'sea'], behind: ['page'] });
   });
   it('on a narrow bar a first act that does not fit whole has a row of its own; cut even there, it is said whole; read again at every resize', async () => {
     let pane = 340;
@@ -554,7 +556,7 @@ describe('the bar after it', () => {
     try {
       await withInn();
       await keepIt();
-      expect([acts().slice(0, 2), look()]).toEqual([['Put The inn on it', 'Draw more'], [false, null]]);
+      expect([acts().slice(0, 2), look()]).toEqual([['Put The inn on it', 'Sea round it'], [false, null]]);
       closeMapBar();
       await withInn({ name: 'The Drowned Bell' });
       startDrawing(entry, 'polygon', toasts); await keepIt();
@@ -571,7 +573,7 @@ describe('the bar after it', () => {
       expect([$('.atlas-map-bar-acts > .is-first') === first, document.activeElement === first, first.style.flex]).toEqual([true, true, '']);
       // Wide, all of it stands in one row as before.
       resize(900);
-      expect([acts(), look()[0]]).toEqual([['Put The Drowned Bell on it', 'It is The Drowned Bell', 'Draw more', 'Open its page'], false]);
+      expect([acts(), look()[0]]).toEqual([['Put The Drowned Bell on it', 'It is The Drowned Bell', 'Sea round it', 'Draw more', 'Open its page'], false]);
     } finally { vi.restoreAllMocks(); }
   });
   it('goes with the next press on the map, not with a drag of it, and with the map', async () => {
@@ -588,9 +590,105 @@ describe('the bar after it', () => {
   });
 });
 
+describe('the sea', () => {
+  const keepIt = async (mode: 'polygon' | 'line' = 'polygon'): Promise<void> => { startDrawing(entry, mode, toasts); stroke(island()); press(act('keep')); await vi.waitFor(() => expect(bar()).not.toBeNull()); };
+  const sea = () => $<HTMLButtonElement>('[data-role="map-bar"] [data-act="sea"]');
+  const theMap = async (): Promise<Record<string, unknown>> => (await store.getElement(mapId)) as never;
+  const colour = async (): Promise<unknown> => (await theMap()).background_color ?? null;
+  const set = async (more: Record<string, unknown>): Promise<void> => { await store.updateElement(mapId, more as Partial<Element>); await refresh(); };
+  const turned = (to: string) => vi.waitFor(() => expect(sea()?.textContent).toBe(to));
+
+  it('a press writes the water and nothing else, and the same button takes it away; the bar, its words and the focus stay', async () => {
+    await keepIt();
+    const [before, button, words] = [await theMap(), sea()!, bar()];
+    expect(await colour()).toBeNull();
+    button.focus();
+    button.click();
+    await turned('No sea');
+    expect({ ...await theMap(), local_updated_at: 0 }).toEqual({ ...before, background_color: '#0c2531', local_updated_at: 0 });
+    expect([sea() === button, document.activeElement === button, bar()]).toEqual([true, true, words]);
+    button.click();
+    await turned('Sea round it');
+    expect([await colour(), document.activeElement === button, bar()]).toEqual([null, true, words]);
+  });
+  it('is offered for an area alone, on a Map with no picture, style or colour that this person may change', async () => {
+    await keepIt('line');
+    expect(sea()).toBeNull();
+    await keepIt();
+    expect(sea()).not.toBeNull();
+    for (const has of [{ background_color: '#0c2531' }, { background_color: 7 }, { image_url: 'https://x.y/z.png' }, { image_media_id: 'm' }, { atlas_map_style: 'ink' }]) {
+      const [field] = Object.keys(has);
+      await set(has);
+      await vi.waitFor(() => expect(acts(), field).toEqual(['Draw more', 'Open its page']));
+      await set({ [field]: null });
+      await vi.waitFor(() => expect(acts(), field).toEqual(['Draw more', 'Sea round it', 'Open its page']));
+    }
+    const world = { id: W, name: 'Grey Shoal' };
+    for (const w of [{ ...world, demo: true }, { ...world, api: { read_only: true } }, { ...world, api: { member_role: 'contributor', membership: 'me' }, theirs: true }]) {
+      if ('theirs' in w) await set({ created_by: 'them' });
+      patchSlice('registry', { ...getState().registry, worlds: [w] } as never);
+      await vi.waitFor(() => expect(sea(), JSON.stringify(w)).toBeNull());
+      patchSlice('registry', { ...getState().registry, worlds: [{ ...world, state: 'local-only' }] } as never);
+      await vi.waitFor(() => expect(sea()).not.toBeNull());
+    }
+  });
+  it('a sea from an earlier bar is not this one\'s to take', async () => {
+    await keepIt();
+    sea()!.click();
+    await turned('No sea');
+    await keepIt();
+    expect(acts()).toEqual(['Draw more', 'Open its page']);
+  });
+  it('a colour chosen meanwhile is neither written over nor taken away', async () => {
+    await keepIt();
+    // Another program's, not read yet.
+    await store.updateElement(mapId, { background_color: '#123456' } as Partial<Element>);
+    expect(sea()!.textContent).toBe('Sea round it');
+    sea()!.click();
+    await vi.waitFor(() => expect(sea()).toBeNull());
+    expect(await colour()).toBe('#123456');
+    await set({ background_color: null });
+    sea()!.click();
+    await turned('No sea');
+    await store.updateElement(mapId, { background_color: '#654321' } as Partial<Element>);
+    sea()!.click();
+    await vi.waitFor(() => expect(sea()).toBeNull());
+    expect(await colour()).toBe('#654321');
+  });
+  it('two presses on a slow write are one; one that fails leaves the Map and the button as they were', async () => {
+    await keepIt();
+    const write = store.updateElementWith.bind(store);
+    let n = 0;
+    store.updateElementWith = async (id, by) => { n++; await wait(20); return write(id, by); };
+    sea()!.click(); sea()!.click();
+    await turned('No sea');
+    await wait(40);
+    expect([n, await colour()]).toEqual([1, '#0c2531']);
+    store.updateElementWith = async () => { throw new Error('disk'); };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    sea()!.click();
+    await wait(20);
+    expect([sea()!.textContent, await colour()]).toEqual(['No sea', '#0c2531']);
+    store.updateElementWith = write;
+    sea()!.click();
+    await turned('Sea round it');
+    expect(await colour()).toBeNull();
+  });
+  it('written, and the list can\'t be read back: the button still says what stands', async () => {
+    await keepIt();
+    const list = store.listElements.bind(store);
+    store.listElements = async () => { throw new Error('read'); };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    sea()!.click();
+    await turned('No sea');
+    store.listElements = list;
+    expect(await colour()).toBe('#0c2531');
+  });
+});
+
 describe('What is The island?', () => {
   type Rec = Record<string, unknown>;
-  const ANSWERS = ['Somewhere one can go. The inn is in it', 'Only an area on the map'];
+  const ANSWERS = ['Somewhere one can go. The inn is in\u00a0it', 'Only an area on the map'];
   const locations = async (): Promise<Rec[]> => (await store.listElements('location')) as unknown as Rec[];
   const make = (name: string, more: Rec = {}): Promise<Element> => store.createElement('location', { name, ...more } as Partial<Element>);
   const pinIn = async (id: string): Promise<void> => { await store.createPin({ map_id: mapId, element_id: id, element_type: 'location', x: 1000, y: 1500 }); await refresh(); };
@@ -619,7 +717,7 @@ describe('What is The island?', () => {
     const all = await locations();
     const made = all.find(l => l.id !== inn)!;
     expect([all.length, made.name, made.zone, made.supertype ?? null, all.find(l => l.id === inn)!.parent_location]).toEqual([2, 'The island', zone.id, null, made.id]);
-    expect(acts()).toEqual(['Draw more', 'Open its page']);
+    expect(acts()).toEqual(['Draw more', 'Sea round it', 'Open its page']);
     expect($('[data-role="map-bar"] [data-act="draw"]')).toBe(document.activeElement);
     // The area is a Location now: another one put in it is no question.
     const well = await make('The well'); await pinIn(well.id);
@@ -637,7 +735,7 @@ describe('What is The island?', () => {
   it('Only an area writes nothing, brings the bar\'s acts back, and is remembered for that area alone', async () => {
     const inn = await drawnRound();
     answer('only-area');
-    expect([bar(), acts()]).toEqual(['The island is on the map.', ['Draw more', 'Open its page']]);
+    expect([bar(), acts()]).toEqual(['The island is on the map.', ['Draw more', 'Sea round it', 'Open its page']]);
     expect(await locations()).toHaveLength(1);
     const [zone] = await store.listZones();
     expect(getState().registry.worlds[0].strand_lines).toEqual({ hidden: [`area:${zone.id}`], opened: [] });
@@ -738,7 +836,7 @@ describe('What is The island?', () => {
     const asks = $('[data-role="map-bar"] strong')!;
     const first = $('[data-act="somewhere"]')!;
     expect(asks.textContent).toBe(`What is ${isle.slice(0, 31)}…?`);
-    expect(first.textContent).toBe(`Somewhere one can go. ${inn.slice(0, 31)}… is in it`);
+    expect(first.textContent).toBe(`Somewhere one can go. ${inn.slice(0, 31)}… is in\u00a0it`);
     expect([asks.title, asks.getAttribute('aria-label')]).toEqual([`What is ${isle}?`, `What is ${isle}?`]);
     expect([first.title, first.getAttribute('aria-label')]).toEqual([`Somewhere one can go. ${inn} is in it`, `Somewhere one can go. ${inn} is in it`]);
     expect($('[data-role="said-quietly"]')!.textContent).toBe(`${isle} is on the map. What is ${isle}?`);

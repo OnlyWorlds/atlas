@@ -44,6 +44,17 @@ describe('the layout underlay on the canvas', () => {
     expect(manager.addBackgroundUnderlayShapes.mock.calls[0][0]).toEqual([{ line: true, points: [{ x: 10, y: 10 }, { x: 110, y: 60 }] }]);
   });
 
+  it('a sea\'s water for its colour is a colour here: the frame stays, and the dark round it; with no ground under it, the sea', async () => {
+    const sea = { ...layout, background_color: '#0c2531' } as WorldMap;
+    const { entry, manager } = entryWith();
+    await applyMapBackground(entry, sea, 2000, 2000);
+    expect(manager.setBackgroundFlat).toHaveBeenLastCalledWith('#0c2531');
+    expect(entry.container.style.backgroundColor).toBe('rgb(10, 10, 10)');
+    await applyMapBackground(entry, { ...sea, x_layout: null } as unknown as WorldMap, 2000, 2000);
+    expect(manager.setBackgroundFlat).toHaveBeenLastCalledWith('#0c2531', '#0c2531');
+    expect(entry.container.style.backgroundColor).toBe('rgb(12, 37, 49)');
+  });
+
   it('a Map with its own picture keeps it, with no underlay', async () => {
     const { entry, calls } = entryWith();
     await applyMapBackground(entry, { ...layout, image_url: 'https://own.example/a.png' } as WorldMap, 2000, 2000);

@@ -320,8 +320,9 @@ test.describe('a finger', () => {
     expect(await inside(strip(page))).toEqual({ rows: 2 });
     await hand.press(strip(page).locator('[data-action="keep"]'));
     await expect(bar(page)).toBeVisible();
-    expect((await inside(bar(page))).rows).toBe(2);
-    await expect(bar(page).locator('.atlas-map-bar-acts > button:visible')).toHaveText(['Put The inn on it', 'Draw more', 'more_horiz']);
+    // The words, the first press, and the sea beside Draw more: three rows on this width.
+    expect((await inside(bar(page))).rows).toBe(3);
+    await expect(bar(page).locator('.atlas-map-bar-acts > button:visible')).toHaveText(['Put The inn on it', 'Sea round it', 'Draw more', 'more_horiz']);
     await hand.press(bar(page).getByRole('button', { name: 'More', exact: true }));
     await expect(bar(page).locator('.atlas-map-bar-rest button')).toHaveText(['It is The inn', 'Open its page']);
     await hand.press(bar(page).locator('[data-act="is"]'));
@@ -334,14 +335,14 @@ test.describe('a finger', () => {
     const { inn } = await firstThree(page);
     const hand = await finger(page);
     const look = () => bar(page).evaluate(root => {
-      const [first, draw, more] = [...root.querySelectorAll<HTMLElement>('.atlas-map-bar-acts > button')], r = (e: HTMLElement) => e.getBoundingClientRect();
+      const [first, sea, draw, more] = [...root.querySelectorAll<HTMLElement>('.atlas-map-bar-acts > button')], r = (e: HTMLElement) => e.getBoundingClientRect();
       const words = document.createRange(); words.selectNodeContents(first);
       const room = r(first).width - 2 * parseFloat(getComputedStyle(first).paddingLeft) - 2;
-      const inside = [first, draw, more].every(e => r(e).left >= r(root).left && r(e).right <= r(root).right && r(e).height >= 44);
-      return { above: r(first).bottom <= r(draw).top, whole: words.getBoundingClientRect().width <= room + 0.5, title: first.title, others: r(draw).top === r(more).top, inside };
+      const inside = [first, sea, draw, more].every(e => r(e).left >= r(root).left && r(e).right <= r(root).right && r(e).height >= 44);
+      return { above: r(first).bottom <= r(sea).top, whole: words.getBoundingClientRect().width <= room + 0.5, title: first.title, others: r(sea).top === r(more).top && r(draw).top === r(more).top, inside };
     });
     const long = `The Lighthouse of ${'the Seven Drowned Sisters '.repeat(4).trim()}`;
-    for (const [name, above, whole] of [['The inn', false, true], ['The Drowned Bell', true, true], [long, true, false]] as const) {
+    for (const [name, above, whole] of [['The inn', true, true], ['The Drowned Bell', true, true], [long, true, false]] as const) {
       await page.evaluate(async ({ inn, name }) => {
         const api = (window as any).__atlasTestApi, store = api.getActiveStore();
         await store.updateElement(inn, { name }); api.patchData(await store.listElements());
@@ -388,7 +389,7 @@ test.describe('a finger', () => {
     await page.keyboard.press('Enter');
     const [asks, answer] = [bar(page).locator('strong'), bar(page).locator('[data-act="somewhere"] span')];
     await expect(asks).toHaveText(/…\?$/);
-    await expect(answer).toHaveText(/… is in it$/);
+    await expect(answer).toHaveText(/… is in\sit$/);
     for (const words of [asks, answer]) expect(await words.evaluate(e => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
   });
 

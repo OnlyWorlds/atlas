@@ -18,6 +18,7 @@ import { findWorld } from '../../registry/registry';
 import type { WorldMap } from '../../core/types';
 import { pickMapImageSource } from './map-image-source';
 import { mapStyleOf } from '../../core/map-ink';
+import { SEA_COLOUR, wearsSea } from './map-sea';
 import { extractEdgeColor } from './edge-color';
 import { mapTabCache, type MapTabCacheEntry } from './map-tab-cache';
 import { layoutUnderlayFor, layoutUnderlayKey } from './layout-underlay';
@@ -120,11 +121,15 @@ export async function applyMapBackground(
     const bg = typeof map.background_color === 'string' && map.background_color.trim()
       ? map.background_color.trim()
       : undefined;
-    container.style.backgroundColor = '#0a0a0a';
+    // The sea has no edge: its water goes on round the canvas, and no frame parts the two.
+    const sea = wearsSea(map, getState().data.elements);
+    const around = sea ? SEA_COLOUR : '#0a0a0a';
+    container.style.backgroundColor = around;
     const leafEl = container.querySelector('.leaflet-container') as HTMLElement | null;
-    if (leafEl) leafEl.style.backgroundColor = '#0a0a0a';
+    if (leafEl) leafEl.style.backgroundColor = around;
     const style = mapStyleOf(map);
-    if (style) manager.setBackgroundFlat(bg ?? style.sea, style.edge);
+    if (sea) manager.setBackgroundFlat(SEA_COLOUR, SEA_COLOUR);
+    else if (style) manager.setBackgroundFlat(bg ?? style.sea, style.edge);
     else manager.setBackgroundFlat(bg);
   };
 

@@ -22,6 +22,8 @@
  *
  *   <= 1100px   the right pane (web / maps / charts) becomes a drawer
  *   <= 820px    the sidebar also becomes a drawer
+ *   <= 560px    the right drawer takes the whole width, and its row of tabs begins with the way back
+ *               (right-pane.ts; outside the tour, by CSS alone)
  *
  * Everything above 1100px is untouched, which is the common desktop case and
  * every existing screenshot.
@@ -31,6 +33,7 @@
  */
 
 import { escapeOwned } from '../core/escape-mark';
+import { afterPress } from '../ui/press';
 
 export const NARROW_RIGHT_MAX = 1100;
 export const NARROW_SIDEBAR_MAX = 820;
@@ -83,6 +86,13 @@ export function openDrawer(name: DrawerName): void {
 export function closeDrawers(): void {
   document.body.classList.remove(CLASS_RIGHT_OPEN, CLASS_SIDEBAR_OPEN);
   notify();
+}
+
+/** The way back from a drawer over the whole window: it closes, and the focus goes to the strip's toggle it came from. */
+export function backFromRightPane(): void {
+  closeDrawers();
+  // The strip draws its toggle anew when the drawer closes, after a press still in flight.
+  afterPress(() => document.querySelector<HTMLElement>('.atlas-room-nav-drawer-btn.is-right')?.focus({ preventScroll: true }));
 }
 
 export function toggleDrawer(name: DrawerName): void {

@@ -185,16 +185,31 @@ describe('one Location left', () => {
   const pins = (s: ReturnType<typeof fakeStore>) => s.createPin.mock.calls.map(c => c[0].element_id);
   afterEach(() => resetLastPointerForTests());
 
-  it('the line names it, and a press puts it there without a question; then the line and the press are as with none left', async () => {
+  it('the line names it, and a press puts it there without a question; with that the laying out is over', async () => {
     const s = arm([MAP, BELL, KELD, pinOf(3, KELD)]);
     expect(line()).toEqual(BELLS);
     // A second press while the first is written is none.
     await Promise.all([press(), press()]);
     expect([pins(s), asking()]).toEqual([[BELL.id], false]);
-    expect(line()).toEqual(TODAY);
+    expect([line(), getState().ui.pinPlacement]).toEqual([null, null]);
+  });
+  it('the second press of a quick two finds the map still waiting, and does nothing', async () => {
+    const s = arm([MAP, BELL]);
+    const first = press();
+    await vi.waitFor(() => expect(pins(s)).toHaveLength(1));
+    await wait(100); // the Pin is written, and the world read again
     expect(getState().ui.pinPlacement).not.toBeNull();
-    void press(); await wait();
-    expect(asking()).toBe(true);
+    await press();
+    expect([pins(s).length, asking()]).toEqual([1, false]);
+    await first;
+    expect(getState().ui.pinPlacement).toBeNull();
+  });
+  it('Another one, pressed while the last one is being put down, keeps the map waiting', async () => {
+    arm([MAP, BELL]);
+    const first = press();
+    anotherOne().click();
+    await first;
+    expect(line()).toEqual(TODAY);
   });
   it('a finger taps where it stands', () => {
     arm([MAP, BELL]); togglePutting(M); notePress('touch'); togglePutting(M);

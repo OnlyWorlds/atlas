@@ -56,6 +56,62 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.162.0',
+    date: '2026-12-31',
+    theme: 'A name for what you drew',
+    entries: [
+      {
+        id: 'a-name-for-what-you-drew',
+        title: 'A path keeps its name on the map',
+        body: 'The name of a line or an area used to vanish when a pin, another name or the edge of the map was in its way. Now it looks for room: over the line or further along it, inside the area or above it. An area that fills the screen has its name in sight too.',
+        tags: ['maps'],
+      },
+      {
+        id: 'names-in-their-places-after-a-zoom',
+        title: 'Names keep apart after a zoom',
+        body: 'On a phone or a busy computer, names on a map could end up over each other, or cut off at its side, after zooming in or out, and people beside their pin could stand away from it. A long name now stands in the middle under its pin.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'notes-and-other-apps',
+        title: 'Your notes are not a broken file',
+        body: 'Bring in a file, notes or JSON told somebody with a page of notes that a comma was missing. It says now what you can do with notes. An export from World Anvil, Kanka, LegendKeeper, Campfire or Notion is recognized too, with a link to how it becomes a world: Atlas cannot open those by itself yet.',
+        tags: ['import', 'onboarding'],
+      },
+      {
+        id: 'the-last-location-put',
+        title: 'Put a Location here ends with the last one',
+        body: 'Once every Location in your world is on the map, the map stops waiting for more. If the last one lies in an area you drew, you are asked what that area is, as after any other pin. Another one still lets you go on.',
+        tags: ['maps', 'onboarding'],
+      },
+      {
+        id: 'a-map-that-holds-still',
+        title: 'On a phone, the map holds still when the first pin lands',
+        body: 'The row of tools above the map no longer grows under your finger.',
+        tags: ['maps', 'layout'],
+      },
+    ],
+  },
+  {
+    version: '1.161.0',
+    date: '2026-12-31',
+    theme: 'A sea round the island',
+    entries: [
+      {
+        id: 'sea-round-it',
+        title: 'Put the sea round the island you drew',
+        body: 'After you draw an area on a map with no picture, press Sea round it. The map turns to water, the area to land with a shore, and islands close together share one sea. No sea takes it away again. Only the Background color of the map is written, and a colour you chose is never changed.',
+        tags: ['maps', 'onboarding'],
+      },
+      {
+        id: 'the-way-back-on-a-phone',
+        title: 'On a phone, a map fills the screen and has a way back',
+        body: 'The maps, the Web and the family take the whole width now. The first button above them leads back to what lies underneath, and shows what that is: Home, an element, or a room such as Writing.',
+        tags: ['maps', 'layout'],
+      },
+    ],
+  },
+  {
     version: '1.160.0',
     date: '2026-12-31',
     theme: 'The first map, with less to read past',
