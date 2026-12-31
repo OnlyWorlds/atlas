@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'make-it-green',
         title: 'Make the wood you drew green',
-        body: 'Draw an area on a map with no picture and name it a wood, a grove or a copse, and the line after it offers Make it green. It gets a hem of crowns, a wood inside a wood is drawn darker, and paths and lakes stay to be seen on it. No green takes it away again. Only the colour of that area is written, and a colour you chose is never changed.',
+        body: 'Draw an area on a map with no picture and name it a wood, a grove or a copse, and the line after it offers Make it green. It gets a hem of crowns, a wood inside a wood is drawn darker, and paths, rivers and lakes stay to be seen on it. No green takes it away again. Only the colour of that area is written, and a colour you chose is never changed.',
         tags: ['maps', 'onboarding'],
       },
       {
@@ -75,7 +75,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'to-a-pin-with-its-area',
         title: 'The way to a Pin shows the area round it',
-        body: 'On a map with no picture, the button that leads to a Pin shows the whole area the Pin lies in, so you see where on the map you are. The sign of every Pin stands on a small dark round there, to be told from sand, wood and water. Maps with a picture are as they were.',
+        body: 'On a map with no picture, the button that leads to a Pin shows the whole area the Pin lies in, so you see where on the map you are, as long as that area fits the screen. The sign of every Pin stands on a small dark round there, to be told from sand, wood and water. Maps with a picture are as they were.',
         tags: ['maps'],
       },
       {

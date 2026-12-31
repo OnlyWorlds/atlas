@@ -1,7 +1,8 @@
 /**
  * The way to a Pin on a map with no picture (DESIGN_MAPS.md §3.13): there is nothing round it to know it by but the area
  * it lies in, so that whole area is shown, clear of what lies over the map, and never closer than a Pin is shown
- * anywhere. In no area in sight, or on a picture, the caller goes to the Pin itself.
+ * anywhere. In no area in sight, on a picture, or where the area does not fit even from as far off as the map goes, the
+ * caller goes to the Pin itself, which so is always in sight.
  */
 import L from 'leaflet';
 import { getState } from '../../core/state';
@@ -43,7 +44,7 @@ function takenOn(entry: MapTabCacheEntry): Rect[] {
     .map(r => ({ left: r.left - pane.left, top: r.top - pane.top, right: r.right - pane.left, bottom: r.bottom - pane.top }));
 }
 
-/** Shows the smallest area in sight that this spot lies in, whole. False: there is none, or the map has a picture. */
+/** Shows the smallest area in sight that this spot lies in, whole. False: there is none, it can't be, or the map has a picture. */
 export function showItsArea(entry: MapTabCacheEntry, map: L.Map, spot: Point): boolean {
   const { elements } = getState().data;
   const on = elements.find((e): e is WorldMap => e.type === 'map' && e.id === entry.mapId);
@@ -67,14 +68,15 @@ export function showItsArea(entry: MapTabCacheEntry, map: L.Map, spot: Point): b
     return { center: limited, clear: a.x >= room.left && b.x <= room.right && a.y >= room.top && b.y <= room.bottom };
   };
   const most = Math.min(PIN_ZOOM, map.getScaleZoom(Math.min(w / Math.max(box.x1 - box.x0, 1), h / Math.max(box.y1 - box.y0, 1)), 0));
-  const least = Math.min(most, map.getMinZoom());
-  let zoom = Math.max(most, map.getMinZoom());
+  const least = map.getMinZoom();
+  let zoom = Math.max(most, least);
   let view = viewAt(zoom);
   // The map's edge held the view, and the area lies under something: from further off it is clear.
   for (let z = zoom - STEP; !view.clear && z >= least; z -= STEP) {
     const next = viewAt(z);
     if (next.clear) { zoom = z; view = next; }
   }
+  if (!view.clear) return false;
   withoutSnap(map, () => map.setView(view.center, zoom, { animate: true, duration: 0.4 } as L.ZoomPanOptions));
   return true;
 }

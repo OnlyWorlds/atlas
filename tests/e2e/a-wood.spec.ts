@@ -74,6 +74,7 @@ for (const face of [
 
   test(`on the island: the sand under it, the track and the tarn over it, each pressed for itself; right again when the wood round it goes${face.tag}`, async ({ page }) => {
     const ids = await world(page, [
+      { name: 'River', at: [[1180, 200], [1230, 200], [1230, 1800], [1180, 1800]], color: '#2f6fb0' },
       { name: 'Track', at: [[300, 900], [900, 1000], [1600, 1100]], line: true },
       { name: 'Alder grove', at: round(1000, 1250, 100), color: GREEN },
       { name: 'Tarn', at: round(850, 800, 80), subtype: 'Lake', color: '#1040c0' },
@@ -81,14 +82,14 @@ for (const face of [
       { name: 'Mere Island', at: round(1000, 1000, 720) },
     ], true);
     await openMap(page, ids);
-    await expect.poll(() => painted(page)).toEqual([SAND, 'hem of 1', OPEN, '#1040c0', 'hem of 1', DEEP, 'line #22d3ee']);
-    for (const [x, y, name] of [[1000, 1250, 'Alder grove'], [850, 800, 'Tarn'], [1200, 900, 'Old wood'], [1000, 450, 'Mere Island']] as const) {
+    await expect.poll(() => painted(page)).toEqual([SAND, 'hem of 1', OPEN, '#1040c0', '#2f6fb0', 'hem of 1', DEEP, 'line #22d3ee']);
+    for (const [x, y, name] of [[1000, 1250, 'Alder grove'], [850, 800, 'Tarn'], [1205, 900, 'River'], [1100, 900, 'Old wood'], [1000, 450, 'Mere Island']] as const) {
       const at = await spot(page, x, y);
       const under = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)!.getAttribute('fill'), [at.x, at.y]);
-      expect([name, under]).toEqual([name, { 'Alder grove': 'url(#atlas-ink-crowns-3f5f48-on-294130)', Tarn: '#1040c0', 'Old wood': 'url(#atlas-ink-crowns-54755a-on-3b5740)', 'Mere Island': SAND }[name]]);
+      expect([name, under]).toEqual([name, { 'Alder grove': 'url(#atlas-ink-crowns-3f5f48-on-294130)', Tarn: '#1040c0', River: '#2f6fb0', 'Old wood': 'url(#atlas-ink-crowns-54755a-on-3b5740)', 'Mere Island': SAND }[name]]);
     }
     await patch(page, ids.zones['Old wood'], { atlas_color: null });
-    await expect.poll(() => painted(page)).toEqual([SAND, SAND, '#1040c0', 'hem of 1', OPEN, 'line #22d3ee']);
+    await expect.poll(() => painted(page)).toEqual([SAND, SAND, '#1040c0', '#2f6fb0', 'hem of 1', OPEN, 'line #22d3ee']);
     // Under a picture the same green is a colour like any other.
     await patch(page, ids.map, { image_url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' });
     await expect.poll(async () => (await painted(page)).filter(p => /hem|wood/.test(p) || p === GREEN)).toEqual([GREEN]);
@@ -97,8 +98,15 @@ for (const face of [
   test(`a Pin has a dark round, and the way to it shows the area it lies in, clear of what is over the map${face.tag}`, async ({ page }) => {
     const ids = await world(page, [{ name: 'Mere Island', at: round(700, 1200, 500) }, { name: 'Old wood', at: round(600, 1300, 260), color: GREEN }], false, [[640, 1250, 'location'], [1850, 150, 'character']]);
     await openMap(page, ids);
-    const ground = () => canvas(page).locator('.leaflet-marker-pane img.leaflet-marker-icon').first().evaluate(e => getComputedStyle(e).backgroundColor);
-    expect(await ground()).toBe('rgba(0, 0, 0, 0.7)');
+    /** The sign's ground: right under it, of its size, under every sign, and nothing cut from the sign. */
+    const rounds = () => canvas(page).evaluate(box => {
+      const at = (e: Element) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round).join(' '); };
+      const signs = [...box.querySelectorAll('.leaflet-marker-pane img.leaflet-marker-icon')], under = [...box.querySelectorAll('.atlas-pin-round')];
+      const z = (e: Element) => Number(getComputedStyle(e.parentElement!).zIndex);
+      return under.length === 0 ? 'none' : JSON.stringify([signs.map(at).sort().join() === under.map(at).sort().join(), z(under[0]) < z(signs[0]), getComputedStyle(signs[0]).borderRadius, getComputedStyle(under[0]).backgroundColor]);
+    });
+    const ROUNDS = JSON.stringify([true, true, '0px', 'rgba(0, 0, 0, 0.7)']);
+    expect(await rounds()).toBe(ROUNDS);
     const wayTo = async (id: string) => {
       await page.evaluate(h => { window.location.hash = h; }, `#/w/${ids.w}/element/${id}`);
       await settled(page);
@@ -111,15 +119,16 @@ for (const face of [
     const zooms = (await page.locator('.leaflet-control-zoom').boundingBox())!;
     const chips = (await page.locator('.atlas-pin-filter-strip').boundingBox())!;
     expect([nw.x >= pane.x, nw.y >= chips.y + chips.height, se.x <= pane.x + pane.width, se.y <= zooms.y || se.x <= zooms.x]).toEqual([true, true, true, true]);
+    expect(await rounds()).toBe(ROUNDS);
     // As large as that lets it.
     expect(Math.max((se.x - nw.x) / pane.width, (se.y - nw.y) / pane.height)).toBeGreaterThan(0.6);
     await wayTo(ids.pinned[1]);
     expect(await page.evaluate(async () => { const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string); return [...mapTabCache.values()][0].manager.getMap().getZoom(); })).toBe(1);
     await patch(page, ids.map, { atlas_map_style: 'ink' });
-    await expect.poll(ground).toBe('rgba(0, 0, 0, 0)');
+    await expect.poll(rounds).toBe('none');
     await patch(page, ids.map, { atlas_map_style: null });
-    await expect.poll(ground).toBe('rgba(0, 0, 0, 0.7)');
+    await expect.poll(rounds).toBe(ROUNDS);
     await patch(page, ids.map, { image_url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' });
-    await expect.poll(ground).toBe('rgba(0, 0, 0, 0)');
+    await expect.poll(rounds).toBe('none');
   });
 });

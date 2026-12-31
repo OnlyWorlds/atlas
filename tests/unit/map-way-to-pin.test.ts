@@ -87,6 +87,12 @@ describe('the view', () => {
     const { top, bottom } = seen(1000, 1000, 1000);
     expect([top >= 200, bottom - top > 200]).toEqual([true, true]);
   });
+  it('leaves it to the caller where the area does not fit even from as far off as the map goes', () => {
+    map.setMaxBounds(L.latLngBounds([0, 0], [12000, 12000]).pad(0.15));
+    over.addZone({ id: 'mainland', mode: 'polygon', points: square(6000, 6000, 5900) });
+    const before = map.getZoom();
+    expect([showItsArea(entry, map, { x: 11600, y: 11600 }), map.getZoom()]).toEqual([false, before]);
+  });
   it('leaves the way as it was in no area, and on a map with a picture', () => {
     const before = [map.getZoom(), map.getCenter()];
     expect(showItsArea(entry, map, { x: 1900, y: 1900 })).toBe(false);

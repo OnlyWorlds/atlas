@@ -15,7 +15,7 @@ import { isChosen, isWaterArea } from './map-sea';
 /** The green a press writes, and the ground of a wood where it is drawn. */
 export const WOOD_COLOUR = '#3b5740';
 
-const WOOD_WORDS = new Set(['wood', 'woods', 'forest', 'grove', 'trees', 'jungle', 'copse']);
+const WOOD_WORDS = new Set(['wood', 'woods', 'forest', 'forests', 'grove', 'groves', 'trees', 'jungle', 'jungles', 'copse', 'copses']);
 
 /** The name holds a wood's word as a word of its own: "The old wood", not "Elwood" or "Hollywood". */
 export const namesWood = (name: unknown): boolean =>

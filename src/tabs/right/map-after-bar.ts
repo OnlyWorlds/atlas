@@ -172,6 +172,20 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
   // Heard from the page's own polite region: one that comes in with its words already in it is read by nobody.
   if (!said) sayQuietly(heard);
 
+  // What it speaks of, as far as the world's list has it: gone from there, by whoever's hand, the bar goes too.
+  const of = [f.page, f.area?.id, f.ground?.zone, f.asks?.zone.id, f.asks?.location.id].filter((id): id is string => !!id);
+  const here = (): Set<string> => { const ids = new Set(of); return new Set(getState().data.elements.flatMap(e => (ids.has(e.id) ? [e.id] : []))); };
+  let list = getState().data.elements;
+  let there = here();
+  const stillThere = (): boolean => {
+    const now = getState().data;
+    if (now.elements === list || now.loading) return true;
+    list = now.elements;
+    const was = there;
+    there = here();
+    return [...was].every(id => there.has(id));
+  };
+
   let downAt: { x: number; y: number } | null = null;
   const down = (e: PointerEvent): void => { downAt = { x: e.clientX, y: e.clientY }; };
   const click = (e: MouseEvent): void => {
@@ -189,9 +203,9 @@ export function showMapBar(entry: MapTabCacheEntry, toasts: ToastManager, f: Bar
       () => window.removeEventListener('resize', draw),
       whenMapLeft(entry.mapId, entry.worldId, closeMapBar),
       // A placement armed elsewhere has a line of its own, and there is never a second.
-      subscribe(() => { if (getState().ui.pinPlacement) closeMapBar(); }),
+      subscribe(() => { if (getState().ui.pinPlacement || !stillThere()) closeMapBar(); }),
       // What the ground's press says is read from the Map and the area, whoever changed them.
-      ...(f.ground && !f.asks ? [subscribe(() => { if (groundAct(entry, f) !== stood) afterPress(() => { if (bar?.root === root) draw(); }); })] : []),
+      ...(f.ground && !f.asks ? [subscribe(() => { if (bar?.root === root && groundAct(entry, f) !== stood) afterPress(() => { if (bar?.root === root) draw(); }); })] : []),
     ],
   };
   if (focus) acts.querySelector('button')?.focus({ preventScroll: true });

@@ -4203,9 +4203,13 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
 }
 
 /* On a map with no picture a Pin's sign stands on sand, wood or water: a small dark round, its name's own ground, tells it
-   from each (map-tab-pins.ts). Canvas chrome, dark in both themes. */
-.atlas-map-pane .atlas-map-pins-round .leaflet-marker-pane img.leaflet-marker-icon {
+   from each (pin-rounds.ts, under all the signs). Canvas chrome, dark in both themes. */
+.atlas-pin-round {
+  position: absolute;
+  top: 0;
+  left: 0;
   border-radius: 50%;
+  pointer-events: none;
   background: rgba(var(--atlas-canvas-scrim-rgb), 0.7);
 }
 

@@ -782,6 +782,13 @@ describe('the green', () => {
     await wait(20);
     expect([green()!.textContent, (await zone(id)).atlas_color]).toEqual(['No green', '#3b5740']);
   });
+  it('the area is gone, by whoever\'s hand: its bar goes with it, and offers nothing for it', async () => {
+    const id = await drawWood();
+    await set(mapId, { description: 'Another change' });
+    expect(bar()).toBe('The old wood is on the map.');
+    await store.deleteZone(id); await refresh();
+    await vi.waitFor(() => expect(bar()).toBeNull());
+  });
   it('no sea is offered for an area in another one, whatever that is; the larger one drawn round it gets it', async () => {
     await keepNamed('Hill', 60);
     expect(acts()).toEqual(['Draw more', 'Sea round it', 'Open its page']);

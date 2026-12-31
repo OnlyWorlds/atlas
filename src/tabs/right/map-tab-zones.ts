@@ -94,7 +94,8 @@ export function syncZones(entry: MapTabCacheEntry): void {
       mode,
       points,
       color: own ?? style.color,
-      opacity,
+      // A wood hides what is under it, unless somebody gave it an opacity of its own.
+      opacity: wood ? zoneEffectiveOpacity(zone, 1) : opacity,
       labelText,
       labelHoverOnly,
       // On a styled map an area's name is lettering inside it, not a chip under it.

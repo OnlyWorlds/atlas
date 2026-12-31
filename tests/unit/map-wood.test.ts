@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { drawsWoods, groundOffered, hasPicture, isWood, isWoodColour, mayHoldWoods, mayTakeGreen, namesWood, WOOD, WOOD_COLOUR } from '../../src/tabs/right/map-wood';
 import { liesInAnotherArea } from '../../src/tabs/right/zone-derived';
 import { weaveWoods, type Laid } from '../../src/visualization/leaflet-2d/zone-woods';
-import { liesIn } from '../../src/visualization/leaflet-2d/ZoneGeometry';
+import { areasMeet, liesIn, pointInPolygon } from '../../src/visualization/leaflet-2d/ZoneGeometry';
 
 describe('a name that is a wood\'s', () => {
   it('holds one of the words as a word of its own, in any case', () => {
-    for (const n of ['The old wood', 'WOODS', 'Forest', 'the grove, north', 'The trees Odo doesn\'t cut', 'Jungle?', 'Hazel-copse', 'Forest\u00a0Edge', 'Forest\u2019s end']) expect([n, namesWood(n)]).toEqual([n, true]);
+    for (const n of ['The old wood', 'WOODS', 'Forest', 'the grove, north', 'The trees Odo doesn\'t cut', 'Jungle?', 'Hazel-copse', 'Forests of the north', 'Two groves', 'Old copses', 'JUNGLES', 'Forest\u00a0Edge', 'Forest\u2019s end']) expect([n, namesWood(n)]).toEqual([n, true]);
   });
   it('is no other word, and a name may be missing', () => {
-    for (const n of ['Elwood', 'Hollywood', 'Woodbridge', 'Groves', 'tree', 'Woód', 'Wood7', 'W o o d', '', '   ', undefined, null, 7, {}, ['wood']]) expect([n, namesWood(n)]).toEqual([n, false]);
+    for (const n of ['Elwood', 'Hollywood', 'Woodbridge', 'Grover', 'tree', 'Woód', 'Wood7', 'W o o d', '', '   ', undefined, null, 7, {}, ['wood']]) expect([n, namesWood(n)]).toEqual([n, false]);
   });
   it('is offered the green, every other the sea, and so is a lake of that name', () => {
     expect([groundOffered('The old wood', undefined), groundOffered('Mere Island', undefined), groundOffered(undefined, undefined), groundOffered('Forest Lake', 'Lake')]).toEqual(['green', 'sea', 'sea', 'sea']);
@@ -87,6 +87,40 @@ describe('what lies over what', () => {
   it('a glade and a lake in a wood lie over it, the ground it stands on under it, every line over all', () => {
     expect(woven(['path', 'line', [{ x: -200, y: 0 }, { x: 200, y: 0 }]], ['lake', 'area', round(0, 0, 20)], ['glade', 'sand', round(30, 0, 20)], wood('w', 0, 60), ['isle', 'sand', round(0, 0, 100)], ['march', 'area', round(0, 0, 200)]))
       .toEqual(['isle march', '[w]', 'lake glade', 'path']);
+  });
+  const strip = (w: number, h: number) => [{ x: -w, y: -h }, { x: w, y: -h }, { x: w, y: h }, { x: -w, y: h }];
+  it('a river drawn as an area right through a wood lies over it, though no corner of either is in the other', () => {
+    expect(woven(['river', 'area', strip(4, 200)], ['w', 'wood', strip(60, 50)])).toEqual(['', '[w]', 'river', '']);
+    expect(woven(['river', 'area', strip(200, 4)], ['w', 'wood', strip(60, 50)])).toEqual(['', '[w]', 'river', '']);
+    expect(woven(['realm', 'area', strip(20, 900)], ['w', 'wood', strip(60, 50)])).toEqual(['', '[w]', 'realm', '']);
+  });
+  it('by the edges at a spot\'s height it finds what it finds by all of them', () => {
+    let seed = 5;
+    const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const shape = () => { const [x, y, n] = [rnd() * 100, rnd() * 100, 3 + Math.floor(rnd() * 9)]; return Array.from({ length: n }, () => ({ x: Math.round(x + rnd() * 60), y: Math.round(y + rnd() * 60) })); };
+    const area = (p: Laid['points']) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a.x * b.y - b.x * a.y; }, 0)) / 2;
+    const side = (a: { x: number; y: number }, b: { x: number; y: number }, p: { x: number; y: number }) => Math.sign((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+    let [yes, no] = [0, 0];
+    for (let i = 0; i < 3000; i++) {
+      const [a, b] = [shape(), shape()];
+      const crosses = a.some((p, i) => b.some((r, k) => { const [q, s] = [a[(i + 1) % a.length], b[(k + 1) % b.length]]; return side(p, q, r) * side(p, q, s) < 0 && side(r, s, p) * side(r, s, q) < 0; }));
+      const meets = crosses || a.some(p => pointInPolygon(p, b)) || b.some(p => pointInPolygon(p, a));
+      const lies = area(a) < area(b) && a.filter(p => pointInPolygon(p, b)).length >= a.length * 0.75;
+      expect([areasMeet(a, b), liesIn(a, b)]).toEqual([meets, lies]);
+      if (meets) yes++; else no++;
+    }
+    expect(Math.min(yes, no)).toBeGreaterThan(300);
+  });
+  it('three hundred in each other are laid in a moment', () => {
+    for (const woods of [100, 300]) {
+      const all: T[] = Array.from({ length: 300 }, (_, i): T => [`${i}`, i < woods ? 'wood' : 'area', round(1000, 1000, 100 + i * 3, 100)]);
+      const t = performance.now();
+      const w = weaveWoods(all, ([, as, points]) => ({ as, points }));
+      const ms = performance.now() - t;
+      if (process.env.WOOD_MS) console.log(`${woods} woods: ${ms.toFixed(1)} ms`);
+      expect(w.steps).toHaveLength(woods);
+      expect(ms).toBeLessThan(600); // under 100 on a quiet machine
+    }
   });
   it('a lake in the inner wood lies over that one too', () => {
     expect(woven(wood('a', 0, 100), ['lake', 'area', round(0, 0, 10)], wood('b', 0, 50))).toEqual(['', '[a]', '', '[b]', 'lake', '']);

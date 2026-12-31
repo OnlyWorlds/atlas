@@ -23,6 +23,7 @@ import type {
 } from './types';
 import { leafletToStorage, storageToLeaflet, generateId } from './CoordinateUtils';
 import { holdToMove } from './hold-to-move';
+import { PinRounds } from './pin-rounds';
 import { holdTheGlide } from './glide';
 // view-only-ok: its updatePin is the manager's own marker redraw, not a store write (conv. 149).
 
@@ -526,10 +527,25 @@ export class Leaflet2DManager {
     }
 
     this.pins.set(data.id, pin);
+    this.rounds?.give(marker, iconSize);
     this.emit('pin-added', pin);
     this.log(`Pin added: ${data.id}`);
 
     return pin;
+  }
+
+  private rounds: PinRounds | null = null;
+
+  /** Every sign on a small dark round of its own, or none (`pin-rounds.ts`). */
+  setPinRounds(on: boolean): void {
+    if (!this.map || on === (this.rounds !== null)) return;
+    if (!on) { this.rounds?.clear(); this.rounds = null; return; }
+    this.rounds = new PinRounds(this.map);
+    this.pins.forEach(pin => this.rounds!.give(pin.marker, this.iconSizeOf(pin)));
+  }
+
+  private iconSizeOf(pin: Pin2D): number {
+    return (pin.data.scale || 1) * this.config.defaultIconSize;
   }
 
   /**
@@ -539,6 +555,7 @@ export class Leaflet2DManager {
     const pin = this.pins.get(id);
     if (!pin) return false;
 
+    this.rounds?.take(pin.marker);
     // Out of its layer, not only off the map: hidden Pins that are shown again would bring it back.
     pin.marker.remove();
     this.pinsLayer?.removeLayer(pin.marker);
@@ -614,6 +631,7 @@ export class Leaflet2DManager {
         iconSize: [iconSize, iconSize],
         iconAnchor: iconAnchorXY
       });
+      this.rounds?.give(pin.marker, iconSize);
       const iconEl = pin.marker.getElement() as HTMLImageElement | undefined;
       if (iconEl && updates.icon === undefined && updates.anchor === undefined && updates.scale !== undefined) {
         // A pure re-scale (the density layer, on every zoom step of a dense

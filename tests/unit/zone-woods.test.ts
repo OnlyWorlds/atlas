@@ -112,6 +112,20 @@ describe('woods', () => {
     const chip = box.querySelector<HTMLElement>('.atlas-zone-label')!;
     expect([chip.classList.contains('atlas-zone-label-ink'), chip.classList.contains('atlas-zone-label-below'), chip.querySelector('span')!.style.borderColor]).toEqual([false, true, 'rgb(111, 150, 112)']);
   });
+  it('with an opacity of its own it is faded as one, hem and ground, and is still the one pressed; the others stay whole', async () => {
+    await put(zones());
+    const faded = async (opacity: number) => { over.updateZone('old', { opacity }); await soon(); return [...box.querySelectorAll('g[opacity]')].map(g => [g.getAttribute('opacity'), g.children.length]); };
+    expect(await faded(0.4)).toEqual([['0.4', 3]]);
+    const [group, hem] = [box.querySelector('g[opacity]')!, box.querySelector('g[opacity]')!.previousElementSibling as SVGElement];
+    expect([...group.children].map(u => u.getAttribute('href'))).toEqual(Array(3).fill(`#${hem.id}`));
+    expect([group.lastElementChild!.getAttribute('style'), hem.style.fill]).toEqual([`--atlas-wood-ground: ${OPEN}`, 'var(--atlas-wood-ground, none)']);
+    expect([fill('old'), pathOf('old').getAttribute('fill-opacity'), pathOf('far').getAttribute('fill-opacity')]).toEqual([OPEN, '0', '1']);
+    expect(drawn().filter(d => /^hem|old|far|inner/.test(d))).toEqual(['hem of 1', 'far', 'hem of 1', 'old', 'hem of 1', 'inner']);
+    // Never quite gone, and whole again without one.
+    expect(await faded(0)).toEqual([['0.15', 3]]);
+    expect(await faded(1)).toEqual([]);
+    expect([pathOf('old').getAttribute('fill-opacity'), drawn().filter(d => d.startsWith('hem'))]).toEqual(['1', ['hem of 2', 'hem of 1']]);
+  });
   it('a name is words in it as anywhere', async () => {
     await put({ w: { ...wood(100, 30), labelText: '<img src=x onerror=alert(1)>' } });
     expect([box.querySelectorAll('img').length, box.querySelector('.atlas-zone-label')!.textContent]).toEqual([0, '<img src=x onerror=alert(1)>']);

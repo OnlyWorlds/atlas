@@ -5,7 +5,7 @@
  *
  * Pure: no DOM, no Leaflet.
  */
-import { boxOf, boxesMeet, liesIn, pointInPolygon, polygonArea, type Point } from './ZoneGeometry';
+import { areasMeet, liesIn, outlineOf, type Point } from './ZoneGeometry';
 
 export interface Laid {
   points: Point[];
@@ -24,31 +24,45 @@ export interface Woven<T> {
 /** Sand smaller than this share of a wood is a glade in it; larger, it is the island the wood covers. */
 const GLADE_MOST = 0.75;
 
+/** What was found of two outlines, kept with the first: only one that has moved, and so has a new list of points, is asked about again. */
+type Asked = WeakMap<Point[], WeakMap<Point[], boolean>>;
+const [heldIn, met]: [Asked, Asked] = [new WeakMap(), new WeakMap()];
+function once(asked: Asked, a: Point[], b: Point[], ask: (a: Point[], b: Point[]) => boolean): boolean {
+  let its = asked.get(a);
+  if (!its) asked.set(a, its = new WeakMap());
+  let so = its.get(b);
+  if (so === undefined) its.set(b, so = ask(a, b));
+  return so;
+}
+
 export function weaveWoods<T>(all: readonly T[], laidOf: (it: T) => Laid): Woven<T> {
   const shapes = all.map(it => {
     const { points, as } = laidOf(it);
-    return { it, points, as, box: boxOf(points), size: as === 'line' ? 0 : polygonArea(points) };
+    return { it, points, as, size: as === 'line' ? 0 : outlineOf(points).size };
   });
   type Shape = typeof shapes[number];
-  const holds = (outer: Shape, inner: Shape): boolean =>
-    inner.size < outer.size && boxesMeet(inner.box, outer.box) && liesIn(inner.points, outer.points);
-  const meet = (a: Shape, b: Shape): boolean => boxesMeet(a.box, b.box)
-    && (a.points.some(p => pointInPolygon(p, b.points)) || b.points.some(p => pointInPolygon(p, a.points)));
+  const holds = (outer: Shape, inner: Shape): boolean => inner.size < outer.size && once(heldIn, inner.points, outer.points, liesIn);
 
-  const woods = shapes.filter(s => s.as === 'wood').sort((a, b) => b.size - a.size);
-  const stepOf = new Map<Shape, number>();
-  // The larger first: whatever holds this one has its step already.
-  for (const w of woods) stepOf.set(w, Math.max(-1, ...[...stepOf].filter(([o]) => holds(o, w)).map(([, step]) => step)) + 1);
+  // By their steps, the innermost last: whatever holds this one is larger and has its step already, and the first of
+  // the highest that holds it says its own.
+  const woods: Shape[][] = [];
+  for (const w of shapes.filter(s => s.as === 'wood').sort((a, b) => b.size - a.size)) {
+    let step = woods.length;
+    while (step > 0 && !woods[step - 1].some(o => holds(o, w))) step--;
+    (woods[step] ??= []).push(w);
+  }
 
-  const over = (a: Shape, w: Shape): boolean => meet(a, w)
-    && (a.as === 'sand' ? a.size < w.size * GLADE_MOST : a.size < w.size || !holds(a, w));
-  const steps: Woven<T>['steps'] = Array.from({ length: Math.max(0, ...[...stepOf.values()].map(s => s + 1)) }, () => ({ woods: [], over: [] }));
-  for (const w of woods) steps[stepOf.get(w)!].woods.push(w.it);
+  const over = (a: Shape, w: Shape): boolean => {
+    if (a.as === 'sand' ? a.size >= w.size * GLADE_MOST : a.size >= w.size && holds(a, w)) return false;
+    return once(met, a.points, w.points, areasMeet);
+  };
+  const steps: Woven<T>['steps'] = woods.map(of => ({ woods: of.map(w => w.it), over: [] }));
   const under: T[] = [];
   for (const a of shapes) {
     if (a.as === 'wood' || a.as === 'line') continue;
-    const top = Math.max(-1, ...woods.filter(w => over(a, w)).map(w => stepOf.get(w)!));
-    (top < 0 ? under : steps[top].over).push(a.it);
+    let step = woods.length;
+    while (step > 0 && !woods[step - 1].some(w => over(a, w))) step--;
+    (step === 0 ? under : steps[step - 1].over).push(a.it);
   }
   return { under, steps, lines: shapes.filter(s => s.as === 'line').map(s => s.it) };
 }
