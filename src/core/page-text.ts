@@ -58,7 +58,7 @@ export function lineNames(b: PageBlock, nameOf: (id: string) => string | null): 
   return names === null ? null : onOneLine(names);
 }
 
-/** Lines a page saved before 1.163.0 holds in two paragraphs, their name having an empty line in it, that are still put on one. */
+/** Lines a page saved before 1.164.0 holds in two paragraphs, their name having an empty line in it, that are still put on one. */
 const PARTED = 50;
 
 /** The text with those lines on one line, as they are written now. */
@@ -205,7 +205,7 @@ export function layAlong(mine: PageBlock[], story: string, pageId: string, eleme
   });
   /**
    * A line that says another element of this world than this block's: somebody's other card, whatever its type, since a
-   * line says none. A page saved before 1.163.0 does not say what the line was: there only a name nobody has is a new one.
+   * line says none. A page saved before 1.164.0 does not say what the line was: there only a name nobody has is a new one.
    */
   const ofAnother = (u: Unit, name: string): boolean => {
     const named = world.byName.get(name);

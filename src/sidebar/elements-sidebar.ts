@@ -30,7 +30,7 @@ import { elementMatchesQuery } from '../core/element-search';
 import { roomOf } from '../core/element-room';
 import { panMapTabTo } from '../tabs/right/map-tab';
 import { revealPinsOnMap } from '../tabs/right/map-tab-pins';
-import { locateTargetFor } from './pin-locate';
+import { hasPinOn, locateTargetFor } from './pin-locate';
 import { answerHeldBatch, dismissDiskNotice, getDiskNotice, keptInOwnFileLabel, keptInOwnFileTip, notSyncedNow, onDiskNotice, pinnedShown, setDiskShowOnly } from '../core/live-folder';
 import { isCoarsePointer } from '../core/pointer';
 import { showRightPane } from '../layout/narrow-layout';
@@ -1061,7 +1061,7 @@ function locateOnActiveMap(id: string): boolean {
   if (!target) return false;
   // A located pin shows, whatever the map's date.
   revealPinsOnMap(activeMapId, id);
-  panMapTabTo(activeMapId, target.x, target.y);
+  panMapTabTo(activeMapId, target.x, target.y, hasPinOn(getState().data.elements, id, activeMapId) ? 'pin' : 'spot');
   showRightPane(); // a phone's map is behind this list
   return true;
 }

@@ -651,7 +651,7 @@ function renderMapPinClusters(el: Element, header: HTMLElement): void {
       cluster.className = 'atlas-header-cluster atlas-header-existing';
       const x = typeof rec.x === 'number' ? rec.x : undefined;
       const y = typeof rec.y === 'number' ? rec.y : undefined;
-      cluster.appendChild(buildOpenMapButton(m, el.id, x, y));
+      cluster.appendChild(buildOpenMapButton(m, el.id, x, y, el.type === 'pin' ? 'pin' : 'spot'));
       header.appendChild(cluster);
     }
     return;
@@ -912,7 +912,7 @@ function navigateToPinnedElement(mapEl: Element, pinnedEl: Element): void {
   if (pin) {
     // A located pin shows, whatever the map's date.
     revealPinsOnMap(mapEl.id, pinnedEl.id);
-    panMapTabTo(mapEl.id, pin.x, pin.y);
+    panMapTabTo(mapEl.id, pin.x, pin.y, 'pin');
   }
 }
 
@@ -1008,6 +1008,7 @@ function buildOpenMapButton(
   sourceElementId: string,
   x?: number,
   y?: number,
+  to: 'pin' | 'spot' = 'spot',
 ): HTMLElement {
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -1021,7 +1022,7 @@ function buildOpenMapButton(
     + `<span class="atlas-header-map-label">${escapeText(nameOrUnnamed(m, { start: true }))}</span>`;
   btn.addEventListener('click', () => {
     showMapTab(m, sourceElementId);
-    if (typeof x === 'number' && typeof y === 'number') panMapTabTo(m.id, x, y);
+    if (typeof x === 'number' && typeof y === 'number') panMapTabTo(m.id, x, y, to);
   });
   return btn;
 }
@@ -1064,7 +1065,7 @@ function buildPinAffordance(
     // panMapTabTo waits on entry.ready, so a freshly opened tab settles
     // before the camera moves. The pin shows whatever the map's date.
     if (pin.element_id) revealPinsOnMap(pin.map_id, pin.element_id);
-    panMapTabTo(pin.map_id, pin.x, pin.y);
+    panMapTabTo(pin.map_id, pin.x, pin.y, 'pin');
   });
   if (!worldIsViewOnly()) btn.addEventListener('contextmenu', (e) => {
     e.preventDefault();

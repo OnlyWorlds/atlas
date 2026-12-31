@@ -16,7 +16,7 @@ export const SEA_COLOUR = '#0c2531';
 type SeaFields = Parameters<typeof pickMapImageSource>[0] & { background_color?: unknown; atlas_map_style?: unknown };
 
 /** Something stands in the field, text or not: somebody chose it. */
-const isChosen = (v: unknown): boolean => v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === '');
+export const isChosen = (v: unknown): boolean => v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === '');
 
 /** The Map's own colour is this water, whoever wrote it and in whatever letters. */
 export function isSeaColour(colour: unknown): boolean {

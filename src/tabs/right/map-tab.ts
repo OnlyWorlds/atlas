@@ -39,6 +39,7 @@ import { openOnMap } from './map-open';
 import { locationShownBy } from '../../core/area-question';
 import { watchWhoIsPut } from './standing-pins';
 import { watchEmptyLine } from './map-empty-line';
+import { PIN_ZOOM, showItsArea } from './map-way-to-pin';
 import { renderStaleMapPane } from './map-tab-stale';
 import { applyLivePrefs, closeVisualSettingsPopover } from './map-visual-settings-popover';
 import { getEffectiveMapPrefs } from '../../core/map-view-prefs';
@@ -398,18 +399,19 @@ export function disposeAllMapTabs(): void {
  * comfortable zoom level. Used by the element-detail top bar's `[pin]`
  * cluster — click → openMapTab(map) and then center on the pin's stored
  * x/y at moderate zoom. Waits for the tab's `ready` promise so freshly-
- * opened tabs settle before the camera moves.
+ * opened tabs settle before the camera moves. `to: 'pin'`: a Pin stands there, and on a map with no picture
+ * the whole area it lies in is shown (map-way-to-pin.ts).
  */
-export function panMapTabTo(mapId: string, x: number, y: number): void {
+export function panMapTabTo(mapId: string, x: number, y: number, to: 'pin' | 'spot' = 'spot'): void {
   const entry = mapTabCache.get(mapId);
   if (!entry) return;
   entry.ready.then(() => {
     try {
       const lMap = entry.manager.getMap();
-      if (!lMap) return;
+      if (!lMap || (to === 'pin' && showItsArea(entry, lMap, { x, y }))) return;
       const height = entry.manager.getConfig().canvasHeight;
       const latlng = storageToLeaflet({ x, y }, height);
-      lMap.setView(latlng, 1, { animate: true, duration: 0.4 } as L.ZoomPanOptions);
+      lMap.setView(latlng, PIN_ZOOM, { animate: true, duration: 0.4 } as L.ZoomPanOptions);
     } catch (err) {
       console.error('[map-tab] panMapTabTo failed:', err);
     }

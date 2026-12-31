@@ -538,8 +538,8 @@ describe('the bar after it', () => {
     const area = { id: 'z', name: 'The island' };
     expect(barActs({ area }, { zoneless: true, name: 'the island' }, true)).toEqual({ shown: ['is', 'draw'], behind: ['put', 'page'] });
     expect(barActs({ area }, { zoneless: true, name: 'The inn' }, true)).toEqual({ shown: ['put', 'draw'], behind: ['is', 'page'] });
-    expect(barActs({ area }, { zoneless: true, name: 'The inn' }, true, true)).toEqual({ shown: ['put', 'sea', 'draw'], behind: ['is', 'page'] });
-    expect(barActs({ area }, null, true, true)).toEqual({ shown: ['draw', 'sea'], behind: ['page'] });
+    expect(barActs({ area }, { zoneless: true, name: 'The inn' }, true, 'sea')).toEqual({ shown: ['put', 'sea', 'draw'], behind: ['is', 'page'] });
+    expect(barActs({ area }, null, true, 'green')).toEqual({ shown: ['draw', 'green'], behind: ['page'] });
   });
   it('on a narrow bar a first act that does not fit whole has a row of its own; cut even there, it is said whole; read again at every resize', async () => {
     let pane = 340;
@@ -683,6 +683,121 @@ describe('the sea', () => {
     await turned('No sea');
     store.listElements = list;
     expect(await colour()).toBe('#0c2531');
+  });
+});
+
+describe('the green', () => {
+  type Rec = Record<string, unknown>;
+  const green = () => $<HTMLButtonElement>('[data-role="map-bar"] [data-act="green"]');
+  const turned = (to: string | null) => vi.waitFor(() => expect(green()?.textContent ?? null).toBe(to));
+  const drawWood = async (name = 'The old wood'): Promise<string> => {
+    await keepNamed(name);
+    return (await store.listZones()).find(z => z.name === name)!.id;
+  };
+  const keepNamed = async (name: string, r = 120): Promise<void> => {
+    if (!getActiveDraft()) startDrawing(entry, 'polygon', toasts);
+    stroke(island(120, r));
+    field().value = name;
+    press(act('keep'));
+    await vi.waitFor(() => expect(bar()).toBe(`${name} is on the map.`));
+  };
+  const zone = async (id: string): Promise<Rec> => (await store.getElement(id)) as never;
+  const set = async (id: string, more: Rec): Promise<void> => { await store.updateElement(id, more as Partial<Element>); await refresh(); };
+
+  it('stands where the name is a wood\'s, in the sea\'s place; a press writes the area\'s own colour and nothing else, and the same button takes it away', async () => {
+    const id = await drawWood();
+    expect(acts()).toEqual(['Draw more', 'Make it green', 'Open its page']);
+    const [before, map, button, words] = [await zone(id), await zone(mapId), green()!, bar()];
+    button.focus();
+    button.click();
+    await turned('No green');
+    expect({ ...await zone(id), local_updated_at: 0 }).toEqual({ ...before, atlas_color: '#3b5740', local_updated_at: 0 });
+    expect([green() === button, document.activeElement === button, bar(), await zone(mapId)]).toEqual([true, true, words, map]);
+    button.click();
+    await turned('Make it green');
+    expect([(await zone(id)).atlas_color ?? null, document.activeElement === button, bar()]).toEqual([null, true, words]);
+  });
+  it('follows the name while the bar stands, and is never there beside the sea', async () => {
+    const id = await drawWood();
+    await set(id, { name: 'Mere Island' });
+    await vi.waitFor(() => expect(acts()).toEqual(['Draw more', 'Sea round it', 'Open its page']));
+    await set(id, { name: 'Mere copse' });
+    await vi.waitFor(() => expect(acts()).toEqual(['Draw more', 'Make it green', 'Open its page']));
+  });
+  it('on a Map with no picture and no style, of an area with no colour, that this person may change', async () => {
+    const id = await drawWood();
+    const none = () => vi.waitFor(() => expect(acts()).toEqual(['Draw more', 'Open its page']));
+    for (const has of [{ image_url: 'https://x.y/z.png' }, { image_media_id: 'm' }, { atlas_map_style: 'ink' }]) {
+      await set(mapId, has); await none();
+      await set(mapId, { [Object.keys(has)[0]]: null }); await turned('Make it green');
+    }
+    // A colour of the Map's own, the water too, is the ground a wood stands on.
+    for (const background_color of ['#0c2531', '#e9dcc0']) { await set(mapId, { background_color }); await turned('Make it green'); }
+    await set(id, { atlas_color: '#ff0000' }); await none();
+    await set(id, { atlas_color: null }); await turned('Make it green');
+    await set(id, { subtype: 'Royal' });
+    patchSlice('styles', { version: 1, rules: [{ type: 'zone', subtype: 'Royal', color: '#aa0000' }] } as never); await none();
+    patchSlice('styles', { version: 1, rules: [] } as never); await turned('Make it green');
+    const world = { id: W, name: 'Grey Shoal' };
+    const theirs = { ...world, api: { member_role: 'contributor', membership: 'me' } };
+    for (const w of [{ ...world, demo: true }, { ...world, api: { read_only: true } }]) {
+      patchSlice('registry', { ...getState().registry, worlds: [w] } as never); await none();
+      patchSlice('registry', { ...getState().registry, worlds: [world] } as never); await turned('Make it green');
+    }
+    // It is the area that counts, whosever the Map is.
+    await set(mapId, { created_by: 'them' }); await set(id, { created_by: 'me' });
+    patchSlice('registry', { ...getState().registry, worlds: [theirs] } as never); await turned('Make it green');
+    await set(id, { created_by: 'them' }); await none();
+  });
+  it('a colour chosen meanwhile is neither written over nor taken away, and a green from an earlier bar is not this one\'s to take', async () => {
+    const id = await drawWood();
+    await store.updateElement(id, { atlas_color: '#123456' } as Partial<Element>);
+    green()!.click();
+    await turned(null);
+    expect((await zone(id)).atlas_color).toBe('#123456');
+    await set(id, { atlas_color: null });
+    green()!.click();
+    await turned('No green');
+    await store.updateElement(id, { atlas_color: '#654321' } as Partial<Element>);
+    green()!.click();
+    await turned(null);
+    expect((await zone(id)).atlas_color).toBe('#654321');
+    await set(id, { atlas_color: '#3b5740' });
+    await turned('No green');
+    await keepNamed('Mere Island', 60);
+    expect(green()).toBeNull();
+  });
+  it('two presses on a slow write are one; one that fails leaves the area and the button as they were', async () => {
+    const id = await drawWood();
+    const write = store.updateElementWith.bind(store);
+    let n = 0;
+    store.updateElementWith = async (el, by) => { n++; await wait(20); return write(el, by); };
+    green()!.click(); green()!.click();
+    await turned('No green');
+    await wait(40);
+    expect(n).toBe(1);
+    store.updateElementWith = async () => { throw new Error('disk'); };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    green()!.click();
+    await wait(20);
+    expect([green()!.textContent, (await zone(id)).atlas_color]).toEqual(['No green', '#3b5740']);
+  });
+  it('the area is gone, by whoever\'s hand: its bar goes with it, and offers nothing for it', async () => {
+    const id = await drawWood();
+    await set(mapId, { description: 'Another change' });
+    expect(bar()).toBe('The old wood is on the map.');
+    await store.deleteZone(id); await refresh();
+    await vi.waitFor(() => expect(bar()).toBeNull());
+  });
+  it('no sea is offered for an area in another one, whatever that is; the larger one drawn round it gets it', async () => {
+    await keepNamed('Hill', 60);
+    expect(acts()).toEqual(['Draw more', 'Sea round it', 'Open its page']);
+    await keepNamed('Mere Island');
+    expect(acts()).toEqual(['Draw more', 'Sea round it', 'Open its page']);
+    await keepNamed('Pond', 40);
+    expect(acts()).toEqual(['Draw more', 'Open its page']);
+    await keepNamed('Alder grove', 30);
+    expect(acts()).toEqual(['Draw more', 'Make it green', 'Open its page']);
   });
 });
 

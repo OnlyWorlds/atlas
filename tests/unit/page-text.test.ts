@@ -16,7 +16,7 @@ const nameIn = (world: Element[]) => (id: string): string | null => world.find(e
 /** A page saved here with these blocks, in this world. */
 const saved = (blocks: PageBlock[], world: Element[] = []): Element =>
   ({ id: 'pg', type: 'narrative', subtype: 'page', name: 'Page', ...pageBlocksPatch(blocks, nameIn(world)) } as unknown as Element);
-/** The same page as releases before 1.163.0 saved it: no name kept with a block. */
+/** The same page as releases before 1.164.0 saved it: no name kept with a block. */
 const savedBefore = (blocks: PageBlock[], world: Element[] = []): Element =>
   ({ id: 'pg', type: 'narrative', subtype: 'page', name: 'Page', ...pageBlocksPatch(blocks, nameIn(world)), atlas_page_blocks: structuredClone(blocks) } as unknown as Element);
 const withText = (page: Element, story: string): Element => ({ ...page, story } as unknown as Element);

@@ -8,6 +8,7 @@
  */
 
 import type { Element, Marker, Zone } from '../../core/types';
+import { liesIn, type Point } from '../../visualization/leaflet-2d/ZoneGeometry';
 
 export type ZoneShape = 'polygon' | 'line';
 
@@ -142,4 +143,18 @@ export function listLinkedZonesOnMap(onMap: readonly Zone[], allZones: readonly 
     if (parts.length > 0) out.push({ zone: z, parts });
   }
   return out;
+}
+
+/** Does this area lie inside another area of the Map, whichever was drawn first? One the map hides counts too. */
+export function liesInAnotherArea(zoneId: string, mapId: string, elements: Element[]): boolean {
+  const { zones, markers } = partitionZonesAndMarkers(elements);
+  const byZone = new Map<string, Marker[]>();
+  for (const m of markers) {
+    if (m.map_id !== mapId || !m.zone_id || !Number.isFinite(m.x) || !Number.isFinite(m.y)) continue;
+    const its = byZone.get(m.zone_id);
+    if (its) its.push(m); else byZone.set(m.zone_id, [m]);
+  }
+  const outline = (id: string): Point[] => (byZone.get(id) ?? []).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const mine = outline(zoneId);
+  return zones.some(z => z.id !== zoneId && getZoneShape(z) === 'polygon' && liesIn(mine, outline(z.id)));
 }

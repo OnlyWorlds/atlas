@@ -17,6 +17,14 @@ import { linkIdOf } from '../core/guide';
 
 type Spatial = Record<string, unknown>;
 
+const isPinOf = (el: Element, elementId: string, mapId: string): boolean => {
+  const p = el as Spatial;
+  return el.type === 'pin' && p.map_id === mapId && p.element_id === elementId && typeof p.x === 'number' && typeof p.y === 'number';
+};
+
+/** What `locateTargetFor` answers is a Pin's spot, not the middle of an area. */
+export const hasPinOn = (elements: Element[], elementId: string, mapId: string): boolean => elements.some(el => isPinOf(el, elementId, mapId));
+
 export function locateTargetFor(
   elements: Element[],
   elementId: string,
@@ -25,12 +33,8 @@ export function locateTargetFor(
   // A pin on the active map that references this element wins — that is the
   // element's own placement.
   for (const el of elements) {
-    if (el.type !== 'pin') continue;
     const p = el as Spatial;
-    if (p.map_id === activeMapId && p.element_id === elementId
-        && typeof p.x === 'number' && typeof p.y === 'number') {
-      return { x: p.x, y: p.y };
-    }
+    if (isPinOf(el, elementId, activeMapId)) return { x: p.x as number, y: p.y as number };
   }
   // Otherwise, if the element is a zone with markers on the active map, aim at
   // their centroid (a zone has no single point of its own).
