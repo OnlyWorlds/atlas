@@ -11,7 +11,8 @@
  *   - `sum`: a short hash of that text;
  *   - `story`: the text itself, from the first change of the text here until OnlyWorlds has it. Written only over a text
  *     whose hash is `sum`: another tool's edit can leave a file looking as OnlyWorlds has it;
- *   - `sent`: the texts pushes took along and have no answer for yet, the last one last.
+ *   - `sent`: the texts of pushes no answer came to. While one is there, OnlyWorlds' text is compared whole: it is one of
+ *     these, or nobody can say what of this copy is in it. An older one goes past `SENT_KEPT`, never the last.
  * Without the field, or with one that doesn't fit, nothing is known, and a page both changed is asked about.
  */
 import type { Element } from './types';
@@ -19,7 +20,7 @@ import { BASELINE_UNKNOWN } from './baseline-unknown';
 import { isPageNarrative } from './sharing';
 
 export const PAGE_BASE = BASELINE_UNKNOWN;
-/** Texts with no answer that are kept: each could still arrive while OnlyWorlds' copy stands where it stood. */
+/** Texts with no answer that are kept; a page has one, and seldom two. */
 const SENT_KEPT = 3;
 
 export interface PageBase { at: string; sum: string; story?: string; sent?: string[] }
@@ -87,9 +88,18 @@ export function changedFrom(was: Element, next: Element): Element {
   return put(next, first ? { ...base, story: storyOf(was) } : base);
 }
 
-/** A push takes the text along; null: nothing to note. */
+/** A push takes the text along; null: nothing to note, or it is noted already. */
 export function sending(el: Element, story: string): Element | null {
   const base = pageBaseOf(el);
-  if (!base || base.story === undefined || base.sent?.slice(-1)[0] === story) return null;
-  return put({ ...el }, { ...base, sent: [...(base.sent ?? []).filter(text => text !== story), story].slice(-SENT_KEPT) });
+  if (!base || base.story === undefined || base.sent?.includes(story)) return null;
+  return put({ ...el }, { ...base, sent: [...(base.sent ?? []), story].slice(-SENT_KEPT) });
+}
+
+/** The push was answered: its text was not taken. */
+export function notTaken(el: Element, story: string): Element | null {
+  const base = pageBaseOf(el);
+  if (!base?.sent?.includes(story)) return null;
+  const { sent, ...rest } = base;
+  const left = sent.filter(text => text !== story);
+  return put({ ...el }, left.length > 0 ? { ...rest, sent: left } : rest);
 }

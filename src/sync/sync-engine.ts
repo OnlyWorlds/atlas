@@ -53,7 +53,7 @@ import { copyDiff, narratorMayBeFilled, theirsOf } from './same-copy';
 import { numberFieldsFor } from '../editor/field-schema';
 import { KIND_WAITS_MESSAGE, KindFaultError, kindFailure, kindFaultOf } from './kind-fault';
 import { begunFrom, heldStory, pageBaseOf, storyOf, sumOf } from '../core/page-base';
-import { mergeWhole, sentLanded } from '../core/page-merge';
+import { mergeWhole } from '../core/page-merge';
 import { isPageNarrative } from '../core/sharing';
 import { changeSeqOf, isMoved, patchOver, preconditionCurrent, SENDS_PER_ROUND, type ServedElement } from './change-seq';
 import type {
@@ -776,11 +776,10 @@ export class SyncEngine {
    * together (`mergeWhole`), written here over OnlyWorlds' copy as the baseline, and given back to be sent. `landed`:
    * nothing of this copy was left to send. `moving`: the file changed under each try. Null: it isn't known what both began
    * from, something else differs too, or a proposal or a copy with no record waits: the policy decides, as for anything.
-   * `unsure`: a push had no answer, and it can't be told whether its text is in theirs; laid on a guess a paragraph could
-   * stand twice or be gone, so it asks, whatever the policy. `refused`: the text of a send just refused. It did not land
-   * then; one sent before may have, late, the same text among them.
+   * `unsure`: a push of it had no answer (`PageBase.sent`), and theirs is neither a text that was sent nor this copy's own:
+   * nobody can say what of mine is in it, so it asks, whatever the policy.
    */
-  private async layPage(read: Element, remote: ServedElement, refused: string | null = null): Promise<Element | 'landed' | 'moving' | 'unsure' | null> {
+  private async layPage(read: Element, remote: ServedElement): Promise<Element | 'landed' | 'moving' | 'unsure' | null> {
     if (this.readOnly || !isPageNarrative(read) || isKnownOf(remote) || isHiddenMark(read) !== isHiddenMark(remote)) return null;
     const theirs = storyOf(remote);
     let local: Element | null = read;
@@ -798,13 +797,10 @@ export class SyncEngine {
         rowStands = !!row;
       }
       const sent = pageBaseOf(local)?.sent ?? [];
-      const went = refused === null ? sent : [...sent.filter(text => text !== refused), refused];
-      // The last one first, unless theirs is one of them to the letter.
-      const came = went.reverse().sort((a, b) => Number(sumOf(b) === sumOf(theirs)) - Number(sumOf(a) === sumOf(theirs)))
-        .map(text => ({ text, is: sentLanded(begun, text, theirs) })).find(one => one.is === 'yes' || (one.is === 'unsure' && one.text !== refused));
-      if (came?.is === 'unsure') return 'unsure';
       const mine = storyOf(local);
-      const { text, both } = mergeWhole(came?.text ?? begun, theirs, mine);
+      const came = sent.find(text => sumOf(text) === sumOf(theirs));
+      if (sent.length > 0 && came === undefined && sumOf(mine) !== sumOf(theirs)) return 'unsure';
+      const { text, both } = mergeWhole(came ?? begun, theirs, mine);
       const from = { local_updated_at: local.local_updated_at ?? null, server_updated_at: local.server_updated_at, story: mine };
       const seal = remote[LEFT_OUT_SEAL];
       // First, so no refused write leaves a row beside a page that needs none: a round that finds it unlaid asks again.
@@ -3646,7 +3642,7 @@ export class SyncEngine {
             const serverMoved = sends > 1 || moveOrder === null || moveOrder === 1;
 
             // A page both changed: the two texts are laid together here, and go up over the copy just read.
-            const found: Awaited<ReturnType<SyncEngine['layPage']>> = serverMoved ? await this.layPage(current, remote, sends > 1 ? storyOf(current) : null) : null;
+            const found: Awaited<ReturnType<SyncEngine['layPage']>> = serverMoved ? await this.layPage(current, remote) : null;
             const laid = found === 'unsure' ? null : found;
             // Its row stands already: held, and not said anew each round.
             if (serverMoved && !laid && this.policy === 'local-wins' && heldPages.has(current.id)) { untold(); break; }
@@ -3693,10 +3689,13 @@ export class SyncEngine {
             }
             const body = this.outgoing(current);
             sentStamp = current.local_updated_at;
-            if (pageBaseOf(current)?.story !== undefined) await this.folder.noteSent(current.id, storyOf(current));
+            const noted = pageBaseOf(current)?.story !== undefined && await this.folder.noteSent(current.id, storyOf(current));
+            // An answer that says it wasn't taken, a refusal or a proposal: the note goes (one that can't be written stays, and asks).
+            const answered = async (): Promise<void> => { if (noted) await this.folder.forgetSent(current.id, storyOf(current)).catch(() => undefined); };
             const sent = await patchOver(this.client, current.type, current.id, body, remote)
-              .catch((err: unknown) => { if (sends > 1) untold(); throw err; });
+              .catch(async (err: unknown) => { if (sends > 1) untold(); if (wasNotTaken(err)) await answered(); throw err; });
             if ('moved' in sent) {
+              await answered();
               if (this.stopped) { untold(); break; }
               if (sends < SENDS_PER_ROUND) { remote = sent.moved; continue; }
               // It moved every time. Nothing was replaced, so nothing is said: the edit stays unsent and a
@@ -5668,6 +5667,14 @@ const NOT_ON_THE_WIRE = new Set<string>(['id', 'local_updated_at', 'server_updat
 const TRANSIENT_RETRY_DEFAULT_MS = 30_000;
 /** The clean copies one push round hides at most (conv. 173): a backlog spreads over rounds, never a burst. */
 const HIDE_SWEEP_CAP = 20;
+
+/** OnlyWorlds, or the host before it, answered that a write was not taken: a 4xx but for a timeout, or a proposal. A broken line and a 5xx say nothing. */
+function wasNotTaken(err: unknown): boolean {
+  if (isOwProposed(err)) return true;
+  if (!(err instanceof Error)) return false;
+  const status = (err as Error & { status?: unknown }).status ?? Number(/api error (\d{3})/i.exec(err.message)?.[1]);
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408;
+}
 
 /**
  * A server that is busy (503 `server_busy`), rate limiting (429, e.g. a PIN

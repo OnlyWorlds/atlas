@@ -29,7 +29,7 @@ import type {
 import type { ChartConfig } from '../../src/visualization/timeline/types';
 import { EMPTY_STYLES, type WorldStyles } from '../../src/core/world-styles';
 import { stampedBody, editedBody, editedSince, isStill, laidBody, type LaidStory, type PageRead, type StampOpts } from '../../src/store/sync-stamp';
-import { sending, standsOn, storyOf } from '../../src/core/page-base';
+import { notTaken, sending, standsOn, storyOf } from '../../src/core/page-base';
 import { scrubReferrers } from '../../src/store/scrub-links';
 import { CorruptFileError } from '../../src/store/fs-utils';
 import { withoutSeatSecret } from '../../src/core/seat';
@@ -719,11 +719,14 @@ export class MockFolderStore implements FolderStore {
     });
   }
 
-  async noteSent(id: string, story: string): Promise<void> {
+  noteSent(id: string, story: string): Promise<boolean> { return this.rewrite(id, el => sending(el, story)); }
+  async forgetSent(id: string, story: string): Promise<void> { await this.rewrite(id, el => notTaken(el, story)); }
+  private rewrite(id: string, note: (el: Element) => Element | null): Promise<boolean> {
     return this.writeChain.run(id, async () => {
       const current = this.elements.get(id);
-      const next = current && sending(current, story);
+      const next = current && note(current);
       if (next) this.elements.set(id, next);
+      return !!next;
     });
   }
 

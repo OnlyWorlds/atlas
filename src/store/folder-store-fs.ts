@@ -131,7 +131,7 @@ interface LayoutScan {
 }
 import { PerIdWriteChain } from './write-chain';
 import { stampedBody, editedBody, editedSince, isStill, laidBody, type LaidStory, type PageRead, type StampOpts } from './sync-stamp';
-import { sending, standsOn, storyOf } from '../core/page-base';
+import { notTaken, sending, standsOn, storyOf } from '../core/page-base';
 import { scrubReferrers } from './scrub-links';
 import { isKnownOf, KNOWN_OF_DROPS_LOCAL, KNOWN_OF_REFUSAL, stubShape } from '../sync/known-of';
 import { withoutSeatSecret } from '../core/seat';
@@ -2917,11 +2917,16 @@ export class FsFolderStore implements FolderStore {
     });
   }
 
-  async noteSent(id: string, story: string): Promise<void> {
+  noteSent(id: string, story: string): Promise<boolean> { return this.rewrite(id, el => sending(el, story)); }
+  async forgetSent(id: string, story: string): Promise<void> { await this.rewrite(id, el => notTaken(el, story)); }
+
+  /** Sync's own note on an element, over the file as it is: no edit, no stamp. False where there is nothing to write. */
+  private rewrite(id: string, note: (el: Element) => Element | null): Promise<boolean> {
     return this.writeChain.run(id, async () => {
       const current = await this.readForWrite(id);
-      const next = current && sending(current, story);
+      const next = current && note(current);
       if (next) await this.writeElementAndRename(next.type, id, next);
+      return !!next;
     });
   }
 

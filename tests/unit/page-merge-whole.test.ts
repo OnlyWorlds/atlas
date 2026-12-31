@@ -1,10 +1,10 @@
-/** A whole page two people changed (`mergeWhole`), and whether a text sent with no answer is there (`sentLanded`). */
+/** A whole page two people changed (`mergeWhole`). */
 import { describe, it, expect } from 'vitest';
-import { mergeWhole, sentLanded } from '../../src/core/page-merge';
+import { mergeWhole } from '../../src/core/page-merge';
 import { aPage, dice, edited, wordsOf } from '../fixtures/page-dice';
 
 const page = (...paragraphs: string[]): string => paragraphs.join('\n\n');
-const [A, B, C] = ['The inn stands.', 'The road is wet.', 'The door is shut.'];
+const [A, B] = ['The inn stands.', 'The road is wet.'];
 
 describe('mergeWhole', () => {
   it('keeps what they put before the first paragraph and after the last, a card too', () => {
@@ -46,38 +46,5 @@ describe('mergeWhole', () => {
     let best = Infinity;
     for (let i = 0; i < 5; i++) { const at = performance.now(); mergeWhole(page(...was), page(...theirs), page(...mine)); best = Math.min(best, performance.now() - at); }
     expect(best).toBeLessThan(50);
-  });
-});
-
-describe('sentLanded', () => {
-  const sent = page(`${A} Mine.`, B, 'New here.');
-  it('is there whole, or with what somebody wrote since', () => {
-    expect(sentLanded(page(A, B), sent, sent)).toBe('yes');
-    expect(sentLanded(page(A, B), sent, page(`${A} Mine.`, `${B} Theirs.`, 'New here.', 'More.'))).toBe('yes');
-  });
-  it('is there where it only took something out, or only moved it', () => {
-    expect(sentLanded(page(A, B, C), page(A, B), page(A, B))).toBe('yes');
-    expect(sentLanded(page(A, B, C), page(C, A, B), page(C, A, B))).toBe('yes');
-    expect(sentLanded(page(A, A, B), page(A, B), page(A, B))).toBe('yes');
-  });
-  it('is not there where nothing of it is, and nothing it took out is missing', () => {
-    expect(sentLanded(page(A, B), sent, page(A, `${B} Theirs.`))).toBe('no');
-    expect(sentLanded(page(A, B), page(B), page(A, B, 'Theirs.'))).toBe('no');
-    expect(sentLanded(page(A, B, C), page(C, A, B), page(A, B, C, 'Theirs.'))).toBe('no');
-  });
-  it('cannot be told where somebody went on in it, or did what it did', () => {
-    for (const [was, went, now] of [
-      [page(A, B), sent, page(`${A} Mine. Theirs.`, B)],
-      [page(A, B), page(A, 'New here.'), page(A, B, 'New here.')],
-      [page(A, B), page(`${A} And mine too.`, `${B} Mine.`), page(`${A} And mine too.`, `${B} Mine. Theirs.`)],
-      // Taken out, and somebody wrote on elsewhere.
-      [page(A, B, C), page(A, B), page(A, B, 'Theirs.')],
-      [page(A, A, B), page(A, B), page(A, B, 'Theirs.')],
-      // Moved, and somebody wrote on.
-      [page(A, B, C), page(C, A, B), page(C, A, B, 'Theirs.')],
-      // One small word mended, and one added.
-      ['Teh inn has 3 rooms.', 'The inn has 3 rooms.', 'The inn has 3 rooms. And a bar.'],
-      ['The inn', 'The inn, 4 up', 'The old inn, 4 up'],
-    ]) expect(sentLanded(was, went, now), went).toBe('unsure');
   });
 });

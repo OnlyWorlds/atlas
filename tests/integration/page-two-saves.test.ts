@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { isBaselineUnknown } from '../../src/core/baseline-unknown';
 import { stampedBody } from '../../src/store/sync-stamp';
+import { changeSeqOf, withChangeSeq } from '../../src/sync/change-seq';
 import { PAGE_BASE } from '../../src/core/page-base';
 import { buildWorldExport } from '../../src/import/export-world';
 import { toV2WireShape } from '../../src/sync/ow-v2-client-adapter';
@@ -97,20 +98,67 @@ for (const policy of ['pause-and-review', 'local-wins'] as const) describe(`both
     expect(online()).toBe(page(`${A} Ada.`, B, 'Bram, and more.'));
   });
 
-  it('my push landed and its answer was lost: nothing of mine stands twice, a new window included', async () => {
-    const [ada, bram] = await both(page(A, B), policy);
-    await bram.write(page(`${A} Bram.`, B));
-    bram.lose = true;
-    await bram.engine.pushOnce();
-    expect(online()).toBe(page(`${A} Bram.`, B));
-    await ada.engine.pullNow();
-    await ada.write(page(`${A} Bram.`, B, 'Ada.'));
+  it('my push landed and its answer was lost, and nobody else saved: it is known by its text, and nothing stands twice, in a new window too', async () => {
+    const [ada] = await both(page(A, B), policy);
+    await ada.write(page(`${A} Ada.`, B));
+    ada.lose = true;
     await ada.engine.pushOnce();
-    await bram.start();
-    await bram.write(page(`${A} Bram, on a hill.`, B));
-    const r = await bram.engine.pushOnce();
-    expect(r.both_texts_ids).toBeUndefined();
-    expect(online()).toBe(page(`${A} Bram, on a hill.`, B, 'Ada.'));
+    expect([online(), ada.base!.sent]).toEqual([page(`${A} Ada.`, B), [page(`${A} Ada.`, B)]]);
+    await ada.start();
+    await ada.write(page(`${A} Ada, on a hill.`, B, C));
+    const r = await ada.engine.pushOnce();
+    expect([online(), r.conflicts, r.both_texts_ids]).toEqual([page(`${A} Ada, on a hill.`, B, C), [], undefined]);
+    expect(Object.keys(ada.base!).sort()).toEqual(['at', 'sum']);
+  });
+
+  it('my push never arrived, and nobody else saved: it goes again, and nothing is asked', async () => {
+    const [ada] = await both(page(A, B), policy);
+    await ada.write(page(A, B, 'Ada.'));
+    ada.between = () => { throw new TypeError('Failed to fetch'); };
+    await ada.engine.pushOnce();
+    expect([online(), ada.base!.sent]).toEqual([page(A, B), [page(A, B, 'Ada.')]]);
+    const r = await ada.engine.syncNow();
+    expect([online(), r.conflicts]).toEqual([page(A, B, 'Ada.'), []]);
+  });
+
+  for (const status of [400, 412, 422, 429, 408, 503, 0]) it(`a push that met ${status || 'a broken line'}, and somebody saved since: ${[408, 503, 0].includes(status) ? 'no answer that it was not taken, so it asks' : 'it was not taken, and the two are laid together'}`, async () => {
+    const [ada, bram] = await both(page(A, B), policy);
+    await ada.write(page(A, B, 'The cat sleeps by the fire.'));
+    ada.between = () => { throw status ? Object.assign(new Error(`API Error ${status}: no`), { status }) : new TypeError('Failed to fetch'); };
+    await ada.engine.pushOnce();
+    const silent = [408, 503, 0].includes(status);
+    expect(ada.base!.sent).toEqual(silent ? [page(A, B, 'The cat sleeps by the fire.')] : undefined);
+    await bram.write(page('The moon is up.', A, B));
+    await bram.engine.pushOnce();
+    const r = await ada.engine.pushOnce();
+    expect(r.conflicts).toHaveLength(silent ? 1 : 0);
+    expect(online()).toBe(silent ? page('The moon is up.', A, B) : page('The moon is up.', A, B, 'The cat sleeps by the fire.'));
+  });
+
+  it('the same text sent again and refused leaves the first one unanswered', async () => {
+    const [ada, bram] = await both(page(A, B), policy);
+    await ada.write(page(A, B, 'Ada.'));
+    ada.lose = true;
+    const read = server.getElement.bind(server);
+    await ada.engine.pushOnce();
+    // The next round reads the page as it was before the first one landed.
+    server.getElement = async (type, id) => { server.getElement = read; const now = await read(type, id); return now && withChangeSeq({ ...now, story: page(A, B), updated_at: ada.file().server_updated_at as string }, changeSeqOf(now)); };
+    ada.between = () => { throw Object.assign(new Error('API Error 422: no'), { status: 422 }); };
+    await ada.engine.pushOnce();
+    expect(ada.base!.sent).toEqual([page(A, B, 'Ada.')]);
+    await bram.engine.pullNow();
+    await bram.write(page(A, B, 'Bram.'));
+    await bram.engine.pushOnce();
+    expect((await ada.engine.pushOnce()).conflicts).toHaveLength(1);
+  });
+
+  it('a push taken as a proposal is answered: its note goes', async () => {
+    const [ada] = await both(page(A, B), policy);
+    await ada.write(page(A, B, 'Ada.'));
+    server.__propose_writes(true);
+    await ada.engine.pushOnce();
+    expect(ada.base).toMatchObject({ story: page(A, B) });
+    expect(ada.base!.sent).toBeUndefined();
   });
 
   it('a push that took a paragraph out landed with no answer, and I put it back: it stays back', async () => {
@@ -127,10 +175,23 @@ for (const policy of ['pause-and-review', 'local-wins'] as const) describe(`both
     }
   });
 
-  it('no answer, and somebody went on in what I changed or took out: it asks, once, and nothing is written over', async () => {
+  it('no answer, and somebody saved another text since, whatever it is: it asks, once, and nothing is written over', async () => {
+    const [NEW, WELL, JA] = ['Quiet mice sing.', 'Deep wells.', '宿屋は丘の上に立つ'];
     for (const [was, mine, theirs, then] of [
       [page('Teh inn has 3 rooms.', B), page('The inn has 3 rooms.', B), page('The inn has 3 rooms. And a bar.', B), null],
       [page(A, B, C), page(A, B), page(A, B, 'Bram.'), page(A, B, C)],
+      // What I took out, put back: the very text I began from, and yet a save of theirs.
+      [page(A, B), A, page(A, B), null],
+      [page(A, B), A, page(A, B, 'Bram.'), null],
+      // What I put in, taken out, rewritten, or gone on in, in any script.
+      [page(A, B), page(A, B, NEW), page(A, B), null],
+      [page(A, B), page(A, B, NEW), page(A, B), page(A, B, `${NEW} More.`)],
+      [page(A, B), page(A, B, NEW), page(A, B, 'Loud rats howl.'), null],
+      [page(A, B), page(A, B, NEW, WELL), page(A, B, WELL), null],
+      [page(A, B), page(A, B, JA), page(A, B, '宿屋は丘の上に静かに立つ'), null],
+      [page(A, '- x'), page(A, '- x\n- ada'), page(A, '- x'), null],
+      // Mine whole, and more beside it.
+      [page(A, B), page(A, B, NEW), page(A, B, NEW, 'Bram.'), null],
     ]) {
       anew();
       const [ada, bram] = await both(was!, policy);
@@ -152,6 +213,37 @@ for (const policy of ['pause-and-review', 'local-wins'] as const) describe(`both
       await ada.engine.resolveConflict(ID, 'overwrite-mine');
       expect([online(), await ada.rows()]).toEqual([then ?? mine, []]);
     }
+  });
+
+  it('no answer, and theirs is what this copy says by now: there is nothing to ask', async () => {
+    const [ada, bram] = await both(page(A, B), policy);
+    await ada.write(page(A, B, 'Ada.'));
+    ada.lose = true;
+    await ada.engine.pushOnce();
+    await bram.engine.pullNow();
+    await bram.write(page(A, B));
+    await bram.engine.pushOnce();
+    await ada.write(page(A, B));
+    const r = await ada.engine.syncNow();
+    expect([r.conflicts, online(), ada.story, await ada.store.listLocallyChangedSince(null)]).toEqual([[], page(A, B), page(A, B), []]);
+  });
+
+  it('more pushes with no answer than are kept, and the first arrives late: it asks', async () => {
+    const [ada] = await both(page(A, B, C), policy);
+    const real = server.updateElement.bind(server);
+    let late: (() => Promise<unknown>) | null = null;
+    let n = 0;
+    server.updateElement = async (...args) => {
+      if (++n === 1) late = () => real(...args);
+      if (n <= 4) throw new TypeError('Failed to fetch');
+      if (n === 5) await late!();
+      return real(...args);
+    };
+    await ada.write(page(A, B));
+    await ada.engine.pushOnce();
+    for (const more of ['Two.', 'Three.', 'Four.', 'Last.']) { await ada.write(page(A, B, C, more)); if (more !== 'Last.') await ada.engine.pushOnce(); }
+    const r = await ada.engine.pushOnce();
+    expect([ada.story, online(), r.conflicts.length]).toEqual([page(A, B, C, 'Last.'), page(A, B), 1]);
   });
 
   for (const tries of [1, 2]) it(`a push that arrives late, ${tries === 1 ? 'after the next round read the page' : 'behind another that never arrived'}, is known again`, async () => {
@@ -362,7 +454,7 @@ describe('an edit made as the two are laid', () => {
 });
 
 /** Steps that write a page, each of which can be refused by a file another program holds. */
-const WRITES = ['layStory', 'noteSent', 'stampServerUpdatedAt', 'applyServerRecordIfUnchanged', 'updateSyncState'] as const;
+const WRITES = ['layStory', 'noteSent', 'forgetSent', 'stampServerUpdatedAt', 'applyServerRecordIfUnchanged', 'updateSyncState'] as const;
 
 async function thrown(seed: number, policy: Policy): Promise<{ rows: number; both: number }> {
   const d: Dice = dice(seed);
