@@ -8,6 +8,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// jsdom has no browser storage; this is an ordinary window.
+vi.mock('../../src/core/capabilities', async orig => ({ ...(await orig<typeof import('../../src/core/capabilities')>()), opfsStatus: async () => 'ok' }));
 vi.mock('../../src/ui/where-choice', () => ({ askWhere: async () => null })); // the user cancels
 
 import { requestPersistOnFirstBrowserWorld } from '../../src/setup/world-parent';

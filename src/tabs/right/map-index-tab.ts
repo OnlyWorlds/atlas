@@ -29,6 +29,7 @@ import { escapeText, installRowKeydownActivation, pressOncePerKey } from '../../
 import { renderGate, keepingFocus, keepingFocusOn } from '../../ui/render-gate';
 import { holdRows } from '../../ui/held-rows';
 import { focusArrival } from '../../ui/focus-arrival';
+import { isMemoryWorldId } from '../../core/memory-world';
 import { showRightPane } from '../../layout/narrow-layout';
 import { capitalise, nameOrUnnamed, ownName, quotedName, theUnnamed, typeName } from '../../core/type-words';
 
@@ -62,7 +63,7 @@ function saveCollapsed(): void {
   if (!collapsedByWorld) return;
   const dump: Record<string, string[]> = {};
   for (const [wid, ids] of collapsedByWorld.entries()) {
-    if (ids.size > 0) dump[wid] = [...ids];
+    if (ids.size > 0 && !isMemoryWorldId(wid)) dump[wid] = [...ids];
   }
   try {
     localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify(dump));

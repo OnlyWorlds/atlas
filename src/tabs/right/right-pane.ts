@@ -39,6 +39,7 @@ import { isSeatWorld, pinWhoOf, SEAT_SECRET_MISSING_LINE } from '../../core/seat
 import { rateWaitLine } from '../../sync/rate-wait';
 import { renderGate } from '../../ui/render-gate';
 import { copyLine, worldIsCopiedBy } from '../../core/world-copy';
+import { MEMORY_WORLD_LINE, isMemoryWorld } from '../../core/memory-world';
 import { drawnFrame } from './map-frame';
 import { missingLabel, nameOrUnnamed } from '../../core/type-words';
 import { backFromRightPane } from '../../layout/narrow-layout';
@@ -460,11 +461,12 @@ function renderSyncIndicator(state: ReturnType<typeof getState>, toasts: ToastMa
   if (entry?.copy_of) {
     pill.dataset.state = 'view';
     const worldHere = state.registry.worlds.some(w => w.id !== entry.id && !w.copy_of && worldIsCopiedBy(w, entry.copy_of!));
-    pill.title = copyLine(entry.name, entry.copy_of, worldHere);
+    const fromMemory = isMemoryWorld(entry);
+    pill.title = fromMemory ? MEMORY_WORLD_LINE : copyLine(entry.name, entry.copy_of, worldHere);
     writePill(pill, `
       <span class="atlas-sync-pill-dot"></span>
       <span class="material-symbols-outlined atlas-sync-pill-eye" aria-hidden="true">visibility</span>
-      <span>Copy, view only</span>
+      <span>${fromMemory ? 'View only' : 'Copy, view only'}</span>
     `, active.worldId);
     pill.removeAttribute('data-clickable');
     return;

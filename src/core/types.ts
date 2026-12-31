@@ -768,9 +768,11 @@ export interface WorldRegistryEntry {
    * Where the world lives (1.17): `'browser'` = in this browser's storage,
    * under `browser-worlds/`; absent = a folder (vault handle). Top level, not
    * inside `folder`, so the two-tab registry merge carries it as one field.
-   * Read through `isBrowserWorld` (`core/browser-worlds.ts`).
+   * Read through `isBrowserWorld` (`core/browser-worlds.ts`). `'memory'` = a
+   * public world read where the browser keeps nothing: held by this tab alone,
+   * never saved (`core/memory-world.ts`).
    */
-  where?: 'browser';
+  where?: 'browser' | 'memory';
   /**
    * When Atlas found a browser world's storage gone (the browser cleared it).
    * The entry is kept, with its `api` block, until the user removes it

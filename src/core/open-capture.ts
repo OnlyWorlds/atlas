@@ -21,6 +21,8 @@
  * down (`setup/public-door.ts`). Only a hint: without it, or with a wrong one,
  * the link opens the same, and the element shows when its own list arrives.
  */
+import { linkOfMemoryAddress, openMemoryWorldId } from './memory-world';
+import { worldHash } from './router';
 import { ALL_ELEMENT_TYPES, type ElementType } from './types';
 
 /** keel's world ids and element ids are UUIDs. */
@@ -42,11 +44,14 @@ export function captureOpenWorld(
   loc: Pick<Location, 'hash'> = window.location,
   hist: Pick<History, 'replaceState' | 'state'> = history,
 ): boolean {
-  // Read once: the address bar's own `hash` is `#/` as soon as the link is taken out of it.
-  const hash = loc.hash;
+  // Read once: the address bar's own `hash` is `#/` as soon as the link is taken out of it. The address of a
+  // world read from memory that this tab no longer holds (a reload, Back) is that world's link.
+  const hash = linkOfMemoryAddress(loc.hash) ?? loc.hash;
   const m = /^#\/?open(?:$|\/([^/?#]*)(?:\/(element|elements)\/([^/?#]*)|\/(writing)(?=$|[/?#])(?:\/([^/?#]*))?)?)/.exec(hash);
   if (!m) return false;
-  hist.replaceState(hist.state, '', '#/');
+  // Over a world read from memory its own address stays, so a reload with the ask up comes back to it.
+  const reading = openMemoryWorldId();
+  hist.replaceState(hist.state, '', reading ? worldHash(reading) : '#/');
   const id = (m[1] ?? '').toLowerCase();
   pending = UUID_RE.test(id) ? id : '';
   pendingElements = [];

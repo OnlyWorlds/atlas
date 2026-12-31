@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.167.0',
+    date: '2026-12-31',
+    theme: 'A public world in a private window',
+    entries: [
+      {
+        id: 'read-in-a-private-window',
+        title: 'A public world opens in a private window',
+        body: 'A private window in Firefox or Safari keeps nothing for Atlas, so the link to a public world asked whether to open it there and then could not. Now it opens to read, with its pages, its maps and its Web, and nothing of it stays behind when you close the tab. A reload asks again. To keep it, download it as one file in Settings, under This world. A browser whose storage for Atlas is full opens it the same way.',
+        tags: ['onboarding', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.166.0',
     date: '2026-12-31',
     theme: 'Two saves, one page',

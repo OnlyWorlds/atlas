@@ -61,6 +61,7 @@ import { isTourFlagActive } from '../tour/tour-flag';
 import { loadWorldStyles, resetWorldStyles } from '../core/world-styles-state';
 import { loadMutedTypes } from '../core/type-mutes';
 import { flushBeforeLeavingWorld } from '../core/leave-flush';
+import { MEMORY_WORLD_LINE, isMemoryWorld } from '../core/memory-world';
 import { BROWSER_WILL_ASK } from '../ui/directory-picker';
 
 /**
@@ -587,6 +588,8 @@ export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsA
       : inBrowser ? 'web' : 'folder';
   const stateChip = cleared
     ? (import.meta.env.VITE_ATLAS_SHELL ? `<span class="atlas-world-state-chip cleared" title="${appWords('rows.clearedChip')}">cleared</span>` : '<span class="atlas-world-state-chip cleared" title="Cleared by this browser">cleared</span>')
+    : isMemoryWorld(world)
+    ? `<span class="atlas-world-state-chip view-only" title="${escapeAttr(MEMORY_WORLD_LINE)}">view</span>`
     : copy
     ? `<span class="atlas-world-state-chip view-only" title="${escapeAttr(copyLine(world.name, copy, false))}">${escapeText(copyChip(copy, copyWithDay))}</span>`
     : viewOnly
@@ -637,9 +640,9 @@ export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsA
       <button type="button" class="atlas-row-main atlas-world-row-open" data-role="open-world"${active ? ' aria-current="true"' : ''}>${escapeText(world.name)}</button>
       ${opening ? '<span class="atlas-remote-loading">opening…</span>' : ''}${stateChip}
       <span class="atlas-inline-actions">${syncActions}${removeCleared}
-        <button type="button" class="atlas-icon-btn-sm fav-btn ${favCls}" data-role="fav-toggle" data-world-id="${escapeAttr(world.id)}" title="${world.favorite ? 'Unfavorite' : 'Favorite'}">
+        ${isMemoryWorld(world) ? '' : `<button type="button" class="atlas-icon-btn-sm fav-btn ${favCls}" data-role="fav-toggle" data-world-id="${escapeAttr(world.id)}" title="${world.favorite ? 'Unfavorite' : 'Favorite'}">
           <span class="material-symbols-outlined">${favIcon}</span>
-        </button>
+        </button>`}
       </span>
     </div>
   `;
@@ -1397,7 +1400,7 @@ async function doActivateWorld(
   patchSlice('active', { worldId, meta, opened: true });
   untellFolder(worldId);
   const nextRegistry = setActiveWorld(getState().registry, worldId);
-  saveRegistry(nextRegistry);
+  if (!isMemoryWorld(entry)) saveRegistry(nextRegistry);
   patchSlice('registry', nextRegistry);
 
   // Prime the elements cache for this world. Cold opens report progress —

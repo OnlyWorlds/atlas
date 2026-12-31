@@ -144,6 +144,12 @@ export function browserStorageDoorOpen(): boolean {
   return hasOpfsMode() && (known === null || known === 'ok');
 }
 
+/** A window with no way to keep a world, as far as is known: no folder picker, and browser storage refused (a private window). */
+export function windowKeepsNothing(): boolean {
+  const known = knownOpfsStatus();
+  return !hasFolderMode() && (known === 'refused' || known === 'absent');
+}
+
 /** Can this window use browser storage right now? `opfsStatus` says why not. */
 export async function opfsUsable(): Promise<boolean> {
   return (await opfsStatus()) === 'ok';

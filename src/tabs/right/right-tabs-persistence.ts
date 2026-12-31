@@ -17,6 +17,7 @@
  * here.
  */
 
+import { prefStore } from '../../core/memory-world';
 import { RIGHT_TABS_STORAGE_KEY } from '../../core/constants';
 import type { RightTabRef } from '../../core/types';
 
@@ -28,7 +29,7 @@ export interface PersistedRightTabs {
 /** Load the persisted snapshot. Defensive against corrupted localStorage. */
 export function loadPersistedRightTabs(): PersistedRightTabs | null {
   try {
-    const raw = localStorage.getItem(RIGHT_TABS_STORAGE_KEY);
+    const raw = prefStore().getItem(RIGHT_TABS_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PersistedRightTabs>;
     if (!parsed || !Array.isArray(parsed.tabs)) return null;
@@ -131,7 +132,7 @@ export function dropPersistedTabsForWorld(worldId: string): void {
  */
 export function remapPersistedTabs(worldId: string, map: ReadonlyMap<string, string>): void {
   try {
-    const raw = localStorage.getItem(RIGHT_TABS_STORAGE_KEY);
+    const raw = prefStore().getItem(RIGHT_TABS_STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw) as Partial<PersistedRightTabs> | null;
     if (!parsed || !Array.isArray(parsed.tabs)) return;
@@ -145,7 +146,7 @@ export function remapPersistedTabs(worldId: string, map: ReadonlyMap<string, str
       return { ...t, mapId: next };
     });
     if (!changed) return;
-    localStorage.setItem(RIGHT_TABS_STORAGE_KEY, JSON.stringify({ ...parsed, tabs }));
+    prefStore().setItem(RIGHT_TABS_STORAGE_KEY, JSON.stringify({ ...parsed, tabs }));
   } catch (err) {
     console.warn('[right-tabs-persistence] remap failed:', err);
   }
@@ -159,7 +160,7 @@ export function savePersistedRightTabs(tabs: readonly RightTabRef[], activeIndex
       tabs: [...tabs],
       activeIndex,
     };
-    localStorage.setItem(RIGHT_TABS_STORAGE_KEY, JSON.stringify(payload));
+    prefStore().setItem(RIGHT_TABS_STORAGE_KEY, JSON.stringify(payload));
   } catch (err) {
     console.warn('[right-tabs-persistence] save failed:', err);
   }

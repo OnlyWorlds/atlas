@@ -24,6 +24,7 @@ import { mapTabCache, type MapTabCacheEntry } from './map-tab-cache';
 import { layoutUnderlayFor, layoutUnderlayKey } from './layout-underlay';
 import { DEFAULT_COLOR as ZONE_DEFAULT_COLOR } from '../../visualization/leaflet-2d/ZoneOverlay';
 import { drawnFrame, measuredPictureSize, missingSize, rememberPictureSize, sessionPictureSize, usableMeasure, writtenFrame } from './map-frame';
+import { prefStore } from '../../core/memory-world';
 
 /**
  * A picture was measured for a map whose written size is not its frame. When the tab's canvas was built in
@@ -108,6 +109,8 @@ export async function applyMapBackground(
   let frameStale = false;
   const gen = (applyGen.get(entry) ?? 0) + 1;
   applyGen.set(entry, gen);
+  // Taken before the picture is waited for: its measure is kept where this Map's world keeps things.
+  const remembers = prefStore();
 
   // A prior apply's failure chip is stale the moment we re-apply.
   container.querySelectorAll('.atlas-map-imgfail-hint').forEach((h) => h.remove());
@@ -217,7 +220,7 @@ export async function applyMapBackground(
       const decoded = usableMeasure(await decodeImageDims(source.url).finally(hint.remove));
       dims = decoded ?? measuredPictureSize(map) ?? { w: defaultWidth, h: defaultHeight };
       if (decoded) {
-        rememberPictureSize(map, decoded);
+        rememberPictureSize(map, decoded, remembers);
         // The map as it stands now, not as it was at mount: a size written during the decode is a
         // written size, and a tab disposed meanwhile writes nothing (its successor decides).
         const live = mapTabCache.get(map.id) === entry
@@ -251,7 +254,7 @@ export async function applyMapBackground(
         if (!dims) {
           const decoded = usableMeasure(await decodeImageDims(url));
           dims = decoded ?? measuredPictureSize(map) ?? { w: defaultWidth, h: defaultHeight };
-          if (decoded) { rememberPictureSize(map, decoded); frameStale = frameMeasured(entry, map); }
+          if (decoded) { rememberPictureSize(map, decoded, remembers); frameStale = frameMeasured(entry, map); }
         }
         applyImage(url, dims);
       }
