@@ -11,18 +11,17 @@
  */
 
 import { Extension, getSchema, type AnyExtension, type JSONContent } from '@tiptap/core';
-import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
-import { Transform } from '@tiptap/pm/transform';
 import type { Schema } from '@tiptap/pm/model';
 import { AS_TYPED, PICTURE } from '../core/kept-as-typed';
+import { EditorKit } from './writing-workspace-as-typed';
 import { ElementChip } from './writing-workspace-element-chip';
 import { convertLinkMarksToChips } from './writing-workspace-load';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
-import { losesSomething, type StoryToken } from './story-loss';
+import { lookAt, losesSomething, type StoryToken } from './story-loss';
 
-/** A block that has been read, handed back to the manager, which makes the empty lines between blocks. */
-interface ReadBlock extends StoryToken { type: 'atlasRead'; raw: string; kept: boolean; nodes: JSONContent[] }
+/** A block that has been read, or stands as typed (no `nodes`), handed back to the manager, which makes the empty lines between blocks. */
+interface ReadBlock extends StoryToken { type: 'atlasRead'; raw: string; nodes: JSONContent[] | null }
 
 interface Lexer { lex(markdown: string): StoryToken[] }
 /** The manager's own steps. */
@@ -38,11 +37,11 @@ let made: { steps: Steps; schema: Schema } | null = null;
 /** Made once: each manager adds its tokenizers to the one `marked`, and a list of them slows every reading after. */
 function reader(): { steps: Steps; schema: Schema } {
   if (!made) {
-    const editor = [StarterKit, ElementChip] as unknown as AnyExtension[];
+    const editor = [EditorKit, ElementChip] as unknown as AnyExtension[];
     const manager = new MarkdownManager({
       extensions: [
         ...editor,
-        Extension.create({ name: 'atlasRead', parseMarkdown: token => (token as unknown as ReadBlock).nodes }),
+        Extension.create({ name: 'atlasRead', parseMarkdown: token => { const block = token as unknown as ReadBlock; return block.nodes ?? asTyped(block.raw); } }),
         Extension.create({
           name: 'atlasPicture',
           markdownTokenName: 'image',
@@ -80,19 +79,14 @@ const asTyped = (raw: string): JSONContent[] => {
 function readBlock(token: StoryToken, steps: Steps, schema: Schema): JSONContent[] | null {
   try {
     ticksAsText(token);
+    const found = lookAt(token);
+    if (found.formless) return null;
     const parsed = steps.parseToken(token, true);
     const nodes = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
     if (nodes.length === 0) return null;
-    let doc = schema.nodeFromJSON(convertLinkMarksToChips({ type: 'doc', content: nodes }));
-    try {
-      doc.check();
-    } catch {
-      // Put into an empty document, what is not whole is made so.
-      const empty = schema.topNodeType.createAndFill()!;
-      doc = new Transform(empty).replaceWith(0, empty.content.size, doc).doc;
-    }
-    const json = doc.toJSON() as JSONContent;
-    return losesSomething(token, serializeDocToMarkdown(json), text => steps.createLexer().lex(text)) ? null : json.content ?? null;
+    // Through the editor's schema: as its own document gives it back.
+    const json = schema.nodeFromJSON(convertLinkMarksToChips({ type: 'doc', content: nodes })).toJSON() as JSONContent;
+    return losesSomething(token, found, serializeDocToMarkdown(json), text => steps.createLexer().lex(text)) ? null : json.content ?? null;
   } catch {
     return null;
   }
@@ -111,13 +105,13 @@ export function readStory(markdown: string): JSONContent {
   steps.activeParseLexer = lexer;
   try {
     const read: Array<StoryToken | ReadBlock> = [];
+    let end = '';
     const keep = (raw: string): void => {
       const last = read[read.length - 1] as ReadBlock | undefined;
       // Blocks kept as typed with no blank line between them are one.
-      if (last?.kept && !endsApart(last.raw)) {
-        last.raw += raw;
-        last.nodes = asTyped(last.raw);
-      } else read.push({ type: 'atlasRead', raw, kept: true, nodes: asTyped(raw) });
+      if (last?.nodes === null && !endsApart(end)) last.raw += raw;
+      else read.push({ type: 'atlasRead', raw, nodes: null });
+      end = raw;
     };
     let at = 0;
     for (const token of lexer.lex(story)) {
@@ -129,7 +123,7 @@ export function readStory(markdown: string): JSONContent {
       at = from + raw.length;
       if (token.type === 'space') { read.push(token); continue; }
       const nodes = readBlock(token, steps, schema);
-      if (nodes) read.push({ type: 'atlasRead', raw, kept: false, nodes });
+      if (nodes) read.push({ type: 'atlasRead', raw, nodes });
       else if (raw.trim()) keep(raw);
     }
     if (story.slice(at).trim()) keep(story.slice(at));
@@ -138,7 +132,7 @@ export function readStory(markdown: string): JSONContent {
     if (content.length > 0 && content[content.length - 1].type !== 'paragraph') content.push({ type: 'paragraph' });
     return { type: 'doc', content };
   } catch {
-    // `marked` itself fails on a few (a quote whose list ends in a fence).
+    // `marked` itself fails on a few (a quote that ends in an empty lettered point).
     return whole;
   } finally {
     steps.activeParseLexer = before;

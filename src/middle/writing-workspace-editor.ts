@@ -11,11 +11,11 @@
  */
 
 import { Editor, Extension } from '@tiptap/core';
-import StarterKit from '@tiptap/starter-kit';
 import { renderMentionSuggestion, type MentionSuggestionItem } from './writing-workspace-mention';
+import { EditorKit } from './writing-workspace-as-typed';
 import { ElementChip } from './writing-workspace-element-chip';
 import { serializeDocToMarkdown } from './writing-workspace-markdown';
-import { countWords } from './writing-word-count';
+import { countWords, markdownToPlainText } from './writing-word-count';
 import { readStory } from './story-reader';
 import { storyOutranksSidecar } from './story-sidecar';
 import {
@@ -36,6 +36,7 @@ import {
 import type { Element } from '../core/types';
 import { isValidChipLabel, trimMatchSpan, type SpanFinder } from '../core/prose-autolink';
 import { lookupHeldId } from '../core/ow-links';
+import { isKeptBlock, isPicture } from '../core/kept-as-typed';
 import type { JSONContent } from '@tiptap/core';
 
 export interface WorkspaceEditorOptions {
@@ -152,6 +153,9 @@ export interface WorkspaceEditorHandle {
   openedFromStory: boolean;
 }
 
+/** A code block, and a block kept as typed, holds no chip: replacing inside it would split it. */
+const inCodeBlock = (editor: Editor, pos: number): boolean => !!editor.state.doc.resolve(pos).parent.type.spec.code;
+
 /**
  * Optional initial autolink seed. Workspace caller passes the world's elements
  * so the editor can decorate already-present matches on mount.
@@ -176,6 +180,7 @@ export function linkTermInEditor(
   const tr = editor.state.tr;
   let n = 0;
   for (const m of ordered) {
+    if (inCodeBlock(editor, m.from)) continue;
     const raw = editor.state.doc.textBetween(m.from, m.to, ' ', ' ');
     const span = trimMatchSpan(raw, 0, raw.length);
     if (!span) continue;
@@ -248,7 +253,7 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
   const editor = new Editor({
     element: target,
     extensions: [
-      StarterKit.configure({
+      EditorKit.configure({
         // Keep the standard Link extension for non-OW URLs (https://, etc.).
         // ow:// links get converted to chips post-parse so the link mark
         // only carries genuine outbound URLs.
@@ -308,7 +313,7 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
       const json = editor.getJSON();
       // Use our custom serializer so element chips become ow:// markdown links.
       const markdown = serializeDocToMarkdown(json);
-      const wordCount = computeWordCount(editor.getText());
+      const wordCount = computeWordCount(editor);
       onUpdate({ markdown, json, wordCount });
     },
     onCreate: ({ editor }) => {
@@ -387,6 +392,7 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
       const tr = editor.state.tr;
       let n = 0;
       for (const m of ordered) {
+        if (inCodeBlock(editor, m.from)) continue;
         const raw = editor.state.doc.textBetween(m.from, m.to, ' ', ' ');
         const span = trimMatchSpan(raw, 0, raw.length);
         if (!span) continue;
@@ -431,7 +437,7 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
         editor.commands.setContent('', { emitUpdate: false });
       }
     },
-    getWordCount: () => computeWordCount(editor.getText()),
+    getWordCount: () => computeWordCount(editor),
     syncChipLabels: (lookupSurface) => syncChipLabelsImpl(editor, lookupSurface),
     search,
     refreshAutolink: (elements) => refreshAutolinkIndex(editor.view, elements),
@@ -485,6 +491,8 @@ function syncChipLabelsImpl(
   // from "user edit" if needed (currently both trigger the same save path,
   // and that's fine — saving with the fresh label is the durable correction).
   tr.setMeta('atlas-chip-sync', true);
+  // Nobody typed it: undo right after opening leaves it.
+  tr.setMeta('addToHistory', false);
   editor.view.dispatch(tr);
   return updates.length;
 }
@@ -504,8 +512,14 @@ function isEmptyJsonDoc(json: JSONContent | null | undefined): boolean {
 /**
  * The editor's word count is the SHARED `countWords` — the compiled view
  * reports the same number over the same prose, and it can only do that if
- * neither side owns its own rule.
+ * neither side owns its own rule. What stands as typed is Markdown still, and
+ * is read as that view reads it.
  */
-function computeWordCount(text: string): number {
-  return countWords(text);
+function computeWordCount(editor: Editor): number {
+  return countWords(editor.getText({
+    textSerializers: {
+      codeBlock: ({ node }) => (isKeptBlock(node.type.name, node.attrs) ? markdownToPlainText(node.textContent) : node.textContent),
+      elementChip: ({ node }) => (isPicture(node.attrs) ? markdownToPlainText(node.attrs.label) : node.attrs.label ?? node.attrs.id ?? ''),
+    },
+  }));
 }

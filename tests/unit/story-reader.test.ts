@@ -9,7 +9,8 @@ import { mountWorkspaceEditor } from '../../src/middle/writing-workspace-editor'
 import { readStory } from '../../src/middle/story-reader';
 import { normalizeStoryMarkdown } from '../../src/middle/story-sidecar';
 import { serializeDocToMarkdown } from '../../src/middle/writing-workspace-markdown';
-import { AS_TYPED } from '../../src/core/kept-as-typed';
+import { losesSomething } from '../../src/middle/story-loss';
+import { AS_TYPED, keptSpans, pictureAlt } from '../../src/core/kept-as-typed';
 
 const ID = '0193a1c2-7d3e-7f00-8a11-00000000c0de';
 
@@ -52,6 +53,7 @@ const KINDS: Record<string, string | [typed: string, says: string]> = {
   'a picture in bold': '**![mill](https://x.test/p.png)** stands',
   'a table': '| who | *where* |\n|:----|--:|\n| Kira | the_mill  |\n| [x](https://x.test/y) | `a \\| b` |',
   'a table of signs': '| + | ⭐ |\n|---|---|\n| - | — |',
+  'a table of bare marks': '| + |\n|---|\n| - |',
   'a comment': '<!-- a note -->',
   'a comment of many lines': '<!-- a\n\nnote | of *many*\n-->',
   'a comment in a line': 'Rain <!-- check this --> fell.',
@@ -60,6 +62,10 @@ const KINDS: Record<string, string | [typed: string, says: string]> = {
   details: '<details>\n<summary>More</summary>\n\nHidden words.\n\n</details>',
   'HTML with a form': ['Rain<br>fell <b>hard</b> <a href="https://x.test/h">here</a>', 'Rain fell hard here https x test h'],
   'HTML with none': 'H<sub>2</sub>O <u>under</u> <span style="color:red">red</span> <kbd>Esc</kbd> <img src="https://x.test/i.png">',
+  'a tag of nobody\'s': '<note src="https://x.test/a_b"> stays',
+  'an address in the text': `See ow://character/kira_of_the_mill there.`,
+  'a list of headings': '- # headed\n- > quoted\n-\n- oats',
+  'an underline': '++under++',
   'pluses': 'C++ and D++ and ++under++',
   entities: ['Salt &amp; oats &lt;b&gt; &copy; 2 &#39;s', 'Salt oats b copy 2 39 s'],
   'an entity of an entity': 'Typed &amp;lt; here',
@@ -158,7 +164,7 @@ describe('a letter typed in a story takes nothing out of it', () => {
 describe('which blocks stand as typed', () => {
   const plain = ['paragraph', 'a hard break', 'heading', 'an underlined heading', 'bullets', 'numbers', 'numbers that all say one', 'ticks',
     'ticks far apart', 'numbered ticks', 'quote', 'rule', 'fenced code', 'indented code', 'link', 'bare addresses', 'a chip', 'a chip at a moment',
-    'picture', 'HTML with a form', 'entities', 'front matter', 'escapes'];
+    'picture', 'HTML with a form', 'entities', 'a list of headings', 'front matter', 'escapes'];
 
   it('none that the editor has a form for', () => {
     for (const name of plain) expect(kept(typedOf(KINDS[name])), name).toEqual([]);
@@ -166,7 +172,7 @@ describe('which blocks stand as typed', () => {
 
   it('every other, whole and byte for byte', () => {
     for (const name of ['years as a list', 'letters as a list', 'a list from nought', 'a link with a title', 'a link with a space in its address',
-      'a definition', 'a picture in a link', 'a picture in bold', 'a table', 'a table of signs', 'a comment', 'a comment of many lines', 'a comment in a line',
+      'a definition', 'a picture in a link', 'a picture in bold', 'a table', 'a table of signs', 'a table of bare marks', 'an underline', 'an address in the text', 'a comment', 'a comment of many lines', 'a comment in a line',
       'an empty comment', 'HTML with none', 'pluses', 'an entity of an entity', 'code in tildes that holds a fence']) {
       const typed = typedOf(KINDS[name]);
       expect(kept(typed), name).toEqual([typed]);
@@ -175,9 +181,39 @@ describe('which blocks stand as typed', () => {
     }
   });
 
+  it('the whole story, where the Markdown reader itself fails on it', () => {
+    expect(kept('One.\n\n> c. \nTwo.')).toEqual(['One.\n\n> c. \nTwo.']);
+  });
+
   it('two with no blank line between them are one; an empty line parts them', () => {
     const defs = '[a]: https://x.test/a\n[b]: https://x.test/b\n[a]: https://x.test/c';
     expect(kept(`See [a].\n\n${defs}\n\n<!-- c -->`)).toEqual([defs, '<!-- c -->']);
+  });
+
+  it('asking is one pass over the text, whatever stands in it', () => {
+    const many = 200_000;
+    const heavy = ['a'.repeat(5 * many), '<a href="'.repeat(many), '<a href="x">'.repeat(many), `<b${' '.repeat(5 * many)}`, 'a://_'.repeat(many), `a://${'_'.repeat(5 * many)}`,
+      '1. '.repeat(many), '> - '.repeat(many), '&amp;'.repeat(many), '['.repeat(5 * many), '[ ]'.repeat(many), '<b></b>'.repeat(many), 'two words '.repeat(many)];
+    const start = performance.now();
+    for (const raw of heavy) {
+      losesSomething({ type: 'paragraph', raw }, { formless: false, numbered: true, held: false }, `${raw} more`, () => []);
+      pictureAlt(`![${raw}`);
+      pictureAlt(`!${raw}`);
+    }
+    const blocks = Array.from({ length: 20_000 }, (_, i) => `| ${i} |`);
+    const doc = { content: blocks.map(text => ({ type: 'codeBlock', attrs: { language: AS_TYPED }, content: [{ type: 'text', text }] })) };
+    expect(keptSpans(blocks.join('\n\n'), doc).length).toBe(blocks.length);
+    expect(keptSpans('| x |'.repeat(many), doc)).toEqual([]);
+    // Squared, any one of them takes minutes.
+    expect(performance.now() - start).toBeLessThan(15_000);
+  });
+
+  it('a table of 5,000 rows, and 5,000 definitions, are read in a moment and stand whole', () => {
+    const table = `| who |\n|---|\n${Array.from({ length: 5000 }, (_, i) => `| Kira ${i} |`).join('\n')}`;
+    const defs = Array.from({ length: 5000 }, (_, i) => `[d${i}]: https://x.test/${i}`).join('\n');
+    const start = performance.now();
+    expect(kept(`One.\n\n${table}\n\nTwo.\n\n${defs}`)).toEqual([table, defs]);
+    expect(performance.now() - start).toBeLessThan(8_000);
   });
 
   it('white space at the end of its lines and round it stays its own', () => {

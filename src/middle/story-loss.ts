@@ -93,7 +93,14 @@ function numbersRunOn(list: StoryToken): boolean {
   return numbers.every((n, i) => n === String(first + i)) && first !== 0;
 }
 
-interface Found { formless: boolean; numbered: boolean; held: boolean }
+/** What a block holds: something the editor has no form for, a numbered list, a link or code. */
+export interface Found { formless: boolean; numbered: boolean; held: boolean }
+
+export function lookAt(token: StoryToken): Found {
+  const found: Found = { formless: false, numbered: false, held: false };
+  look(token, false, found);
+  return found;
+}
 
 function look(token: StoryToken, marked: boolean, found: Found): void {
   if (!HAS_FORM.has(token.type) || (marked && token.type === 'image') || (token.type === 'html' && token.raw?.includes('<!--'))) found.formless = true;
@@ -108,15 +115,12 @@ function look(token: StoryToken, marked: boolean, found: Found): void {
 }
 
 /**
- * True where `written`, the block as the editor would write it, lacks something of the block as typed (`token.raw`).
- * `read` reads what would be written once more: a link or a piece of code has to come out of it again.
+ * True where `written`, the block as the editor would write it, lacks something of the block as typed (`token.raw`),
+ * `found` being what it holds. `read` reads what would be written once more: a link or a piece of code has to come out of it again.
  */
-export function losesSomething(token: StoryToken, written: string, read: (markdown: string) => StoryToken[]): boolean {
+export function losesSomething(token: StoryToken, found: Found, written: string, read: (markdown: string) => StoryToken[]): boolean {
   const typed = (token.raw ?? '').trimEnd();
   if (typed === written) return false;
-  const found: Found = { formless: false, numbered: false, held: false };
-  look(token, false, found);
-  if (found.formless) return true;
   const said = withoutOwnTags(decoded(found.numbered ? typed.replace(LIST_START, ' ') : typed));
   const there = decoded(written);
   if (!allIn(wordsOf(said), wordsOf(there)) || !addressesIn(said, there)) return true;
