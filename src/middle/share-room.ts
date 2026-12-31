@@ -506,7 +506,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     nowFrom(at, met);
     const editor = editorOf(at);
     if (met.merged && met.merged.edits.length > 0 && editor) {
-      if (!editor.take(met.merged.edits)) showProse?.({ id: at.blockId, kind: 'prose', markdown: met.text }, editor.caret());
+      if (!editor.take(met.merged.edits, met.text)) showProse?.({ id: at.blockId, kind: 'prose', markdown: met.text }, editor.caret());
     }
     if (met.merged?.both) bothAt = at.blockId;
   }

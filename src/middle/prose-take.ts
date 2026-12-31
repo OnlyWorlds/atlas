@@ -6,7 +6,7 @@
  */
 import type { Editor, JSONContent } from '@tiptap/core';
 import { Fragment, type Node as ProseNode } from '@tiptap/pm/model';
-import type { Transaction } from '@tiptap/pm/state';
+import { TextSelection, type Transaction } from '@tiptap/pm/state';
 import type { MergeEdit } from '../core/page-merge';
 import { inOneOrder } from '../core/page-text';
 import { readUnits } from '../core/page-units';
@@ -17,10 +17,14 @@ import { serializeDocToMarkdown } from './writing-workspace-markdown';
 /** A block of the editor and the units it writes (`from` of them stand before it); a list's are its points, by where they begin. */
 interface Block { node: ProseNode; pos: number; from: number; count: number; points: number[] | null; gone: boolean }
 
-/** False, and nothing is changed, where the units are not to be told apart in the editor. */
-export function takeEdits(editor: Editor, edits: readonly MergeEdit[]): boolean {
+/** The letters and digits of a text, without what the editor writes its own way: the marks a line begins with, and signs written by a name. */
+const lettersIn = (markdown: string): string =>
+  markdown.replace(/^(?:[-*+>]|[ \t]|\d{1,9}\\?[.)])+/gm, '').replace(/&(?:lt|gt|quot|amp);/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** False, and nothing is changed, where the units are not to be told apart in the editor, or it would not say `text` then. */
+export function takeEdits(editor: Editor, edits: readonly MergeEdit[], text?: string): boolean {
   const { doc, schema } = editor.state;
-  const written = (node: ProseNode): string => serializeDocToMarkdown({ type: 'doc', content: [node.toJSON() as JSONContent] });
+  const written = (node: ProseNode): string => serializeDocToMarkdown(node.type === schema.topNodeType ? node.toJSON() as JSONContent : { type: 'doc', content: [node.toJSON() as JSONContent] });
   const read = (markdown: string): ProseNode[] =>
     (markdown ? readBlocks(markdown) : []).map(json => schema.nodeFromJSON(json));
 
@@ -84,6 +88,7 @@ export function takeEdits(editor: Editor, edits: readonly MergeEdit[]): boolean 
     console.warn('[prose-take] drawn anew instead', err);
     return false;
   }
+  if (text !== undefined && lettersIn(written(tr.doc)) !== lettersIn(text)) return false;
   if (!tr.docChanged) return true;
   editor.view.dispatch(bringsTheirs(editor.state, tr).setMeta('preventUpdate', true));
   return true;
@@ -166,15 +171,71 @@ function become(tr: Transaction, node: ProseNode, pos: number, next: readonly Pr
   if (!made?.eq(one)) tr.replaceWith(pos, pos + (made?.nodeSize ?? 0), one);
 }
 
-/** From the first letter that differs to the last. */
+/** What stands at each place in a text block, a chip and a line break as one letter. */
+const lettersOf = (node: ProseNode): string => node.textBetween(0, node.content.size, '', '\uFFFC');
+/** A letter, a digit, a mark on one, or half of a sign that takes two. */
+const LETTER = /[\p{L}\p{N}\p{M}_\u200D\uD800-\uDFFF]/u;
+const inWord = (text: string, at: number): boolean => at > 0 && at < text.length && LETTER.test(text[at - 1]) && LETTER.test(text[at]);
+
+/**
+ * From the first word that differs to the last, and in code and a block kept as typed line by line: of words that are
+ * there still no letter is put in anew, so undo finds its own whole, and never half of one of theirs.
+ */
 function becomeText(tr: Transaction, node: ProseNode, pos: number, one: ProseNode): void {
-  const start = node.content.findDiffStart(one.content);
+  const [was, is] = [lettersOf(node), lettersOf(one)];
+  /** What stands from `from` to `to` becomes what stands from `at` to `end` in the other. */
+  const change = (from: number, to: number, at: number, end: number): void => {
+    const { empty, head } = tr.selection;
+    const caret = head - pos - 1;
+    tr.replace(pos + 1 + from, pos + 1 + to, one.slice(at, end));
+    // In a word that is another now, the caret is as far in it as it was.
+    if (empty && caret > from && caret < to) tr.setSelection(TextSelection.create(tr.doc, pos + 1 + Math.min(caret, from + end - at)));
+  };
+  if (node.type.spec.code) {
+    const [mine, theirs] = [was, is].map(text => text.split('\n'));
+    const ids = new Map<string, number>();
+    const idOf = (line: string): number => { let id = ids.get(line); if (id === undefined) ids.set(line, id = ids.size); return id; };
+    const to = inOneOrder(mine.map(idOf), theirs.map(idOf));
+    const placesOf = (lines: string[]): number[] => { let at = 0; return [...lines.map(l => { const place = at; at += l.length + 1; return place; }), at]; };
+    const [atMine, atTheirs] = [placesOf(mine), placesOf(theirs)];
+    for (let i = mine.length, j = theirs.length; i >= 0;) {
+      let k = i - 1;
+      while (k >= 0 && to[k] < 0) k--;
+      const l = k >= 0 ? to[k] : -1;
+      // Between two lines both have; the break after each line goes with it, and after the last there is none.
+      const [n, m] = [i - k - 1, j - l - 1];
+      if (n === m) for (let x = n - 1; x >= 0; x--) {
+        const [p, q] = [k + 1 + x, l + 1 + x];
+        const [from, end, at, stop] = apart(mine[p], theirs[q]);
+        if (from < end || at < stop) change(atMine[p] + from, atMine[p] + end, atTheirs[q] + at, atTheirs[q] + stop);
+      } else if (i < mine.length) change(atMine[k + 1], atMine[i], atTheirs[l + 1], atTheirs[j]);
+      else if (k >= 0) change(atMine[k + 1] - 1, was.length, atTheirs[l + 1] - 1, is.length);
+      else change(0, was.length, 0, is.length);
+      [i, j] = [k, l];
+    }
+    return;
+  }
+  let start = node.content.findDiffStart(one.content);
   if (start === null) return;
+  while (inWord(was, start) || inWord(is, start)) start--;
   let { a, b } = node.content.findDiffEnd(one.content)!;
   // The same letters at both ends of what differs are counted once.
   const over = start - Math.min(a, b);
   if (over > 0) { a += over; b += over; }
-  tr.replace(pos + 1 + start, pos + 1 + a, one.slice(start, b));
+  while (inWord(was, a) || inWord(is, b)) { a++; b++; }
+  change(start, a, start, b);
+}
+
+/** The words two lines differ in: from and to in the one, and in the other. */
+function apart(a: string, b: string): [number, number, number, number] {
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  if (start === a.length && start === b.length) return [start, start, start, start];
+  while (inWord(a, start) || inWord(b, start)) start--;
+  let [end, stop] = [a.length, b.length];
+  while (end > start && stop > start && a[end - 1] === b[stop - 1]) { end--; stop--; }
+  while (inWord(a, end) || inWord(b, stop)) { end++; stop++; }
+  return [start, end, start, stop];
 }
 
 /** What a point holds, or a list: each block of it on its own, found again by its first line. */

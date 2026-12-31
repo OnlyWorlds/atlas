@@ -171,7 +171,11 @@ function numbersSaid(was: readonly TextUnit[], others: readonly (readonly TextUn
   return texts.map((units, k) => units.map((unit, i) => (lists[k][i] && own.has(top(lists[k][i]!)) ? { ...unit, own: true, says: unit.mark + unit.says.slice(2) } : unit)));
 }
 
-export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '', level = 0): Merged {
+/**
+ * `mark` stands for the open text in the page (`Merged.marked`). For what is under one point, `level` is how deep that
+ * is, and `wrote` whether they, and I, changed something outside of it.
+ */
+export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '', level = 0, wrote: readonly [boolean, boolean] = [false, false]): Merged {
   const ids = new Map<string, number>();
   const idOf = (says: string): number => { let id = ids.get(says); if (id === undefined) ids.set(says, id = ids.size); return id; };
   const ownText = withLf(base.own);
@@ -248,18 +252,21 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
     added.set(key, (added.get(key) ?? 0) + 1);
   }
 
-  /** One of theirs that is none of the page's, moved or changed. */
-  const isNew = new Uint8Array(there.length).fill(1);
-  for (const of of [they.to, they.moved]) for (const j of of) if (j >= 0) isNew[j] = 0;
-  let next = 0;
-  for (let i = 0; i < first; i++) if (they.to[i] >= 0) next = they.to[i] + 1;
+  /**
+   * How many of theirs and of mine are new or changed. One that somebody changed, and that is nowhere for the other who
+   * wrote something else, may stand in what they wrote: joined to the paragraph before it, or changed past knowing.
+   */
+  let [theyWrote, iWrote] = [wrote[0] ? 2 : 0, wrote[1] ? 2 : 0];
+  const asWas = new Uint8Array(there.length);
+  for (const of of [they.to, they.moved]) of.forEach((j, i) => { if (j >= 0 && same(page[i], there[j])) asWas[j] = 1; });
+  for (const as of asWas) if (!as) theyWrote++;
+  here.forEach((unit, j) => { if (ownOf[j] < 0 || !same(own[ownOf[j]], unit)) iWrote++; });
   for (let i = 0; i < n; i++) {
-    if (they.to[first + i] >= 0) { next = they.to[first + i] + 1; continue; }
+    if (they.to[first + i] >= 0) continue;
     // Removed or moved by them: it goes where I left it as it was, in its place.
     const j = me.to[i];
     if (j >= 0 && same(own[i], here[j])) drop[j] = 1;
-    // Where they wrote something instead, it may be this one, changed past knowing.
-    else if (j >= 0 && next < there.length && isNew[next]) both = true;
+    else if (j >= 0 && theyWrote > 0) both = true;
     const away = they.moved[first + i];
     if (away >= from && away < end) continue;
     // Removed, or moved out of the open text to a place that is theirs: mine goes, unless I changed it.
@@ -276,7 +283,7 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
     // A number that says something itself is as whoever changed it left it.
     const [first, now1, mine1] = [own[i], there[j], here[at]].map(u => (u.own ? u.mark : ''));
     if (first !== now1 && first !== mine1 && now1 !== mine1) return null;
-    const under = mergeOpen({ before: [], own: was.text, after: [] }, is.text, typedIn.text, '', level + 1);
+    const under = mergeOpen({ before: [], own: was.text, after: [] }, is.text, typedIn.text, '', level + 1, [theyWrote > 1, iWrote > 1]);
     both ||= under.both;
     const text = withContent(typed, here[at], under.text, typedIn.pad || is.pad);
     return first === now1 ? text : withMark(text, here[at], now1);
@@ -293,8 +300,7 @@ export function mergeOpen(base: OpenBase, theirs: string, mine: string, mark = '
       const mineAt = untouched(i);
       if (mineAt >= 0) { drop[mineAt] = 1; put(mineAt, j); continue; }
       const at = me.to[i];
-      // Where I wrote something in its place, that may be this one, changed past knowing.
-      if (at < 0) { put(after[i], j); if (after[i] < here.length && ownOf[after[i]] < 0) both = true; }
+      if (at < 0) { put(after[i], j); if (iWrote > 0) both = true; }
       else if (!same(here[at], there[j])) {
         const one = inOnePoint(i, j, at);
         if (one !== null) { anew.set(at, one); continue; }

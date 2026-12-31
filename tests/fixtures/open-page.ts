@@ -70,7 +70,7 @@ export class OpenPage {
     const met = meetPage(this.at, this.page(), this.says(), []);
     if (met.merged) {
       nowFrom(this.at, met);
-      if (met.merged.edits.length > 0 && !takeEdits(this.editor, met.merged.edits)) { this.redrawn++; this.mount(met.text); }
+      if (met.merged.edits.length > 0 && !takeEdits(this.editor, met.merged.edits, met.text)) { this.redrawn++; this.mount(met.text); }
     }
     this.learn(met.text);
     const blocks = withOpen(this.at, met.base, met.text, null);

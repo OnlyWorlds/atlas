@@ -56,8 +56,8 @@ export interface ShareEditorHandle {
   focus(at?: number): void;
   /** Where the caret is, null while the focus is elsewhere. */
   caret(): number | null;
-  /** What somebody else changed in this text, made in it with the caret and all that is typed where they are; false: draw it anew. */
-  take(edits: readonly MergeEdit[]): boolean;
+  /** What somebody else changed in this text, made in it with the caret and all that is typed where they are, so that it says `text`; false: draw it anew. */
+  take(edits: readonly MergeEdit[], text: string): boolean;
   /** What it would write of a text, were it opened with it. */
   writes(markdown: string): string | null;
   /** Something is held that another text would take: a word being composed, a menu, a picker or a dialog. */
@@ -275,11 +275,11 @@ export function mountShareEditor(opts: ShareEditorOptions): ShareEditorHandle {
       editor.view.focus();
     },
     caret: () => (editorHandle.editor.view.hasFocus() ? editorHandle.editor.state.selection.from : null),
-    take: (edits) => {
+    take: (edits, text) => {
       const { view } = editorHandle.editor;
       const line = (): number => view.coordsAtPos(view.state.selection.head).top;
       const was = line();
-      if (!takeEdits(editorHandle.editor, edits)) return false;
+      if (!takeEdits(editorHandle.editor, edits, text)) return false;
       // What came above it moves no line one is writing in.
       roomRoot.scrollTop += line() - was;
       return true;
