@@ -65,12 +65,17 @@ class Dice {
 
 const wordsOf = (text: string): string[] => text.match(/q\d+z/g) ?? [];
 const said = (text: string): Map<string, number> => { const times = new Map<string, number>(); for (const w of wordsOf(text)) times.set(w, (times.get(w) ?? 0) + 1); return times; };
+/** Words somebody took away; of one that stood twice, one of the two, and the other hand may take the other. */
+const fewer = (was: Map<string, number>, is: Map<string, number>): string[] => [...was].filter(([w, n]) => (is.get(w) ?? 0) < n).map(([w]) => w);
 /** Code or a comment that nothing closes, as a Markdown reader has it: all that comes after is read as part of it. */
-function leftOpen(text: string): string[] {
+const leftOpen = (text: string): string[] => codeIn(text).open;
+function codeIn(text: string): { open: string[]; count: number } {
   const out: string[] = [];
+  let count = 0;
   const walk = (tokens: readonly { type: string; raw: string; tokens?: never[]; items?: never[] }[]): void => {
     for (const t of tokens) {
       const fence = t.type === 'code' ? /^ {0,3}(`{3,}|~{3,})/.exec(t.raw)?.[1] : undefined;
+      if (fence) count++;
       if (fence && !new RegExp(`\\n {0,3}${fence[0]}{${fence.length},}\\s*$`).test(t.raw)) out.push(t.raw);
       if (t.type === 'html' && t.raw.trimStart().startsWith('<!--') && !t.raw.includes('-->')) out.push(t.raw);
       if (t.tokens) walk(t.tokens);
@@ -78,7 +83,7 @@ function leftOpen(text: string): string[] {
     }
   };
   walk(marked.lexer(text) as never);
-  return out;
+  return { open: out, count };
 }
 
 /** A letter somewhere, a new line, two joined, words deleted. Gives back what was deleted. */
@@ -92,8 +97,7 @@ function typeSomething(dice: Dice, p: OpenPage, mine: Set<string>, how = dice.ro
     p.editor.commands.setTextSelection(p.find(at));
     p.editor.commands.joinBackward();
   } else p.replace(at, '');
-  const is = said(p.says());
-  return [...was.keys()].filter(x => !is.has(x));
+  return fewer(was, said(p.says()));
 }
 /** What somebody else makes of a page, in any editor; and which words they took out of it. */
 function theyChange(dice: Dice, story: string, theirs: Set<string>): { story: string; gone: string[] } {
@@ -120,10 +124,10 @@ function theyChange(dice: Dice, story: string, theirs: Set<string>): { story: st
   const is = said(their);
   // One they wrote and took away again was never there.
   for (const w of [...theirs]) if (!is.has(w) && !story.includes(w)) theirs.delete(w);
-  return { story: their, gone: [...said(story).keys()].filter(w => !is.has(w)) };
+  return { story: their, gone: fewer(said(story), is) };
 }
-/** Each point whose number says something itself, by that and its first word. */
-const datesOf = (text: string): string[] => text.match(/^\d{3,}\. +q\d+z/gm) ?? [];
+/** Each point whose number says something itself, by that and each of its words. */
+const datesOf = (text: string): string[][] => (text.match(/^\d{3,}\. .*/gm) ?? []).map(line => wordsOf(line).map(w => `${line.split('.')[0]}. ${w}`));
 const missing = (words: Iterable<string>, text: string, gone: ReadonlySet<string>): string[] => { const is = said(text); return [...new Set(words)].filter(w => !gone.has(w) && !is.has(w)); };
 
 it('who types alone changes the one they typed in, and all the rest stays byte for byte', () => {
@@ -134,7 +138,7 @@ it('who types alone changes the one they typed in, and all the rest stays byte f
     const spots = wordsOf(p.editor.state.doc.textContent);
     if (spots.length === 0) continue;
     const spot = dice.pick(spots);
-    const year = dice.pick(datesOf(text))?.split('. ')[0];
+    const year = dice.pick(datesOf(text))?.[0].split('. ')[0];
     // Years that run on are a list to the editor, and their numbers nobody's to type over.
     if (year && p.find(`${year}.`) >= 0 && dice.roll(2)) {
       // The same number may stand in two lists: the first is typed over.
@@ -165,10 +169,10 @@ it('of two, no word is lost, nothing is left open, what stands twice is said, an
     const log: string[] = [text];
     const [mine, theirs, gone] = [new Set<string>(), new Set<string>(), new Set<string>()];
     const all = wordsOf(text);
-    /** Words of theirs that came into the open text; others stand beside it on the page. */
+    /** Words of theirs that stood in the open text when it last met the page; others stand beside it. */
     const came = new Set<string>();
     let both = false;
-    /** One of the two opened code or a comment by what they typed: a line with no indent in code under a point. */
+    /** What was typed opened code or a comment, or made it words: a line with no indent in code under a point. */
     let opened = false;
     let drawn = 0;
     /** Words of mine that were undone. */
@@ -176,21 +180,25 @@ it('of two, no word is lost, nothing is left open, what stands twice is said, an
     for (let step = 0; step < 10; step++) {
       const act = dice.roll(10);
       const before = p.says();
-      if (act < 4) { for (const w of typeSomething(dice, p, mine)) gone.add(w); opened ||= leftOpen(p.says()).length > 0; log.push(`-- I typed\n${p.says()}`); } else if (act < 6) {
+      if (act < 4) { for (const w of typeSomething(dice, p, mine)) gone.add(w); const is = codeIn(p.says()); opened ||= is.open.length > 0 || is.count < codeIn(before).count; log.push(`-- I typed\n${p.says()}`); } else if (act < 6) {
         const their = theyChange(dice, p.story, theirs);
         for (const w of their.gone) gone.add(w);
         opened ||= leftOpen(their.story).length > 0;
         log.push(`-- they wrote\n${their.story}`);
-        const dates = datesOf(their.story).filter(d => !datesOf(p.story).includes(d));
+        // Each point with a number they gave it: one of its words has it still, whatever I did to the others.
+        const dated = datesOf(p.story).flat();
+        const dates = datesOf(their.story).filter(point => point.length > 0 && !point.some(d => dated.includes(d)));
         p.theyWrite(their.story);
         const twice = p.save();
         both ||= twice;
+        came.clear();
         for (const w of wordsOf(p.says())) if (theirs.has(w)) came.add(w);
+        expect(missing([...all, ...theirs], p.story, gone), `run ${run}\n${log.join('\n')}\n-- met\n${p.story}`).toEqual([]);
         counts.met++;
         if (twice) counts.both++;
         if (p.redrawn > drawn) counts.redrawn++;
         drawn = p.redrawn;
-        expect(dates.filter(d => !datesOf(p.story).includes(d) && !gone.has(d.split(' ').pop()!)), `run ${run}\n${log.join('\n')}\n-- met\n${p.story}`).toEqual([]);
+        expect(dates.filter(point => !point.some(d => datesOf(p.story).flat().includes(d) || gone.has(d.split(' ').pop()!))), `run ${run}\n${log.join('\n')}\n-- met\n${p.story}`).toEqual([]);
         log.push(`-- met${twice ? ', both' : ''}\n${p.story}\n-- editor\n${p.says()}`);
       } else if (act < 9) {
         const what = dice.roll(3) === 0 ? 'redo' as const : 'undo' as const;
