@@ -144,7 +144,7 @@ it('under one point, with the caret in a point there: it stays, whatever comes a
   caretAfter('salt');
   handle!.editor.commands.insertContent(', coarse');
   theyWrite(own, '- Supplies, dry\n    - bread\n    - rope\n        - tarred\n    - salt\n    - oil\n- Crew\n- Beasts');
-  expect(handle!.getMarkdown()).toBe('- Supplies, dry\n    - bread\n    - rope\n          - tarred\n    - salt, coarse\n    - oil\n- Crew\n- Beasts');
+  expect(handle!.getMarkdown()).toBe('- Supplies, dry\n    - bread\n    - rope\n        - tarred\n    - salt, coarse\n    - oil\n- Crew\n- Beasts');
   expect(beforeCaret()).toBe('salt, coarse');
   // One they put before mine and one they changed, in one go.
   open('- a\n- bees');
