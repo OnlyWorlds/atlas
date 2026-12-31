@@ -5,7 +5,7 @@
  * same Map. So nothing has to be remembered about it, and no Map is ever taken back.
  */
 import { SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_STAMP_FIELDS } from './constants';
-import { linkIdOf } from './guide';
+import { linkIdOf, newestEditFirst } from './guide';
 import { isProposed } from './review-mark';
 import type { Element, WorldMap, WorldRegistryEntry } from './types';
 import { spatialMapOf } from './world-links';
@@ -32,8 +32,7 @@ export function mapQuestion(f: MapQuestionFacts): { maps: WorldMap[] } | null {
 export function firstMapStill(elements: readonly Element[]): { maps: WorldMap[] } | null {
   const maps = elements.filter((e): e is WorldMap => e.type === 'map');
   if (maps.some(m => m.image_url || m.image_media_id || isOnMap(m.id, elements))) return null;
-  const touched = (m: WorldMap): number => Date.parse(m.local_updated_at ?? '') || 0;
-  return { maps: maps.sort((a, b) => touched(b) - touched(a)) };
+  return { maps: maps.sort(newestEditFirst) };
 }
 
 /**

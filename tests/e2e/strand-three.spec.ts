@@ -280,11 +280,11 @@ test('whoever was just made stays in sight with the box that asks next, on a low
   expect(await inSight('The Founding')).toEqual({ head: true, focus: true });
 });
 
-/** Tab until `sel` holds the focus: how many stops a person passes is the page's to say, not this spec's. */
-async function tabTo(page: Page, sel: string): Promise<void> {
+/** Tab, or back, until `sel` holds the focus: how many stops a person passes is the page's to say, not this spec's. */
+async function tabTo(page: Page, sel: string, key: 'Tab' | 'Shift+Tab' = 'Tab'): Promise<void> {
   for (let i = 0; i < 40; i++) {
     if (await page.locator(sel).first().evaluate(e => e === document.activeElement).catch(() => false)) return;
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(key);
   }
   await expect(page.locator(sel).first()).toBeFocused();
 }
@@ -342,7 +342,7 @@ for (const tag of ['', ' @firefox']) {
     expect((await onDisk(page, founding)).characters).toEqual([mara]);
 
     // The box's own ticks: the press, a tick, the focus still on it, Escape back to the press.
-    await tabTo(page, '[data-strand-key="ties:character"]');
+    await tabTo(page, '[data-strand-key="ties:character"]', 'Shift+Tab');
     await page.keyboard.press('Enter');
     await tabTo(page, '[data-strand-key="tie:character:here"]');
     await page.keyboard.press('Space');
