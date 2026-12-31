@@ -109,6 +109,27 @@ it('a point that begins with a heading, a quote, code or a list, and one with no
   }
 });
 
+it('a link whose address stands elsewhere in the text is no change, wherever one types', () => {
+  const text = 'See [wolves] and [ravens][r].\n\n* a\n* b\n\nEnd.\n\n[wolves]: https://a.test/w\n[r]: https://a.test/r';
+  const p = open(text);
+  p.save();
+  expect(p.story).toBe(text);
+  p.typeAfter('End', 'Q').save();
+  expect(p.story).toBe(text.replace('End', 'EndQ'));
+});
+
+it('numbers they gave a plain list are shown in the open text, and what is under a point stays however wide its number is', () => {
+  const list = '1) wolves\n2) ravens\n   1) grey\n   2) black';
+  const p = open(list);
+  p.typeAfter('wolves', ' mine').theyWrite(list.replace('1) wolves', '974) wolves').replace('2) ravens', '1066) ravens').replace(/ {3}/g, '      ')).save();
+  const once = p.story;
+  expect(p.says()).toMatch(/^974\) wolves mine\n1066\) ravens/);
+  p.save();
+  expect(p.story).toBe(once);
+  const ones = Array.from({ length: 11 }, (_, i) => `1. p${i}z\n   - under`).join('\n');
+  expect(alone(ones, q => q.typeAfter('p3z', 'Q'))).toBe(ones.replace('p3z\n   -', 'p3zQ\n    -'));
+});
+
 it('a new point stands as far in as those of its list, so the next is not under it', () => {
   const list = 'Beasts\n\n   1. wolves\n   2. ravens';
   const more = 'Beasts\n\n   1. wolves\n   2. owls\n   3. ravens';

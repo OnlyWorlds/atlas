@@ -4,13 +4,13 @@
  * and `asItStood` puts all that nobody typed in back byte for byte, with what lay between (DESIGN_SHARING.md #74). Pure.
  *
  * What the editor made of several paragraphs stands for all of them, in their order, or for none. One is taken for
- * another only where both say the same, or where the editor, given the one, writes the other (`writes`); what is neither
- * is saved as the editor writes it.
+ * another where both say the same, or where the editor, given the one, writes the other (`writes`); what is neither goes
+ * by its place.
  */
 import { fateOf } from './page-merge';
 import { asOneList, listsIn, together, type Piece } from './page-pieces';
 import { inOneOrder, withLf } from './page-text';
-import { signOf, unitsOf, withMark, type TextUnit } from './page-units';
+import { asFarIn, signOf, unitsOf, withMark, type TextUnit } from './page-units';
 
 /** Those from `at` to `end` of what the editor wrote are those from `from` to `to` of the text. */
 interface Part { at: number; end: number; from: number; to: number }
@@ -33,6 +33,15 @@ export function wordingOf(stands: string, written: string, writes: (text: string
     const form = left < 0 ? null : writes(part);
     return form === null ? null : unitsOf(withLf(form)).map(u => u.says);
   };
+  /**
+   * Those left between two that are known: nobody typed yet, so what the editor wrote there is what stands there, read
+   * with the whole text round it (a link's definition may stand anywhere in that). One by one, where each begins alike.
+   */
+  const byPlace = (from: number, end: number, at: number, stop: number): Part[] => {
+    const begins = (u: TextUnit): string => u.says.slice(0, 200).replace(/[^\p{L}\p{N}]+/gu, '').slice(0, 12);
+    if (end - from !== stop - at || units.slice(from, end).some((u, k) => begins(u) !== begins(made[at + k]))) return [{ from, to: end, at, end: stop }];
+    return units.slice(from, end).map((_, k) => ({ from: from + k, to: from + k + 1, at: at + k, end: at + k + 1 }));
+  };
   const ids = new Map<string, number>();
   const idOf = (says: string): number => { let id = ids.get(says); if (id === undefined) ids.set(says, id = ids.size); return id; };
   const wrote = made.map(u => idOf(u.says));
@@ -53,7 +62,7 @@ export function wordingOf(stands: string, written: string, writes: (text: string
       let form = formOf(x, x + n);
       const fits = (): boolean => !!form && form.length > 0 && y + form.length <= stop && form.every((says, m) => says === made[y + m].says);
       while (!fits() && form?.length !== 0 && n < TOGETHER && x + n < end) form = formOf(x, x + ++n);
-      if (!fits()) { x++; continue; }
+      if (!fits()) { parts.push(...byPlace(x, end, y, stop)); break; }
       parts.push({ from: x, to: x + n, at: y, end: y + form!.length });
       x += n;
       y += form!.length;
@@ -130,6 +139,8 @@ function withMarks(pieces: Piece[], places: readonly Place[], units: readonly Te
       if (known[next] === place) near = known[next++];
       if (!near) return;
       const typed = now[place.now];
+      // As much further in than the editor has it as the one beside it stands in the text.
+      if (piece.of === now) piece.text = asFarIn(piece.text, Math.max(0, typed.margin + units[near.stood].margin - written[near.wrote].margin));
       const typedSign = signOf(typed) !== signOf(written[near.wrote]);
       const sign = signOf(typedSign ? typed : units[near.stood]);
       if (typed.list === '-') { if (typedSign) piece.unit = { ...piece.unit, own: true }; return; }

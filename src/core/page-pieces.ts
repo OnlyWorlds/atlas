@@ -77,14 +77,21 @@ const MOST = 999_999_999;
 export function asOneList(pieces: Piece[], here: readonly TextUnit[], gone: (j: number) => boolean, begins?: (p: Piece, before: number | null) => number): void {
   const known = new Map<readonly TextUnit[], (NumberedList | undefined)[]>();
   const listOf = (p: Piece): NumberedList | undefined => { let lists = known.get(p.of); if (!lists) known.set(p.of, lists = listsIn(p.of)); return lists[p.j]; };
-  /** Another list than the one before it, in the text both come from. */
-  const another = (a: Piece | undefined, b: Piece): boolean => b.unit.list === '1.' && !!a && listOf(a) !== listOf(b);
+  /** The list of mine a piece is in, or is put into the place of a point of. */
+  const mineOf = (p: Piece): NumberedList | undefined => (p.of === here ? listOf(p) : here[p.stead ?? -1]?.list === '1.' ? listOf({ ...p, of: here, j: p.stead! }) : undefined);
+  /** Another list than the one before it, in the text both come from or in mine. */
+  const another = (a: Piece | undefined, before: Piece | undefined, b: Piece): boolean =>
+    b.unit.list === '1.' && ((!!a && listOf(a) !== listOf(b)) || (!!before && !!mineOf(b) && mineOf(before) !== mineOf(b)));
   let before: number | null = null;
   for (let from = 0; from < pieces.length;) {
     const { list, own } = pieces[from].unit;
     let to = from + 1;
     const last = new Map([[pieces[from].of, pieces[from]]]);
-    for (; list && to < pieces.length && pieces[to].unit.list === list && !pieces[to].unit.own === !own && !another(last.get(pieces[to].of), pieces[to]); to++) last.set(pieces[to].of, pieces[to]);
+    let inMine = mineOf(pieces[from]) && pieces[from];
+    for (; list && to < pieces.length && pieces[to].unit.list === list && !pieces[to].unit.own === !own && !another(last.get(pieces[to].of), inMine, pieces[to]); to++) {
+      last.set(pieces[to].of, pieces[to]);
+      if (mineOf(pieces[to])) inMine = pieces[to];
+    }
     const run = pieces.slice(from, to);
     from = to;
     if (!list) continue;
@@ -98,7 +105,15 @@ export function asOneList(pieces: Piece[], here: readonly TextUnit[], gone: (j: 
       for (const hand of [mine, run]) for (const p of hand) if ((loose ??= looseAt(p)) !== null) break;
       for (const p of run) p.gap = loose ? '\n\n' : '\n';
     }
-    if (mine.length > 0) for (let k = 0, like = mine[0]; k < run.length; k++) if (run[k].of === here) like = run[k]; else run[k].text = asFarIn(run[k].text, like.text);
+    // As far in as the one it is put for, or, where it is new, as the one of mine before it, if it stood in line with its own.
+    if (begins) for (let k = 0, like = mine[0]?.unit; k < run.length; k++) {
+      const p = run[k];
+      if (p.of === here) { like = p.unit; continue; }
+      const stood = here[p.stead ?? -1];
+      const beside: TextUnit | undefined = p.of[p.j - 1]?.list === list ? p.of[p.j - 1] : p.of[p.j + 1];
+      if (stood?.list === list) p.text = asFarIn(p.text, stood.margin);
+      else if (like && !(beside?.list === list && beside.margin !== p.unit.margin)) p.text = asFarIn(p.text, like.margin);
+    }
     let mark = (mine[0] ?? run[0]).unit.mark;
     if (list === '-') {
       if (!whole && !own) for (const p of run) if (p.of === here) mark = p.unit.mark; else p.text = withMark(p.text, p.unit, mark);
@@ -119,4 +134,10 @@ export function asOneList(pieces: Piece[], here: readonly TextUnit[], gone: (j: 
 
 /** The text they make, in order. */
 export const together = (pieces: readonly Piece[], here: readonly TextUnit[]): string =>
-  pieces.map((p, k) => (k > 0 ? between(pieces[k - 1], p, here) : '') + p.text).join('');
+  pieces.map((p, k) => {
+    const a = pieces[k - 1] as Piece | undefined;
+    if (!a) return p.text;
+    // What stood a little way in, after a point it did not stand after, would be read as more of that point.
+    const under = a.unit.list !== '' && !p.unit.list && !(a.of === p.of && p.j === a.j + 1);
+    return between(a, p, here) + (under ? asFarIn(p.text, 0) : p.text);
+  }).join('');

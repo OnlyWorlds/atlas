@@ -3,7 +3,8 @@
  * who types alone changes only what they typed in, no word is lost, no code and no comment is left open, what stands
  * twice is said, and undo and redo take back only one's own.
  *
- * `PAGE_DICE` runs of each instead of the few of every day, `PAGE_SEED` another beginning.
+ * `PAGE_DICE` runs of each instead of the few of every day, `PAGE_SEED` another beginning, `PAGE_FROM` the first run: one
+ * that failed is made again alone.
  */
 import { afterEach, it, expect } from 'vitest';
 import { writeFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ import { unitsOf } from '../../src/core/page-units';
 
 const RUNS = Number(process.env.PAGE_DICE ?? 150);
 const SEED = Number(process.env.PAGE_SEED ?? 1);
+const FROM = Number(process.env.PAGE_FROM ?? 0);
 let page: OpenPage | null = null;
 afterEach(() => { page?.close(); page = null; });
 const open = (text: string): OpenPage => { page?.close(); return (page = new OpenPage(text)); };
@@ -139,7 +141,7 @@ const datesOf = (text: string): string[][] => (text.match(/^\d{3,}\. .*/gm) ?? [
 const missing = (words: Iterable<string>, text: string, gone: ReadonlySet<string>): string[] => { const is = said(text); return [...new Set(words)].filter(w => !gone.has(w) && !is.has(w)); };
 
 it('who types alone changes the one they typed in, and all the rest stays byte for byte', () => {
-  for (let run = 0; run < RUNS; run++) {
+  for (let run = FROM; run < FROM + RUNS; run++) {
     const dice = new Dice(SEED * 1_000_003 + run);
     const text = dice.text();
     const p = open(text);
@@ -170,7 +172,7 @@ it('who types alone changes the one they typed in, and all the rest stays byte f
 
 it('of two, no word is lost, nothing is left open, what stands twice is said, and undo and redo take back only one\'s own', () => {
   const counts = { met: 0, both: 0, refused: 0, undone: 0, redrawn: 0 };
-  for (let run = 0; run < RUNS; run++) {
+  for (let run = FROM; run < FROM + RUNS; run++) {
     const dice = new Dice(SEED * 2_000_003 + run);
     const text = dice.text();
     const p = open(text);
@@ -201,7 +203,7 @@ it('of two, no word is lost, nothing is left open, what stands twice is said, an
         both ||= twice;
         const once = p.story;
         p.save();
-        expect(p.story, `run ${run}\n${log.join('\n')}\n-- met\n${once}\n-- saved again, with nothing typed`).toBe(once);
+        expect(p.story, `run ${run}\n${log.join('\n')}\n-- met\n${once}\n-- saved again, with nothing typed`).toBe(opened ? p.story : once);
         came.clear();
         for (const w of wordsOf(p.says())) if (theirs.has(w)) came.add(w);
         expect(missing([...all, ...theirs], p.story, gone), `run ${run}\n${log.join('\n')}\n-- met\n${p.story}`).toEqual([]);

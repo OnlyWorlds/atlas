@@ -15,8 +15,9 @@ import { withLf, type Paragraph } from './page-text';
 export interface TextUnit extends Paragraph {
   /** The kind of list it is a point of, bullets or numbers; '' for a paragraph. */
   list: '' | '-' | '1.';
-  /** A point's mark as it is written, and its number. */
+  /** A point's mark as it is written, how far in it stands, and its number. */
   mark: string;
+  margin: number;
   number: number;
   /** It begins right under a paragraph's last line too; nothing goes on in it on the line after its last. */
   opens: boolean;
@@ -61,7 +62,9 @@ export function unitsOf(text: string): TextUnit[] {
   let [words, last] = [0, ''];
   const close = (): void => {
     if (!unit) return;
-    unit.says = lines.join('\n');
+    // As far out as what is under a point goes together: under "9." the editor writes it a letter less far in than under "10.".
+    const least = unit.list ? lines.reduce((far, line, i) => (i > 0 && line ? Math.min(far, indentOf(line)) : far), Infinity) : 0;
+    unit.says = (least > 0 && least < Infinity ? lines.map((line, i) => (i > 0 ? outBy(line, least) : line)) : lines).join('\n');
     out.push(unit);
     unit = null;
   };
@@ -69,8 +72,8 @@ export function unitsOf(text: string): TextUnit[] {
     close();
     const sign = mark?.[2] ?? '';
     const numbered = /^\d/.test(sign);
-    unit = { from, to: from + line.length, says: '', list: !sign ? '' : numbered ? '1.' : '-', mark: sign, number: numbered ? parseInt(sign, 10) : 0, opens, ends };
     margin = mark ? mark[1].length : 0;
+    unit = { from, to: from + line.length, says: '', list: !sign ? '' : numbered ? '1.' : '-', mark: sign, margin, number: numbered ? parseInt(sign, 10) : 0, opens, ends };
     under = mark ? margin + sign.length + 1 : 0;
     lines = [mark ? `${unit.list} ${line.slice(mark[0].length)}`.trimEnd() : line];
     empty = 0;
@@ -84,7 +87,7 @@ export function unitsOf(text: string): TextUnit[] {
   const goesOnInPoint = (): boolean => empty === 0 && indentOf(last) < 4 && !(/^ *(?:`{3}|~{3}|#)/.test(last) && indentOf(last) < Math.min(4, words)) && !isRule(last);
   const add = (at: number, line: string): void => {
     for (; empty > 0; empty--) lines.push('');
-    lines.push(unit!.list ? outBy(line, under) : line);
+    lines.push(line);
     if (unit!.list) last = outBy(line, words);
     unit!.to = at + line.length;
   };
@@ -195,9 +198,9 @@ export function withMark(text: string, unit: TextUnit, mark: string): string {
   return [line, ...rest.map(l => { const far = indentOf(l); return !l.trim() || far < at + 2 ? l : wider > 0 ? ' '.repeat(wider) + l : outBy(l, Math.min(-wider, Math.max(0, far - least))); })].join('\n');
 }
 
-/** A point's text as far in as `like` is, what is under it moved with it: one further out would take the next as its own. */
-export function asFarIn(text: string, like: string): string {
-  const [far, to] = [text, like].map(t => indentOf(t.slice(0, 4)));
+/** A point's text `to` in, what is under it moved with it: one further out would take the next as its own. */
+export function asFarIn(text: string, to: number): string {
+  const far = indentOf(text.slice(0, 4));
   return far === to ? text : text.split('\n').map(l => (!l.trim() ? l : to > far ? ' '.repeat(to - far) + l : outBy(l, far - to))).join('\n');
 }
 

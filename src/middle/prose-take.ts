@@ -8,6 +8,7 @@ import type { Editor, JSONContent } from '@tiptap/core';
 import { Fragment, type Node as ProseNode } from '@tiptap/pm/model';
 import { TextSelection, type Transaction } from '@tiptap/pm/state';
 import type { MergeEdit } from '../core/page-merge';
+import { listsIn } from '../core/page-pieces';
 import { inOneOrder } from '../core/page-text';
 import { readUnits } from '../core/page-units';
 import { bringsTheirs } from './prose-undo';
@@ -96,6 +97,14 @@ export function takeEdits(editor: Editor, edits: readonly MergeEdit[], text?: st
     // Read whole only where that isn't plain already: a bare address is a link to the editor, its words there twice.
     const said = lettersIn(written(tr.doc));
     if (said !== lettersIn(text) && said !== lettersIn(writtenBy(editor, text) ?? '')) return false;
+    // Numbers that don't run on have no form in a list of the editor's: it is opened anew, the list in it as typed.
+    const units = readUnits(text);
+    const lists = listsIn(units);
+    const years = units.filter((_, i) => lists[i]?.runs === false).map(u => `${u.number} ${lettersIn(u.says)}`);
+    if (years.length > 0) {
+      const there = new Set(readUnits(written(tr.doc)).map(u => `${u.number} ${lettersIn(u.says)}`));
+      if (years.some(point => !there.has(point))) return false;
+    }
   }
   if (!tr.docChanged) return true;
   editor.view.dispatch(bringsTheirs(editor.state, tr).setMeta('preventUpdate', true));
