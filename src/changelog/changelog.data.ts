@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.159.0',
+    date: '2026-12-31',
+    theme: 'The island you drew is a Location',
+    entries: [
+      {
+        id: 'what-is-the-island',
+        title: 'Draw an island round your inn, and Atlas asks what it is',
+        body: 'An area on a map can be somewhere one can go, or only where a law holds. Once a Location stands inside one you drew, Atlas asks which, once. Say it is somewhere one can go, and the island is a Location too, with the inn in it. Say it is only an area, and nothing changes.',
+        tags: ['maps', 'onboarding'],
+      },
+      {
+        id: 'only-on-the-map',
+        title: 'The Picture on Home draws only what belongs together',
+        body: 'An area or a path you drew used to stand on the Picture as a square joined to nothing. If no link leads to it, it is now counted in a line underneath. If it is the shore of a Location, that Location stands there for both.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.158.0',
     date: '2026-12-31',
     theme: 'After your first three, a map',

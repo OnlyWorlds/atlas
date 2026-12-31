@@ -1,7 +1,7 @@
 /**
  * "Where is it all?" (1.158.0): a world with its first three, asked for its map. The whole way, on a phone by a real
  * finger and at a desk by a mouse: the question, a shore drawn in one stroke, its name asked on the map, the bar after
- * it, the Location put on it by the next press, and who is there standing beside it. And what may come between: a
+ * it, the Location put on it by the next press, who is there standing beside it, and what the island is. And what may come between: a
  * turned phone, the keyboard, a second finger, a finger that rests, a file that is no picture.
  */
 import { test, expect, type Locator, type Page } from './engine';
@@ -104,6 +104,14 @@ async function island(page: Page, size = 0.3): Promise<At[]> {
     return [Math.round(cx + rx * k * Math.cos(t)), Math.round(cy + ry * k * Math.sin(t))];
   });
 }
+const squares = (page: Page) => page.locator('[data-role="home-grow-picture"] [data-grid-id] .atlas-home-grid-name');
+/** Home, seen, on its Picture tab. */
+async function toPicture(page: Page, hand: Hand): Promise<void> {
+  await expect(page.locator('.atlas-world-home')).toBeVisible();
+  await settled(page);
+  await hand.press(page.locator('[role="tab"]', { hasText: 'Picture' }));
+  await expect(page.locator('[data-role="home-grow-picture"]')).toBeVisible();
+}
 /** Until nothing slides any more: a press is measured where the drawer stops. */
 const settled = (page: Page) => page.waitForTimeout(350);
 
@@ -172,15 +180,74 @@ for (const size of SIZES) test.describe(size.name, () => {
     await expect(page.locator('.atlas-map-placement-hint-text')).toHaveText(size.touch ? 'Tap where The inn is' : 'Click the map to place The inn');
     const b = (await canvas(page).boundingBox())!;
     await hand.press([b.x + b.width / 2, b.y + b.height * 0.55]);
-    await expect(says(page)).toHaveText('The inn is on the map.');
+    await expect(says(page)).toHaveText('The inn is on the map. What is Skerrow?');
     await expect(page.locator('.ow-toast', { hasText: 'Pin placed' })).toHaveCount(0);
     expect((await held(page, 'pin')).map(p => [p.element_id, p.map_id])).toEqual([[inn, map.id]]);
     await expect(page.locator(`[data-standing="${mara}"]`)).toBeVisible();
 
-    // Back leads Home, which asks no more.
+    // The island is somewhere one can go, and the inn is in it.
+    expect(await held(page, 'location')).toHaveLength(1);
+    await hand.press(bar(page).locator('[data-act="somewhere"]'));
+    await expect(says(page)).toHaveText('The inn is in Skerrow now. Skerrow is a Location.');
+    const [zone] = await held(page, 'zone');
+    const [there, isle] = (await held(page, 'location')).sort((a, b) => Number(b.id === inn) - Number(a.id === inn));
+    expect([isle.name, isle.zone, there.parent_location]).toEqual(['Skerrow', zone.id, isle.id]);
+
+    // Back leads Home, which asks no more. On its Picture the island stands joined to the inn, and its shore is no second square.
     await page.goBack();
-    await expect(page.locator('[data-role="strand-whole"]')).toBeVisible();
     await expect(question(page)).toHaveCount(0);
+    await toPicture(page, hand);
+    await expect(squares(page)).toHaveText(['The salt winter', 'The inn', 'Mara', 'Skerrow']);
+    await expect(page.locator(`.atlas-home-grid-link[data-ends="${[inn, isle.id].join(' ')}"], .atlas-home-grid-link[data-ends="${[isle.id, inn].join(' ')}"]`)).toHaveCount(1);
+    await expect(page.locator('[data-role="grow-only-on-map"]')).toHaveCount(0);
+  });
+
+  test(`an area drawn round the inn: asked with two answers, Only an area is remembered, and the Picture counts it${size.tag}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const { w, inn } = await firstThree(page);
+    const hand = size.touch ? await finger(page) : mouse(page);
+    await page.evaluate(async ({ w, inn }) => {
+      const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+      const map = await store.createElement('map', { name: 'Grey Shoal', width: 2000, height: 2000 });
+      await store.createPin({ map_id: map.id, element_id: inn, element_type: 'location', x: 1000, y: 900 });
+      await store.createElement('object', { name: 'The bell' }); // one thing beside the strand, so Home has its two tabs
+      api.patchData(await store.listElements());
+      const { navigateWithMap } = await import('/src/tabs/right/map-open.ts' as string);
+      navigateWithMap(`#/w/${w}/map/${map.id}`);
+    }, { w, inn });
+    const drawRound = async (name: string) => {
+      await hand.press(page.locator('[data-action="draw-polygon"]'));
+      await expect(strip(page)).toBeVisible();
+      await settled(page);
+      if (!size.touch) await strip(page).locator('[data-action="trace"]').click();
+      await hand.drag(await island(page));
+      await expect(field(page)).toBeVisible();
+      await hand.press(field(page));
+      await field(page).pressSequentially(name);
+      await page.keyboard.press('Enter');
+    };
+    await expect(canvas(page)).toBeVisible();
+    await settled(page);
+    await drawRound('The law');
+    await expect(says(page)).toHaveText('The law is on the map. What is The law?');
+    const answers = bar(page).locator('.atlas-map-bar-acts > button');
+    await expect(answers).toHaveText(['Somewhere one can go. The inn is in it', 'Only an area on the map']);
+    // Kept by Enter, the focus goes to the first answer; the words are said once.
+    await expect(answers.first()).toBeFocused();
+    expect(await page.locator('[data-role="said-quietly"]').count()).toBeLessThanOrEqual(1);
+    const pane = (await canvas(page).boundingBox())!;
+    const [first, second] = [(await answers.nth(0).boundingBox())!, (await answers.nth(1).boundingBox())!];
+    for (const b of [first, second, (await bar(page).boundingBox())!]) { expect(b.x).toBeGreaterThanOrEqual(pane.x); expect(b.x + b.width).toBeLessThanOrEqual(pane.x + pane.width); }
+    if (size.touch) { expect(second.y).toBeGreaterThanOrEqual(first.y + first.height); expect(Math.min(first.height, second.height)).toBeGreaterThanOrEqual(44); }
+    await hand.press(answers.nth(1));
+    await expect(says(page)).toHaveText('The law is on the map.');
+    await expect(bar(page).locator('[data-act="draw"]')).toBeVisible();
+    expect(await held(page, 'location')).toHaveLength(1);
+
+    await go(page, `#/w/${w}`);
+    await toPicture(page, hand);
+    await expect(page.locator('[data-role="grow-only-on-map"]')).toHaveText('1 area is only on the map.');
+    await expect(squares(page).filter({ hasText: 'The law' })).toHaveCount(0);
   });
 
   test(`left before drawing, the question stands and the same map opens; Later puts it off${size.tag}`, async ({ page }) => {
