@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { aPage, dice, edited, wordsOf } from '../fixtures/page-dice';
-import { anew, everybody, online, page, type Policy, type Side } from '../fixtures/page-sides';
+import { anew, everybody, ID, online, page, type Policy, type Side } from '../fixtures/page-sides';
 
 afterEach(anew);
 const RUNS = Number(process.env.PAGE_DICE ?? 40);
@@ -13,7 +13,7 @@ const count = (text: string, part: string): number => text.split(part).length - 
 const paragraphs = (text: string): string[] => text.split('\n\n').filter(Boolean);
 const timesIn = (list: string[], one: string): number => list.filter(p => p === one).length;
 
-async function thrown(seed: number, policy: Policy): Promise<{ rows: number; said: number; lost: number }> {
+async function thrown(seed: number, policy: Policy): Promise<{ rows: number; asked: boolean; said: number; lost: number; kept: number }> {
   anew();
   const d = dice(seed * 31 + 5);
   const sides = await everybody(aPage('b', d, 5), policy, ['ada', 'bram', 'cid']);
@@ -23,7 +23,7 @@ async function thrown(seed: number, policy: Policy): Promise<{ rows: number; sai
   for (const p of paragraphs(sides[0].story)) written.set(p, timesIn(paragraphs(sides[0].story), p));
   const words = wordsOf(sides[0].story);
   const before = new Map<string, string>();
-  let [said, lost] = [0, 0];
+  let [said, lost, kept] = [0, 0, 0];
 
   const write = async (side: Side, story: string): Promise<void> => {
     const was = side.story;
@@ -52,21 +52,41 @@ async function thrown(seed: number, policy: Policy): Promise<{ rows: number; sai
     said += r.both_texts_ids?.length ?? 0;
   };
 
+  /** A name of one's own beside the text, under review, where it makes a row; and the answer to a row, which sends this copy over theirs. */
+  const keep = async (side: Side): Promise<void> => {
+    const theirs = online();
+    await side.engine.resolveConflict(ID, 'overwrite-mine').catch(() => undefined);
+    const now = online();
+    for (const w of wordsOf(theirs)) if (count(now, w) < count(theirs, w)) last.set(w, (last.get(w) ?? new Map<string, 'put' | 'out'>()).set(side.who, 'out'));
+  };
+
   for (let step = 0; step < 16; step++) {
     const i = d.int(3);
     const [side, other] = [sides[i], sides[(i + 1 + d.int(2)) % 3]];
+    if (policy === 'pause-and-review' && d.chance(0.06)) { await side.write(side.story, { name: `The inn, ${step}` }); continue; }
     if (d.chance(0.5)) { await change(side); continue; }
     const losing = side.lose = d.chance(0.25);
     if (d.chance(0.35)) side.between = async () => {
       if (d.chance(0.5)) await change(other);
       if (d.chance(0.6)) await round(other, 0); else await change(side);
     };
-    await round(side, d.int(3));
+    if (d.chance(0.7) && (await side.rows()).length > 0) { kept++; await keep(side); }
+    else await round(side, d.int(3));
     if (losing && !side.lose) lost++;
     side.between = null;
     side.lose = false;
   }
   for (const side of sides) await side.start();
+  // Every row is answered with this copy, its answer lost half the time, and written on over.
+  for (let pass = 0; pass < 6; pass++) for (const side of sides) {
+    await round(side, 2);
+    if ((await side.rows()).length === 0) continue;
+    kept++;
+    side.lose = d.chance(0.5);
+    await keep(side);
+    side.lose = false;
+    if (pass < 3) await change(side);
+  }
   let rounds = 0;
   for (; rounds < 8; rounds++) {
     for (const side of sides) side.updates = 0;
@@ -82,21 +102,23 @@ async function thrown(seed: number, policy: Policy): Promise<{ rows: number; sai
     const there = paragraphs(online());
     expect(there.filter(p => timesIn(there, p) > Math.max(1, written.get(p) ?? 1)), `seed ${seed}: more often than it was written`).toEqual([]);
   }
-  return { rows, said, lost };
+  return { rows, said, lost, kept, asked: kept > 0 };
 }
 
 describe('dice: three folders, one OnlyWorlds', () => {
   for (const policy of ['pause-and-review', 'local-wins'] as const) it(policy, async () => {
-    let [asked, said, lost] = [0, 0, 0];
+    let [asked, open, said, lost, kept] = [0, 0, 0, 0, 0];
     for (let seed = 1; seed <= RUNS; seed++) {
       const r = await thrown(seed, policy);
-      if (r.rows > 0) asked++;
+      if (r.asked) asked++;
+      if (r.rows > 0) open++;
       said += r.said;
       lost += r.lost;
+      kept += r.kept;
     }
-    if (process.env.PAGE_DICE) process.stderr.write(`three hands, ${policy}: ${RUNS} runs, ${lost} answers lost, ${asked} ended asking, ${said} pages said\n`);
+    if (process.env.PAGE_DICE) process.stderr.write(`three hands, ${policy}: ${RUNS} runs, ${lost} answers lost, ${kept} times Keep this copy, ${asked} asked, ${open} open at the end, ${said} pages said\n`);
     expect(said).toBeGreaterThan(0);
-    // One lost answer in four rounds is far more than there is: about three in ten of them end in a question.
-    expect(asked).toBeLessThan(RUNS / 3);
+    expect(kept).toBeGreaterThan(0);
+    expect(open).toBeLessThan(RUNS / 5);
   }, 290_000);
 });

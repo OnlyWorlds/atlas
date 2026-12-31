@@ -55,6 +55,7 @@ import { KIND_WAITS_MESSAGE, KindFaultError, kindFailure, kindFaultOf } from './
 import { begunFrom, heldStory, pageBaseOf, storyOf, sumOf } from '../core/page-base';
 import { mergeWhole } from '../core/page-merge';
 import { isPageNarrative } from '../core/sharing';
+import { notingSends } from './page-sends';
 import { changeSeqOf, isMoved, patchOver, preconditionCurrent, SENDS_PER_ROUND, type ServedElement } from './change-seq';
 import type {
   Conflict,
@@ -417,7 +418,7 @@ export class SyncEngine {
 
   constructor(opts: SyncEngineOptions) {
     this.folder = opts.folder;
-    this.client = opts.client;
+    this.client = notingSends(opts.client, opts.folder);
     this.readOnly = !!opts.readOnly;
     this.broughtBackAt = opts.broughtBackAt ?? null;
     this.where = opts.where ?? 'folder';
@@ -3689,13 +3690,9 @@ export class SyncEngine {
             }
             const body = this.outgoing(current);
             sentStamp = current.local_updated_at;
-            const noted = pageBaseOf(current)?.story !== undefined && await this.folder.noteSent(current.id, storyOf(current));
-            // An answer that says it wasn't taken, a refusal or a proposal: the note goes (one that can't be written stays, and asks).
-            const answered = async (): Promise<void> => { if (noted) await this.folder.forgetSent(current.id, storyOf(current)).catch(() => undefined); };
             const sent = await patchOver(this.client, current.type, current.id, body, remote)
-              .catch(async (err: unknown) => { if (sends > 1) untold(); if (wasNotTaken(err)) await answered(); throw err; });
+              .catch((err: unknown) => { if (sends > 1) untold(); throw err; });
             if ('moved' in sent) {
-              await answered();
               if (this.stopped) { untold(); break; }
               if (sends < SENDS_PER_ROUND) { remote = sent.moved; continue; }
               // It moved every time. Nothing was replaced, so nothing is said: the edit stays unsent and a
@@ -5667,14 +5664,6 @@ const NOT_ON_THE_WIRE = new Set<string>(['id', 'local_updated_at', 'server_updat
 const TRANSIENT_RETRY_DEFAULT_MS = 30_000;
 /** The clean copies one push round hides at most (conv. 173): a backlog spreads over rounds, never a burst. */
 const HIDE_SWEEP_CAP = 20;
-
-/** OnlyWorlds, or the host before it, answered that a write was not taken: a 4xx but for a timeout, or a proposal. A broken line and a 5xx say nothing. */
-function wasNotTaken(err: unknown): boolean {
-  if (isOwProposed(err)) return true;
-  if (!(err instanceof Error)) return false;
-  const status = (err as Error & { status?: unknown }).status ?? Number(/api error (\d{3})/i.exec(err.message)?.[1]);
-  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408;
-}
 
 /**
  * A server that is busy (503 `server_busy`), rate limiting (429, e.g. a PIN

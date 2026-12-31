@@ -3,6 +3,7 @@
  * two folders, one OnlyWorlds. By hand first, each promise once; then dice.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { mergeLocalIntoApi } from '../../src/sync/make-online';
 import { isBaselineUnknown } from '../../src/core/baseline-unknown';
 import { stampedBody } from '../../src/store/sync-stamp';
 import { changeSeqOf, withChangeSeq } from '../../src/sync/change-seq';
@@ -150,6 +151,20 @@ for (const policy of ['pause-and-review', 'local-wins'] as const) describe(`both
     await bram.write(page(A, B, 'Bram.'));
     await bram.engine.pushOnce();
     expect((await ada.engine.pushOnce()).conflicts).toHaveLength(1);
+  });
+
+  it('the line sends one push twice, and the second is refused over the first: it landed, whatever I typed since', async () => {
+    const [ada] = await both(page(A, B), policy);
+    const real = server.updateElement.bind(server);
+    server.updateElement = async (...args) => {
+      server.updateElement = real;
+      await real(...args);
+      await ada.write(page(`${A} Ada, on a hill.`, B));
+      return real(...args);
+    };
+    await ada.write(page(`${A} Ada.`, B));
+    const r = await ada.engine.pushOnce();
+    expect([online(), ada.story, r.conflicts, r.both_texts_ids]).toEqual([page(`${A} Ada, on a hill.`, B), page(`${A} Ada, on a hill.`, B), [], undefined]);
   });
 
   it('a push taken as a proposal is answered: its note goes', async () => {
@@ -375,6 +390,76 @@ describe('what is known of the text both began from', () => {
     expect(JSON.stringify(await buildWorldExport(ada.store))).not.toContain(PAGE_BASE);
     await ada.store.clearServerBaseline(ID);
     expect(ada.base).toBeUndefined();
+  });
+});
+
+describe('every way a page goes up writes the note first', () => {
+  /** What the page's file notes as sent, at the moment an update of it reaches OnlyWorlds. */
+  function watched(side: Side): Array<string[] | undefined> {
+    const seen: Array<string[] | undefined> = [];
+    const real = server.updateElement.bind(server);
+    server.updateElement = async (...args) => { seen.push(side.base?.sent); return real(...args); };
+    return seen;
+  }
+  /** A row for a page whose name differs too. */
+  async function asked(): Promise<Side> {
+    const [ada, bram] = await both(page(A, B));
+    await bram.write(page(A, B, 'Bram.'), { name: 'The old inn' });
+    await bram.engine.pushOnce();
+    await ada.write(page(`${A} Ada.`, B));
+    await ada.engine.pushOnce();
+    expect(await ada.rows()).toHaveLength(1);
+    return ada;
+  }
+
+  it('a push, and its resend after a 412', async () => {
+    const [ada, bram] = await both(page(A, B));
+    await ada.write(page(`${A} Ada.`, B));
+    ada.between = async () => { await bram.write(page(A, B, 'Bram.')); await bram.engine.pushOnce(); };
+    const seen: Array<string[] | undefined> = [];
+    const real = server.updateElement.bind(server);
+    server.updateElement = async (type, id, body, opts) => { if (String(body.story).includes('Ada')) seen.push(ada.base?.sent); return real(type, id, body, opts); };
+    await ada.engine.pushOnce();
+    expect(seen).toEqual([[page(`${A} Ada.`, B)], [page(`${A} Ada.`, B, 'Bram.')]]);
+  });
+
+  it('Keep this copy', async () => {
+    const ada = await asked();
+    const seen = watched(ada);
+    await ada.engine.resolveConflict(ID, 'overwrite-mine');
+    expect(seen).toEqual([[page(`${A} Ada.`, B)]]);
+  });
+
+  it('Make online, over a matching page', async () => {
+    const [ada] = await both(page(A, B));
+    await ada.write(page(A, B, 'Ada.'));
+    const seen = watched(ada);
+    await mergeLocalIntoApi(ada.store, server, 'b', { worldId: 'w1' });
+    expect(seen).toEqual([[page(A, B, 'Ada.')]]);
+  });
+
+  for (const anewWindow of [false, true]) it(`Keep this copy landed, its answer was lost, and I write on${anewWindow ? ' in a new window' : ''}: my paragraph stands once`, async () => {
+    const ada = await asked();
+    ada.lose = true;
+    await ada.engine.resolveConflict(ID, 'overwrite-mine').catch(() => undefined);
+    expect(online()).toBe(page(`${A} Ada.`, B));
+    if (anewWindow) await ada.start();
+    await ada.write(page(`${A} Ada, on a hill.`, B));
+    const r = await ada.engine.pushOnce();
+    expect([online(), r.conflicts, r.both_texts_ids, await ada.rows()]).toEqual([page(`${A} Ada, on a hill.`, B), [], undefined, []]);
+  });
+
+  it('a new page whose create had no answer meets its own id, and asks where somebody wrote in it', async () => {
+    const [ada, bram] = await both(page(A, B));
+    const { id } = await ada.store.createElement('narrative', { name: 'New', subtype: 'page', story: page(A, B) } as Partial<Element>);
+    const real = server.createElement.bind(server);
+    server.createElement = async (...args) => { server.createElement = real; await real(...args); throw new TypeError('Failed to fetch'); };
+    await ada.engine.pushOnce();
+    await ada.store.updateElement(id, { story: page(`${A} Ada.`, B) } as Partial<Element>);
+    await bram.engine.pullNow();
+    await bram.store.updateElement(id, { story: page(A, B, 'Bram.') } as Partial<Element>);
+    await bram.engine.pushOnce();
+    expect((await ada.engine.syncNow()).conflicts).toMatchObject([{ element_id: id, no_baseline: true }]);
   });
 });
 
