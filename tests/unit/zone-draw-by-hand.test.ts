@@ -124,12 +124,12 @@ describe('strokes', () => {
     const n = count();
     startDrawing(entry, 'line', toasts);
     expect([getActiveDraft()!.mode, count(), asking()]).toEqual(['line', n, true]);
-    expect(field().placeholder).toBe('New line');
+    expect(field().placeholder).toBe('a road, a river, a border');
     startDrawing(entry, 'line', toasts); // the lit button again
     expect(count()).toBe(n);
     key(document.body, 'Escape');
     press(act('shape-polygon'));
-    expect([getActiveDraft()!.mode, count()]).toEqual(['polygon', n]);
+    expect([getActiveDraft()!.mode, count(), field().placeholder]).toEqual(['polygon', n, 'an island, a wood, a kingdom']);
   });
 });
 
@@ -310,12 +310,29 @@ describe('Keep', () => {
     expect((await store.listMarkers()).map(m => m.order).sort((a, b) => a! - b!)).toEqual(Array.from({ length: n }, (_, i) => i));
     expect([getActiveDraft(), bar(), window.location.hash, getState().ui.selectedElementId]).toEqual([null, 'Skerrow is on the map.', '', null]);
   });
-  it('with nothing typed takes the name in the field', async () => {
-    await store.createZone({ name: 'New zone' }); await refresh();
-    stroke(island());
-    expect(field().placeholder).toBe('New zone (2)');
-    press(act('keep'));
-    await vi.waitFor(() => expect(bar()).toBe('New zone (2) is on the map.'));
+  it('the empty field suggests what one may have drawn, and is still asked as "What is this?"; kept so, the shape takes the numbered name', async () => {
+    const formName = async (): Promise<string> => {
+      press(act('more'));
+      await vi.waitFor(() => expect($('[data-modal="zone-create"]')).not.toBeNull());
+      const name = $<HTMLInputElement>('[data-role="zone-create-name"]')!.value;
+      press('[data-modal="zone-create"] [data-action="cancel"]');
+      await vi.waitFor(() => expect($('[data-modal="zone-create"]')).toBeNull());
+      return name;
+    };
+    for (const [mode, suggests, first, second] of [
+      ['polygon', 'an island, a wood, a kingdom', 'New zone', 'New zone (2)'],
+      ['line', 'a road, a river, a border', 'New line', 'New line (2)'],
+    ] as const) {
+      for (const name of [first, second]) {
+        startDrawing(entry, mode, toasts);
+        stroke(island());
+        expect([field().placeholder, field().value, field().labels![0].textContent, field().getAttribute('aria-label')]).toEqual([suggests, '', 'What is this?', null]);
+        expect(await formName()).toBe(name);
+        press(act('keep'));
+        await vi.waitFor(() => expect(bar()).toBe(`${name} is on the map.`));
+      }
+    }
+    expect((await store.listZones()).map(z => z.name).sort()).toEqual(['New line', 'New line (2)', 'New zone', 'New zone (2)']);
   });
   for (const at of [0, 1, 2, 9]) {
     it(`failing at its write ${at}: nothing of it stays, the shape and the name do, and Keep again makes one`, async () => {

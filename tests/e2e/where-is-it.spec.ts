@@ -149,7 +149,13 @@ for (const size of SIZES) test.describe(size.name, () => {
     await expect(field(page)).toBeVisible();
     // A keyboard at hand, the caret is in the name; under a finger nothing brings one up.
     if (size.touch) await expect(field(page)).not.toBeFocused(); else await expect(field(page)).toBeFocused();
-    await expect(field(page)).toHaveAttribute('placeholder', 'New zone');
+    await expect(page.getByRole('textbox', { name: 'What is this?', exact: true })).toHaveAttribute('placeholder', 'an island, a wood, a kingdom');
+    // All of it is read in the empty field.
+    expect(await field(page).evaluate((e: HTMLInputElement) => {
+      const s = getComputedStyle(e), x = document.createElement('canvas').getContext('2d')!;
+      x.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+      return x.measureText(e.placeholder).width <= e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    })).toBe(true);
     expect(await points(page)).toBeGreaterThan(8);
     await expect(page.locator('.atlas-zone-draft-marker')).toHaveCount(0);
     expect(await held(page, 'zone')).toEqual([]);

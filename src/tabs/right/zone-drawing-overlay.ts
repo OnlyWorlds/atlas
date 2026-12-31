@@ -58,16 +58,14 @@ export interface DrawingOverlayHandlers {
   onClose: () => void;
 }
 
-export interface AskFacts {
-  /** The name a Keep with nothing typed takes, shown in the empty field. */
-  placeholder: string;
-}
+/** What the empty field suggests one may have drawn. Kept with nothing typed, a shape takes its numbered name (`defaultName`). */
+const SUGGESTS: Record<DrawMode, string> = { polygon: 'an island, a wood, a kingdom', line: 'a road, a river, a border' };
 
 export interface DrawingOverlayRefs {
   root: HTMLDivElement;
   field: HTMLInputElement;
-  /** Draw the strip, or with `ask` the question. */
-  update(f: StripFacts, ask: AskFacts | null): void;
+  /** Draw the strip, or with `asking` the question. */
+  update(f: StripFacts, asking: boolean): void;
   /** A line under it, or none. */
   say(words: string): void;
   /** While a Keep writes: nothing on it can be pressed. */
@@ -143,13 +141,13 @@ export function buildDrawingOverlay(handlers: DrawingOverlayHandlers): DrawingOv
   };
   let hint: string | null = null;
 
-  function update(f: StripFacts, ask: AskFacts | null): void {
+  function update(f: StripFacts, asking: boolean): void {
     const s = stripOf(f);
     root.classList.toggle('is-finger', f.finger);
-    root.classList.toggle('is-asking', ask !== null);
-    faces.draw.hidden = ask !== null;
-    faces.ask.hidden = ask === null;
-    field.placeholder = ask?.placeholder ?? '';
+    root.classList.toggle('is-asking', asking);
+    faces.draw.hidden = asking;
+    faces.ask.hidden = !asking;
+    field.placeholder = SUGGESTS[f.mode];
     part('lead').textContent = s.lead;
     part('count').hidden = s.count === null;
     get('.atlas-zone-draft-count-num').textContent = s.count ?? '';

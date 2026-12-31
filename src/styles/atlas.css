@@ -7819,7 +7819,7 @@ button.atlas-sync-pill-refresh[aria-disabled="true"]:focus-visible,
 .atlas-zone-draft-shapes > :last-child { margin-left: -1px; border-radius: 0 12px 12px 0; }
 
 .atlas-zone-draft-ask { font-size: 13px; font-weight: 700; white-space: nowrap; }
-.atlas-zone-draft-overlay .atlas-input { flex: 1 1 160px; min-width: 0; width: 180px; min-height: 30px; box-sizing: border-box; border-color: rgba(var(--atlas-ink-rgb), 0.32); background: rgba(var(--atlas-ink-rgb), 0.08); color: var(--atlas-text); }
+.atlas-zone-draft-overlay .atlas-input { flex: 1 1 160px; min-width: 0; width: 180px; min-height: 30px; box-sizing: border-box; border-color: rgba(var(--atlas-ink-rgb), 0.32); background: rgba(var(--atlas-ink-rgb), 0.08); color: var(--atlas-text); text-overflow: ellipsis; }
 .atlas-zone-draft-overlay .atlas-input:focus { border-color: var(--atlas-cyan); }
 .atlas-zone-draft-ask-acts { display: inline-flex; gap: 6px; }
 
