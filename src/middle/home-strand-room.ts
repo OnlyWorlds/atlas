@@ -56,7 +56,7 @@ import { spatialMapOf, spatialOtherOf } from '../core/world-links';
 import type { StrandSlot } from '../core/strand';
 import { getState, patchSlice } from '../core/state';
 import { worldIsViewOnly } from '../core/view-only';
-import { lineKey, linesOf, noteStrandLine, strandLine, type LineFacts, type LineLink } from '../core/strand-lines';
+import { isPresses, lineKey, linesOf, noteStrandLine, strandLine, type LineFacts, type LineLink } from '../core/strand-lines';
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 import { getTierForNarrative, getWritingLabels, isWritingInitialized } from './writing-helpers';
 import { gridActsIn } from './home-grow';
@@ -251,10 +251,12 @@ export function buildStrandLine(slot: StrandSlot, el: Element, c: StrandContext,
   const p = document.createElement('p');
   p.className = 'atlas-home-strand-line';
   p.setAttribute('data-role', 'strand-line');
+  const presses = isPresses(pieces);
+  p.classList.toggle('is-presses', presses);
   const text = document.createElement('span');
   text.className = 'atlas-home-strand-line-text';
   for (const piece of pieces) {
-    if ('link' in piece) text.appendChild(lineLink(piece.link, piece.text, slot, el, c, redraw));
+    if ('link' in piece) text.appendChild(lineLink(piece.link, piece.text, presses, slot, el, c, redraw));
     else text.appendChild(document.createTextNode(piece.text));
   }
   const x = document.createElement('button');
@@ -320,9 +322,9 @@ let readied: AbortController | null = null;
  * A link inside a line: navigation (the element's page as its box's title opens it, the writing room
  * on the story, the timeline: an undated event's rail, a dated one's place), or a map act (`mapAct`);
  * never a write of its own but Write it (`writeHere`) and the first map's. Back asks the focus for the link; once the line went (the
- * page or the room opened), `settleStrandFocus` falls back to the box.
+ * page or the room opened), `settleStrandFocus` falls back to the box. `press`: drawn as a quiet button (`isPresses`).
  */
-function lineLink(kind: LineLink, label: string, slot: StrandSlot, el: Element, c: StrandContext, redraw: () => void): HTMLElement {
+function lineLink(kind: LineLink, label: string, press: boolean, slot: StrandSlot, el: Element, c: StrandContext, redraw: () => void): HTMLElement {
   const focusKey = `line:${slot}:${kind}`;
   const b = act(label, focusKey, () => {
     memory.askFocus = { worldId: c.worldId, key: focusKey };
@@ -331,7 +333,7 @@ function lineLink(kind: LineLink, label: string, slot: StrandSlot, el: Element, 
     else if (kind === 'write') void writeHere(el, c, focusKey, redraw);
     else if (kind === 'charts') navigate(datedOnTimeline(el) ? timelineHash(c.worldId, el.id) : timelineHash(c.worldId));
     else mapAct(kind, el, c, focusKey, redraw);
-  }, 'atlas-btn-link atlas-home-strand-line-link');
+  }, press ? 'atlas-btn-ghost' : 'atlas-btn-link atlas-home-strand-line-link');
   b.setAttribute('data-line-link', kind);
   // Every line link but Write it and the two that begin a map only takes the person somewhere: a screen reader hears a link.
   if (kind !== 'draw-map' && kind !== 'bring-picture' && kind !== 'write') b.setAttribute('role', 'link');

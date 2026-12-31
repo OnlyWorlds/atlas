@@ -130,7 +130,7 @@ for (const size of SIZES) test.describe(size.name, () => {
     const hand = size.touch ? await finger(page) : mouse(page);
     await expect(question(page).locator('.atlas-home-doors-title')).toHaveText('Where is it all?');
     // The same two ways stand over the Location's box, whatever the strand holds.
-    await expect(page.locator('[data-slot="location"] .atlas-home-strand-line-text')).toHaveText('Draw its map or bring a picture to put it on.');
+    await expect(page.locator('[data-slot="location"] [data-line-link]')).toHaveText(['Draw its map', 'Bring a picture']);
 
     await hand.press(question(page).locator('[data-act="draw"]'));
     await expect(strip(page)).toBeVisible();
@@ -375,6 +375,20 @@ test.describe('a finger', () => {
     }, { w, inn });
     await expect(question(page)).toHaveCount(0);
     const hand = await finger(page);
+    // Its two ways are presses a finger high, side by side; where they do not fit, one goes under the other.
+    const line = page.locator('[data-slot="location"] [data-role="strand-line"]');
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const rects = await line.locator('button').evaluateAll(all => all.map(b => { const r = b.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, height: r.height, slanted: getComputedStyle(b).fontStyle !== 'normal', edge: getComputedStyle(b).borderTopWidth }; }));
+      const [draw, bring, x] = rects;
+      const cell = (await page.locator('[data-slot="location"]').boundingBox())!;
+      for (const r of [draw, bring]) { expect(r.height).toBeGreaterThanOrEqual(44); expect([r.slanted, r.edge]).toEqual([false, '1px']); expect(r.right).toBeLessThanOrEqual(cell.x + cell.width); }
+      if (width === 390) expect(bring.y).toBe(draw.y);
+      expect(bring.x >= draw.right || bring.y >= draw.y + draw.height).toBe(true);
+      expect(x.x).toBeGreaterThanOrEqual(Math.max(draw.right, bring.right));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     await hand.press(page.locator('[data-line-link="draw-map"]'));
     await expect(strip(page)).toBeVisible();
     await settled(page);

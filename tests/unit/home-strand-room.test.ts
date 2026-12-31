@@ -130,7 +130,7 @@ describe('the line above each filled box (W3)', () => {
     expect(kids.indexOf(join as HTMLElement)).toBeLessThan(kids.indexOf(box('location')));
     expect(lineText('narrative')).toBe('In the writing room you can shape it into chapters and scenes.');
     expect(lineText('event')).toBe('Give it a date to place it on the timeline in Charts.');
-    expect(lineText('location')).toBe('Draw its map or bring a picture to put it on.');
+    expect(lineText('location')).toBe('Draw its mapBring a picture');
     expect(lineText('character')).toBe('Their page holds everything about them.');
     // The amendment's A1: where they are now has no line, and leaves no slot for one.
     expect(line('now')).toBeNull();
@@ -139,8 +139,12 @@ describe('the line above each filled box (W3)', () => {
     const links = (slot: string) => [...line(slot)!.querySelectorAll('[data-line-link]')].map(b => `${b.getAttribute('data-line-link')}=${b.textContent}`);
     expect(links('narrative')).toEqual(['writing=the writing room']);
     expect(links('event')).toEqual(['charts=Charts']);
-    expect(links('location')).toEqual(['draw-map=Draw its map', 'bring-picture=bring a picture']);
+    expect(links('location')).toEqual(['draw-map=Draw its map', 'bring-picture=Bring a picture']);
     expect(links('character')).toEqual(['page=Their page']);
+    // The two that begin a map stand alone, so they are presses with an edge; a link among words stays one of the words.
+    const cls = (slot: string) => [line(slot)!.classList.contains('is-presses'), ...[...line(slot)!.querySelectorAll('[data-line-link]')].map(b => ['atlas-btn-ghost', 'atlas-btn-link'].filter(k => b.classList.contains(k)).join())];
+    expect(cls('location')).toEqual([true, 'atlas-btn-ghost', 'atlas-btn-ghost']);
+    for (const slot of ['narrative', 'event', 'character']) expect(cls(slot), slot).toEqual([false, 'atlas-btn-link']);
     // Each ends with its ×.
     for (const slot of ['narrative', 'event', 'location', 'character']) {
       const x = line(slot)!.lastElementChild!;
@@ -165,7 +169,7 @@ describe('the line above each filled box (W3)', () => {
   it('the location in three states: no map, a map it is not on, pinned', () => {
     world(whole());
     draw();
-    expect(lineText('location')).toBe('Draw its map or bring a picture to put it on.');
+    expect(lineText('location')).toBe('Draw its mapBring a picture');
     world([...whole(), el('map', M, { name: 'The Coast', image_url: 'https://x.test/coast.png' })]);
     draw();
     expect(lineText('location')).toBe('Pin it on a map.');
@@ -177,7 +181,7 @@ describe('the line above each filled box (W3)', () => {
   it('only a proposed map in the world: the first one is still to be begun (C6), on the line and the box', () => {
     world([...whole(), el('map', M, { name: 'The Coast', x_review_proposed: { by: 'm', evidence: 'seat' } })]);
     draw();
-    expect(lineText('location')).toBe('Draw its map or bring a picture to put it on.');
+    expect(lineText('location')).toBe('Draw its mapBring a picture');
     expect(menuLabels('location')).toEqual(['Edit here', 'Draw its map', 'Bring a picture', 'Use another location']);
   });
 
