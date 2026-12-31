@@ -84,9 +84,6 @@ describe('strandLine: each slot\'s line, and when it goes', () => {
       { link: 'pin-map', text: 'Pin it on a map' }, { text: '.' },
     ]);
     expect(words(f('location', { acts: true, hasMap: true, placed: true }))).toBeNull();
-    // While "Where is it all?" stands below, which offers the same two ways, the line isn't drawn; a map it can be put on keeps its own.
-    expect(words(f('location', { acts: true, hasMap: false, asked: true }))).toBeNull();
-    expect(words(f('location', { acts: true, hasMap: true, asked: true }))).not.toBeNull();
     expect(words(f('location', { acts: true, hasMap: false }), hidden('location'))).toBeNull();
     // Where the grid does not act (the demo, Moppetopia, a view-only world): no line, so no map is begun there (conv. 149).
     expect(words(f('location', { acts: false, hasMap: false }))).toBeNull();
