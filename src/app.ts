@@ -26,6 +26,7 @@ import { noteRoomVisit } from './core/guide-path';
 import { noteStrandOpened } from './core/strand-lines';
 import { mountRightPane } from './tabs/right/right-pane';
 import { installContextTabLifecycle } from './tabs/right/context-tab-lifecycle';
+import { installOnlyMapFirst } from './tabs/right/only-map-first';
 import { openMapTab } from './tabs/right/map-index-tab';
 import { loadPersistedRightTabs } from './tabs/right/right-tabs-persistence';
 import { toastManager, ToastManager } from './ui/toast-manager';
@@ -292,6 +293,8 @@ export function startApp(container: HTMLElement): AppHandle {
   // Context tab lifecycle — ensures exactly one permanent context tab at
   // index 0 of the right pane. No auto-open; route-driven content.
   const unsubContextTab = installContextTabLifecycle();
+  // A world with a single Map begins on it, not on a list of one.
+  const unsubOnlyMap = installOnlyMapFirst();
 
   // The live folder: what another tool wrote shows when you come back.
   const uninstallLiveFolder = installLiveFolder();
@@ -567,6 +570,7 @@ export function startApp(container: HTMLElement): AppHandle {
       unsubRoomNav();
       unsubRight();
       unsubContextTab();
+      unsubOnlyMap();
       uninstallLiveFolder();
       uninstallWorldPrefs();
       uninstallForgetPresence();

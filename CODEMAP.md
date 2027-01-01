@@ -196,6 +196,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 ## src/tabs/right, src/visualization
 
 - `src/tabs/right/right-pane.ts`: tab bar + sync pill + popover retarget on tab switch.
+- `src/tabs/right/only-map-first.ts`: a world with a single Map begins on it, once in this browser (1.172.0, DESIGN_MAPS §5).
 - `src/tabs/right/map-index-tab.ts`: the map tree + per-map camera cleanup on delete.
 - `src/tabs/right/map-tab.ts`: a Leaflet manager per mapId, camera restore, hotkeys, zone overlay. Concern-split into `src/tabs/right/map-tab-pins.ts`, `src/tabs/right/map-tab-backgrounds.ts`, `src/tabs/right/map-tab-zones.ts`, `src/tabs/right/map-tab-pin-drag.ts`, `src/tabs/right/map-tab-tooltip.ts`, `src/tabs/right/map-tab-cache.ts`, `src/tabs/right/map-tab-toolbar.ts`, `src/tabs/right/map-layer-switches.ts` (the offer, the eyes, what is hidden), `src/tabs/right/map-put-location.ts` (Locations laid out one after another), `src/tabs/right/map-left-to-put.ts` (which are not on the map yet, and the one alone left), `src/tabs/right/map-tab-interactions.ts`, `src/tabs/right/map-tab-stale.ts`.
 - `src/tabs/right/standing-pins.ts`: who stands at a Location's Pin, unasked: drawn, and room found for them after the names; the rule is `src/core/standing.ts`, pure (who, in which order, who was just put there); `src/tabs/right/ghost-pins.ts`: everybody else there, on a right-click; `src/tabs/right/map-open.ts`: a page opened from the map; DESIGN_MAPS §3.8, §3.8a.
