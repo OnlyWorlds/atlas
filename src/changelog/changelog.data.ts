@@ -81,7 +81,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'page-of-an-area',
         title: 'The page of an area you drew begins with its name and a box for what it is',
-        body: 'It used to begin with "Supertype: polygon", a word Atlas writes for other tools, and a line of empty fields. Those wait under Show all fields now. A color you gave an area can be taken off there too.',
+        body: 'It used to begin with "Supertype: polygon", a word Atlas writes for other tools, and a line of empty fields. Those wait under Show all fields now, unless you have chosen in Settings what empty fields do. A color you gave an area can be taken off there too.',
         tags: ['maps', 'elements'],
       },
       {
@@ -99,7 +99,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'put-this-first',
         title: 'An Event or a story put first in your world brings its own along',
-        body: "On the page of an Event or a story the button is called Put this first now, and says under it where that shows. It was called Make this the world's strand. Where the page names one Character or one Location, that one comes along, and you are not asked to create another. Where it names more, Home shows them by name to pick from, with Somebody new under them.",
+        body: "On the page of an Event or a story the button is called Put this first now, and says under it where that shows. It was called Make this the world's strand. Where the page names one Character or one Location and nobody stands there yet, that one comes along, and you are not asked to create another. Where it names more, Home shows them by name to pick from, with Somebody new under them.",
         tags: ['home', 'onboarding'],
       },
       {

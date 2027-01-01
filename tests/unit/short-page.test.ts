@@ -155,10 +155,16 @@ describe('the lines', () => {
     }
   });
   it('at most six, and none in a world of more than twelve; pins and what is proposed are not counted', () => {
-    const many = (n: number) => Array.from({ length: n }, (_, i) => el('location', `L${i}`, at(i % 9)));
+    const many = (n: number) => Array.from({ length: n }, (_, i) => el('event', `L${i}`, at(i % 9)));
     expect(words(joren, [joren, ...many(11)])).toHaveLength(6);
     expect(words(joren, [joren, ...many(12)])).toEqual([]);
     expect(words(joren, [joren, ...many(11), el('pin', 'p1'), el('zone', 'z1')])).toHaveLength(6);
+  });
+  it('of several Locations none is left out, since they are one choice, and the choice counts as one line', () => {
+    const some = (type: string, n: number) => Array.from({ length: n }, (_, i) => el(type, `${type} ${i}`, at(i % 9)));
+    const got = words(joren, [joren, ...some('location', 4), ...some('event', 7)]);
+    expect(got.filter(w => w.startsWith('is in location'))).toHaveLength(4);
+    expect(got.filter(w => w.startsWith('was involved'))).toHaveLength(5);
   });
   it('a bell at the end of a wall: an Object, a Creature and a Phenomenon say how they belong, and are said on the others\' pages', () => {
     const bell = el('object', 'The bell', at(6));

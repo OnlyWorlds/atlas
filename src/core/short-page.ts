@@ -209,7 +209,7 @@ export function belongLines(el: Element, all: readonly Element[], entry: WorldRe
     return !!on && mayChange(entry, on);
   };
   const others = counted.filter(e => e.id !== el.id).sort(newestEditFirst).map(other => ({ other, holds: belongKind(other, played) }));
-  return [...others.filter(o => !isThing(o.holds)), ...others.filter(o => isThing(o.holds))].flatMap(({ other, holds }) => {
+  const lines = [...others.filter(o => !isThing(o.holds)), ...others.filter(o => isThing(o.holds))].flatMap(({ other, holds }) => {
     if (!holds) return [];
     const ties = isThing(page) || isThing(holds)
       ? THINGS.filter(r => (r.thing === page && r.other === holds) || (r.thing === holds && r.other === page)).map(r => r.tie)
@@ -218,7 +218,11 @@ export function belongLines(el: Element, all: readonly Element[], entry: WorldRe
       .map((tie): BelongLine => ({ page, holds, tie, otherId: other.id }))
       .filter(l => writable(l) && !saidAlready(l, el.id, byId))
       .slice(0, MOST_FOR_ONE);
-  }).slice(0, MOST_LINES);
+  });
+  // A choice with some of its Locations left out would be a wrong question: all of them stand in it, and it counts as one line.
+  const where = whereLines(lines);
+  let left = where.length > 0 ? MOST_LINES - 1 : MOST_LINES;
+  return lines.filter(l => where.includes(l) || left-- > 0);
 }
 
 /** The names a line's words and its promise need: by the slots of a strand, and the other's own. */

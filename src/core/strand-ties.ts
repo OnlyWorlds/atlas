@@ -349,6 +349,12 @@ export function markOfThree(stored: unknown, change: ThreeChange): Record<string
   };
 }
 
+/** The mark with its story or Event taken away, the Character and the Location left where they stand; undefined: nobody is left, and the mark goes. */
+export function markWithoutOpener(stored: unknown): Record<string, unknown> | undefined {
+  const was = threeMarkOf(stored);
+  return was && (was.character || was.location) ? { character: was.character, location: was.location, ...extraMembers(stored) } : undefined;
+}
+
 /** What a five keeps when a person makes another opener the strand: its Character, and the Event's Location, else where they are now. */
 export function keptFromFive(s: OwStrand): { character: ThreeFilled | null; location: ThreeFilled | null } {
   return { character: s.character, location: s.location ?? s.now };

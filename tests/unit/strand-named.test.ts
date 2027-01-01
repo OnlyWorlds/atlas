@@ -113,7 +113,10 @@ describe('the press', () => {
     page(E);
     expect(host.textContent).toBe('This stands first in your world·Open it·Take it from there');
     press('strand-clear');
-    expect(q('[data-role="strand-clear-promise"]')!.textContent).toBe('The night will no longer stand first in your world, and nothing takes its place. The elements and their links stay.');
+    expect(q('[data-role="strand-clear-promise"]')!.textContent).toBe('The night will no longer stand first in your world. Gerda and Wet Wood stay there. The elements and their links stay as they are.');
+    press('strand-clear-confirm');
+    await settle();
+    expect(await mark()).toEqual({ character: GERDA, location: WOOD }); // whoever was there beside it was put there too
   });
   it('in a world on OnlyWorlds it names the world\'s page too; another there already is named', async () => {
     await people();

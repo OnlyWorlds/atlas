@@ -553,6 +553,25 @@ describe('the ticks', () => {
     expect(q<HTMLInputElement>('[data-strand-key="belong:elsewhere"]')!.checked).toBe(true);
   });
 
+  it('somewhere else, pressed while a Location is still being written, is where it ends; and a Location after that holds', async () => {
+    await put('location', P, 'Greyfall');
+    await open();
+    const elsewhere = () => q<HTMLInputElement>('[data-strand-key="belong:elsewhere"]')!;
+    tick('here', Q).click();
+    tick('here', P).click();
+    elsewhere().click();
+    expect(elsewhere().checked).toBe(true);
+    await settle();
+    expect((await disk(J)).location ?? null).toBeNull();
+    expect([elsewhere().checked, tick('here', P).checked]).toEqual([true, false]);
+    tick('here', Q).click();
+    elsewhere().click();
+    tick('here', P).click();
+    await settle();
+    expect((await disk(J)).location).toBe(P);
+    expect([elsewhere().checked, tick('here', P).checked]).toEqual([false, true]);
+  });
+
   it('two Locations pressed quickly: the second one holds', async () => {
     await put('location', P, 'Greyfall');
     await open();

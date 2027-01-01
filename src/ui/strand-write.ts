@@ -182,16 +182,19 @@ export async function makeStrandSlot(slot: FiveWrite, drawn: StrandDrawn, name: 
 
 /**
  * Clear the strand, of either form: the key removed (written as absent), only while the whole mark stored
- * is the one drawn (`mark`: `strandMarkKey`, null for none), so no strand another tab chose is cleared.
+ * is the one drawn (`mark`: `strandMarkKey`, null for none), so no strand another tab chose is cleared. `left`: what
+ * stays of it, where only a part is taken away.
  */
-export async function clearStrand(worldId: string, mark: string | null): Promise<StrandWriteResult> {
+export async function clearStrand(worldId: string, mark: string | null, left: (stored: unknown) => Record<string, unknown> | undefined = () => undefined): Promise<StrandWriteResult> {
   const store = storeFor(worldId);
   if (!store) return 'nothing';
   let moved = false;
+  let stays: Record<string, unknown> | undefined;
   try {
     const out = await store.writeWorldMetaWith(cur => {
       if (strandMarkKey(cur) !== mark) { moved = true; return null; }
-      return { [STRAND_KEY]: undefined } as unknown as Partial<WorldMeta>;
+      stays = left(storedMark(cur));
+      return { [STRAND_KEY]: stays } as unknown as Partial<WorldMeta>;
     });
     if (moved) return 'refused';
     if (out === null) return 'nothing';
@@ -199,7 +202,7 @@ export async function clearStrand(worldId: string, mark: string | null): Promise
     showProblem(err, { doing: 'clearing the strand', toasts: toastManager });
     return 'failed';
   }
-  patchActiveMeta(worldId, { [STRAND_KEY]: undefined } as unknown as Partial<WorldMeta>);
+  patchActiveMeta(worldId, { [STRAND_KEY]: stays } as unknown as Partial<WorldMeta>);
   requestPushIfLinked();
   return 'wrote';
 }

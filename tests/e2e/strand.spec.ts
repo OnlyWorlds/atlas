@@ -349,7 +349,7 @@ test.describe('Make this the world\'s strand', () => {
     expect(await markOnDisk(page)).toEqual({ narrative: N2, character: null, location: L1 });
     await offer.locator('[data-action="strand-clear-confirm"]').click();
     await expect(offer.locator('[data-action="strand-make"]')).toHaveText('Put this first');
-    expect(await markOnDisk(page)).toBeNull();
+    expect(await markOnDisk(page)).toEqual({ character: null, location: L1 }); // the Harbour stands there still, as was said
   });
 
   test('from the writing room\'s bar: the bar and the frame change without a keystroke, on a press and on a pull', async ({ page }) => {
@@ -393,7 +393,7 @@ test.describe('Make this the world\'s strand', () => {
     await go(page, `#/w/${wid}/writing/${N1}`);
     await page.locator('.atlas-tab[data-tab-kind="context"]').click();
     const bar = page.locator('.atlas-writing-workspace-crumb [data-action="strand-make"]');
-    await expect(bar).toHaveText('Put this first');
+    await expect(bar).toHaveText('Put this first on Home');
     await bar.click();
     await expect(bar).toHaveCount(0);
     await expect(page.locator('[data-role="strand-frame"]')).toContainText('This story stands first in your world');

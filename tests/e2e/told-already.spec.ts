@@ -127,7 +127,8 @@ for (const face of [
     await look(page, `written-${face.width}`);
     const [story] = await stories();
     expect(await stories()).toHaveLength(1);
-    expect(story).toMatchObject({ name: 'The wheel', supertype: 'Book', events: [mill], characters: [wouter], atlas_told: { event: mill, text: LINES.join('\n') } });
+    expect(story).toMatchObject({ name: 'The wheel', supertype: 'Book', events: [mill], characters: [wouter], atlas_told: { event: mill, length: LINES.join('\n').length } });
+    expect(JSON.stringify(story.atlas_told)).not.toContain(LINES[0].slice(0, 12));
     expect((await onDisk(page, 'event'))[0].description).toBe(LINES.join('\n'));
     await page.reload();
     await expect(editor(page)).toContainText('He came back without it. Nobody asked him why.');

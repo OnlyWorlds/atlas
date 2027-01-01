@@ -20,7 +20,7 @@ import { getState } from '../core/state';
 import { worldIsWholeHere } from '../core/world-copy';
 import { elementIndex, isStrandKeeper, isThree, offerable, openerOf, storedMark, strandMarkKey, strandView, type OwStrand } from '../core/strand';
 import { bringsAlong, type Brings } from '../core/strand-named';
-import { drawnForm, fiveToThreeWords, keptFromFive, markPromises, nameIn, threeNameIn } from '../core/strand-ties';
+import { drawnForm, fiveToThreeWords, keptFromFive, markPromises, markWithoutOpener, nameIn, threeNameIn } from '../core/strand-ties';
 import { worldIsViewOnly } from '../core/view-only';
 import { pathShowing } from '../core/guide-path';
 import { isKeptHere } from '../sync/sync-attach';
@@ -237,15 +237,19 @@ export function buildPageStrandOffer(el: Element, worldId: string): HTMLElement 
     return box;
   }
   box.appendChild(line);
-  const three = isThree(strandView(getState().active?.meta, getState().data.elements, id => isKeptHere(worldId, id)));
-  const words = `${inText(nameOrUnnamed(el, { start: true, word: strandWord(el.type) }))} will no longer stand first in your world, and nothing takes its place. ${three ? 'The elements and their links stay.' : 'The story and its links stay as they are.'}`;
+  const strand = strandView(getState().active?.meta, getState().data.elements, id => isKeptHere(worldId, id));
+  const three = isThree(strand);
+  // Whoever stands there beside it was put there too, and stays.
+  const beside = three ? (['character', 'location'] as const).map(slot => threeNameIn(strand, slot)).filter((n): n is string => n !== null) : [];
+  const after = beside.length > 0 ? `${beside.join(' and ')} ${beside.length > 1 ? 'stay' : 'stays'} there.` : 'Nothing takes its place.';
+  const words = `${inText(nameOrUnnamed(el, { start: true, word: strandWord(el.type) }))} will no longer stand first in your world. ${after} ${three ? 'The elements and their links stay as they are.' : 'The story and its links stay as they are.'}`;
   const drawn = drawnNow(worldId, el);
   box.append(...promiseBlock('strand-clear-promise', words,
     btn('Take it from there', 'strand-clear-confirm', () => {
       if (strandPressing(worldId, el)) return;
       for (const b of box.querySelectorAll<HTMLButtonElement>('button')) b.disabled = true;
       confirming = null;
-      void hold(worldId, el, () => clearStrand(worldId, drawn.mark)).then(r => {
+      void hold(worldId, el, () => clearStrand(worldId, drawn.mark, three ? markWithoutOpener : undefined)).then(r => {
         if (r === 'wrote') live();
         if (r === 'held' || r === 'wrote') return;
         // Refused or failed: the block is drawn again, its two presses live (D2).
@@ -267,7 +271,8 @@ export function buildBarStrandOffer(el: Element, worldId: string): HTMLElement |
   b.type = 'button';
   b.className = 'atlas-btn-ghost atlas-writing-workspace-strand';
   b.dataset.action = 'strand-make';
-  b.textContent = makeLabel(offer);
+  // Beside a book's text "first" alone would be the order of the books.
+  b.textContent = offer.instead ? makeLabel(offer) : `${makeLabel(offer)} on Home`;
   b.title = `${makeLabel(offer)}. ${whereLine(worldId)}`;
   if (strandPressing(worldId, el)) b.disabled = true;
   b.addEventListener('click', () => {

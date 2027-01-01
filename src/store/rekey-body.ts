@@ -27,8 +27,7 @@
  *     which recompiles story): card/circle/collection/map ids, `fullPinIds`,
  *     and prose blocks' markdown + richtext. Block ids, chart ids and any
  *     unknown kind are left alone;
- *   - `atlas_told`, what a story was made of (`core/told.ts`): its Event's id, and the
- *     links in its copy of that Event's text, as the Event's own text has them;
+ *   - `atlas_told`, what a story was made of (`core/told.ts`): its Event's id;
  *   - inside an `x_` value that is an object or a list, at any depth up to
  *     `NESTED_REKEY_DEPTH` (deeper branches left as they are), a
  *     string that IS an old id, whole and as written (folder spec §3.3: the
@@ -216,12 +215,10 @@ function rekeyIdArray(value: unknown, map: IdMap): unknown {
   return changed ? out : value;
 }
 
-/** What a story was made of: the Event, and the links in the text taken from it. */
+/** What a story was made of: the Event's id. */
 function rekeyTold(value: unknown, map: IdMap): unknown {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-  const { event, text } = value as { event?: unknown; text?: unknown };
-  const next = { event: rewriteId(map)(event), text: rekeyHref(text, map) };
-  return next.event === event && next.text === text ? value : { ...value, ...next };
+  const event = value && typeof value === 'object' && !Array.isArray(value) ? (value as { event?: unknown }).event : undefined;
+  return typeof event === 'string' && map.has(event) ? { ...(value as object), event: map.get(event) } : value;
 }
 
 /** A schema multi-link's list: rewritten, each element once. */

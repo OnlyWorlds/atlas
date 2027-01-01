@@ -10,6 +10,7 @@ import type { Element } from './types';
 import { newestEditFirst } from './guide';
 import { isHiddenMark } from './hidden-mark';
 import { linkIdsOf } from './link-ids';
+import { rewriteOwLinks } from './ow-links';
 import { isStoryNarrative } from './narrative-kind';
 import { playKindOf } from './records';
 import { offerable } from './strand';
@@ -18,8 +19,20 @@ import { offerable } from './strand';
 export const TOLD_SHOWN = 6;
 export const TOLD_HEADING = 'Told already';
 export const TOLD_PRESS = 'Go on with this';
-/** Beside a story made of an Event, in the folder alone: the Event, and its text as it was taken over (ATLAS_FIELDS.md). */
+/**
+ * Beside a story made of an Event, in the folder alone: the Event, and how much of its text was taken over, by its
+ * length and a print of it (ATLAS_FIELDS.md). Never the text: a world file carries an element's file as it lies, and the
+ * words somebody has taken out of both would go with it.
+ */
 export const TOLD_FIELD = 'atlas_told';
+const NOBODY = '00000000-0000-0000-0000-000000000000';
+/** Of the words alone: the address in a link changes when a world goes online. */
+export function takenOver(text: string): { length: number; print: string } {
+  const words = rewriteOwLinks(text, () => ({ id: NOBODY, lens: null }));
+  let h = 5381;
+  for (let i = 0; i < words.length; i++) h = ((h << 5) + h + words.charCodeAt(i)) | 0;
+  return { length: words.length, print: (h >>> 0).toString(36) };
+}
 
 const field = (el: Element, f: string): unknown => (el as unknown as Record<string, unknown>)[f];
 const textOf = (el: Element): string => { const d = field(el, 'description'); return typeof d === 'string' ? d : ''; };
@@ -51,6 +64,6 @@ export function storyOfTold(event: Element, supertype: string, order: number): P
   const list = (f: string): Record<string, string[]> => { const ids = [...new Set(linkIdsOf(field(event, f)))]; return ids.length > 0 ? { [f]: ids } : {}; };
   return {
     name: typeof event.name === 'string' ? event.name : '', supertype, order, story: text,
-    events: [event.id], ...list('characters'), ...list('locations'), [TOLD_FIELD]: { event: event.id, text },
+    events: [event.id], ...list('characters'), ...list('locations'), [TOLD_FIELD]: { event: event.id, ...takenOver(text) },
   } as Partial<Element>;
 }

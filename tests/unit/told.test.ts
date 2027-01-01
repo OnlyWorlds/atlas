@@ -9,7 +9,7 @@ import { ATLAS_LOCAL_ONLY_FIELDS } from '../../src/core/constants';
 import { homeHash, writingHash } from '../../src/core/router';
 import { isCardSkipField } from '../../src/core/share-payload';
 import { getState, patchSlice } from '../../src/core/state';
-import { isTold, storyOfTold, toldEvents } from '../../src/core/told';
+import { isTold, storyOfTold, takenOver, toldEvents } from '../../src/core/told';
 import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
 import { buildWorldExport } from '../../src/import/export-world';
 import { normalizeRecord } from '../../src/import/normalize';
@@ -96,24 +96,27 @@ describe('what counts as told', () => {
 describe('the story made of it', () => {
   it('has the name, the text, the Event, its own Characters and Locations, and what was taken over beside it', () => {
     expect(storyOfTold(mk('event', E, 'The bell', { description: WORDS, characters: [GERDA, { id: BAS }, GERDA], locations: WOOD, objects: ['x'] }), 'Book', 3)).toEqual({
-      name: 'The bell', supertype: 'Book', order: 3, story: WORDS, events: [E], characters: [GERDA, BAS], locations: [WOOD], atlas_told: { event: E, text: WORDS },
+      name: 'The bell', supertype: 'Book', order: 3, story: WORDS, events: [E], characters: [GERDA, BAS], locations: [WOOD], atlas_told: { event: E, ...takenOver(WORDS) },
     });
-    expect(storyOfTold(mk('event', E, 7, { description: 'x' }), 'Book', 0)).toEqual({ name: '', supertype: 'Book', order: 0, story: 'x', events: [E], atlas_told: { event: E, text: 'x' } });
+    expect(storyOfTold(mk('event', E, 7, { description: 'x' }), 'Book', 0)).toEqual({ name: '', supertype: 'Book', order: 0, story: 'x', events: [E], atlas_told: { event: E, ...takenOver('x') } });
+    expect(JSON.stringify(takenOver(WORDS))).not.toContain(WORDS.slice(0, 12));
+    // What stood there can be told from what came after it, and a link's new address is no change.
+    expect(takenOver('Gerda rang.')).not.toEqual(takenOver('Gerda sang.'));
+    expect(takenOver(`[Gerda](ow://character/${GERDA}) rang.`)).toEqual(takenOver(`[Gerda](ow://character/${BAS}) rang.`));
   });
   it('the note stays in the folder: no push, no export, no published page, no import, and nothing is said to be kept only here for it', async () => {
     expect(ATLAS_LOCAL_ONLY_FIELDS).toContain('atlas_told');
     expect(isCardSkipField('atlas_told')).toBe(true);
-    const story = mk('narrative', S, 'The bell', { story: WORDS, atlas_told: { event: E, text: WORDS } });
+    const story = mk('narrative', S, 'The bell', { story: WORDS, atlas_told: { event: E, ...takenOver(WORDS) } });
     await put(story);
     expect(JSON.stringify(await buildWorldExport(store as never))).not.toContain('atlas_told');
     expect('atlas_told' in normalizeRecord(story as never, 'narrative').record).toBe(false);
     expect(keptBeside({ id: W } as WorldRegistryEntry, [story])).toBe(false);
   });
-  it('a re-key moves the Event\'s id and the links in its text', () => {
-    const map = new Map([[E, E2], [GERDA, BAS]]);
-    const at = (e: string, g: string) => ({ event: e, text: `[Gerda](ow://character/${g}) rang.` });
-    expect((rekeyBody(mk('narrative', S, 'The bell', { atlas_told: at(E, GERDA) }), map).body as Record<string, unknown>).atlas_told).toEqual(at(E2, BAS));
-    expect(rekeyBody(mk('narrative', S, 'The bell', { atlas_told: at(S, WOOD) }), map).changed).toBe(false);
+  it('a re-key moves the Event\'s id', () => {
+    const map = new Map([[E, E2]]), at = (e: string) => ({ event: e, ...takenOver('Gerda rang.') });
+    expect((rekeyBody(mk('narrative', S, 'The bell', { atlas_told: at(E) }), map).body as Record<string, unknown>).atlas_told).toEqual(at(E2));
+    expect(rekeyBody(mk('narrative', S, 'The bell', { atlas_told: at(S) }), map).changed).toBe(false);
     for (const odd of [null, 'x', [E], { event: 3 }]) expect(rekeyBody(mk('narrative', S, 'x', { atlas_told: odd }), map).changed, JSON.stringify(odd)).toBe(false);
   });
 });

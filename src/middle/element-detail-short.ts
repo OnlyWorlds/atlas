@@ -147,6 +147,8 @@ export interface PageVisit {
   pending: Map<string, boolean>;
   /** "Somewhere else" was pressed in this opening. */
   elsewhere: boolean;
+  /** It was pressed, and what stood there is not taken away yet. */
+  leaving: boolean;
   /** Ticks pressed in this opening: each stays to be taken away again. */
   pressed: Set<string>;
   /** The last of them, by its key on the page. */
@@ -167,7 +169,7 @@ export function openVisit(worldId: string, el: Element): PageVisit {
   return {
     worldId, id: el.id, titled, little: hasLittle(el, titled) && !shownWhole.has(el.id), lead: null,
     box: !isFieldFilled(el, 'description') || drafts.has(draftKey(worldId, el.id)),
-    boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, written: null, writtenAll: false, tie: null, ticked: new Set(), pending: new Map(), elsewhere: false, pressed: new Set(), lastTick: null, who: false, ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
+    boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, written: null, writtenAll: false, tie: null, ticked: new Set(), pending: new Map(), elsewhere: false, leaving: false, pressed: new Set(), lastTick: null, who: false, ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
   };
 }
 
@@ -665,8 +667,8 @@ function whereChoice(v: PageVisit, self: Element, lines: readonly BelongLine[], 
   const { set, legend } = wayGroup();
   set.dataset.role = 'belong-where';
   legend.textContent = whereQuestion(self);
-  const waits = [...v.pending].reverse().find(([k, on]) => on && lines.some(l => belongKey(l) === k))?.[0];
-  const stands = lines.find(l => (waits ? belongKey(l) === waits : v.pending.get(belongKey(l)) ?? belongView(l, v.id, byId)!.now));
+  const waits = v.leaving ? undefined : [...v.pending].reverse().find(([k, on]) => on && lines.some(l => belongKey(l) === k))?.[0];
+  const stands = v.leaving ? undefined : lines.find(l => (waits ? belongKey(l) === waits : v.pending.get(belongKey(l)) ?? belongView(l, v.id, byId)!.now));
   const option = (label: string, key: string, on: boolean, run: () => void): HTMLInputElement => {
     const box = document.createElement('input');
     box.type = 'radio';
@@ -682,16 +684,21 @@ function whereChoice(v: PageVisit, self: Element, lines: readonly BelongLine[], 
     return box;
   };
   for (const line of lines) {
-    const box = option(nameIn(byId.get(line.otherId)!, true), tickKey(line), line === stands, () => { v.elsewhere = false; press(v, line, true); });
+    const box = option(nameIn(byId.get(line.otherId)!, true), tickKey(line), line === stands, () => { v.elsewhere = v.leaving = false; press(v, line, true); });
     box.setAttribute('data-tie', line.tie);
     box.setAttribute('data-tie-to', line.otherId);
   }
   option(ELSEWHERE, 'belong:elsewhere', !stands && v.elsewhere, () => {
-    v.elsewhere = true;
-    const now = lines.find(l => belongView(l, v.id, byIdNow())?.now);
-    for (const l of lines) v.pending.delete(belongKey(l));
-    if (now) press(v, now, false);
+    v.said = '';
+    v.ask = null;
+    v.elsewhere = v.leaving = true;
     v.lastTick = 'belong:elsewhere';
+    for (const l of lines) v.pending.delete(belongKey(l));
+    // At its turn, after every Location pressed before it: which of them holds then is the one that goes.
+    v.queue = v.queue.then(async () => {
+      const now = lines.find(l => belongView(l, v.id, byIdNow())?.now);
+      if (now && v.leaving) await runTick(v, now, false, null);
+    }).catch(err => { console.error('[element-detail] a tie failed:', err); }).then(() => { v.leaving = false; afterPress(() => v.repaint()); });
   });
   return set;
 }
