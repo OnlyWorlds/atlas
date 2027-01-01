@@ -123,7 +123,7 @@ describe('R5: the story card\'s lines', () => {
   it('only what is filled', () => {
     expect(storyLines(strand({ narrative: S }))).toEqual([]);
     expect(words(storyLines(strand({ narrative: S, event: EV })))).toEqual(['It tells of [The night crossing].']);
-    expect(words(storyLines(strand({ narrative: S, event: EV, location: PL })))).toEqual(['It tells of [The night crossing], which happened in or at [Saltmere Quay].']);
+    expect(words(storyLines(strand({ narrative: S, event: EV, location: PL })))).toEqual(['It tells of [The night crossing], which involves [Saltmere Quay].']);
     expect(words(storyLines(strand({ narrative: S, character: CH })))).toEqual(['Its main character is [Odile].']);
     expect(words(storyLines(strand({ narrative: S, character: CH, now: NOW, same: null })))).toEqual(['Its main character is [Odile], now in or at [The Drowned Library].']);
   });

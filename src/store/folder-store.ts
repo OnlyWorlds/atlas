@@ -199,9 +199,9 @@ export interface FolderStore {
   addMedia(elementId: string, file: File, folder?: string): Promise<MediaItem>;
   listMedia(elementId: string): Promise<MediaItem[]>;
   getMediaBlob(mediaId: string): Promise<Blob | null>;
-  /** Pictures in `media/` (of one element, or of all) that no element names any more. Empty while a file of the world can't be read. */
+  /** Pictures in `media/` (of one element, or of all) that no element names any more. Empty while a file of the world is not served: it may name one. */
   listUnusedMedia(elementId?: string): Promise<MediaItem[]>;
-  /** Deletes one of them for good. False, and nothing deleted, where it is in use by now or not there. */
+  /** Deletes one of them for good. False, and nothing deleted, where it is in use by now or not there. Of other elements it knows what it last read: look at the folder again first (`rescanNow`). */
   removeUnusedMedia(elementId: string, mediaId: string): Promise<boolean>;
 
   // ---- Sync-relevant reads ----

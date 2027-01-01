@@ -6,6 +6,9 @@
 
 import { getActiveStore } from '../core/active-store';
 import { inText } from '../core/bidi';
+import { isAtlasOnlyStorage } from '../core/browser-worlds';
+import { rescanNow, type RescanOutcome } from '../core/live-folder';
+import { getState } from '../core/state';
 import { nameIn } from '../core/strand-ties';
 import type { Element, MediaItem } from '../core/types';
 import { showProblem } from '../ui/problem-fixes';
@@ -14,7 +17,7 @@ import type { ToastManager } from '../ui/toast-manager';
 
 /** Asked before a picture goes for good. */
 export const deleteQuestion = (filename: string): string =>
-  `Delete ${inText(filename)} for good? It can't be brought back. Copies of this world that you made before still have it.`;
+  `Delete ${inText(filename)} for good? It can't be brought back. Copies you made of this world before still have it, and a picture you put online stays there.`;
 
 /** Under a Map's picture: one line for one file. */
 export const unusedLine = (filename: string): string => `${inText(filename)} is no longer used, but it is still kept with this world.`;
@@ -48,9 +51,17 @@ export function unusedRow(item: MediaItem, words: string, toasts: ToastManager, 
     if (!store || store !== getActiveStore() || !window.confirm(deleteQuestion(item.filename))) return;
     btn.disabled = true;
     try {
-      const done = await store.removeUnusedMedia(item.element_id, item.id);
-      if (done) toasts.success(`Deleted ${inText(item.filename)}`);
-      else toasts.info(`${inText(item.filename)} was not deleted: it is in use again, or no longer there.`);
+      // Another program may have given it to a Map since this line was drawn. In the browser's own storage none can.
+      const entry = getState().registry.worlds.find(w => w.id === getState().active?.worldId);
+      const seen: Partial<RescanOutcome> = isAtlasOnlyStorage(entry) ? {} : await rescanNow({ force: true });
+      if (store !== getActiveStore()) return;
+      if (seen.skipped) {
+        btn.disabled = false;
+        toasts.info(`${inText(item.filename)} was not deleted: Atlas can't look through the folder just now. Try again in a moment.`);
+        return;
+      }
+      if (await store.removeUnusedMedia(item.element_id, item.id)) toasts.success(`Deleted ${inText(item.filename)}`);
+      else toasts.info(`${inText(item.filename)} was not deleted. It is in use again or no longer there, or a file of this world can't be read.`);
       gone();
     } catch (err) {
       console.error('[unused-pictures] delete failed:', err);

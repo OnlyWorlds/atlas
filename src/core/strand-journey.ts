@@ -49,8 +49,8 @@ export const SLOT_OTHER: Record<StrandSlot, string> = {
   now: 'location',
 };
 
-/** The Event to its place, and the main character to where they are now: the words between two boxes. */
-export const JOIN_PLACE = 'happened in or at';
+/** The Event to its Location, and the main character to where they are now: the words between two boxes. An Event's `locations` are those that matter to it, where it happened or not. */
+export const JOIN_PLACE = 'involves';
 export const JOIN_NOW = 'is now in or at';
 
 /** The strand's own word for a kind, where it has one: a Narrative is its story. */
@@ -180,7 +180,7 @@ export function storyLines(s: OwStrand): LinePart[][] {
   const chip = (slot: StrandSlot): LinePart => ({ chip: slot, id: s[slot]!.id, name: slotName(slot, s) });
   if (s.event) {
     const line: LinePart[] = [{ text: 'It tells of ' }, chip('event')];
-    if (s.location) line.push({ text: ', which happened in or at ' }, chip('location'));
+    if (s.location) line.push({ text: ', which involves ' }, chip('location'));
     line.push({ text: '.' });
     lines.push(line);
   }

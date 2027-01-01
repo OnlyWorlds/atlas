@@ -48,6 +48,17 @@ async function keptIn(elementDir: FileSystemDirectoryHandle, elementId: string):
   return out;
 }
 
+/** The file names the notes of one folder give, whether the files are there or not. */
+export async function namesInNotes(dir: FileSystemDirectoryHandle): Promise<string[]> {
+  const out: string[] = [];
+  for await (const [name, f] of entriesOf(dir)) {
+    if (f.kind !== 'file' || !name.endsWith(NOTE)) continue;
+    const item = await readJson<MediaItem>(dir, name).catch(() => null);
+    if (item && typeof item.filename === 'string') out.push(item.filename);
+  }
+  return out;
+}
+
 /** Every such file under `media/`, or under one element's folder. `inUse`: an element names it, or is about to. */
 export async function unusedIn(mediaRoot: FileSystemDirectoryHandle, inUse: (mediaId: string) => boolean, elementId?: string): Promise<MediaItem[]> {
   const out: MediaItem[] = [];

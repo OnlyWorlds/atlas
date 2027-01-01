@@ -1319,7 +1319,7 @@ describe('a box of a three', () => {
     expect([...host.querySelectorAll('.atlas-home-strand-word')].map(w => w.textContent)).toEqual(['Narrative', 'Character', 'Location']);
     expect(q('[data-role="strand-lines"]')).toBeNull();
     expect(q('[data-role="strand-join"]')).toBeNull();
-    expect(host.textContent).not.toMatch(/main character|happened in or at/);
+    expect(host.textContent).not.toMatch(/main character|which involves/);
     expect(belongs('narrative')).toBeNull();
     expect(belongs('character')).toBe('takes the lead');
     expect(belongs('location')).toBe('Mara is here now');

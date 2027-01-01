@@ -68,7 +68,7 @@ import { ALL_ELEMENT_TYPES } from '../core/types';
 import { findDuplicatePin, DuplicatePinError } from '../core/pin-uniqueness';
 import { codePointCompare } from './code-point-order';
 import { FileIndex } from './file-index';
-import { removeUnusedFrom, unusedIn } from './unused-media';
+import { namesInNotes, removeUnusedFrom, unusedIn } from './unused-media';
 import { peekFile } from './memory-dir';
 import type {
   Element,
@@ -332,6 +332,8 @@ export class FsFolderStore implements FolderStore {
    * on them. Keyed as `otherFileStamps`; from the scan and each rescan's listing.
    */
   private unreadJsonNames = new Set<string>();
+  /** Ids a file of another type had too as the index was built: one of the two is served, and nothing says what the other holds. */
+  private idsInTwoTypes = new Set<string>();
   /** File name → its `foldName`, for the held-name checks (`holderOf`). */
   private foldCache = new Map<string, string>();
   /**
@@ -538,6 +540,7 @@ export class FsFolderStore implements FolderStore {
       this.fileStamps.clear();
       this.otherFileStamps.clear();
       this.unreadJsonNames.clear();
+      this.idsInTwoTypes.clear();
       this.pendingAdoptions.clear();
       this.bareSpellingTypes.clear();
       this.shadowedIds.clear();
@@ -999,6 +1002,7 @@ export class FsFolderStore implements FolderStore {
     for (const { layout, scan } of perLayout) {
       for (const [id, rec] of scan.survivors) {
         const existing = this.fileIndex.get(id);
+        if (existing && existing.type !== type) this.idsInTwoTypes.add(id);
         if (existing && existing.type === type) {
           this.shadowedIds.add(id);
           const challengerWins = layout === ELEMENTS_DIR && existing.layout !== ELEMENTS_DIR;
@@ -2472,7 +2476,8 @@ export class FsFolderStore implements FolderStore {
     const id = newId();
     // Use the original filename to keep the folder browsable; collisions get suffixed.
     let filename = file.name;
-    const existingNames = await listFiles(mediaRoot);
+    // A note left without its file holds that name too: a second note of it would say the new file is two people's.
+    const existingNames = [...await listFiles(mediaRoot), ...await namesInNotes(mediaRoot)];
     // One name by `foldName`, as a case-folding disk sees it (conv. 201): `Photo.PNG` beside `photo.png`.
     if (existingNames.some(n => foldName(n) === foldName(filename))) {
       const dot = filename.lastIndexOf('.');
@@ -2565,14 +2570,33 @@ export class FsFolderStore implements FolderStore {
   }
 
   /**
-   * Which pictures an element names, or is about to (put here in this session, its element not written yet). Null while
-   * that can't be told: a file that can't be read, or a second copy of an element, may name any of them.
+   * Which pictures an element names, or is about to (put here in this session, its element not written yet), or a copy
+   * set aside names. Null while that can't be told: a file Atlas does not serve may name any of them, be it one that
+   * can't be read, a second copy, one whose id another type has too, or a `.JSON`.
    */
   private async mediaInUse(): Promise<((mediaId: string) => boolean) | null> {
-    const all = await this.listElements();
-    if (this.unreadableFiles().length > 0 || this.shadowedIds.size > 0) return null;
-    const named = new Set(all.map(e => (e as { image_media_id?: unknown }).image_media_id));
-    return id => named.has(id) || this.mediaUnnamedYet.has(id);
+    await this.listElements();
+    if (this.otherFileStamps.size > 0 || this.unreadJsonNames.size > 0 || this.shadowedIds.size > 0 || this.idsInTwoTypes.size > 0) return null;
+    const named = new Set<string>();
+    for (const body of this.bodyCache.values()) {
+      const media = (body as { image_media_id?: unknown }).image_media_id;
+      if (typeof media === 'string') named.add(foldName(media));
+    }
+    const aside = await this.quarantinedTexts();
+    return id => named.has(foldName(id)) || this.mediaUnnamedYet.has(id) || aside.some(t => t.includes(id));
+  }
+
+  /** The files set aside in `.atlas/quarantine/<type>/`, as text: a copy somebody may still want back. */
+  private async quarantinedTexts(): Promise<string[]> {
+    const root = await tryGetDir(this.requireRoot(), [ATLAS_INTERNAL_DIR, 'quarantine']);
+    if (!root) return [];
+    const out: string[] = [];
+    // @ts-expect-error — values() is FS Access API, not in lib.dom
+    for await (const type of root.values()) {
+      if (type.kind !== 'directory') continue;
+      for (const name of await listFiles(type as FileSystemDirectoryHandle)) out.push(await (await (await (type as FileSystemDirectoryHandle).getFileHandle(name)).getFile()).text());
+    }
+    return out;
   }
 
   async copyMediaDir(fromElementId: string, toElementId: string): Promise<number> {
