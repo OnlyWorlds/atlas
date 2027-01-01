@@ -97,6 +97,11 @@ function inside(b: Box, screen: Box): boolean {
   return b.x0 >= screen.x0 && b.x1 <= screen.x1 && b.y0 >= screen.y0 && b.y1 <= screen.y1;
 }
 
+/** So many names without a place are given a second look in one pass, the weightiest first: a full map has hundreds, and no room. */
+const MOST_STEPS_ASIDE = 40;
+/** A Pin's own name: one box, beside its Pin in one of a few places. */
+const isPinName = (c: LabelCandidate): boolean => c.owner !== undefined && !c.parts && c.boxes.length > 1;
+
 /**
  * Greedy placement: sort by (pri asc, weight desc, id asc for determinism);
  * for each candidate take the first of its boxes that lies inside the
@@ -105,9 +110,12 @@ function inside(b: Box, screen: Box): boolean {
  * Candidates whose first box lies entirely outside the viewport are kept at
  * placement 0 without competing: they cannot collide with anything the user
  * can see, and hiding them would only make the next pan flash. Returns id →
- * index of the chosen box; absent = culled. Whoever is left without a place
- * in sight then tries its `further` ones, in the same order: the box taken
- * there is handed back in `moved`.
+ * index of the chosen box; absent = culled. A Pin's name left without a place
+ * is given one where a single other Pin's name can step aside for it to
+ * another place of its own (`stepAside`): the one placed first took the spot
+ * it likes best, and the next had nowhere to go though both had room. Whoever
+ * is still left then tries its `further` ones, in the same order: the box
+ * taken there is handed back in `moved`.
  */
 export function chooseVisibleLabels(
   cands: readonly LabelCandidate[],
@@ -124,11 +132,13 @@ export function chooseVisibleLabels(
   const onScreen = obstacles.filter(o => overlaps(o.box, screen));
   // Kept, but where nobody sees it: an island that fills the screen has its shore, and its name, below it.
   const away = new Set<string>();
-  const clearOf = (piece: Box, owner: string | undefined): boolean => {
+  /** The places of Pins' names, each the one object `placed` holds: these can step aside. */
+  const pinAt = new Map<Box, LabelCandidate>();
+  const clearOf = (piece: Box, owner: string | undefined, but?: Box): boolean => {
     const pb = padded(piece);
     // Pins stand so that a name's edge can fall exactly on the next one's: touching is covering, however a browser rounds it.
     const touch: Box = { ...pb, y0: pb.y0 - HAIR_PX, y1: pb.y1 + HAIR_PX };
-    return !placed.some(b => overlaps(pb, b)) && !onScreen.some(o => o.id !== owner && overlaps(touch, o.box));
+    return !placed.some(b => b !== but && overlaps(pb, b)) && !onScreen.some(o => o.id !== owner && overlaps(touch, o.box));
   };
   for (const c of sorted) {
     if (c.boxes.length === 0) continue;
@@ -148,8 +158,35 @@ export function chooseVisibleLabels(
       placed.push(...pieces);
       chosen.set(c.id, i);
       if (c.name) names.add(c.name);
+      if (isPinName(c)) pinAt.set(pieces[0], c);
       break;
     }
+  }
+  /** Room for `c`, by one Pin's name that goes to another place of its own. */
+  const stepAside = (c: LabelCandidate): void => {
+    for (let i = 0; i < c.boxes.length; i++) {
+      const box = c.boxes[i];
+      if (!inside(box, screen)) continue;
+      const inTheWay = placed.filter(b => overlaps(padded(box), b));
+      const by = inTheWay.length === 1 ? pinAt.get(inTheWay[0]) : undefined;
+      if (!by || !clearOf(box, c.owner, inTheWay[0])) continue;
+      const to = by.boxes.findIndex(b => inside(b, screen) && !overlaps(padded(b), box) && clearOf(b, by.owner, inTheWay[0]));
+      if (to < 0) continue;
+      placed.splice(placed.indexOf(inTheWay[0]), 1, by.boxes[to], box);
+      pinAt.delete(inTheWay[0]);
+      pinAt.set(by.boxes[to], by);
+      pinAt.set(box, c);
+      chosen.set(by.id, to);
+      chosen.set(c.id, i);
+      if (c.name) names.add(c.name);
+      return;
+    }
+  };
+  let left = MOST_STEPS_ASIDE;
+  for (const c of sorted) {
+    if (!isPinName(c) || chosen.has(c.id) || (c.name && names.has(c.name))) continue;
+    if (left-- === 0) break;
+    stepAside(c);
   }
   if (!moved) return chosen;
   for (const c of sorted) {

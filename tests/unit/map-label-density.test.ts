@@ -382,3 +382,69 @@ describe('moveOffLines: a name leaves the spot where another line runs', () => {
     expect(performance.now() - t).toBeLessThan(1000);
   });
 });
+
+describe('a Pin\'s name steps aside for one that has no place', () => {
+  const ICON = 16;
+  /** A Pin at x, y with its name's four places, as the map hands them over. */
+  const pin = (id: string, x: number, y: number, w: number, extra: Partial<LabelCandidate> = {}): { c: LabelCandidate; icon: { id: string; box: Box } } => {
+    const icon: Box = { x0: x - ICON / 2, y0: y - ICON / 2, x1: x + ICON / 2, y1: y + ICON / 2 };
+    return { c: cand(id, box(0, 0), { owner: id, boxes: pinLabelPlacements({ x0: x - w / 2, y0: y + 17, x1: x + w / 2, y1: y + 36 }, icon, 9), ...extra }), icon: { id, box: icon } };
+  };
+  const run = (pins: Array<ReturnType<typeof pin>>, more: LabelCandidate[] = [], view = VIEW) => chooseVisibleLabels([...pins.map(p => p.c), ...more], view, pins.map(p => p.icon));
+  const at = (pins: Array<ReturnType<typeof pin>>, chosen: Map<string, number>, id: string): Box => pins.find(p => p.c.id === id)!.c.boxes[chosen.get(id)!];
+  const meet = (a: Box, b: Box): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+
+  // A harbour between somebody just put there and a boat, as a phone showed it: her name took the spot under both, the
+  // village's stood over the harbour, and the harbour's own was gone.
+  const quay = () => {
+    const village = pin('village', 188, 510, 54, { weight: 1 });
+    village.c = { ...village.c, boxes: [box(205, 504, 54, 19)] };
+    return [pin('marit', 208, 555, 58, { pri: 0 }), pin('harbour', 238, 555, 62), pin('boat', 265, 547, 80, { weight: 1 }), village];
+  };
+  const PHONE = { w: 390, h: 714 };
+  it('the harbour keeps its name when a person is put beside it', () => {
+    const pins = quay();
+    const chosen = run(pins, [], PHONE);
+    expect([...chosen.keys()].sort()).toEqual(['boat', 'harbour', 'marit', 'village']);
+    expect(chosen.get('marit')).not.toBe(0);
+    expect(meet(at(pins, chosen, 'marit'), at(pins, chosen, 'harbour'))).toBe(false);
+  });
+
+  it('one with nowhere else to go stays, and so does the name of a Zone', () => {
+    const fixed = pin('a', 100, 100, 60, { pri: 0 });
+    fixed.c = { ...fixed.c, boxes: [fixed.c.boxes[0], fixed.c.boxes[0]] };
+    const b = pin('b', 110, 100, 60);
+    b.c = { ...b.c, boxes: [b.c.boxes[0], b.c.boxes[0]] };
+    expect([...run([fixed, b]).keys()]).toEqual(['a']);
+    const zone = cand('zone', b.c.boxes[0], { pri: 0 });
+    expect([...run([b], [zone]).keys()]).toEqual(['zone']);
+  });
+
+  it('with dice: nobody who showed is lost, no two names and no name and Pin meet, and a second pass says the same', () => {
+    let seed = 7;
+    const dice = (n: number): number => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+    let gained = 0;
+    for (let map = 0; map < 300; map++) {
+      const pins = Array.from({ length: 4 + dice(22) }, (_, i) => pin(`p${i}`, 30 + dice(330), 30 + dice(640), 34 + dice(70), { weight: dice(4) }));
+      const chosen = run(pins, [], PHONE);
+      // The same names as no Pin's own, so that none steps aside.
+      const without = chooseVisibleLabels(pins.map(p => ({ ...p.c, parts: p.c.boxes.map(b => [b]) })), PHONE, pins.map(p => p.icon));
+      for (const id of without.keys()) expect(chosen.has(id), `map ${map}: ${id}`).toBe(true);
+      gained += chosen.size - without.size;
+      const shown = pins.filter(p => chosen.has(p.c.id)).map(p => ({ id: p.c.id, b: p.c.boxes[chosen.get(p.c.id)!] }));
+      for (const [i, x] of shown.entries()) {
+        for (const y of shown.slice(i + 1)) expect(meet(x.b, y.b), `map ${map}: ${x.id} on ${y.id}`).toBe(false);
+        for (const p of pins) if (p.c.id !== x.id) expect(meet(x.b, p.icon.box), `map ${map}: ${x.id} on the Pin of ${p.c.id}`).toBe(false);
+      }
+      expect([...run(pins, [], PHONE)].sort()).toEqual([...chosen].sort());
+    }
+    expect(gained).toBeGreaterThan(50);
+  });
+
+  it('a map of 800 Pins costs a few milliseconds more at most', () => {
+    const pins = Array.from({ length: 800 }, (_, i) => pin(`p${i}`, 20 + (i * 37) % 1360, 20 + (i * 53) % 820, 70, { weight: i % 9 }));
+    const time = (): number => { const t = performance.now(); run(pins, [], { w: 1400, h: 860 }); return performance.now() - t; };
+    time(); time();
+    expect(Math.min(time(), time(), time())).toBeLessThan(60);
+  });
+});
