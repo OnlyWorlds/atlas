@@ -172,8 +172,8 @@ export class Leaflet2DManager {
     }, (marker, y) => {
       const pin = [...this.pins.values()].find(p => p.marker === marker);
       if (!pin) return;
-      this.carry?.lift(pin, y);
       marker.fire('lifted');
+      this.carry?.lift(pin, y);
     }, marker => {
       const pin = [...this.pins.values()].find(p => p.marker === marker);
       if (pin) this.cutShort(pin);
@@ -535,12 +535,14 @@ export class Leaflet2DManager {
     // A name that stands apart from its spot shows, while it is carried, the spot that goes along with it.
     marker.on('dragstart', () => {
       this.carried = pin;
-      marker.getElement()?.classList.add('is-carried');
+      for (const el of [marker.getElement(), label?.getElement()]) el?.classList.add('is-carried');
       this.carry?.setOut(pin);
     });
+    // In somebody's hand its name goes along.
+    marker.on('move', () => { if (this.carried === pin) label?.setLatLng(marker.getLatLng()); });
     marker.on('dragend', () => {
       this.carried = null;
-      marker.getElement()?.classList.remove('is-carried');
+      for (const el of [marker.getElement(), label?.getElement()]) el?.classList.remove('is-carried');
       pin.step = null; // it stands where it was seen; whether it has to step aside there is asked anew
       this.carry?.letGo(pin);
       this.carry?.draw(pin);
@@ -590,7 +592,7 @@ export class Leaflet2DManager {
   /** Draws a Pin's sign, with its name and its round, this far beside its spot; null: on it. Not while somebody holds it. */
   setPinStep(id: string, step: { x: number; y: number } | null): void {
     const pin = this.pins.get(id);
-    if (!pin || this.carried === pin || this.carry?.has(pin)) return;
+    if (!pin || this.holds(id)) return;
     if ((pin.step?.x ?? 0) === (step?.x ?? 0) && (pin.step?.y ?? 0) === (step?.y ?? 0)) return;
     pin.step = step;
     this.carry?.draw(pin);
@@ -602,6 +604,12 @@ export class Leaflet2DManager {
     if (pin && !pin.byName && (pin.marker.options.zIndexOffset ?? 0) !== (on ? 50000 : 0)) pin.marker.setZIndexOffset(on ? 50000 : 0);
   }
 
+  /** Somebody holds this Pin: where it stands is the hand's, and its name's too. */
+  holds(id: string): boolean {
+    const pin = this.pins.get(id);
+    return !!pin && (this.carried === pin || this.carry?.has(pin) === true);
+  }
+
   /** The spot a Pin would be put down on, in the map's own pixels: while it is held, where it is seen. */
   spotInHand(id: string): { x: number; y: number } | null {
     const pin = this.pins.get(id);
@@ -609,6 +617,19 @@ export class Leaflet2DManager {
     const { x, y } = this.map.latLngToContainerPoint(pin.marker.getLatLng());
     const off = this.carried === pin ? { x: 0, y: 0 } : this.carry?.beside(pin) ?? { x: 0, y: 0 };
     return { x: x + off.x, y: y + off.y };
+  }
+
+  /** The spot a Pin came from, in the map's own pixels. */
+  spotBefore(id: string): { x: number; y: number } | null {
+    const pin = this.pins.get(id);
+    if (!pin || !this.map) return null;
+    const { x, y } = this.map.latLngToContainerPoint(storageToLeaflet({ x: pin.x, y: pin.y }, this.config.canvasHeight));
+    return { x, y };
+  }
+
+  /** A dashed line from the Pin in the hand to a point of the map; null: none. */
+  lineFromHand(id: string, to: { x: number; y: number } | null): void {
+    this.carry?.reach(to && this.spotInHand(id), to);
   }
 
   private iconSizeOf(pin: Pin2D): number {
@@ -626,12 +647,15 @@ export class Leaflet2DManager {
     const { marker } = pin, el = pin.byName?.el ?? marker.getElement();
     const lifted = !!el?.classList.contains('is-lifted');
     el?.classList.remove('is-lifted', 'is-carried');
+    pin.label?.getElement()?.classList.remove('is-carried');
     if (this.carried !== pin && !lifted) return;
     this.carried = null;
     this.carry?.letGo(pin);
     // Put down by Leaflet too, with no `dragend`, which would write where it is now. Off the map it has done so itself.
     if (marker.getElement() && marker.dragging?.enabled()) { marker.dragging.disable(); marker.dragging.enable(); }
-    marker.setLatLng(storageToLeaflet({ x: pin.x, y: pin.y }, this.config.canvasHeight));
+    const home = storageToLeaflet({ x: pin.x, y: pin.y }, this.config.canvasHeight);
+    marker.setLatLng(home);
+    pin.label?.setLatLng(home);
     this.carry?.draw(pin);
     marker.fire('dragcut');
   }

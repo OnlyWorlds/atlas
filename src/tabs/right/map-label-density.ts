@@ -765,7 +765,7 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
     return [b.id, { dx: (at.x0 + at.x1) / 2 - b.spot.x, dy: (at.y0 + at.y1) / 2 - b.spot.y, w: at.x1 - at.x0, h: at.y1 - at.y0 }] as const;
   })));
   for (const p of entry.manager.getAllPins()) {
-    if (p.byName) continue;
+    if (p.byName || entry.manager.holds(p.id)) continue;
     const el = p.label?.getElement() as HTMLElement | undefined;
     if (!el || !p.marker.getElement()) continue;
     const pt = lMap.latLngToContainerPoint(p.marker.getLatLng());

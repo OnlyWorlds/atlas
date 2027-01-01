@@ -90,6 +90,14 @@ for (const face of [
       await settled(page);
       const from = await boxOf(page, type), by = { x: 60, y: -70 }, to = { x: from.x + by.x, y: from.y + by.y };
       let seen: XY;
+      /** Its name is by it in the hand too, clear of a finger, and a line goes back to where it came from. */
+      const along = async (finger: number | null): Promise<void> => {
+        const name = (await canvas(page).locator('.leaflet-2d-pin-label.is-carried .pin-label-text').boundingBox())!, at = await boxOf(page, type);
+        expect(Math.hypot(name.x + name.width / 2 - at.x, name.y + name.height / 2 - at.y)).toBeLessThan(name.width / 2 + 2 * at.w);
+        if (finger !== null) expect(finger - name.y - name.height).toBeGreaterThanOrEqual(22);
+        const line = (await canvas(page).locator('.atlas-carry-line').boundingBox())!;
+        expect(Math.hypot(line.width, line.height)).toBeGreaterThan(70);
+      };
       if (face.touch) {
         const cdp = await page.context().newCDPSession(page);
         const send = (kind: string, at: XY[]) => cdp.send('Input.dispatchTouchEvent' as never, { type: kind, touchPoints: at.map((p, id) => ({ ...p, id })) } as never);
@@ -101,14 +109,17 @@ for (const face of [
         for (let i = 1; i <= 8; i++) { await send('touchMove', [{ x: from.x + by.x * i / 8, y: from.y + by.y * i / 8 }]); await page.waitForTimeout(12); }
         seen = await boxOf(page, type);
         expect(near(seen, { x: up.x + by.x, y: up.y + by.y }, 2), 'as far as the finger went, and no leap as it set out').toBe(true);
+        await along(to.y);
         await page.screenshot({ path: info.outputPath(`carried-${type}-${face.width}.png`) });
         await send('touchEnd', []);
       } else {
         await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 6 });
         seen = await boxOf(page, type);
         expect(near(seen, to, 2), 'with the mouse it stays under the hand').toBe(true);
+        await along(null);
         await page.mouse.up();
       }
+      await expect(canvas(page).locator('.atlas-carry-line')).toHaveCount(0);
       const spot = await spotAt(page, seen), px = await unit(page);
       await expect.poll(async () => near((await pins(page)).find((p: { type: string }) => p.type === type)!, spot, 1.5 * px + 1)).toBe(true);
       await settled(page);
@@ -167,10 +178,10 @@ test.describe('a finger', () => {
       api.patchData(await store.listElements());
     }, { map: ids.map, zone: ids.zones['Crow Wood'] });
     await openMap(page, ids);
-    const name = canvas(page).locator('.atlas-name-pin'), line = name.locator('.atlas-name-pin-line');
+    const name = canvas(page).locator('.atlas-name-pin'), line = canvas(page).locator('.atlas-carry-line');
     const b = (await name.locator('.pin-label-text').boundingBox())!, at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
     const send = await finger(page);
-    await expect(line).toBeHidden();
+    await expect(line).toHaveCount(0);
     await send('touchStart', [at]);
     await expect(name).toHaveClass(/is-lifted/);
     for (let i = 1; i <= 8; i++) { await send('touchMove', [{ x: at.x + 8 * i, y: at.y + 24 * i }]); await page.waitForTimeout(12); }
@@ -182,12 +193,12 @@ test.describe('a finger', () => {
       const { nearestOnRing } = await import('/src/visualization/leaflet-2d/ZoneGeometry.ts' as string);
       const entry = [...mapTabCache.values()][0], pin = entry.manager.getAllPins()[0];
       const spot = entry.manager.spotInHand(pin.id), to = nearestOnRing(spot, entry.zoneOverlay.getOutline(pin.byName.zone));
-      const r = document.querySelector('.atlas-name-pin-line')!.getBoundingClientRect(), o = entry.container.getBoundingClientRect();
+      const r = document.querySelector('.atlas-carry-line')!.getBoundingClientRect(), o = entry.container.getBoundingClientRect();
       return { x0: Math.min(spot.x, to.x) - (r.left - o.left), y0: Math.min(spot.y, to.y) - (r.top - o.top), x1: Math.max(spot.x, to.x) - (r.right - o.left), y1: Math.max(spot.y, to.y) - (r.bottom - o.top) };
     });
     for (const [side, off] of Object.entries(ends)) expect(Math.abs(off), side).toBeLessThan(3);
     for (let i = 7; i >= 0; i--) { await send('touchMove', [{ x: at.x + 8 * i, y: at.y + 24 * i }]); await page.waitForTimeout(12); }
-    await expect(line).toBeHidden();
+    await expect(line).toHaveCount(0);
     await send('touchEnd', []);
   });
 });

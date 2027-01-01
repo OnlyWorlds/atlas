@@ -1,7 +1,9 @@
 /**
  * Where a Pin is drawn, which is not always its spot: a step beside it where another sign lies there (`pin-steps.ts`),
  * and above the fingertip while a finger has it, which covers what it holds. One rule for both, and for a sign as for a
- * name: **it is put down where it is seen**. So as it sets out, whatever it is drawn off its spot becomes its way.
+ * name: **it is put down where it is seen**. So as it sets out, whatever it is drawn off its spot becomes its way. A sign
+ * takes its name along, over itself where a finger would cover it, and a dashed line under all the names goes back to
+ * where it came from.
  */
 import L from 'leaflet';
 import { draggableOf } from './hold-to-move';
@@ -10,24 +12,45 @@ import type { Pin2D } from './types';
 /** The foot of what a finger carries is this far above the middle of the finger: a fingertip covers some 22 px around it. */
 const ABOVE_FINGER_PX = 24;
 
-/** In the hand of a finger: how far above its spot it is held, and where the map ends for a finger. */
-interface Held { rise: number; foot: number; rising: number }
+/** Between a sign and its name over it. */
+const NAME_AIR_PX = 2;
+const LINE_PANE = 'atlasCarryLine';
+
+/** In the hand of a finger: how far above its spot it is held, where the map ends for a finger, and how far up its name goes. */
+interface Held { rise: number; foot: number; rising: number; nameUp: number }
 
 export class Carry {
   private held = new Map<Pin2D, Held>();
+  private line: HTMLElement | null = null;
 
   constructor(private map: L.Map, private roundUnder: (pin: Pin2D) => HTMLElement | undefined) {}
 
   /** Draws it where it belongs just now. `going`: on its way in somebody's hand, its marker is where it is seen. */
   draw(pin: Pin2D, going = false): void {
     const { x, y } = going ? { x: 0, y: 0 } : this.beside(pin);
-    // The name of a sign stays where it set out from, until it is put down.
-    const name = going || this.held.has(pin) ? undefined : pin.label?.getElement();
+    const name = pin.label?.getElement();
     for (const el of [pin.marker.getElement(), this.roundUnder(pin), name]) {
       if (!el) continue;
-      if (x || y) { el.style.setProperty('--aside-x', `${x}px`); el.style.setProperty('--aside-y', `${y}px`); }
+      const up = el === name ? this.held.get(pin)?.nameUp ?? 0 : 0;
+      if (x || y || up) { el.style.setProperty('--aside-x', `${x}px`); el.style.setProperty('--aside-y', `${y - up}px`); }
       else { el.style.removeProperty('--aside-x'); el.style.removeProperty('--aside-y'); }
     }
+  }
+
+  /** A dashed line from the spot it would stand on to this point of the map, in the map's own pixels; null: none. */
+  reach(from: { x: number; y: number } | null, to: { x: number; y: number } | null): void {
+    if (!from || !to) { this.line?.remove(); this.line = null; return; }
+    // Under every sign, name and whoever stands at a Pin, and over the areas.
+    if (!this.map.getPane(LINE_PANE)) this.map.createPane(LINE_PANE).style.zIndex = '580';
+    if (!this.line) {
+      this.line = document.createElement('div');
+      this.line.className = 'atlas-carry-line';
+      this.line.setAttribute('aria-hidden', 'true');
+      this.map.getPane(LINE_PANE)!.append(this.line);
+    }
+    const at = this.map.containerPointToLayerPoint([from.x, from.y]);
+    this.line.style.width = `${Math.hypot(to.x - from.x, to.y - from.y)}px`;
+    this.line.style.transform = `translate(${at.x}px, ${at.y}px) translateY(-50%) rotate(${Math.atan2(to.y - from.y, to.x - from.x)}rad)`;
   }
 
   /** How far beside its spot it is drawn, at rest or held, in pixels. */
@@ -40,7 +63,11 @@ export class Carry {
     const el = pin.byName?.seen ?? pin.marker.getElement();
     if (!el) return;
     const foot = Math.min(this.map.getContainer().getBoundingClientRect().bottom, window.innerHeight);
-    const held: Held = { rise: Math.max(0, el.getBoundingClientRect().bottom - fingerY + ABOVE_FINGER_PX), foot, rising: 0 };
+    const sign = el.getBoundingClientRect(), name = pin.byName ? undefined : pin.label?.getElement()?.querySelector('.pin-label-text')?.getBoundingClientRect();
+    const held: Held = {
+      rise: Math.max(0, sign.bottom - fingerY + ABOVE_FINGER_PX), foot, rising: 0,
+      nameUp: name?.width && name.bottom > sign.bottom ? name.bottom - sign.top + NAME_AIR_PX : 0,
+    };
     held.rising = riseAt(held, fingerY);
     this.held.set(pin, held);
     this.draw(pin);

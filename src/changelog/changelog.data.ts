@@ -69,13 +69,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'above-the-finger',
         title: 'A Pin you carry with a finger shows above it',
-        body: 'Hold a Pin until its ring shows, and it rises from under your fingertip, so you can see where it will stand. It lands where you see it. With a mouse it stays under the pointer.',
+        body: 'Hold a Pin until its ring shows, and it rises from under your fingertip, so you can see where it will stand. It lands where you see it. With a mouse it stays under the pointer. Its name goes along now, with a mouse too.',
         tags: ['maps'],
       },
       {
-        id: 'line-to-its-area',
-        title: 'A name you carry away from its area keeps a line to it',
-        body: 'A wood that shows its name alone can be moved by that name. Out of the wood, a dashed line now goes back to it while you hold the name.',
+        id: 'line-to-where-it-was',
+        title: 'A dashed line shows where a Pin you carry came from',
+        body: 'While you hold it, the line goes back to where it stood. A wood that shows its name alone is moved by that name, and there the line goes to the wood.',
         tags: ['maps'],
       },
     ],

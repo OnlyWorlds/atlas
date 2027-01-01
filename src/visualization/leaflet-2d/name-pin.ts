@@ -15,7 +15,6 @@ export class NamePin {
   /** The name, always laid out, so that it can be measured while the dot stands for it. */
   readonly words = document.createElement('span');
   private readonly dot = document.createElement('span');
-  private readonly line = document.createElement('span');
   /** How far the middle of it lies from the Pin's spot, in pixels. */
   off = { x: 0, y: 0 };
   /** The Pins of this map show their names; else this is a dot. */
@@ -27,9 +26,7 @@ export class NamePin {
     this.words.className = 'pin-label-text';
     this.dot.className = 'atlas-name-pin-dot';
     this.dot.setAttribute('aria-hidden', 'true');
-    this.line.className = 'atlas-name-pin-line';
-    this.line.setAttribute('aria-hidden', 'true');
-    this.el.append(this.line, this.words, this.dot);
+    this.el.append(this.words, this.dot);
     this.say(name, hint);
     this.paint(color);
     // The one element for good: a sync that draws every Pin anew takes neither the focus nor a hold from it.
@@ -61,14 +58,6 @@ export class NamePin {
   isOn(x: number, y: number): boolean {
     const r = this.seen.getBoundingClientRect();
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-  }
-
-  /** A dashed line from the spot to its area, this far off, while it is carried: whose name it is. null: none. */
-  reach(to: { x: number; y: number } | null): void {
-    this.line.style.display = to ? 'block' : '';
-    if (!to) return;
-    this.line.style.width = `${Math.hypot(to.x, to.y)}px`;
-    this.line.style.setProperty('--turn', `${Math.atan2(to.y, to.x)}rad`);
   }
 
   /** The name, its middle this far from the spot; null: the dot, on the spot. */
