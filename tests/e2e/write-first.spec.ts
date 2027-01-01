@@ -142,7 +142,8 @@ for (const tag of ['', ' @firefox']) {
     await page.keyboard.type('.\nOne.');
     const before = await at();
     await page.keyboard.type('\nAnd one.');
-    expect((await at()).home).toBe(before.home);
+    // Firefox brings its last pixel into sight at one of the first line breaks (measured at each key), and no more.
+    expect(Math.abs((await at()).home - before.home)).toBeLessThanOrEqual(1);
     await text(page).fill('One line.');
     expect((await at()).height).toBe(empty.height);
   });
