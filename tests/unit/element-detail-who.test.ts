@@ -101,7 +101,7 @@ describe('the line', () => {
     const update = vi.spyOn(store, 'updateElementWith');
     const node = line();
     await say('  Marit   Vey ');
-    expect(create.mock.calls).toEqual([['character', { name: 'Marit Vey', location: Q }]]);
+    expect(create.mock.calls).toEqual([['character', { name: 'Marit Vey', location: Q }, { heldIsMade: true }]]);
     expect(update).not.toHaveBeenCalled();
     expect(row()).toEqual(['Marit Vey']);
     expect(said()).toBe('Marit Vey is here. Saved in its folder.');

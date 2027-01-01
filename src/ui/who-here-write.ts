@@ -55,7 +55,7 @@ export const makeHere = (worldId: string, locationId: string, name: string): Pro
       await refreshSaid(store, worldId, false);
       return same && !gone ? { result: 'there', words: thereWords(same) } : { result: 'not', words: LOCATION_GONE };
     }
-    made = await store.createElement('character', { name, location: locationId } as Partial<Element>);
+    made = await store.createElement('character', { name, location: locationId } as Partial<Element>, { heldIsMade: true });
   } catch (err) {
     showProblem(err, { doing: 'making the Character', worldId, toasts: toastManager });
     return { result: 'not', words: null };

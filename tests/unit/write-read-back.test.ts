@@ -43,18 +43,19 @@ afterEach(async () => {
   await store.close();
 });
 const marit = { name: 'Marit Vey' } as Partial<Element>;
+const MADE = { heldIsMade: true };
 const names = async () => (await store.listElements()).map(e => e.name);
 
 it('a create waits for the file to be let go, and writes it once', async () => {
   held = 2;
-  await store.createElement('character', marit);
+  await store.createElement('character', marit, MADE);
   expect([writes, await names()]).toEqual([1, ['Marit Vey']]);
   expect((await store.rescanDisk()).changes).toEqual([]);
 });
 
 it('a file held for longer is made all the same, once; the next look at the folder reads it and has nothing to say', async () => {
   held = 99;
-  const made = await store.createElement('character', marit);
+  const made = await store.createElement('character', marit, MADE);
   expect([writes, await names()]).toEqual([1, ['Marit Vey']]);
   held = 0;
   const read = vi.spyOn(MemoryFileHandle.prototype, 'getFile');
@@ -75,7 +76,7 @@ it('what somebody else wrote while it was held is found by the next look, and st
     await w.write(theirs);
     await w.close();
   };
-  await store.createElement('character', marit);
+  await store.createElement('character', marit, MADE);
   held = 0;
   expect((await store.rescanDisk()).changes).toMatchObject([{ kind: 'changed' }]);
   expect(await names()).toEqual(['Marit Vey the Elder']);
@@ -84,7 +85,12 @@ it('what somebody else wrote while it was held is found by the next look, and st
 it('other bytes that can be read are a failure, as ever', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   meanwhile = async file => { const w = await write.call(file); await w.write('{}'); await w.close(); };
-  await expect(store.createElement('character', marit)).rejects.toThrow(/does not match intent/);
+  await expect(store.createElement('character', marit, MADE)).rejects.toThrow(/does not match intent/);
+});
+
+it('a create that did not ask for it needs the look, as whoever takes something away next does', async () => {
+  held = 99;
+  await expect(store.createElement('character', marit)).rejects.toMatchObject({ name: 'NotReadableError' });
 });
 
 it('a change to somebody who is there already still needs the look', async () => {

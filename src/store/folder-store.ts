@@ -87,8 +87,13 @@ export interface FolderStore {
    * Create an element. FolderStore generates an id if not provided AND stamps
    * `local_updated_at` regardless of what the caller passed. Callers must NOT
    * pre-set timestamps; that's the store's job.
+   *
+   * `heldIsMade`: where another program (a sync service, a virus scanner) holds the new file as soon as it is
+   * written, it counts as made, and the next look at the folder reads it. Called failed, its file stood there all the
+   * same, and trying again made a second element. Only for a caller who takes nothing away on the strength of it:
+   * nobody has read that file yet.
    */
-  createElement(type: ElementType, data: Partial<Element>): Promise<Element>;
+  createElement(type: ElementType, data: Partial<Element>, opts?: { heldIsMade?: boolean }): Promise<Element>;
   /**
    * Update an element. Stamps `local_updated_at` on the merged result with
    * `editStamp`: now, or the server's stamp plus 1 ms when now is not later.
