@@ -1,0 +1,134 @@
+/**
+ * What somebody would like to find out next: left at Home's foot in one visit, under the world's name in the next, with
+ * the names it holds to press; "I know now", Undo and "Something else".
+ */
+import { test, expect, type Page } from './engine';
+import { world } from './wood-world';
+
+const top = (page: Page) => page.locator('[data-role="find-out-top"]');
+const foot = (page: Page) => page.locator('[data-role="find-out-foot"]');
+const box = (page: Page) => page.getByLabel('What would you like to find out next?');
+const QUESTION = 'Who is the guest at the inn?';
+
+/** A world with an inn in it, Home open. */
+async function inn(page: Page, description?: string): Promise<string> {
+  const { w } = await world(page);
+  await page.evaluate(async description => {
+    const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+    await store.createElement('location', { name: 'The inn' });
+    if (description) {
+      const { getState, patchSlice } = await import('/src/core/state.ts' as string);
+      await store.writeWorldMeta({ description });
+      patchSlice('active', { ...getState().active, meta: { ...getState().active.meta, description } });
+    }
+    api.patchData(await store.listElements());
+  }, description);
+  await page.evaluate(w => { location.hash = `#/w/${w}`; }, w);
+  await expect(foot(page)).toBeVisible();
+  return w;
+}
+/** The next evening: the page opened again, its world read. */
+async function nextEvening(page: Page): Promise<void> {
+  await page.reload();
+  await page.waitForFunction(() => { const s = (window as any).__atlasTestApi?.getState(); return !!s?.active?.worldId && !s.data.loading; });
+  await expect(page.locator('.atlas-world-home')).toBeVisible();
+}
+const scrolled = (page: Page) => page.locator('.atlas-world-home').evaluate(h => h.scrollTop);
+
+for (const face of [
+  { name: 'a phone', width: 390, height: 780, touch: true, tag: '' },
+  { name: 'a desk', width: 1280, height: 800, touch: false, tag: ' @firefox' },
+  { name: 'a desk in Chromium', width: 1280, height: 800, touch: false, tag: '' },
+]) test.describe(face.name, () => {
+  test.use({ viewport: { width: face.width, height: face.height }, hasTouch: face.touch });
+  const press = (l: ReturnType<Page['locator']>) => (face.touch ? l.tap() : l.click());
+
+  test(`left at the foot, it stands under the name the next time, and its name leads there${face.tag}`, async ({ page }) => {
+    await inn(page);
+    await press(box(page));
+    await page.keyboard.type(QUESTION);
+    // Nothing else is pressed: the page goes with the last letter just typed.
+    await expect(top(page)).toHaveCount(0);
+    await nextEvening(page);
+    await expect(top(page).locator('.atlas-find-line')).toHaveText(QUESTION);
+    await expect(top(page).locator('.atlas-find-said')).toHaveText(/^You left this here on \w+day\.$/);
+    await expect(foot(page)).toHaveCount(0);
+    await expect(page.getByText('Describe your world')).toHaveCount(0);
+    expect(await scrolled(page)).toBe(0);
+    // Right under the name, nearly as large, and nothing wider than the window.
+    const at = await page.evaluate(() => {
+      const r = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+      const px = (s: string) => parseFloat(getComputedStyle(document.querySelector(s)!).fontSize);
+      const home = document.querySelector('.atlas-world-home')!;
+      return { gap: r('.atlas-find-line').top - r('.atlas-home-name-row').bottom, line: px('.atlas-find-line'), name: px('.atlas-home-world-name'), wide: home.scrollWidth - home.clientWidth, press: r('[data-find-key="know"]').height };
+    });
+    expect(at.gap).toBeGreaterThanOrEqual(0);
+    expect(at.gap).toBeLessThan(16);
+    expect([at.line, at.name]).toEqual([21, 22]);
+    expect(at.wide).toBe(0);
+    if (face.touch) expect(at.press).toBeGreaterThanOrEqual(44);
+
+    await press(top(page).getByRole('link', { name: 'The inn' }));
+    await expect(page.locator('[data-role="element-name"]')).toContainText('The inn');
+    await page.goBack();
+    await expect(top(page).locator('.atlas-find-line')).toHaveText(QUESTION);
+  });
+
+  test(`"I know now", Undo, and "Something else"${face.tag}`, async ({ page }) => {
+    await inn(page);
+    await press(box(page));
+    await page.keyboard.type(QUESTION);
+    await nextEvening(page);
+    await press(page.getByRole('button', { name: 'I know now' }));
+    await expect(top(page)).toHaveCount(0);
+    await expect(box(page)).toHaveValue('');
+    await expect(page.getByText('Describe your world')).toBeVisible();
+    await press(page.getByRole('button', { name: 'Undo' }));
+    await expect(top(page).locator('.atlas-find-line')).toHaveText(QUESTION);
+
+    const before = await page.locator('.atlas-home-statline').boundingBox();
+    await press(page.getByRole('button', { name: 'Something else' }));
+    await expect(box(page)).toBeFocused();
+    await expect(box(page)).toHaveValue(QUESTION);
+    const during = await page.locator('.atlas-home-statline').boundingBox();
+    expect(Math.abs(during!.y - before!.y), 'nothing under it moves as it opens').toBeLessThanOrEqual(1);
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('Who keeps the inn?');
+    await page.keyboard.press('Enter');
+    await expect(top(page).locator('.atlas-find-line')).toHaveText('Who keeps the inn?');
+    await nextEvening(page);
+    await expect(top(page).locator('.atlas-find-line')).toHaveText('Who keeps the inn?');
+
+    await press(page.getByRole('button', { name: 'I know now' }));
+    await nextEvening(page);
+    await expect(foot(page)).toBeVisible();
+    await expect(top(page)).toHaveCount(0);
+  });
+
+  test(`a press on something else while the line has the caret is not lost${face.tag}`, async ({ page }) => {
+    await inn(page);
+    await press(box(page));
+    await page.keyboard.type(QUESTION);
+    // A redraw waits for the line, and runs as the press ends it.
+    await page.evaluate(async () => {
+      const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+      await store.createElement('character', { name: 'Odo Marsh' });
+      api.patchData(await store.listElements());
+    });
+    await press(page.locator('.atlas-home-continue-row', { hasText: 'The inn' }));
+    await expect(page.locator('[data-role="element-name"]')).toContainText('The inn');
+    await page.goBack();
+    await expect(box(page)).toHaveValue(QUESTION);
+  });
+});
+
+test('long and right to left: whole, inside the window, and the names beside it in their order', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await inn(page, 'A coast and its inn.');
+  const long = `מי האורח בפונדק? ${'Supercalifragilistic'.repeat(6)} at the inn`;
+  await box(page).fill(long);
+  await nextEvening(page);
+  await expect(top(page).locator('.atlas-find-line')).toHaveText(long);
+  expect(await page.locator('.atlas-world-home').evaluate(h => h.scrollWidth - h.clientWidth)).toBe(0);
+  await expect(page.locator('.atlas-home-world-description + [data-role="find-out-top"]')).toBeVisible();
+});

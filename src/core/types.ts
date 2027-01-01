@@ -968,6 +968,11 @@ export interface WorldRegistryEntry {
    */
   strand_lines?: { hidden: string[]; opened: string[] };
   /**
+   * What somebody would like to find out next, and when they wrote it (1.174.0, `core/find-out.ts`). In this
+   * browser only, and never in `WORLD_PREF_KEYS`: a world handed on must not carry it.
+   */
+  find_out?: { text: string; at: string };
+  /**
    * Per-world freeform notes — atlas-local (never synced). Accessed via the
    * notes overlay (src/ui/notes-overlay.ts). Lives in the registry so it
    * survives reloads without depending on the world's folder being granted

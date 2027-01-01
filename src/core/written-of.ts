@@ -57,6 +57,22 @@ function isThem(el: Element, text: string, start: number, end: number): boolean 
   return TITLE.test(before) || !BEGINS.test(before);
 }
 
+/**
+ * Whom and what a short text of somebody's own names, each once, with how long the name is as it stands there. Not
+ * Markdown: a line typed into a field (`core/find-out.ts`).
+ */
+export function namedIn(text: string, all: readonly Element[]): { el: Element; length: number }[] {
+  const byId = new Map(all.map(e => [e.id, e] as const));
+  const out = new Map<string, { el: Element; length: number }>();
+  for (const { start, end, candidate } of buildAutolinkIndex(bearersOf(all)).find(text)) {
+    const el = byId.get(candidate.id);
+    if (!el || !isThem(el, text, start, end)) continue;
+    const length = [...text.slice(start, end)].length;
+    if (length > (out.get(el.id)?.length ?? 0)) out.set(el.id, { el, length });
+  }
+  return [...out.values()];
+}
+
 /** Everything that links with this one already, either way, or through a Relation. */
 function linkedWith(el: Element, all: readonly Element[]): Set<string> {
   const near = new Set([...linksOf(el, all).map(l => l.target), ...(incomingOf(all).get(el.id)?.keys() ?? [])]);

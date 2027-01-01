@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.174.0',
+    date: '2027-01-01',
+    theme: 'What you would like to find out next',
+    entries: [
+      {
+        id: 'find-out-next',
+        title: 'Leave yourself a question, and find it under the name of your world next time',
+        body: 'At the foot of Home there is now one line: What would you like to find out next? Write "Who is the guest at the inn?", and it is kept as you type. When you come back another day it stands right under the name of your world, with The inn under it to press. I know now puts it away, and Something else changes it. It stays in this browser alone: it is not in the files of the world, in a download or on a page you publish.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.173.0',
     date: '2027-01-01',
     theme: 'Somebody beside a house is seen beside it',
