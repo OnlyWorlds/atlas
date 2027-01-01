@@ -20337,6 +20337,10 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 @media (pointer: coarse) { .atlas-strand-offer .atlas-btn-link, .atlas-strand-offer .atlas-btn-ghost, .atlas-strand-offer .atlas-btn-primary { min-height: 44px; } }
 .atlas-writing-workspace-strand { max-width: 260px; min-height: 26px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 @media (pointer: coarse) { .atlas-writing-workspace-crumb .atlas-writing-workspace-strand { min-height: 44px; } }
+/* On a phone that press leaves the open text's own name one letter here; it stands whole in the line above. */
+@media (max-width: 560px) {
+  .atlas-writing-workspace-crumb:has(.atlas-writing-workspace-strand) :is(.atlas-writing-workspace-crumb-seg.is-current, .atlas-writing-workspace-crumb-sep:has(+ .is-current)) { display: none; }
+}
 .atlas-context-strand { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--atlas-divider-strong); border-radius: 8px; background: var(--atlas-bg-panel); }
 .atlas-context-strand-title { margin: 0 0 8px; font-size: 12px; font-weight: 400; letter-spacing: 0.04em; color: var(--atlas-text-soft); }
 .atlas-context-strand-slots { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

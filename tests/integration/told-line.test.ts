@@ -99,7 +99,7 @@ describe('what stands over the story', () => {
     await close();
     await tells(`${TOLD}\n\n${CAME}\n\n${LAMP}`);
     await open();
-    expect(line()!.querySelector('.atlas-writing-notice-line')!.textContent).toBe('More was told in The night Joren left since this story was made from it.');
+    expect(line()!.querySelector('.atlas-writing-notice-line')!.textContent).toBe('The Event has more in it now than when this story was made from it.');
     expect(line()!.querySelector('a')!.getAttribute('href')).toBe(elementHash(W, E));
     expect(words()).toBe('Joren came back in the morning. He had the lamp with him.');
     expect([...line()!.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Add it at the end', 'Leave it']);
@@ -111,11 +111,11 @@ describe('what stands over the story', () => {
     await open();
     expect(line()!.querySelector('img, b')).toBeNull();
     expect(words()).toBe('<img src=x onerror=alert(1)>');
-    expect(line()!.querySelector('a')!.textContent!.length).toBeLessThanOrEqual(120);
+    expect(line()!.querySelector('a')!.title.length).toBeLessThanOrEqual(120);
     await tells(`${TOLD}\n\n${LAMP}`, { name: ' ' });
-    expect(line()!.querySelector('a')!.textContent).toBe('the unnamed event');
+    expect(line()!.querySelector('a')!.title).toBe('the unnamed event');
     await tells(`${TOLD}\n\n${LAMP}`, { name: 'ליל' });
-    expect(line()!.querySelector('a')!.textContent).toBe('\u2068ליל\u2069');
+    expect(line()!.querySelector('a')!.title).toBe('\u2068ליל\u2069');
   });
 
   it('not for who may not change the story, in a world only viewed, and in a demo', async () => {

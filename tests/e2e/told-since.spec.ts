@@ -65,9 +65,11 @@ for (const face of [
 
   test(`what came is added at the end, undone in one step, saved, and not offered again${face.tag}`, async ({ page }) => {
     const { night, joren, text } = await storyOf(page, j => `${TOLD}\n\n[Joren](ow://character/${j}) came back in the morning.\n\n${LAMP}`);
-    await expect(since(page).locator('.atlas-writing-notice-line')).toHaveText(`More was told in ${NAME} since this story was made from it.`);
+    await expect(since(page).locator('.atlas-writing-notice-line')).toHaveText('The Event has more in it now than when this story was made from it.');
     await expect(since(page)).toContainText('Joren came back in the morning. He had the lamp with him.');
-    await expect(since(page).getByRole('link', { name: NAME })).toHaveAttribute('href', new RegExp(`/element/${night}$`));
+    // The name stands whole over the bar, and not as one letter in it.
+    if (page.viewportSize()!.width < 560) await expect(page.locator('.atlas-writing-workspace-crumb-seg.is-current')).toBeHidden();
+    await expect(since(page).getByRole('link', { name: 'The Event' })).toHaveAttribute('href', new RegExp(`/element/${night}$`));
     const add = page.getByRole('button', { name: 'Add it at the end' });
     for (const b of [add, page.getByRole('button', { name: 'Leave it' })]) {
       await expect(b).toBeInViewport({ ratio: 1 });

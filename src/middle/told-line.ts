@@ -20,7 +20,7 @@ import { isShown } from '../core/scene-record';
 import { getState } from '../core/state';
 import { TOLD_FIELD } from '../core/told';
 import { toldNoteOf, toldSince, type ToldSince } from '../core/told-since';
-import { nameOrUnnamed } from '../core/type-words';
+import { nameOrUnnamed, typeNameStart } from '../core/type-words';
 import type { Element } from '../core/types';
 import { namedIn } from '../core/written-of';
 import { isKeptHere, refreshElementsAfterWrite } from '../sync/sync-attach';
@@ -133,8 +133,10 @@ export function createToldLine({ text, body, editor, noWrite }: ToldLineRoom) {
     line.className = 'atlas-writing-notice-line';
     const name = document.createElement('a');
     name.href = elementHash(offer.worldId, offer.event.id);
-    name.textContent = inText(cut(nameOrUnnamed(offer.event), NAME));
-    line.append('More was told in ', name, ' since this story was made from it.');
+    // The two are often named alike, the one being made from the other: here it is called what it is, its name is on the link.
+    name.textContent = `The ${typeNameStart('event')}`;
+    name.title = inText(cut(nameOrUnnamed(offer.event), NAME));
+    line.append(name, ' has more in it now than when this story was made from it.');
     box.setAttribute('aria-label', line.textContent!);
     const words = document.createElement('p');
     words.className = 'atlas-writing-told-since-words';
