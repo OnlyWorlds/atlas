@@ -73,6 +73,18 @@ describe('presses', () => {
     expect(host.querySelector('.atlas-home-grid-offer')).toBeNull();
   });
 
+  it('a promise, and the one pressed, go when a redraw leaves their square out', () => {
+    const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Founding', line: 0, pos: 1 }]);
+    acts(host);
+    cell(host, 'Mira').click();
+    cell(host, 'Founding').click();
+    const again = acts(grid([{ id: 'Mira', line: 0, pos: 0 }]));
+    expect(again.said).toEqual([null]);
+    const let_go: (string | null)[] = [];
+    acts(grid([{ id: 'Ilse', line: 0, pos: 0 }]), { onSelect: id => { let_go.push(id); } });
+    expect(let_go).toEqual([null]);
+  });
+
   it('one that is tied to already has no +, and a press there looks at that one: nothing is written or said', () => {
     const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Harbour', line: 0, pos: 1 }, { id: 'Ilse', line: 0, pos: 2 }]);
     const a = acts(host, { linkedTo: id => (id === 'Mira' ? ['Harbour', 'Ilse'] : []) });

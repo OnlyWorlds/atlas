@@ -137,7 +137,7 @@ export function profileFieldEntriesFor(el: Element): Array<{ name: string; value
 
 /** Does the section hold anything to read, of any of the three: the person's own, another tool's record, a profile's key? A converter's own notes are for no reader. */
 export function holdsCustomFields(el: Element): boolean {
-  return [...customFieldMetasFor(el), ...structuredFieldEntriesFor(el)].some(f => !isConverterNote(f.name)) || profileFieldEntriesFor(el).length > 0;
+  return [...customFieldMetasFor(el), ...structuredFieldEntriesFor(el)].some(f => !isConverterNote(el, f.name)) || profileFieldEntriesFor(el).length > 0;
 }
 
 /** Absent, null, blank text (by Unicode White_Space), an empty list or an empty object. */
@@ -209,7 +209,7 @@ function input_is_atlas_namespace(key: string): boolean {
 /** `notesAway`: while empty fields are away, what a converter noted for itself is too. */
 export function buildCustomFieldsSection(el: Element, notesAway = false): HTMLElement | null {
   const viewOnly = worldIsViewOnly();
-  const shown = (f: { name: string }): boolean => !notesAway || !isConverterNote(f.name);
+  const shown = (f: { name: string }): boolean => !notesAway || !isConverterNote(el, f.name);
   const fields = customFieldMetasFor(el).filter(shown);
   const structured = structuredFieldEntriesFor(el).filter(shown);
   const profiles = profileFieldEntriesFor(el);

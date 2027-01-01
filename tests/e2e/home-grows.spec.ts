@@ -573,11 +573,12 @@ test('a selected square shows whom it is linked to, puts a + on where it can go,
   expect(await look('Cass')).toEqual([1, false]);
   const offer = (name: string) => square(page, name).locator('.atlas-home-grid-offer');
   await expect(offer('The Mill')).toHaveCount(0);
-  await expect(page.locator('[data-role="grid-tied"]')).toHaveText('Bram is tied to 2. Press a + to link another.');
+  await expect(page.locator('[data-role="grid-tied"]')).toHaveText('Bram is tied to 2.');
   expect((await page.locator('[data-role="grid-talk"]').boundingBox())!.y).toBeLessThan((await square(page, 'Ada').boundingBox())!.y);
   await select(page, 'Cass');
   await expect(square(page, 'The Ford')).toHaveClass(/is-target/);
   await expect(offer('The Ford')).toBeVisible();
+  await expect(page.locator('[data-role="grid-tied"]')).toHaveText("Cass isn't tied to anything yet. Press a + to link the two.");
   await square(page, 'Ada').dblclick();
   await expect(page).toHaveURL(new RegExp(`/element/${ada}`));
 });

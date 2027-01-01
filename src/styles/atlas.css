@@ -19977,12 +19977,16 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-grow-recap, .atlas-home-grow-open, .atlas-home-grow-just { margin: 6px 0 0; color: var(--atlas-text-soft); font-size: 0.86rem; }
 .atlas-home-grow-open:empty { display: none; }
 /* What a press says, over the squares: one thing at a time, in room that is always kept. */
-.atlas-home-grid-talk { display: flex; align-items: center; height: 40px; margin: -14px 0 16px; overflow: hidden; }
-@media (pointer: coarse) { .atlas-home-grid-talk { height: 46px; } }
+.atlas-home-grid-talk { display: flex; align-items: center; height: max(40px, 2.9rem); margin: -14px 0 16px; }
+@media (pointer: coarse) { .atlas-home-grid-talk { height: max(46px, 2.9rem); } }
+/* Two lines at most, and a press beside them that is never the part cut off. */
+.atlas-home-grid-talk .atlas-home-grow-just, .atlas-home-grid-talk [data-said] { display: flex; align-items: center; flex-wrap: nowrap; }
+.atlas-home-grid-talk .atlas-home-grow-just > span:not(.atlas-home-grow-just-tag), .atlas-home-grid-talk [data-said] > span, .atlas-home-grid-talk .atlas-home-grid-tied { min-width: 0; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.atlas-home-grid-talk :is(button, .atlas-home-grow-just-tag) { flex: none; }
 .atlas-home-grid-talk > * { margin: 0; min-width: 0; }
 .atlas-home-grid-tied { margin: 6px 0 0; color: var(--atlas-text-soft); font-size: 0.86rem; line-height: 1.35; }
 .atlas-home-grid-tied b { color: var(--atlas-text); font-weight: 700; }
-.atlas-home-grid-tied:empty, .atlas-home-grid-talk:has([data-said]) > :not([data-said]), .atlas-home-grid-tied:not(:empty) ~ .atlas-home-grow-just { display: none; }
+.atlas-home-grid-tied:empty, .atlas-home-grid-talk > .atlas-home-grid-tied:empty, .atlas-home-grid-talk:has([data-said]) > :not([data-said]), .atlas-home-grid-talk > .atlas-home-grid-tied:not(:empty) ~ .atlas-home-grow-just { display: none; }
 .atlas-home-grow-just { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--atlas-text); }
 .atlas-home-grow-just-tag { padding: 1px 6px; border-radius: 4px; background: var(--atlas-accent); color: var(--atlas-bg); font-size: 0.72rem; }
 .atlas-home-grow-fallback { margin: 10px 0 4px; }

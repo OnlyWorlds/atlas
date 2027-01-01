@@ -59,7 +59,7 @@ export const saidByTitle = (el: Element, all: readonly Element[]): ReadonlySet<s
 export function filledCount(el: Element, but: ReadonlySet<string> = NONE): number {
   const standard = sectionsFor(el.type).flatMap(s => s.fields).filter(f => f.name !== 'name' && !but.has(f.name) && isFieldFilled(el, f.name)).length;
   // An object another tool keeps under a key of its own is something too, though Atlas only shows it.
-  const own = Object.entries(el).filter(([k, v]) => isCustomEditableField(k) && !isConverterNote(k) && (isPopulatedCustomValue(v) || (typeof v === 'object' && v !== null && !Array.isArray(v)))).length;
+  const own = Object.entries(el).filter(([k, v]) => isCustomEditableField(k) && !isConverterNote(el, k) && (isPopulatedCustomValue(v) || (typeof v === 'object' && v !== null && !Array.isArray(v)))).length;
   return standard + own;
 }
 
@@ -95,6 +95,13 @@ export const emptyAway = (el: Element, all: readonly Element[], reg: WorldsRegis
  * chart and Home send them here for.
  */
 export const stillAsked = (el: Element): readonly string[] => (el.type === 'event' ? ['description', 'start_date'] : ['description']);
+
+/** Elements whose every field somebody asked for in this session: their pages open whole from then on. */
+export const shownWhole = new Set<string>();
+/** Opened again in this session, the page stands as it was left: with its empty fields, or without. */
+export function rememberWhole(id: string, whole: boolean): void {
+  if (whole) shownWhole.add(id); else shownWhole.delete(id);
+}
 
 /** The sections with only the fields in `shown`, and the rest of them; a section with none on a side is left out there. */
 export function splitSections<S extends { fields: ReadonlyArray<{ name: string }> }>(sections: readonly S[], shown: ReadonlySet<string>): { lead: S[]; rest: S[] } {

@@ -98,6 +98,9 @@ describe('the grid', () => {
     const notes = Array.from({ length: 30 }, (_, i) => mk(200 + i, 'narrative', `Note ${i}`, { hidden: true }));
     const full = read(...notes);
     expect([full.count, full.notDrawn, full.bare!()!.count, full.bare!()!.notDrawn]).toEqual([33, 0, 3, 30]);
+    // What is drawn nowhere is not counted as left out.
+    const waits = read(...notes, mk(260, 'character', 'Odo', { hidden: true, x_review_proposed: { by: 'an agent' } }));
+    expect(waits.bare!()!.notDrawn).toBe(30);
     // Too many for any width: only the bare one is left.
     const crowd = read(...notes, ...notes.map((n, i) => mk(300 + i, 'object', `Thing ${i}`, { hidden: true })));
     expect([crowd.count, crowd.notDrawn]).toEqual([3, 60]);

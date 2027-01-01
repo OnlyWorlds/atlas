@@ -116,7 +116,7 @@ function step(cells: CellPos[], from: CellPos, key: string): CellPos | null {
 export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   if (opened || (selected && selected.worldId !== opts.worldId)) { selected = null; opened = false; }
   const cells = cellsOf(host);
-  if (selected && !cells.some(c => c.id === selected!.id)) selected = null;
+  if (selected && !cells.some(c => c.id === selected!.id)) { selected = null; opts.onSelect(null); }
   const byId = new Map(cells.map(c => [c.id, c] as const));
 
   // The lit squares' descriptions (what Enter or a drop there writes), hidden, read by `aria-describedby`.
@@ -273,7 +273,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     const p = pending;
     const w = p.worldId === opts.worldId && selectedIn(opts.worldId) === p.from && byId.has(p.to)
       && offersOf(p.from).includes(p.to) ? opts.writeOf(p.from, p.to) : null;
-    if (w && !w.holds) speak(w.promise, () => place(p.from, p.to)); else pending = null;
+    if (w && !w.holds) speak(w.promise, () => place(p.from, p.to)); else { pending = null; opts.say(null); }
   }
   roving();
   paint();

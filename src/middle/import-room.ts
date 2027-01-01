@@ -132,8 +132,10 @@ export function buildSchemaDigest(): string {
  * have read the address. The conversion still needs nothing from either.
  */
 const BRING_IN_AT = `https://atlas.onlyworlds.com/${BRING_IN_HASH}`;
-const whatComesAfter = (sees: string): string => 'What comes after, for when the person asks: they paste your JSON back into Atlas, where this prompt came from '
-  + '(' + BRING_IN_AT + '). It is free, runs in the browser without an account, and shows what it found ' + sees + '. '
+/** A world that is there already takes it in itself: the other address would begin a new one. */
+const THE_SAME_WORLD = 'https://atlas.onlyworlds.com, in the same world, under Data';
+const whatComesAfter = (into: string, sees: string): string => 'What comes after, for when the person asks: they paste your JSON back into Atlas, where this prompt came from '
+  + '(' + into + '). It is free, runs in the browser without an account, and shows what it found ' + sees + '. '
   + 'OnlyWorlds itself is an open standard for worldbuilding data: 22 element types with links between them, and free tools that read it. '
   + 'This prompt holds everything the conversion needs. For anything beyond it, https://www.onlyworlds.com/llms.txt is a short page that leads on to the tools, the docs and the API. '
   + 'If you cannot open web pages, say so and give the person that address.';
@@ -151,7 +153,7 @@ export function buildConvertNotesPrompt(held = ''): string {
     '',
     ...promptRules('the notes say', held !== ''),
     ...heldSaid(held),
-    whatComesAfter('before anything becomes a world'),
+    whatComesAfter(BRING_IN_AT, 'before anything becomes a world'),
     'Return only the JSON, nothing else: no code block around it, and no words before or after.',
     '',
     'My notes:',
@@ -170,7 +172,7 @@ export function buildWhatsNewPrompt(held: string): string {
     ...promptRules('was told in this chat', true),
     ...heldSaid(held),
     'If something already here has changed, write its whole text as it should read now, with what still holds. Leave out what has not changed.',
-    whatComesAfter('before anything is added to the world'),
+    whatComesAfter(THE_SAME_WORLD, 'before anything is added to the world'),
     'Return only the JSON, nothing else: no code block around it, and no words before or after.',
   ].join('\n');
 }
@@ -187,7 +189,7 @@ export function buildWhatsNewWithCopyPrompt(copy: string): string {
     ...promptRules('was told in this chat', true),
     'Below is my world as it stands. Whoever or whatever is in it keeps its name and its "id" exactly as written there, also where you have called it something else. For somebody already in it give only the fields that are new or changed. Leave out everybody who has not changed.',
     '',
-    whatComesAfter('before anything is added to the world'),
+    whatComesAfter(THE_SAME_WORLD, 'before anything is added to the world'),
     'Return only the JSON, nothing else: no code block around it, and no words before or after.',
     '',
     'My world as it stands:',

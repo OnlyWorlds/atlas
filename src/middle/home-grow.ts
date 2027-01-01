@@ -201,7 +201,9 @@ function sayer(line: HTMLElement, base: () => string): (text: string | null, pla
     line.innerHTML = '';
     if (text === null) { line.textContent = base(); line.removeAttribute('data-said'); return; }
     line.setAttribute('data-said', place ? 'promise' : 'note');
-    line.append(document.createTextNode(`${text}.`));
+    const words = document.createElement('span');
+    words.textContent = `${text}.`;
+    line.append(words);
     if (place) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -484,6 +486,7 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
   sayLine.setAttribute('data-role', 'grid-say');
   sayLine.setAttribute('aria-live', 'polite');
   const say = sayer(sayLine, () => '');
+  let sayLoose: (drawn: Input) => void = () => {};
   const away = document.createElement('p');
   away.className = 'atlas-home-grow-recap';
   away.setAttribute('data-role', 'grow-hidden-away');
@@ -491,6 +494,7 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
     wirePlus(host, worldId, plus);
     away.textContent = drawn.notDrawn === 0 ? '' : drawn.notDrawn === 1 ? "1 hidden element isn't drawn here." : `${drawn.notDrawn} hidden elements aren't drawn here.`;
     away.hidden = drawn.notDrawn === 0;
+    sayLoose(drawn);
     const unwire = wireActs(host, worldId, drawn, section, say);
     paintTied(section, worldId, selectedIn(worldId), drawn);
     return unwire;
@@ -511,18 +515,22 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
   }
   // The newest element linked to nothing in the world, said once (the dim squares are the list);
   // one whose arrival cannot be read is never the newest.
-  const loose = latestArrivalOf(input.ids.filter(id => input.names.isLoose(id))
-    .map(id => els.find(e => e.id === id)!)
-    .filter(Boolean));
-  if (loose) {
+  const looseLine = (drawn: Input): void => {
+    section.querySelector('[data-role="grow-loose"]')?.remove();
+    const loose = latestArrivalOf(drawn.ids.filter(id => drawn.names.isLoose(id))
+      .map(id => els.find(e => e.id === id)!)
+      .filter(Boolean));
+    if (!loose) return;
     const p = document.createElement('p');
     p.className = 'atlas-home-grow-recap';
     p.setAttribute('data-role', 'grow-loose');
     // Whom it speaks of: while the guide offers them a Location, that line is enough (`ui/guide-note.ts`).
     p.setAttribute('data-loose-id', loose.id);
     p.textContent = `${nameOf(loose, true)} isn't connected to anything yet.`;
-    section.appendChild(p);
-  }
+    (section.querySelector('[data-role="grow-only-on-map"]') ?? away).after(p);
+  };
+  looseLine(input);
+  sayLoose = looseLine;
   appendOpenAndJustNow(section, worldId, input);
   return {
     section,
@@ -565,7 +573,8 @@ function paintTied(section: HTMLElement, worldId: string, id: string | null, inp
   const offers = targetsOf(el.id, input, worldId).some(x => !tied.includes(x));
   const who = drawnWord(nameOf(el, true));
   const first = document.createElement('b');
-  first.textContent = tied.length === 0 ? `${who} isn't tied to anything yet.`
+  // Tied to somebody hidden who found no room here: that is no "yet".
+  first.textContent = tied.length === 0 ? (input.names.isLoose(el.id) ? `${who} isn't tied to anything yet.` : `Nothing ${who} is tied to is drawn here.`)
     : `${who} is tied to ${tied.length === 1 ? drawnWord(nameOf(getState().data.elements.find(e => e.id === tied[0]))) : tied.length}.`;
   line.replaceChildren(first, ...(offers ? [document.createTextNode(` Press a + to link ${tied.length === 0 ? 'the two' : 'another'}.`)] : []));
 }

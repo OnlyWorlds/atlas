@@ -30,7 +30,7 @@
  *   counted them beside it. Who may not see them is never handed them.
  */
 
-import { worldGraph } from '@onlyworlds/sdk';
+import { proposedMarkOf, worldGraph } from '@onlyworlds/sdk';
 import type { Element } from '../core/types';
 import { arrivalInstantOf, gridOf, slotCell, strandPinsOf, STRAND_COLS, type Grid, type GridPins } from '../core/home-grid';
 import { looseOrder } from '../core/grid-order';
@@ -38,6 +38,8 @@ import { onlyOnMapLine, zonesOffPicture } from '../core/on-map';
 import { drawnWord, headOf, lineText, lineWords, nameWithin, pairKey, plainTiesOf, tieSaid, tiesByPair } from '../core/plain-tie';
 import { looseIds, MAP_SPACE_TYPES as MAP_SPACE, textLinksOf } from '../core/world-links';
 import { isHiddenMark } from '../core/hidden-mark';
+import { isRoomElement } from '../core/parlor-room';
+import { aidKind } from '../core/charter';
 import { drawGrid, geometryFor, gridHeight, withoutPlusLine, type GridGeometry, type GridTie, type PlusSquare } from './home-grid-view';
 import { missingWords, nameOrUnnamed } from '../core/type-words';
 import { strandWord } from '../core/strand-journey';
@@ -100,7 +102,7 @@ export function forgetOrdersForTests(): void { orders.clear(); }
  * guide card's grid); a slot whose element is not a node of this read leaves its cell empty.
  */
 export function gridInput(lore: readonly Element[], all: readonly Element[], pins: GridPins | null = null, worldId: string | null = null): GridInput | null {
-  const hidden = lore.filter(e => isHiddenMark(e) && !MAP_SPACE.has(e.type)).length;
+  const hidden = lore.filter(e => isHiddenMark(e) && !MAP_SPACE.has(e.type) && !isRoomElement(e) && proposedMarkOf(e) === null && aidKind(e) === null).length;
   const full = readGrid(lore, all, pins, worldId);
   if (hidden === 0) return full;
   // A tool may keep one hidden note for every Character: where they leave the squares no room, they are said and not drawn.
@@ -155,12 +157,16 @@ function readGrid(lore: readonly Element[], all: readonly Element[], pins: GridP
   const loose = looseIds(all);
   const memo = new Map<number, Grid>();
   const orderFor = (perLine: number): ReadonlyMap<string, number> => {
-    const key = `${worldId ?? ''}|${perLine}`;
+    const key = `${worldId ?? ''}|${perLine}|${lore === all ? '' : 'bare'}`;
     const had = worldId === null ? undefined : orders.get(key);
-    // Whoever says no arrival and wasn't there when it was found came in from outside: it is found again.
-    if (had && nodes.every(n => had.has(n.id) || arrivalInstantOf(n) !== null)) return had;
+    const silent = nodes.filter(n => arrivalInstantOf(n) === null);
+    const later = had ? silent.filter(n => !had.has(n.id)) : [];
+    if (had && later.length === 0) return had;
+    // One that comes in from outside meanwhile stands behind the others, who stay. More of them than were there is a
+    // world still being read: it is found again.
+    if (had && later.length <= had.size) { for (const n of later) had.set(n.id, had.size); return had; }
     const found = new Map(looseOrder(nodes, edges, perLine, pins).map((id, i) => [id, i] as const));
-    for (const n of nodes) if (!found.has(n.id) && arrivalInstantOf(n) === null) found.set(n.id, Infinity);
+    for (const n of silent) if (!found.has(n.id)) found.set(n.id, Infinity);
     if (worldId !== null) orders.set(key, found);
     return found;
   };

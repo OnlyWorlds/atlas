@@ -8,7 +8,7 @@
  *
  * The same world at the same width gives the same order: the tries are counted, and no chance is in them.
  */
-import { compareArrivals, arrivalInstantOf, gridOf, STRAND_COLS, type GridEdge, type GridNode, type GridPins } from './home-grid';
+import { arrivalInstantOf, gridOf, STRAND_COLS, type Grid, type GridEdge, type GridNode, type GridPins } from './home-grid';
 import { pairKey } from './plain-tie';
 
 /** A step down is a little longer than one to the side, by the grid's own rows. */
@@ -17,16 +17,38 @@ const DOWN = 1.3;
 const STARTS = 8;
 const MOST_PASSES = 40;
 
-/** The ids that may change places, in their order: none where every arrival is its own. */
+/** The lines' lengths in a grid as it is drawn. */
+export function lineSum(grid: Grid, edges: readonly GridEdge[]): number {
+  const at = new Map(grid.cells.map(c => [c.id, c] as const));
+  const seen = new Set<string>();
+  let sum = 0;
+  for (const e of edges) {
+    const [a, b] = [at.get(e.source), at.get(e.target)];
+    if (!a || !b || seen.has(pairKey(e.source, e.target))) continue;
+    seen.add(pairKey(e.source, e.target));
+    sum += Math.hypot(a.pos - b.pos, (a.line - b.line) * DOWN + (a.line === b.line ? a.row - b.row : 0));
+  }
+  return sum;
+}
+
+/** The ids that say no arrival, in the order their ties ask for; none where that would make no line shorter. */
 export function looseOrder(nodes: readonly GridNode[], edges: readonly GridEdge[], perLine: number, pins?: GridPins | null): string[] {
-  const grid = gridOf(nodes, edges, perLine, pins);
+  const first = gridOf(nodes, edges, perLine, pins);
+  const silent = new Set(nodes.filter(n => arrivalInstantOf(n) === null).map(n => n.id));
+  const topsFirst = first.cells.filter(c => !c.slot && c.depth === 0 && silent.has(c.id)).map(c => c.id);
+  // Whoever stands under another leaves no gap among them: the places tried are the places there will be.
+  const rankOf = (ids: readonly string[]): Map<string, number> => new Map(ids.map((id, i) => [id, i] as const));
+  const grid = gridOf(nodes, edges, perLine, pins, rankOf(topsFirst));
+  const found = orderIn(grid, edges, silent);
+  return found.length > 0 && lineSum(gridOf(nodes, edges, perLine, pins, rankOf(found)), edges) < lineSum(first, edges) - 1e-9 ? found : [];
+}
+
+function orderIn(grid: Grid, edges: readonly GridEdge[], silent: ReadonlySet<string>): string[] {
   const cells = new Map(grid.cells.map(c => [c.id, c] as const));
-  const node = new Map(nodes.map(n => [n.id, n] as const));
   const per = grid.perLine;
   const tops = grid.cells.filter(c => !c.slot && c.depth === 0);
-  const arrival = tops.map(c => arrivalInstantOf(node.get(c.id)!));
-  const alike = (i: number, j: number): boolean => compareArrivals(arrival[i], arrival[j]) === 0;
-  const free = tops.map((_, i) => (i > 0 && alike(i, i - 1)) || (i + 1 < tops.length && alike(i, i + 1)));
+  const free = tops.map(c => silent.has(c.id));
+  const alike = (i: number, j: number): boolean => free[i] && free[j];
   if (!free.includes(true)) return [];
 
   // A held square is where its stack is.

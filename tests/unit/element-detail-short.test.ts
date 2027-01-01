@@ -167,6 +167,25 @@ describe('what a short page holds', () => {
     expect(rows().sort()).toEqual(['x_kanka_age', 'x_kanka_id']);
   });
 
+  it('an attribute somebody named as a converter names its notes is theirs, and a choice made keeps every row it had', async () => {
+    await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e', x_kanka_id: 9902, x_kanka_source: 'The old mill', x_kanka_image: 'A woodcut', x_kanka_parent: 'Nobody knows' } as unknown as Partial<Element>);
+    await open();
+    const rows = () => [...host.querySelectorAll<HTMLElement>('[data-section="Custom fields"] [data-field]')].map(x => x.dataset.field).sort();
+    expect(rows()).toEqual(['x_kanka_image', 'x_kanka_parent', 'x_kanka_source']);
+    unmount();
+    await open(J, { hide_empty_fields: true });
+    expect(rows()).toContain('x_kanka_id');
+  });
+
+  it('the count is the same number before the press and after it', async () => {
+    await store.updateElement(N, { description: null, start_date: null, supertype: 'b', subtype: 'c', history: 'd', challenges: 'e', consequences: 'f' } as unknown as Partial<Element>);
+    await open(N);
+    const count = () => q('.atlas-empty-fields-toggle')!.textContent!.match(/\d+/)![0];
+    const before = count();
+    q('[data-action="show-empty-fields"]')!.click();
+    expect(count()).toBe(before);
+  });
+
   it('"Show them on every page" is the setting, and then the line is the setting\'s own', async () => {
     await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e' } as Partial<Element>);
     await open();

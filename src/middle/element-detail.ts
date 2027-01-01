@@ -40,13 +40,13 @@ import { drawElementLink, openDrawnElementLink, renderSection } from './element-
 import { markdownToHtml } from '@onlyworlds/sdk';
 import { filledSections, isFieldFilled } from './filled-fields';
 import {
-  buildBelong, readWritten, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, rememberWhole, shortFocus, standInForShowAll, type PageVisit,
+  buildBelong, readWritten, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
 } from './element-detail-short';
 import { buildWritten } from './element-detail-written';
 import { buildTieWhole, leaveTie } from './element-detail-tie';
 import { leaveWant, wantSays } from './element-detail-want';
 import { buildWho, leaveWho, openWho, whoAsked, type WhoVisit } from './element-detail-who';
-import { emptyAway, mayOpenShort, splitSections, stillAsked } from '../core/short-page';
+import { emptyAway, mayOpenShort, rememberWhole, splitSections, stillAsked } from '../core/short-page';
 import { WANT_FIELD } from '../core/want-line';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack, shortenTitle } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
@@ -518,7 +518,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // the feature's discoverability) — EXCEPT during the tour: a beginner's
     // first pages should not offer schema extension (precision audit #2,
     // Titus-blessed 2026-07-20). A view-only world shows only the rows it has.
-    const customFields = isTourFlagActive() ? null : buildCustomFieldsSection(el, short ? !short.lead : emptyAway(el, getState().data.elements, getState().registry, visit?.empties ?? false));
+    const customFields = isTourFlagActive() ? null : buildCustomFieldsSection(el, short ? !short.lead : unchosen(el) && !visit?.empties);
     // On a short page an empty section of one's own fields waits behind Show all fields, as every empty field does.
     if (customFields && !(short && !short.lead && !holdsCustomFields(el))) detail.appendChild(customFields);
 
@@ -563,7 +563,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // The setting's own switch, over the whole list in both states (#24): the empty ones stand between the filled, each at
     // its own spot, so one press above them is under the hand that opened it. Not in the tour.
     if (!touring) {
-      const emptyCount = hideEmpty ? hiddenCount : emptyIn(sections, el);
+      // The same number either way: what stays in sight is in neither.
+      const emptyCount = hideEmpty ? hiddenCount : unchosen(el) ? filledSections(all, el, { keep: new Set([...held.fields, ...stillAsked(el)]) }).hidden : emptyIn(sections, el);
       if (emptyCount > 0) detail.appendChild(buildEmptyFieldsToggle(hideEmpty, emptyCount, unchosen(el) ? visit : null));
     }
     sections.forEach((section) => {

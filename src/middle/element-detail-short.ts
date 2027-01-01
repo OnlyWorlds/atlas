@@ -28,7 +28,7 @@ import { entryIsViewOnly } from '../core/view-only';
 import { onLeaveWorld } from '../core/leave-flush';
 import { sameStored } from '../core/strand-journey';
 import { nameIn, replacesWords } from '../core/strand-ties';
-import {
+import { shownWhole,
   belongAsk, belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, ELSEWHERE, hasLittle, saidByTitle, whereLines, whereQuestion, type BelongLine,
 } from '../core/short-page';
 import { linkIdOf } from '../core/guide';
@@ -55,8 +55,6 @@ const CONFIRM = 'belong:confirm';
 const SHOW_ALL = 'belong:show-all';
 export const HIDE_AGAIN = 'belong:hide-empty';
 
-/** Elements whose every field somebody asked for in this session: their pages open whole from then on. */
-const shownWhole = new Set<string>();
 
 /** What is typed in a box and not written yet; `base`: the stored value it was typed over; `name`: who it is about. */
 interface BoxDraft {
@@ -173,11 +171,6 @@ export function openVisit(worldId: string, el: Element): PageVisit {
     box: !isFieldFilled(el, 'description') || drafts.has(draftKey(worldId, el.id)),
     boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, written: null, writtenAll: false, tie: null, ticked: new Set(), pending: new Map(), elsewhere: false, leaving: 0, pressed: new Set(), lastTick: null, who: false, ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
   };
-}
-
-/** Opened again in this session, the page stands as it was left: with its empty fields, or without. */
-export function rememberWhole(id: string, whole: boolean): void {
-  if (whole) shownWhole.add(id); else shownWhole.delete(id);
 }
 
 /** For tests: nothing typed, and no page asked for whole. */

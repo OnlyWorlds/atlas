@@ -163,15 +163,17 @@ export function incomingOf(elements: readonly Element[]): Map<string, Map<string
 }
 
 type TextLink = ReturnType<typeof findOwLinks>[number];
-const linksMemo = new WeakMap<Element, Map<string, { text: string; links: readonly TextLink[] }>>();
+/** By element and field, its text compared: a list read back from a folder holds new objects with the same texts. */
+const linksMemo = new Map<string, { text: string; links: readonly TextLink[] }>();
+const MOST_KEPT = 50_000;
 function linksIn(el: Element, key: string, text: string): readonly TextLink[] {
-  const had = linksMemo.get(el)?.get(key);
+  const at = `${el.id}|${key}`;
+  const had = linksMemo.get(at);
   if (had?.text === text) return had.links;
   const links = findOwLinks(text);
-  if (links.length === 0) return links;
-  const of = linksMemo.get(el) ?? new Map<string, { text: string; links: readonly TextLink[] }>();
-  of.set(key, { text, links });
-  linksMemo.set(el, of);
+  if (links.length === 0) { linksMemo.delete(at); return links; }
+  if (linksMemo.size >= MOST_KEPT) linksMemo.clear();
+  linksMemo.set(at, { text, links });
   return links;
 }
 

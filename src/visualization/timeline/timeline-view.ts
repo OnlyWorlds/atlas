@@ -26,6 +26,7 @@ import { rankAnchors, ANCHOR_CAP } from './degree';
 import { applyAlpha, ensureIconFont } from './canvas-utils';
 import { openFieldEditPopover } from '../../ui/field-edit-popover';
 import { forPointer } from '../../core/pointer';
+import { rememberWhole } from '../../core/short-page';
 import { ownSidewaysDrags } from '../../ui/own-drags';
 import {
   type CalendarConfig, formatStep, formatDuration, parseDate, isParseError,
@@ -2042,7 +2043,11 @@ function handleDateDragUp(state: ViewState, e: MouseEvent): void {
   if (!wasActive) {
     // A click, not a drag: rail items open the element room; card chips peek.
     if (clickAction === 'select') state.onSelect(id);
-    else state.onOpenElement(id);
+    else {
+      // Opened to be given a date: its page shows every field, the empty date among them.
+      if (state.undated.some(u => u.id === id)) rememberWhole(id, true);
+      state.onOpenElement(id);
+    }
     return;
   }
   if (dropDate == null) return; // released off the axis → cancel, no write

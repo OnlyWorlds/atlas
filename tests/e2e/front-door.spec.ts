@@ -309,9 +309,9 @@ test('a click on the element page survives a re-render between press and release
   await openWorldFolderDoor(page);
   await expect(page.locator('h1', { hasText: 'Agent World' })).toBeVisible();
   await page.evaluate(() => { window.location.hash = `#/w/${(window as any).__atlasTestApi.getState().active.worldId}/element/00000000-0000-4000-8000-0000000000a1`; });
-  const toggle = page.locator('.atlas-empty-fields-toggle button');
+  const toggle = page.locator('.atlas-empty-fields-toggle button').first();
   const before = await toggle.getAttribute('data-action');
-  await clickAcrossRerender(page, '.atlas-empty-fields-toggle button');
+  await clickAcrossRerender(page, `.atlas-empty-fields-toggle button[data-action="${before}"]`);
   await expect(toggle).not.toHaveAttribute('data-action', before!);
 });
 
