@@ -114,7 +114,7 @@ function step(cells: CellPos[], from: CellPos, key: string): CellPos | null {
 
 /** Wire a freshly drawn grid. Returns its unwire. */
 export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
-  if (opened || (selected && selected.worldId !== opts.worldId)) { selected = null; opened = false; }
+  if (opened || (selected && selected.worldId !== opts.worldId)) { const was = selected; selected = null; opened = false; if (was) opts.onSelect(null); }
   const cells = cellsOf(host);
   if (selected && !cells.some(c => c.id === selected!.id)) { selected = null; opts.onSelect(null); }
   const byId = new Map(cells.map(c => [c.id, c] as const));

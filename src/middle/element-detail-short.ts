@@ -28,7 +28,7 @@ import { entryIsViewOnly } from '../core/view-only';
 import { onLeaveWorld } from '../core/leave-flush';
 import { sameStored } from '../core/strand-journey';
 import { nameIn, replacesWords } from '../core/strand-ties';
-import { shownWhole,
+import { shownWhole, takeWholeOnce,
   belongAsk, belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, ELSEWHERE, hasLittle, saidByTitle, whereLines, whereQuestion, type BelongLine,
 } from '../core/short-page';
 import { linkIdOf } from '../core/guide';
@@ -166,8 +166,9 @@ export interface PageVisit {
 
 export function openVisit(worldId: string, el: Element): PageVisit {
   const titled = saidByTitle(el, getState().data.elements);
+  const whole = takeWholeOnce(el.id) || shownWhole.has(el.id);
   return {
-    worldId, id: el.id, titled, little: hasLittle(el, titled) && !shownWhole.has(el.id), empties: shownWhole.has(el.id), lead: null,
+    worldId, id: el.id, titled, little: hasLittle(el, titled) && !whole, empties: whole, lead: null,
     box: !isFieldFilled(el, 'description') || drafts.has(draftKey(worldId, el.id)),
     boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, written: null, writtenAll: false, tie: null, ticked: new Set(), pending: new Map(), elsewhere: false, leaving: 0, pressed: new Set(), lastTick: null, who: false, ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
   };

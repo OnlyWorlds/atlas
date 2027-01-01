@@ -87,4 +87,12 @@ describe('the order in a visit', () => {
     const after = cols([...linked, mk(late)]);
     expect([after.filter(([id]) => id !== late), after.find(([id]) => id === late)![1]]).toEqual([before, 8]);
   });
+
+  it('nor does a late one move anybody where nobody is tied', () => {
+    const some = [1, 2, 3, 4, 5].map(n => mk(old(n)));
+    const before = cols(some);
+    const late = '00000000-0000-5000-8000-000000000000';
+    const after = cols([...some, mk(late)]);
+    expect([after.filter(([id]) => id !== late), after.find(([id]) => id === late)![1]]).toEqual([before, 5]);
+  });
 });

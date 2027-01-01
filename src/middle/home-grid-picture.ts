@@ -33,6 +33,7 @@
 import { proposedMarkOf, worldGraph } from '@onlyworlds/sdk';
 import type { Element } from '../core/types';
 import { arrivalInstantOf, gridOf, slotCell, strandPinsOf, STRAND_COLS, type Grid, type GridPins } from '../core/home-grid';
+import { compareCodePoints } from '../core/code-point';
 import { looseOrder } from '../core/grid-order';
 import { onlyOnMapLine, zonesOffPicture } from '../core/on-map';
 import { drawnWord, headOf, lineText, lineWords, nameWithin, pairKey, plainTiesOf, tieSaid, tiesByPair } from '../core/plain-tie';
@@ -166,7 +167,8 @@ function readGrid(lore: readonly Element[], all: readonly Element[], pins: GridP
     // world still being read: it is found again.
     if (had && later.length <= had.size) { for (const n of later) had.set(n.id, had.size); return had; }
     const found = new Map(looseOrder(nodes, edges, perLine, pins).map((id, i) => [id, i] as const));
-    for (const n of silent) if (!found.has(n.id)) found.set(n.id, Infinity);
+    // Each has a place of its own, in the order of ids where no tie asked: whoever comes later stands behind them all.
+    for (const id of silent.map(n => n.id).sort(compareCodePoints)) if (!found.has(id)) found.set(id, found.size);
     if (worldId !== null) orders.set(key, found);
     return found;
   };

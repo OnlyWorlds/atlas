@@ -26,7 +26,7 @@ import { rankAnchors, ANCHOR_CAP } from './degree';
 import { applyAlpha, ensureIconFont } from './canvas-utils';
 import { openFieldEditPopover } from '../../ui/field-edit-popover';
 import { forPointer } from '../../core/pointer';
-import { rememberWhole } from '../../core/short-page';
+import { openWholeOnce } from '../../core/short-page';
 import { ownSidewaysDrags } from '../../ui/own-drags';
 import {
   type CalendarConfig, formatStep, formatDuration, parseDate, isParseError,
@@ -2045,7 +2045,7 @@ function handleDateDragUp(state: ViewState, e: MouseEvent): void {
     if (clickAction === 'select') state.onSelect(id);
     else {
       // Opened to be given a date: its page shows every field, the empty date among them.
-      if (state.undated.some(u => u.id === id)) rememberWhole(id, true);
+      if (state.undated.some(u => u.id === id)) openWholeOnce(id);
       state.onOpenElement(id);
     }
     return;

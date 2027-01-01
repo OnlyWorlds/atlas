@@ -3,6 +3,7 @@
  * what stands on it, the box that saves when it is left, the ticks, Show all fields, and what a redraw, a
  * second element and a refused write leave as it was.
  */
+import { openWholeOnce } from '../../src/core/short-page';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { getState, patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
@@ -168,13 +169,22 @@ describe('what a short page holds', () => {
   });
 
   it('an attribute somebody named as a converter names its notes is theirs, and a choice made keeps every row it had', async () => {
-    await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e', x_kanka_id: 9902, x_kanka_source: 'The old mill', x_kanka_image: 'A woodcut', x_kanka_parent: 'Nobody knows' } as unknown as Partial<Element>);
+    await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e', x_kanka_id: 9902, x_kanka_source: 'The old mill', x_kanka_image: 'Ada', x_kanka_parent: 'Nobody knows' } as unknown as Partial<Element>);
     await open();
     const rows = () => [...host.querySelectorAll<HTMLElement>('[data-section="Custom fields"] [data-field]')].map(x => x.dataset.field).sort();
     expect(rows()).toEqual(['x_kanka_image', 'x_kanka_parent', 'x_kanka_source']);
     unmount();
     await open(J, { hide_empty_fields: true });
     expect(rows()).toContain('x_kanka_id');
+  });
+
+  it('sent there for an empty date, one sees every field, in that opening alone', async () => {
+    openWholeOnce(J);
+    await open();
+    expect([showAll(), fields().length > 30]).toEqual([null, true]);
+    await go(M);
+    await go(J);
+    expect(showAll()).not.toBeNull();
   });
 
   it('the count is the same number before the press and after it', async () => {

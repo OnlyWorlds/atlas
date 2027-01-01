@@ -103,6 +103,12 @@ export function rememberWhole(id: string, whole: boolean): void {
   if (whole) shownWhole.add(id); else shownWhole.delete(id);
 }
 
+const wholeOnce = new Set<string>();
+/** The next opening of this page alone shows every field: somebody was sent there for one that is empty. */
+export const openWholeOnce = (id: string): void => { wholeOnce.add(id); };
+/** Whether this opening does; asked once, and then it is used up. */
+export const takeWholeOnce = (id: string): boolean => wholeOnce.delete(id);
+
 /** The sections with only the fields in `shown`, and the rest of them; a section with none on a side is left out there. */
 export function splitSections<S extends { fields: ReadonlyArray<{ name: string }> }>(sections: readonly S[], shown: ReadonlySet<string>): { lead: S[]; rest: S[] } {
   const side = (on: boolean): S[] => sections.map(s => ({ ...s, fields: s.fields.filter(f => shown.has(f.name) === on) })).filter(s => s.fields.length > 0);

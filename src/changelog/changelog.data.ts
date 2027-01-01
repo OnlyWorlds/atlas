@@ -75,7 +75,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'v1-175-written-ties',
         title: 'The picture shows who is linked in your texts',
-        body: 'A name you linked in a description is a tie too, and Home\'s picture draws it now, as a dotted line. Somebody who is only linked that way is no longer said to be connected to nothing. In a world brought in from elsewhere, who belongs together stands together.',
+        body: 'A name you linked in a description is a tie too, and Home\'s picture draws it now, as a dotted line. Somebody who is only linked that way is no longer said to be connected to nothing. Where a world brought in says no time for anybody, who belongs together stands together.',
         tags: ['home'],
       },
       {
