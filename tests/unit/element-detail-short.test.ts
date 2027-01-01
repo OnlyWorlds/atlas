@@ -552,13 +552,16 @@ describe('the ticks', () => {
     expect([tick('here', Q).checked, tick('here', P).checked]).toEqual([false, true]);
   });
 
-  it('a Location\'s page: who is here comes under the ticks, not over them', async () => {
+  it('a Location\'s page: a tick for somebody takes them into the row at its top, with a Creature\'s Located here under the ticks', async () => {
+    await put('creature', P, 'Gull', { location: Q });
     await open(Q);
     // The focus on a tick holds no redraw back: nothing is typed there.
     tick('here', J).focus();
     tick('here', J).click();
     await settle();
     expect((await disk(J)).location).toBe(Q);
+    expect(q('.atlas-who-row')!.textContent).toContain('Joren Oske');
+    expect(tick('here', J).checked).toBe(true);
     const here = [...host.querySelectorAll('.atlas-detail-section, .atlas-detail-refs')].find(s => s.textContent!.includes('Located here'))!;
     expect(tick('here', J).compareDocumentPosition(here) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

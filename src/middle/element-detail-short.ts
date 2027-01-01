@@ -137,6 +137,12 @@ export interface PageVisit {
   ticked: Set<string>;
   /** Ticks pressed and not landed yet. */
   pending: Map<string, boolean>;
+  /** Ticks pressed in this opening: each stays to be taken away again. */
+  pressed: Set<string>;
+  /** The last of them, by its key on the page. */
+  lastTick: string | null;
+  /** "Who is here?" stands on this page: whoever its row shows is offered no tick for the same. */
+  who: boolean;
   /** A Location that would take another's place, said and waiting for its second press. */
   ask: { line: BelongLine; words: string } | null;
   said: string;
@@ -151,7 +157,7 @@ export function openVisit(worldId: string, el: Element): PageVisit {
   return {
     worldId, id: el.id, titled, little: hasLittle(el, titled) && !shownWhole.has(el.id), lead: null,
     box: !isFieldFilled(el, 'description') || drafts.has(draftKey(worldId, el.id)),
-    boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, tie: null, ticked: new Set(), pending: new Map(), ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
+    boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, tie: null, ticked: new Set(), pending: new Map(), pressed: new Set(), lastTick: null, who: false, ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
   };
 }
 
@@ -559,6 +565,8 @@ function press(v: PageVisit, line: BelongLine, on: boolean, promised: string | n
   v.said = '';
   v.ask = null;
   v.pending.set(belongKey(line), on);
+  v.pressed.add(belongKey(line));
+  v.lastTick = tickKey(line);
   v.queue = v.queue.then(() => runTick(v, line, on, promised)).catch(err => { console.error('[element-detail] a tie failed:', err); });
 }
 
@@ -591,6 +599,7 @@ export function buildBelong(v: PageVisit, el: Element): HTMLElement | null {
       const view = belongView(line, v.id, byId);
       if (!view) continue;
       const key = belongKey(line);
+      if (v.who && line.page === 'location' && line.tie === 'here' && view.now && !v.pressed.has(key)) continue;
       const box = document.createElement('input');
       box.type = 'checkbox';
       box.checked = v.pending.get(key) ?? view.now;

@@ -43,6 +43,7 @@ import {
   buildBelong, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
 } from './element-detail-short';
 import { buildTieWhole, leaveTie } from './element-detail-tie';
+import { buildWho, leaveWho, openWho, whoAsked, type WhoVisit } from './element-detail-who';
 import { mayOpenShort, splitSections } from '../core/short-page';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack, shortenTitle } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
@@ -118,6 +119,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
   let held: { id: string; fields: Set<string> } = { id: '', fields: new Set() };
   /** This opening of the element's page: whether it had little in it, and what a short page remembers. */
   let visit: PageVisit | null = null;
+  /** The same opening's "Who is here?", on a Location's page that asks it. */
+  let who: WhoVisit | null = null;
 
   // A background tick (a sync publish, a list refresh) during an inline rename or field edit
   // is deferred, not dropped: it runs once focus leaves the input, after the
@@ -183,7 +186,12 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // A field being typed in and an open fan-out hold a redraw, but never a route change: the
     // page follows the address. Holding it (Back with a field focused) drew the old element
     // under the new address until focus left, its Delete button included.
-    if (window.location.hash === drawnHash && (isEditingIn(target) || waymarkOpenIn(target))) { renderDeferred = true; return; }
+    if (window.location.hash === drawnHash && (isEditingIn(target) || waymarkOpenIn(target))) {
+      renderDeferred = true;
+      // Its row is drawn by itself, so whoever is made or comes by a sync stands there while the next name is typed.
+      who?.pulled();
+      return;
+    }
     // Leaving with a field focused: blur it first, so its own commit (blur, change) runs while it
     // is on the page. Firefox fires neither for a focused input the rebuild removes, and the text
     // typed into it was dropped.
@@ -195,11 +203,13 @@ export function mountElementDetail(target: HTMLElement): () => void {
       pendingInlineNameEdit(), pendingCustomFieldEdit(), s.active ? keptSetOf(s.active.worldId) : undefined,
       s.active ? proposedSetOf(s.active.worldId) : undefined])) return;
     if (holdForPress(s)) return;
+    const sameAddress = window.location.hash === drawnHash;
     drawnHash = window.location.hash;
     drawn = null;
     captureScrollBeforeRender();
     markHadFocus = waymarkHasFocus(mark);
     const shortHad = shortFocus(target);
+    const stood = sameAddress ? tickTop(shortHad) : null;
     dropMark();
     target.innerHTML = '';
     const state = getState();
@@ -245,6 +255,19 @@ export function mountElementDetail(target: HTMLElement): () => void {
       if (document.activeElement === document.body) giveShortFocus(target, visit.focus ?? shortHad, visit);
       visit.focus = null;
     }
+    // A tick for somebody here adds them to the row over it: the page moves along, and the tick stays under the hand.
+    if (stood) queueMicrotask(() => {
+      const now = tickTop(stood.key);
+      const body = target.querySelector<HTMLElement>('.atlas-middle-body');
+      if (now && body && now.top !== stood.top) body.scrollTop += now.top - stood.top;
+    });
+  }
+
+  /** Where the tick last pressed in this opening stands, or the one with the focus (`had`). */
+  function tickTop(had: string | null): { key: string; top: number } | null {
+    const key = who && visit ? had ?? visit.lastTick : null;
+    const at = key === null ? undefined : [...target.querySelectorAll<HTMLElement>('[data-tie][data-strand-key]')].find(x => x.dataset.strandKey === key);
+    return at ? { key: key!, top: at.getBoundingClientRect().top } : null;
   }
 
   /** Draw again though nothing the gate reads has moved: what a short page's own press changed is in `visit`. */
@@ -314,6 +337,15 @@ export function mountElementDetail(target: HTMLElement): () => void {
       if (strand) detail.appendChild(strand);
     }
     body.appendChild(detail);
+
+    // Who is here comes first, before the picture and anything that can be written about the Location.
+    const asked = worldId !== undefined && whoAsked(worldId, el);
+    if (who && (!asked || who.id !== el.id || who.worldId !== worldId)) { leaveWho(who); who = null; }
+    if (asked) {
+      who ??= openWho(worldId, el.id);
+      detail.appendChild(buildWho(who));
+    }
+    const inRow = who?.inSight();
 
     // The element's image, above the field sections — gated on the
     // show_element_images setting. The banner's × flips the setting OFF in
@@ -430,7 +462,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
       visit = worldId ? openVisit(worldId, el) : null;
     }
     const short = visit?.little && mayOpenShort(el, getState().data.elements, reg, reg.worlds.find(w => w.id === worldId), touring) ? visit : null;
-    const here = short ? drawShort(detail, el, sections, short) : drawWhole(detail, el, sections, touring);
+    if (visit) visit.who = asked;
+    const here = short ? drawShort(detail, el, sections, short, inRow) : drawWhole(detail, el, sections, touring, inRow);
 
     // Map-specific: the "Local image" row, directly under the image_url row
     // (folder-stored file as map background).
@@ -492,7 +525,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     const records = buildRecordsSection(el);
     if (records) detail.appendChild(records);
 
-    const refs = renderReferencedBy(el, { above: here });
+    const refs = renderReferencedBy(el, { above: here || asked });
     if (refs) detail.appendChild(refs);
 
     detail.appendChild(renderFooter(el));
@@ -507,12 +540,12 @@ export function mountElementDetail(target: HTMLElement): () => void {
 
 
   /** Every field, or the filled ones alone where empty ones hide; answers whether who is at a Location was drawn. */
-  function drawWhole(detail: HTMLElement, el: Element, all: SectionLayout[], touring: boolean): boolean {
+  function drawWhole(detail: HTMLElement, el: Element, all: SectionLayout[], touring: boolean, inRow?: ReadonlySet<string>): boolean {
     const hideEmpty = touring || getEditorSettings(getState().registry).hide_empty_fields;
     let sections = all;
     let hiddenCount = 0;
     // Who is at a Location comes before what can be written about it. In the tour it stays among what links here, where its step points.
-    const here = touring ? null : renderLocatedHere(el);
+    const here = touring ? null : renderLocatedHere(el, inRow);
     if (here) detail.appendChild(here);
     if (hideEmpty) {
       const baseFull = touring && document.body.classList.contains('atlas-tour-basefull');
@@ -550,11 +583,11 @@ export function mountElementDetail(target: HTMLElement): () => void {
    * Show all fields at the foot. Pressed, the rest stands under the press, with the page's own switch over it,
    * so nothing above moves. Its sections don't fold: a fold kept from another page would hide the box.
    */
-  function drawShort(detail: HTMLElement, el: Element, all: SectionLayout[], v: PageVisit): boolean {
+  function drawShort(detail: HTMLElement, el: Element, all: SectionLayout[], v: PageVisit, inRow?: ReadonlySet<string>): boolean {
     const shown = v.lead ?? new Set([...held.fields].filter(f => !v.ticked.has(f) && !v.titled.has(f)).concat('description'));
     const { lead, rest } = splitSections(all, shown);
     const belong = buildBelong(v, el);
-    const here = renderLocatedHere(el);
+    const here = renderLocatedHere(el, inRow);
     // The four fields its title says are left out, and a title has no room for a sentence: it stands under the title, which names the two.
     const whole = v.titled.size > 0 ? buildTieWhole(el) : null;
     if (whole) {
@@ -705,6 +738,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // the listeners above are off, so no redraw is queued on a page that is gone).
     if (isEditingIn(target)) (document.activeElement as HTMLElement | null)?.blur();
     leaveTie(visit?.tie);
+    leaveWho(who);
     dropMark();
   };
 }
