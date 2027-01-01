@@ -424,13 +424,18 @@ export class MockFolderStore implements FolderStore {
     return key ? this.mediaBlobs.get(key) ?? null : null;
   }
 
-  async deleteMedia(mediaId: string): Promise<void> {
+  async listUnusedMedia(elementId?: string): Promise<MediaItem[]> {
+    if (this.unreadable.length > 0) return [];
+    const named = new Set((await this.listElements()).map(e => (e as { image_media_id?: unknown }).image_media_id));
+    return Array.from(this.mediaItems.values()).filter(m => (elementId === undefined || m.element_id === elementId) && !named.has(m.id)).map(m => ({ ...m }));
+  }
+
+  async removeUnusedMedia(elementId: string, mediaId: string): Promise<boolean> {
     this.assertWritable();
-    // Mirrors FsFolderStore: removes the FIRST match only.
-    const key = this.mediaKeysById(mediaId)[0];
-    if (!key) return;
+    if (!(await this.listUnusedMedia(elementId)).some(m => m.id === mediaId)) return false;
+    const key = MockFolderStore.mediaKey(elementId, mediaId);
     this.mediaItems.delete(key);
-    this.mediaBlobs.delete(key);
+    return this.mediaBlobs.delete(key);
   }
 
   async copyMediaDir(fromElementId: string, toElementId: string): Promise<number> {

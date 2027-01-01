@@ -68,6 +68,7 @@ import { ALL_ELEMENT_TYPES } from '../core/types';
 import { findDuplicatePin, DuplicatePinError } from '../core/pin-uniqueness';
 import { codePointCompare } from './code-point-order';
 import { FileIndex } from './file-index';
+import { removeUnusedFrom, unusedIn } from './unused-media';
 import { peekFile } from './memory-dir';
 import type {
   Element,
@@ -376,8 +377,11 @@ export class FsFolderStore implements FolderStore {
 
   /** Cache an element body, cloning so the cache owns its entry outright. */
   private cacheSet(body: Element): void {
+    this.mediaUnnamedYet.delete((body as { image_media_id?: unknown }).image_media_id as string);
     this.bodyCache.set(body.id, structuredClone(body));
   }
+  /** Pictures put into `media/` in this session that no element has named yet: a Map about to be written is waiting for them. */
+  private mediaUnnamedYet = new Set<string>();
   /** Per-id serialization for update/delete (convention #79 — lost-update class). */
   private writeChain = new PerIdWriteChain();
   /**
@@ -2492,6 +2496,7 @@ export class FsFolderStore implements FolderStore {
     };
     // Sidecar metadata so we don't have to re-stat every file to enumerate items.
     const metaName = `${id}.meta.json`;
+    this.mediaUnnamedYet.add(id);
     await this.writeJson(mediaRoot, metaName, item);
     return item;
   }
@@ -2541,25 +2546,33 @@ export class FsFolderStore implements FolderStore {
     return null;
   }
 
-  async deleteMedia(mediaId: string): Promise<void> {
+  async listUnusedMedia(elementId?: string): Promise<MediaItem[]> {
+    const inUse = await this.mediaInUse();
+    const mediaRoot = inUse && await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
+    return mediaRoot ? unusedIn(mediaRoot, inUse, elementId) : [];
+  }
+
+  async removeUnusedMedia(elementId: string, mediaId: string): Promise<boolean> {
     this.assertWritable();
-    const mediaRoot = await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
-    if (!mediaRoot) return;
-    // @ts-expect-error — values()
-    for await (const elementEntry of mediaRoot.values()) {
-      if (elementEntry.kind !== 'directory') continue;
-      const elementDir = elementEntry as FileSystemDirectoryHandle;
-      // @ts-expect-error — values()
-      for await (const folderEntry of elementDir.values()) {
-        if (folderEntry.kind !== 'directory') continue;
-        const folderHandle = folderEntry as FileSystemDirectoryHandle;
-        const meta = await readJson<MediaItem>(folderHandle, `${mediaId}.meta.json`);
-        if (!meta) continue;
-        await removeFile(folderHandle, meta.filename);
-        await removeFile(folderHandle, `${mediaId}.meta.json`);
-        return;
-      }
-    }
+    // In the element's own chain: a write that names this picture is either seen here or comes after.
+    return this.writeChain.run(elementId, async () => {
+      // From the disk, so that what another tool wrote counts; a file that will not parse stops this.
+      await this.readForWrite(elementId);
+      const inUse = await this.mediaInUse();
+      const mediaRoot = inUse && await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
+      return mediaRoot && !inUse(mediaId) ? removeUnusedFrom(mediaRoot, elementId, mediaId) : false;
+    });
+  }
+
+  /**
+   * Which pictures an element names, or is about to (put here in this session, its element not written yet). Null while
+   * that can't be told: a file that can't be read, or a second copy of an element, may name any of them.
+   */
+  private async mediaInUse(): Promise<((mediaId: string) => boolean) | null> {
+    const all = await this.listElements();
+    if (this.unreadableFiles().length > 0 || this.shadowedIds.size > 0) return null;
+    const named = new Set(all.map(e => (e as { image_media_id?: unknown }).image_media_id));
+    return id => named.has(id) || this.mediaUnnamedYet.has(id);
   }
 
   async copyMediaDir(fromElementId: string, toElementId: string): Promise<number> {

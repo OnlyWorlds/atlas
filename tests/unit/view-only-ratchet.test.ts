@@ -26,7 +26,7 @@ const ROOT = resolve(process.cwd());
 const SCAN_DIRS = ['ui', 'middle', 'sidebar', 'tabs', 'visualization'].map(d => join(ROOT, 'src', d));
 const BASELINE_PATH = join(ROOT, 'tests', 'unit', 'view-only-baseline.json');
 
-const WRITES = /(?<!document)\.(?:createElement|createElementVerbatim|updateElement|updateElementWith|deleteElement|addMedia|deleteMedia|writeCharts|writeStyles|writeWorldMeta|createPin|updatePin|deletePin|updateMap|updateZone|createMarker|updateMarker|deleteMarker)\(/;
+const WRITES = /(?<!document)\.(?:createElement|createElementVerbatim|updateElement|updateElementWith|deleteElement|addMedia|removeUnusedMedia|writeCharts|writeStyles|writeWorldMeta|createPin|updatePin|deletePin|updateMap|updateZone|createMarker|updateMarker|deleteMarker)\(/;
 
 function* walk(dir: string): Generator<string> {
   for (const entry of readdirSync(dir)) {

@@ -66,6 +66,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'In the strand on Home, an Event or a story with a Location said that it takes place there. A Location can matter to an Event that happened somewhere else, so the line now says that it involves it. Where you tick how something belongs, you can still say that it takes place there.',
         tags: ['home'],
       },
+      {
+        id: 'v1-174-a-picture-no-longer-used',
+        title: 'A picture you took off a Map can be deleted from the world',
+        body: 'When you swap or clear a Map\'s local image, the old file stays with the world, and goes along when you hand the folder to somebody. The Map\'s page now names it under Local image, with Delete it beside it. Pictures of a Map you have deleted are listed in Settings, under your world. Nothing is deleted unless you press.',
+        tags: ['maps', 'folders'],
+      },
     ],
   },
   {

@@ -180,7 +180,7 @@ Switching worlds PARKS the prior `FsFolderStore` (LRU of 3, `src/core/active-sto
 Even for api-linked worlds, media lives only in the folder and never uploads.
 
 - `media/<element-id>/<folder>/<filename>` holds the file, and `<media-id>.meta.json` beside it holds the `MediaItem` (scanned by the `.meta.json` suffix).
-- Today the only user of local media is the map base image: `image_media_id` on a Map binds it (map-create, the map image row in `src/middle/element-detail-map-image.ts`, the tour). The image source rule: `image_url` is canonical and wins when set; `image_media_id` is the fallback when there is no url; only `image_url` goes to the API (DESIGN_MAPS).
+- Today the only user of local media is the map base image: `image_media_id` on a Map binds it (map-create, the map image row in `src/middle/element-detail-map-image.ts`, the tour). The image source rule: `image_url` is canonical and wins when set; `image_media_id` is the fallback when there is no url; only `image_url` goes to the API (DESIGN_MAPS §4, with what happens to a picture no longer used).
 - Unbuilt: turning a local file into an `image_url` (it needs a third-party upload). Open until the schema moves: multi-image support (one `image_url` per element today).
 
 ## The FolderStore

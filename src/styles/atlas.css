@@ -18012,6 +18012,22 @@ body.atlas-share-fullpreview > .atlas-share-fullpreview-note {
   background: rgba(var(--atlas-ink-rgb), 0.04);
 }
 
+/* Pictures nothing uses any more, each with its press: under a Map's local image, and in Settings. */
+.atlas-unused-pictures { display: grid; gap: 4px; }
+.atlas-map-localimage { row-gap: 4px; }
+.atlas-map-localimage .atlas-unused-pictures { grid-column: -2 / -1; padding-left: 8px; }
+.atlas-unused-picture {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 12px;
+  color: var(--atlas-text-soft);
+}
+.atlas-unused-picture > span { min-width: 0; overflow-wrap: anywhere; }
+.atlas-unused-picture .atlas-map-localimage-btn { text-decoration: underline; text-underline-offset: 2px; }
+@media (pointer: coarse) { .atlas-unused-picture .atlas-map-localimage-btn { min-height: 44px; } }
+
 /* ====== "Upload picture" row (element editor, online worlds — #154) ======
    Sits under the image_url field. Own class family (locator contract). */
 .atlas-picture-upload-value {
