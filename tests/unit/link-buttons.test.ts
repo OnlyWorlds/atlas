@@ -43,7 +43,7 @@ const CENSUS: Record<string, Entry> = {
   'src/middle/home-three-box.ts': { link: ['`${type}:open`'], acts: ["'who:more'"] },
   'src/middle/home-three-card.ts': { acts: ["'Or pick one from your world'", "'card:opener:who-more'", "'card:opener:empty'", "'atlas-btn-link atlas-home-strand-quiet'"] },
   'src/middle/home-three-second.ts': { link: ['`second:open:${p.id}`'], acts: ["'atlas-btn-link atlas-home-strand-quiet'"] },
-  'src/middle/home-three-doors.ts': { acts: ["'start:else'"], native: ["bring = document.createElement('a')"] },
+  'src/middle/home-three-doors.ts': { acts: ["'start:else'"], native: ['bring.className'] },
   'src/middle/home-three.ts': { acts: ["'atlas-btn-link atlas-home-strand-quiet'"] },
   'src/middle/import-names.ts': { acts: ['data-names-rest'] },
   'src/middle/import-pairs.ts': { acts: ['"pair-whole"', '"pairs-rest"'] },

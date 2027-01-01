@@ -88,7 +88,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'names-off-crossings',
         title: 'A name on the map moves off a crossing',
-        body: 'Where a path crosses a road, or a track meets a brook, the name of one of them used to lie right on the spot. Now a name that lies on another line slides along its own line until it is clear, and the name of an area goes over it, under it or beside it. Where there is no clear spot it stays where it was, and every name that showed still shows.',
+        body: 'Where a path crosses a road, or a track meets a brook, the name of one of them used to lie right on the spot. Now a name that lies on another line slides along its own line until it is clear, and the name of an area goes to a clear spot in it or beside it. Where there is none the name stays where it was, and every name that showed still shows. The lettering of a map with a style stays where the style puts it.',
         tags: ['maps'],
       },
       {

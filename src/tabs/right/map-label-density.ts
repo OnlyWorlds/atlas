@@ -167,6 +167,32 @@ export function chooseVisibleLabels(
 /** Half a drawn line's width, and a hair: a name this near to it lies on it. */
 const STROKE_PX = 2;
 
+/** What a line or a ring takes up, its stroke with it. */
+function roundOf(points: readonly { x: number; y: number }[]): Box {
+  const out: Box = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const p of points) {
+    out.x0 = Math.min(out.x0, p.x - STROKE_PX); out.x1 = Math.max(out.x1, p.x + STROKE_PX);
+    out.y0 = Math.min(out.y0, p.y - STROKE_PX); out.y1 = Math.max(out.y1, p.y + STROKE_PX);
+  }
+  return out;
+}
+/** Two places this near to equally far are equally far. */
+const SAME_PX = 1;
+/** How far a name stands from an area's outline: nothing where it touches it or lies within. */
+function gapToRing(b: Box, ring: readonly Point[]): number {
+  const mid = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
+  if (pointInPolygon(mid, ring as Point[])) return 0;
+  let least = Infinity;
+  for (let i = 1; i < ring.length; i++) {
+    const p = ring[i - 1], dx = ring[i].x - p.x, dy = ring[i].y - p.y;
+    const t = Math.min(1, Math.max(0, ((mid.x - p.x) * dx + (mid.y - p.y) * dy) / (dx * dx + dy * dy || 1)));
+    const x = p.x + dx * t, y = p.y + dy * t;
+    least = Math.min(least, Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - y, 0, y - b.y1)));
+  }
+  return least;
+}
+const near = (round: Box, b: Box): boolean => round.x0 <= b.x1 && round.x1 >= b.x0 && round.y0 <= b.y1 && round.y1 >= b.y0;
+
 /** Whether a line passes through a box. */
 function runsThrough(line: readonly { x: number; y: number }[], b: Box): boolean {
   const x0 = b.x0 - STROKE_PX, x1 = b.x1 + STROKE_PX, y0 = b.y0 - STROKE_PX, y1 = b.y1 + STROKE_PX;
@@ -188,9 +214,10 @@ function runsThrough(line: readonly { x: number; y: number }[], b: Box): boolean
 
 /**
  * Names that lie on a line not their own, moved off it: where a path crosses a road is the one spot a map is looked at
- * for. Run once every name has its place, over the names `chosen` and `moved` hold: a name goes to the first of its
- * `further` places, then its `aside` ones, that no such line runs through and that is free of every other name and Pin, a line's own name
- * before an area's. An area's never goes onto a smaller one of `areas`, whose name it would seem. One with no such place stays, so no name that shows is lost by this. What it moved is in `moved`.
+ * for. Run once every name has its place, over the names `chosen` and `moved` hold: a name goes to the nearest of its
+ * `further` and `aside` places that no such line runs through and that is free of every other name and Pin, a line's
+ * own name before an area's. An area's never goes onto a smaller one of `areas`, nor into a larger one it does not lie
+ * in, whose name it would seem. One with no such place stays, so no name that shows is lost by this. What it moved is in `moved`.
  */
 export function moveOffLines(
   cands: readonly LabelCandidate[],
@@ -209,16 +236,27 @@ export function moveOffLines(
     const to = moved.get(c.id) ?? (i === undefined ? undefined : c.boxes[i]);
     if (to && overlaps(to, screen)) stands.set(c.id, (!moved.has(c.id) && c.parts?.[i!]) || [to]);
   }
-  const onALine = (b: Box, own: string | undefined): boolean => {
-    for (const [id, line] of lines) if (id !== own && runsThrough(line, b)) return true;
-    return false;
+  const drawn = [...lines].map(([id, line]) => ({ id, line, round: roundOf(line) }));
+  const onALine = (b: Box, own: string | undefined): boolean => drawn.some(l => l.id !== own && near(l.round, b) && runsThrough(l.line, b));
+  let rings: Array<{ id: string; ring: Point[]; round: Box; size: number; mid: Point }> | undefined;
+  const ringOf = (id: string | undefined): NonNullable<typeof rings>[number] | undefined => {
+    if (id === undefined || lines.has(id)) return undefined;
+    rings ??= [...areas()].map(([at, r]) => ({
+      id: at, ring: [...r, r[0]], round: roundOf(r), size: polygonArea(r as Point[]),
+      mid: { x: r.reduce((n, p) => n + p.x, 0) / r.length, y: r.reduce((n, p) => n + p.y, 0) / r.length },
+    }));
+    return rings.find(r => r.id === id);
   };
-  let rings: Array<{ id: string; ring: readonly { x: number; y: number }[]; size: number }> | undefined;
-  const smallerThan = (id: string | undefined): Array<readonly { x: number; y: number }[]> => {
-    if (id === undefined || lines.has(id)) return [];
-    rings ??= [...areas()].map(([at, ring]) => ({ id: at, ring: [...ring, ring[0]], size: Math.abs(polygonArea(ring as Point[])) }));
-    const size = rings.find(r => r.id === id)?.size ?? 0;
-    return rings.filter(r => r.id !== id && r.size < size).map(r => r.ring);
+  /** Whether a name there would seem another area's than this one's. */
+  const anothers = (me: ReturnType<typeof ringOf>): ((b: Box) => boolean) => {
+    if (!me) return () => false;
+    const smaller = rings!.filter(r => r.id !== me.id && r.size < me.size);
+    const beside = rings!.filter(r => r.id !== me.id && r.size >= me.size && !pointInPolygon(me.mid, r.ring));
+    return b => {
+      const mid = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
+      return smaller.some(r => near(r.round, b) && (runsThrough(r.ring, b) || pointInPolygon(mid, r.ring)))
+        || beside.some(r => near(r.round, b) && pointInPolygon(mid, r.ring));
+    };
   };
   const own = (c: LabelCandidate): number => (c.zone !== undefined && lines.has(c.zone) ? 0 : 1);
   const sorted = cands.filter(c => c.further && stands.has(c.id))
@@ -226,15 +264,21 @@ export function moveOffLines(
   for (const c of sorted) {
     if (!onALine(stands.get(c.id)![0], c.zone)) continue;
     const free = (b: Box): boolean => {
-      const pb = padded(b);
+      const pb: Box = { ...padded(b), y0: b.y0 - HAIR_PX, y1: b.y1 + HAIR_PX };
       for (const [id, boxes] of stands) if (id !== c.id && boxes.some(o => overlaps(pb, o))) return false;
       return !obstacles.some(o => o.id !== c.owner && overlaps(pb, o.box));
     };
-    const small = smallerThan(c.zone);
-    const fits = (b: Box): boolean => inside(b, screen) && !onALine(b, c.zone) && free(b)
-      && !small.some(ring => runsThrough(ring, b) || pointInPolygon({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, ring as Point[]));
-    const to = c.further!().find(fits) ?? c.aside?.().find(fits);
-    if (!to) continue;
+    const me = ringOf(c.zone);
+    const seemsAnothers = anothers(me);
+    const now = stands.get(c.id)![0];
+    // How far from what it names: an area's name from its outline, a line's from where it stood on it.
+    const far = (b: Box): number => (me ? gapToRing(b, me.ring) : Math.hypot((b.x0 + b.x1 - now.x0 - now.x1) / 2, (b.y0 + b.y1 - now.y0 - now.y1) / 2));
+    const clear = [...c.further!(), ...(c.aside?.() ?? [])].filter(b => inside(b, screen) && !onALine(b, c.zone) && free(b) && !seemsAnothers(b))
+      .map(box => ({ box, far: far(box) }));
+    if (clear.length === 0) continue;
+    // Two as good as equally far go by the list: by a hair's difference a name would change sides as the map is dragged.
+    const least = Math.min(...clear.map(p => p.far));
+    const to = clear.find(p => p.far <= least + SAME_PX)!.box;
     stands.set(c.id, [to]);
     moved.set(c.id, to);
     chosen.delete(c.id);
@@ -699,7 +743,8 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
   let zoneMetrics = zoneMetricsByEntry.get(entry);
   if (!zoneMetrics) { zoneMetrics = new Map(); zoneMetricsByEntry.set(entry, zoneMetrics); }
   const calibratedNow = new Set<string>();
-  if (pinsAuto && viewport.w > 0) {
+  // Also where the Pins' names are not this pass's to place: no name may be moved onto one that shows.
+  if ((pinsAuto || zonesAuto) && viewport.w > 0) {
     for (const { el } of pinLabelEls) {
       if (el.classList.contains(LABEL_CULLED_CLASS) || el.style.display === 'none') continue;
       // As numbers: a browser hands 16.119999999999997px back as 16.12px, and no name would be found at its anchor.
@@ -875,7 +920,9 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
     for (const id of overlay.getZoneIds()) {
       if (overlay.getZoneMode(id) === 'line' && overlay.isZoneVisible(id) && overlay.isOnScreen(id, viewport)) lines.set(id, overlay.getOutline(id));
     }
-    moveOffLines(cands, chosen, moved, lines, viewport, obstacles, () => new Map(overlay.getZoneIds()
+    const fixed = pinsAuto || !pinMetrics ? [] : pinLabelEls.filter(p => p.el.style.display !== 'none')
+      .map((p): Obstacle => ({ id: `name:${p.id}`, box: inkBox(pinMetrics, p.anchor, p.el.textContent ?? '') }));
+    moveOffLines(cands, chosen, moved, lines, viewport, [...obstacles, ...fixed], () => new Map(overlay.getZoneIds()
       .filter(id => overlay.getZoneMode(id) === 'polygon' && overlay.isZoneVisible(id) && overlay.isOnScreen(id, viewport))
       .map((id): [string, Point[]] => [id, overlay.getOutline(id)]).filter(([, ring]) => ring.length > 2)));
   }
