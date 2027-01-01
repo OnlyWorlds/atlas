@@ -82,7 +82,7 @@ for (const face of [
     await press(page.getByRole('button', { name: 'I know now' }));
     await expect(top(page)).toHaveCount(0);
     await expect(box(page)).toHaveValue('');
-    await expect(page.getByText('Describe your world')).toBeVisible();
+    await expect(page.getByText('Describe your world'), 'no other task where their question stood').toHaveCount(0);
     await press(page.getByRole('button', { name: 'Undo' }));
     await expect(top(page).locator('.atlas-find-line')).toHaveText(QUESTION);
 

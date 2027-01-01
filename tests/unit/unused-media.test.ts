@@ -82,11 +82,27 @@ describe('pictures nothing uses any more', () => {
     await store.close();
   });
 
-  it('while a file of the world is damaged, one it does not name can go', async () => {
-    const { store, left } = await open([map(1, null), note(1, A, 'old.png'), pic(1, 'old.png'), { path: 'elements/map/broken.json', data: bytes('{"id": ') }]);
-    expect(await left()).toEqual(['old.png']);
-    expect(await store.removeUnusedMedia(id(1), A)).toEqual({ deleted: true });
-    await store.close();
+  it('a file that is empty, cut short or in another encoding may name it', async () => {
+    const utf16 = new Uint8Array([0xff, 0xfe, ...[...JSON.stringify({ id: id(2), type: 'map', image_media_id: A })].flatMap(c => [c.charCodeAt(0), 0])]);
+    for (const data of [bytes(''), bytes('{"id": '), utf16]) {
+      const { store, left, disk } = await open([map(1, null), note(1, A, 'old.png'), pic(1, 'old.png'), { path: 'elements/map/broken.json', data }]);
+      expect(await left()).toEqual(['old.png']);
+      expect(await store.removeUnusedMedia(id(1), A)).toEqual({ deleted: false, unread: 'elements/map/broken.json' });
+      expect(await disk(1)).toEqual([`${A}.meta.json`, 'old.png']);
+      await store.close();
+    }
+  });
+
+  it('the Maps are read last: one given the picture while the others were read keeps it', async () => {
+    const w = await open([map(1, null), map(2, null), note(1, A, 'old.png'), pic(1, 'old.png'), { path: 'elements/zone/z.json', data: json({ id: id(7), type: 'zone', name: 'Z' }) }]);
+    const all = await w.dir.getDirectoryHandle('elements');
+    const zones = await all.getDirectoryHandle('zone');
+    const two = (await listWithBodies(w.dir, ['elements', 'map'])).find(f => f.text.includes(id(2)))!.name;
+    const zone = await zones.getFileHandle((await listWithBodies(w.dir, ['elements', 'zone']))[0].name);
+    const real = zone.getFile.bind(zone);
+    zone.getFile = async () => { await put(w.dir, `elements/map/${two}`, map(2, A).data); return real(); };
+    expect(await w.store.removeUnusedMedia(id(1), A)).toEqual({ deleted: false, namedIn: `elements/map/${two}` });
+    await w.store.close();
   });
 
   it('a picture just put there is not offered before its Map names it, and is once the Map lets go of it', async () => {

@@ -77,7 +77,7 @@ import { keptSetOf, worldWasRead } from '../sync/sync-attach';
 import { keepSafeStrand } from './keepsafe-strand';
 import { homeScrollKeeper, type HomeDraw } from './home-scroll';
 import {
-  buildFindOutFoot, buildFindOutTop, findOutFocusKey, leaveFindOutBox, openFindOut, settleFindOutFocus, wireFindOut,
+  buildFindOutFoot, buildFindOutTop, findOutFocusKey, justKnown, leaveFindOutBox, openFindOut, settleFindOutFocus, wireFindOut,
 } from './home-find-out';
 import { visitNumber, visitWaiting } from '../core/visit';
 import { appWords } from '../core/app-words';
@@ -622,7 +622,7 @@ function buildCover(
     ? viewOnly
       ? `<p class="atlas-home-world-description">${escapeText(meta.description)}</p>`
       : `<p class="atlas-home-world-description atlas-home-clickable" data-edit="description" role="button" tabindex="0">${escapeText(meta.description)}</p>`
-    : viewOnly || doors !== 'above' || findOut?.line
+    : viewOnly || doors !== 'above' || findOut?.line || justKnown(worldId)
       ? ''
       : DESCRIBE_PROMPT;
   identity.innerHTML = viewOnly ? `

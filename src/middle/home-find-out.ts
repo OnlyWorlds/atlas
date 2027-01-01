@@ -29,8 +29,8 @@ import { fitText } from './home-three-card';
 const KEEP_AFTER_MS = 400;
 const KEY = 'data-find-key';
 
-/** Where the line stands in this visit, by world. */
-const places = new Map<string, { visit: number; top: boolean }>();
+/** Where the line stands in this visit, by world. `known`: they have found it out in this visit. */
+const places = new Map<string, { visit: number; top: boolean; known?: true }>();
 /** What "I know now" put away, by world, until Home is left or something new is written. */
 const away = new Map<string, FindOut>();
 /** What is typed and not written down yet, in the one line there is. */
@@ -218,7 +218,7 @@ function buildLine(worldId: string, line: FindOut, redraw: () => void): HTMLElem
       const was = lineOf(worldId);
       typed = null;
       if (was) away.set(worldId, was);
-      places.set(worldId, { visit: visitNumber(), top: false });
+      places.set(worldId, { visit: visitNumber(), top: false, known: true });
       focusNext = 'undo';
       writeFindOut(worldId, '', new Date().toISOString());
     }),
@@ -278,6 +278,9 @@ export function buildFindOutTop(worldId: string, redraw: () => void): { el: HTML
   p.append(said, undo);
   return { el: p, line: false };
 }
+
+/** Has somebody found out in this visit what they wanted to? Then nothing else is asked of them where it stood. */
+export const justKnown = (worldId: string): boolean => { const p = places.get(worldId); return p?.known === true && p.visit === visitNumber(); };
 
 /** The question at Home's foot, its line under it; null where the line stands at the top, or may not stand here at all. */
 export function buildFindOutFoot(worldId: string): HTMLElement | null {

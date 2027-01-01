@@ -52,6 +52,19 @@ describe('the press beside a picture nothing uses', () => {
       expect([said.length, said[0].includes(words), p.btn.disabled, gone.mock.calls.length]).toEqual([1, true, false, 0]);
     }
   });
+  it('says that it is at it, and a line about the same picture on a page drawn meanwhile goes too', async () => {
+    let done: (r: MediaRemoval) => void = () => {};
+    remove.mockReturnValue(new Promise(r => { done = r; }));
+    const p = await press();
+    await p.go();
+    expect([p.btn.textContent, p.btn.disabled]).toEqual(['Deleting…', true]);
+    const newer = vi.fn(), other = vi.fn();
+    document.body.append(unusedRow(item, 'x', toasts, newer), unusedRow({ ...item, id: 'n' }, 'y', toasts, other));
+    done({ deleted: true });
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect([newer.mock.calls.length, other.mock.calls.length, gone.mock.calls.length]).toEqual([1, 0, 1]);
+    document.body.replaceChildren();
+  });
   it('no longer there: said, and the list is drawn again', async () => {
     remove.mockResolvedValue({ deleted: false });
     await (await press()).go();

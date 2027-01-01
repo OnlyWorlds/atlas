@@ -33,7 +33,11 @@ export function unusedEntry(item: MediaItem, byId: ReadonlyMap<string, Element>)
 /** Why it was left: a file of this world names it still, or can't be read just now. */
 export const keptLine = (filename: string, r: MediaRemoval): string => (r.namedIn
   ? `${inText(filename)} was not deleted: ${inText(r.namedIn)} in this world's files still names it.`
-  : `${inText(filename)} was not deleted: Atlas can't read ${inText(r.unread ?? '')} just now, and that file may name it. Try again in a moment.`);
+  : `${inText(filename)} was not deleted: Atlas can't read ${inText(r.unread ?? '')} just now, and that file may name it.`);
+
+const PRESS = 'Delete it';
+/** How the list a line stands in is drawn again. */
+const redraws = new WeakMap<HTMLElement, () => void>();
 
 /** A file's words with its press. `gone` runs once it is deleted, or was no longer there to delete. */
 export function unusedRow(item: MediaItem, words: string, toasts: ToastManager, gone: () => void): HTMLElement {
@@ -46,29 +50,34 @@ export function unusedRow(item: MediaItem, words: string, toasts: ToastManager, 
   btn.type = 'button';
   btn.className = 'atlas-map-localimage-btn';
   btn.dataset.action = 'delete-unused-picture';
-  btn.textContent = 'Delete it';
+  btn.textContent = PRESS;
   btn.setAttribute('aria-label', `Delete ${inText(item.filename)}`);
   // The world this line is about; another may be open by the time it is pressed.
   const store = getActiveStore();
   btn.addEventListener('click', async () => {
     if (!store || store !== getActiveStore() || !window.confirm(deleteQuestion(item.filename))) return;
     btn.disabled = true;
+    btn.textContent = 'Deleting…';
+    const again = (): void => { btn.disabled = false; btn.textContent = PRESS; };
     try {
       const r = await store.removeUnusedMedia(item.element_id, item.id);
       if (!r.deleted && (r.namedIn || r.unread)) {
-        btn.disabled = false;
+        again();
         toasts.info(keptLine(item.filename, r));
         return;
       }
       if (r.deleted) toasts.success(`Deleted ${inText(item.filename)}`);
       else toasts.info(`${inText(item.filename)} was no longer there, or is in use again.`);
+      // And every other line about it: the page may have been drawn anew while the files were read.
+      for (const other of document.querySelectorAll<HTMLElement>('.atlas-unused-picture')) if (other !== row && other.dataset.media === item.id) redraws.get(other)?.();
       gone();
     } catch (err) {
       console.error('[unused-pictures] delete failed:', err);
-      btn.disabled = false;
+      again();
       showProblem(err, { doing: 'deleting the picture', toasts });
     }
   });
   row.append(text, btn);
+  redraws.set(row, gone);
   return row;
 }

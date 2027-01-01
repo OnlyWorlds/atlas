@@ -231,13 +231,25 @@ describe('the next time', () => {
     expect(top()).toBeNull();
     expect(stored()).toBeNull();
     expect(foot()!.value).toBe('');
-    expect(home().textContent).toContain('Describe your world');
+    expect(home().textContent, 'no other task where their question stood').not.toContain('Describe your world');
     expect(document.activeElement).toBe(key('undo'));
     key('undo')!.click();
     expect(line()).toBe('Who is the guest at the inn?');
     expect(top()!.querySelector('.atlas-find-said')!.textContent).toBe('You left this here on Thursday.');
     expect(stored()).toBe('Who is the guest at the inn?');
     expect(foot()).toBeNull();
+  });
+
+  it('after "I know now" nobody is asked to describe the world for the rest of that visit, and in the next one they are', async () => {
+    await second();
+    key('know')!.click();
+    leaveHome();
+    openHome();
+    expect(home().textContent).not.toContain('Describe your world');
+    leaveHome();
+    later(4 * HOUR);
+    openHome();
+    expect(home().textContent).toContain('Describe your world');
   });
 
   it('something new at the foot stays there until the next visit, and Undo no longer takes its place', async () => {
