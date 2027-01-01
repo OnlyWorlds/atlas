@@ -450,3 +450,63 @@ describe('2026-12-05 R3: an Open in Atlas link and a sign-in that ended', () => 
     expect(card()).toBeNull();
   });
 });
+
+describe('the owner\'s press on onlyworlds.com (1.172.0)', () => {
+  const rowOf = (over: Record<string, unknown>): void => mswServer.use(http.get('*/account/worlds', () => HttpResponse.json({ data: [{ id: ID, name: 'Fresh World', role: 'owner', member_role: null, public_read: false, keys: [], ...over }] })));
+  const asked = () => !!document.querySelector('[data-modal="open-account"]');
+  const agent = (value: string) => vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(value);
+  afterEach(() => { vi.restoreAllMocks(); patchSlice('atlasRoot', null as never); });
+
+  it('opens their own world with no second question, into this browser, and the same link without it asks', async () => {
+    signedIn();
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect([asked(), calls.opens]).toEqual([false, [{ id: ID, opts: { fromLink: true, where: 'browser' } }]]);
+    calls.opens.length = 0;
+    await runOpenLink(ID, fakeToasts().t);
+    expect([asked(), calls.opens]).toEqual([true, []]);
+  });
+
+  it('with a world open from last time too: the page was loaded for this one', async () => {
+    signedIn();
+    patchSlice('active', { worldId: 'other', meta: { id: 'other', name: 'Other' } } as never);
+    const { said, t } = fakeToasts();
+    await runOpenLink(ID, t, true);
+    expect([said, calls.opens.length]).toEqual([[], 1]);
+  });
+
+  it('a world shared with them asks', async () => {
+    signedIn(); rowOf({ role: 'member', member_role: 'player' });
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect([asked(), calls.opens]).toEqual([true, []]);
+  });
+
+  it('signed out it is the sign-in card, and the sign-in that follows asks', async () => {
+    signedOut();
+    const { t } = fakeToasts();
+    await runOpenLink(ID, t, true);
+    expect(card()).not.toBeNull();
+    signedIn();
+    await resumeOpenAfterSignIn(t);
+    expect([asked(), calls.opens]).toEqual([true, []]);
+  });
+
+  it('Firefox asks: its Open is the click that has the browser keep worlds', async () => {
+    signedIn(); agent('Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0');
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect([asked(), calls.opens]).toEqual([true, []]);
+  });
+
+  it('a home folder that the browser has not allowed this time: the question of where, as before', async () => {
+    signedIn();
+    (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker = () => {};
+    patchSlice('atlasRoot', { folderName: 'Worlds' } as never);
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect(calls.opens).toEqual([{ id: ID, opts: { fromLink: true } }]);
+  });
+
+  it('not during the tour', async () => {
+    signedIn(); localStorage.setItem('atlas_tour_v1', JSON.stringify({ active: true }));
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect(calls.opens).toEqual([]);
+  });
+});

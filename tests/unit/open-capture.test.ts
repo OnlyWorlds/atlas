@@ -4,7 +4,7 @@
  * any other route is left alone.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
-import { captureOpenWorld, hasPendingOpen, takePendingOpen, takePendingOpenElements, takePendingOpenType } from '../../src/core/open-capture';
+import { captureOpenWorld, captureSitePress, hasPendingOpen, takePendingOpen, takePendingOpenElements, takePendingOpenType, takeSitePress } from '../../src/core/open-capture';
 
 const ID = '33333333-4444-4555-8666-777777777777';
 
@@ -66,5 +66,37 @@ describe('captureOpenWorld', () => {
     // A packet has no one type, and a type never outlives its link.
     expect(typed(`#/open/${ID}/elements/${EL}?type=location`).type).toBeNull();
     expect(typed(`#/open/${ID}`).type).toBeNull();
+  });
+});
+
+describe('the owner\'s press on onlyworlds.com', () => {
+  const SITE = 'https://www.onlyworlds.com/';
+  const load = (referrer: string, how: string | undefined, hash = `#/open/${ID}`): void => captureSitePress(captureOpenWorld({ hash }, fakeHistory().hist), referrer, how);
+  beforeEach(() => { takePendingOpen(); takeSitePress(''); });
+
+  it('counts for the link the page was loaded with, once, and for no other world', () => {
+    load(SITE, 'navigate');
+    expect([takePendingOpen(), takeSitePress(ID), takeSitePress(ID)]).toEqual([ID, true, false]);
+    load(SITE, 'navigate');
+    expect([takeSitePress('33333333-4444-4555-8666-000000000000'), takeSitePress(ID)]).toEqual([false, false]);
+  });
+
+  it('only from that very address', () => {
+    for (const from of ['', 'https://www.onlyworlds.com', 'http://www.onlyworlds.com/', 'https://onlyworlds.com/', 'https://www.onlyworlds.com/worlds/', 'https://www.onlyworlds.com.example.org/', 'https://atlas.onlyworlds.com/', 'https://www.onlyworlds.com/?x']) {
+      load(from, 'navigate');
+      expect(takeSitePress(ID), from).toBe(false);
+    }
+  });
+
+  it('not in a reload, by Back, or where the browser doesn\'t say how', () => {
+    for (const how of ['reload', 'back_forward', 'prerender', undefined]) { load(SITE, how); expect(takeSitePress(ID), String(how)).toBe(false); }
+  });
+
+  it('not for a page loaded without a link, a broken one, or a link opened into the tab later', () => {
+    load(SITE, 'navigate', '#/w/abc');
+    captureOpenWorld({ hash: `#/open/${ID}` }, fakeHistory().hist);
+    expect(takeSitePress(ID)).toBe(false);
+    load(SITE, 'navigate', '#/open/33333333');
+    expect([takeSitePress(''), takeSitePress(ID)]).toEqual([false, false]);
   });
 });

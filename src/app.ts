@@ -51,7 +51,7 @@ import type { WorldMap } from './core/types';
 import { installLiveFolder } from './core/live-folder';
 import { installWorldPrefsSync } from './core/world-prefs';
 import { captureJoinCode, hasPendingJoin } from './core/join-capture';
-import { captureOpenWorld, takePendingOpen, takePendingOpenElements, takePendingOpenType, takePendingOpenWriting } from './core/open-capture';
+import { captureOpenWorld, takePendingOpen, takePendingOpenElements, takePendingOpenType, takePendingOpenWriting, takeSitePress } from './core/open-capture';
 import { captureTake, takePendingTake } from './core/take-capture';
 import { openHashOfAddress, pasteIsForAField } from './core/open-address';
 import { LANDING_MISSING_ONE_LINE, clearOpenLanding, hintOpenLandingType, landingStep, peekOpenLanding, setOpenLanding } from './core/open-landing';
@@ -373,13 +373,15 @@ export function startApp(container: HTMLElement): AppHandle {
     captureOpenWorld();
     const openId = takePendingOpen();
     if (openId !== null) {
+      // Taken with the link: a press that is not this link's is gone with it.
+      const pressed = takeSitePress(openId);
       // Where the link lands (#487): a new link replaces any landing still waiting.
       const landOn = takePendingOpenElements();
       const writingOn = takePendingOpenWriting();
       const landType = takePendingOpenType();
       if (openId) setOpenLanding(openId, writingOn ? { kind: 'writing', narrativeId: writingOn.narrativeId } : landOn); else clearOpenLanding();
       hintOpenLandingType(landType);
-      void import('./setup/open-door').then(m => m.runOpenLink(openId, toasts)).then(() => applyOpenLanding());
+      void import('./setup/open-door').then(m => m.runOpenLink(openId, toasts, pressed)).then(() => applyOpenLanding());
     }
     applyOpenLanding();
     // #/take/<world file>: a world handed over in the link itself, the same way:

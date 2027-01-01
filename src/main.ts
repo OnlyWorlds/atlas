@@ -31,7 +31,7 @@ import { installTruncationTitles } from './ui/truncation-title';
 import { applyTheme } from './core/theme';
 import { installUnexpectedErrorReporter } from './ui/unexpected-errors';
 import { captureJoinCode } from './core/join-capture';
-import { captureOpenWorld } from './core/open-capture';
+import { captureOpenWorld, captureSitePress } from './core/open-capture';
 import { captureTake } from './core/take-capture';
 import { flushBeforeLeavingWorld } from './core/leave-flush';
 import { isSignInCallback, startSignInCallback, type SignInOutcome } from './sync/onlyworlds-sign-in';
@@ -81,7 +81,9 @@ function boot(): void {
   // (#104, contract R2); the app's render runs the door with it.
   captureJoinCode();
   // A `#/open/<world id>` link (#104) leaves the address bar the same way.
-  captureOpenWorld();
+  const link = /^#\/?open\//.test(window.location.hash);
+  // Whether the world's owner pressed it on onlyworlds.com is read here alone: no later link in this tab can count.
+  captureSitePress(captureOpenWorld() && link);
   // A `#/take/<world file>` link (a world handed over by the page that made
   // it) leaves the address bar the same way, its payload held in memory only.
   captureTake();

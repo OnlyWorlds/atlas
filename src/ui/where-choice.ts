@@ -201,6 +201,28 @@ export async function askWhere(opts: {
   return (await new WhereAskModal().ask(opts))?.where ?? null;
 }
 
+/** The same said afterwards, where nobody was asked. */
+export const stillOnlineLine = (where: WorldWhere): string => (where === 'browser' ? WHERE_ONLINE_LINE : 'The world stays on onlyworlds.com. Atlas keeps a copy of it in your OnlyWorlds folder.');
+
+/**
+ * The answer without the question, for an open that needs none (the owner's press on onlyworlds.com, 1.172.0): the place
+ * the question would stand on, where that needs no click. Null where it does, so the question is asked: a home folder
+ * the browser has not allowed this time, Firefox, whose click is also the one that asks it to keep worlds, a storage
+ * that says no, and the app, which confirms.
+ */
+export async function whereUnasked(): Promise<WorldWhere | null> {
+  if (import.meta.env.VITE_ATLAS_SHELL || /firefox/i.test(navigator.userAgent)) return null;
+  if (hasFolderMode() && defaultWorldWhere() === 'folder') {
+    const { loadHandle } = await import('../store/handle-vault');
+    const { ATLAS_ROOT_HANDLE_KEY } = await import('../core/constants');
+    const home = await loadHandle(ATLAS_ROOT_HANDLE_KEY).catch(() => undefined) as { queryPermission?: (o: { mode: 'readwrite' }) => Promise<string> } | undefined;
+    return getState().atlasRoot && await home?.queryPermission?.({ mode: 'readwrite' }).catch(() => 'denied') === 'granted' ? 'folder' : null;
+  }
+  if (await browserStorageProblem('making the world')) return null;
+  requestPersistOnFirstBrowserWorld();
+  return 'browser';
+}
+
 /** A browser answer, or a folder answer with the home folder made writable inside the click. */
 export type WhereWithHome =
   | { where: 'browser' }
