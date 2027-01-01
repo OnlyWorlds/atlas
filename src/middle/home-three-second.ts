@@ -4,6 +4,7 @@
  * three, in a small world (`othersOf`), stand the other Characters, a line each (`core/second-person.ts`), and a
  * press that opens a card for one more, right under the box.
  *
+ *   Under a line stand the first words of what is written about them (1.172.0), a press to their page.
  *   The card asks a name, who they are to the box's Character or another one here (`tie-line-parts.ts`, the same line
  *   as on a Character's page), whether they were in the strand's story or Event too (1.155.0) and a text. While it stands the card the strand asks for is put away, with what was
  *   typed in it. Nothing here reads or writes the strand's mark.
@@ -17,6 +18,7 @@ import { inText } from '../core/bidi';
 import { escapeText, pressOncePerKey } from '../core/dom-utils';
 import { openElementTarget } from '../core/element-room';
 import { escapeOwned, markEscapeOwned } from '../core/escape-mark';
+import { excerpt } from '../core/excerpt';
 import { hiddenRowWord } from '../core/hidden-mark';
 import { mayAdd, mayChange } from '../core/may-change';
 import { elementHash } from '../core/router';
@@ -31,8 +33,12 @@ import { toastManager } from '../ui/toast-manager';
 import { act, holdActs, quietPanel, redrawAfter, type StrandPanelOptions } from './home-strand-acts';
 import { field, holdWhileFocused, textInput } from './home-strand-card';
 import { clearSecond, flightKey, flying, keepSecond, memory, secondOf, strandContext, type SecondDraft, type StrandContext } from './home-strand-model';
+import { wordsPress } from './home-strand-box';
 import { wayGroup, wayRow } from './home-three-card';
 import { buildTieLine } from './tie-line-parts';
+
+/** More than any width shows of one line. */
+const SAID_MAX = 200;
 
 const boxed = (c: StrandContext): Element | undefined => c.byId.get(c.strand.character?.id ?? '');
 const others = (c: StrandContext): Element[] | null => { const me = boxed(c); return me ? othersOf(me, c.all, c.entry, c.kept) : null; };
@@ -117,6 +123,16 @@ export function buildSecondFoot(c: StrandContext, opts: StrandPanelOptions): HTM
       li.appendChild(words);
       const hidden = hiddenRowWord(el, c.entry?.state);
       if (hidden) li.insertAdjacentHTML('beforeend', hidden);
+      // What was written about them stays in sight once they are made: its first words, one line, cut by the width.
+      const said = excerpt(el.description, SAID_MAX);
+      if (said) {
+        const says = document.createElement('span');
+        says.className = 'atlas-home-strand-says';
+        says.dir = 'auto';
+        says.textContent = said;
+        wordsPress(says, () => openElementTarget(el, worldId));
+        li.appendChild(says);
+      }
       return li;
     }));
     foot.appendChild(list);

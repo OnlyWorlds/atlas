@@ -284,4 +284,26 @@ for (const hand of HANDS) for (const tag of ['', ' @firefox']) test.describe(`${
     await press(dialog.locator('[data-action="cancel"]'));
     await expect(dialog).toHaveCount(0);
   });
+
+  test(`what was written about a second Character stays in sight under their name, and opens their page${tag}`, async ({ page }) => {
+    await setup(page);
+    await openDoor(page, 'character');
+    const first = page.locator('[data-role="strand-card"][data-card-slot="character"]');
+    await first.locator('[data-field="name"]').fill('Anders');
+    await first.locator('[data-act="make"]').click();
+    await press(page.locator('[data-strand-key="second:begin"]'));
+    const card = page.locator('[data-role="strand-card"][data-mode="second"]');
+    await card.locator('[data-field="name"]').fill('Oda');
+    const long = 'She rows out at night, and nobody in the village asks her where to, since the last one who did never got an answer from her at all.';
+    await card.locator('[data-field="text"]').fill(long);
+    await press(card.locator('[data-act="second-make"]'));
+    const says = page.locator('.atlas-home-strand-says');
+    await expect(says).toHaveText(long);
+    const at = await says.evaluate(s => ({ rows: Math.round(s.getBoundingClientRect().height / parseFloat(getComputedStyle(s).lineHeight)), cut: s.scrollWidth > s.clientWidth, out: document.documentElement.scrollWidth > window.innerWidth, under: s.getBoundingClientRect().top >= s.parentElement!.firstElementChild!.getBoundingClientRect().bottom - 8 }));
+    expect([at.cut || !hand.touch, at.out, at.under]).toEqual([true, false, true]);
+    expect(at.rows).toBeLessThanOrEqual(2);
+    if (!tag) await page.screenshot({ path: test.info().outputPath(`second-${hand.width}.png`) });
+    await press(says);
+    await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText('Oda');
+  });
 });

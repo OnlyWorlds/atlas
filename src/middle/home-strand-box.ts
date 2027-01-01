@@ -210,22 +210,27 @@ export function bornOrFounded(el: Element, c: StrandContext): string | null {
 }
 
 /**
- * The first lines of a box's text, a press on them where its name opens: the same page. Whoever hears the page has the
+ * Words that stand under a name which opens a page: a press on them opens the same one. Whoever hears the page has the
  * name for it, so this is no second link and no Tab stop. A press that ends a selection of words opens nothing.
  */
+export function wordsPress(words: HTMLElement, open: () => void): void {
+  if (isTourFlagActive()) return;
+  words.classList.add('is-press');
+  words.addEventListener('click', () => {
+    const chosen = window.getSelection();
+    if (chosen && !chosen.isCollapsed) return;
+    open();
+  });
+}
+
+/** The first lines of a box's text, a press on them where its name opens. */
 export function buildBoxText(el: Element | undefined, worldId: string): HTMLElement | null {
   const text = boxTextOf(el);
   if (!el || !text) return null;
   const p = document.createElement('p');
   p.className = 'atlas-home-strand-box-text';
   p.textContent = text;
-  if (isTourFlagActive()) return p;
-  p.classList.add('is-press');
-  p.addEventListener('click', () => {
-    const chosen = window.getSelection();
-    if (chosen && !chosen.isCollapsed) return;
-    openFromBox(el, worldId);
-  });
+  wordsPress(p, () => openFromBox(el, worldId));
   return p;
 }
 

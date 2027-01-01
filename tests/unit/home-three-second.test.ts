@@ -587,3 +587,25 @@ describe('whether they were in the strand\'s story too', () => {
     expect(q('[data-role="strand-box-who"]')!.textContent).toBe('With Piet');
   });
 });
+
+describe('what is written about the others (1.172.0)', () => {
+  const says = () => [...host.querySelectorAll('.atlas-home-strand-people li')].map(l => l.querySelector('.atlas-home-strand-says')?.textContent ?? null);
+  it('stands under their line, as it reads; nothing where nothing is written', async () => {
+    await put('character', id(1), 'Bram', { description: 'He **mends** [nets](ow://object/x).\n\nNobody asks him why.' });
+    await put('character', id(2), 'Ilse');
+    await put('character', id(3), 'Piet', { description: '<b>Tall</b>' });
+    await open();
+    expect(lines().map((l, i) => l!.replace(says()[i] ?? '', ''))).toEqual(['Piet', 'Ilse', 'Bram']);
+    expect(says()[2]).toBe('He mends nets. Nobody asks him why.');
+    expect(says()[1]).toBeNull();
+    expect(host.querySelector('.atlas-home-strand-says b')).toBeNull();
+  });
+  it('a press on it opens their page, and it is no second link', async () => {
+    await put('character', id(1), 'Bram', { description: 'He mends nets.' });
+    await open();
+    const s = q('.atlas-home-strand-says')!;
+    expect([s.tagName, s.hasAttribute('role'), s.hasAttribute('tabindex')]).toEqual(['SPAN', false, false]);
+    s.click();
+    expect(window.location.hash).toContain(`/element/${id(1)}`);
+  });
+});
