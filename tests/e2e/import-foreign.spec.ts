@@ -22,7 +22,7 @@ for (const tag of ['', ' @firefox']) test(`a page of notes, an export and a brok
 
   await bring('quay.zip', 'application/zip', zipSync({ 'info.json': strToU8('{}'), 'campaign.json': strToU8('{}'), 'characters/a_1.json': strToU8('{}') }));
   await expect(error(page)).toHaveText("This looks like a Kanka export. Atlas can't open it yet; here's how it becomes a world.");
-  await expect(error(page).getByRole('link', { name: "here's how it becomes a world" })).toHaveAttribute('href', /^https:\/\/docs\.onlyworlds\.com\//);
+  await expect(error(page).getByRole('link', { name: "here's how it becomes a world" })).toHaveAttribute('href', 'https://bring.onlyworlds.com/kanka');
 
   await bring('world.json', 'application/json', strToU8('{"Character": [{"name": "A",}]}'));
   await expect(error(page)).toContainText("isn't valid JSON");

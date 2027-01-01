@@ -19,6 +19,8 @@ export interface PublicAskOpts {
   line: string;
   /** Run inside the click, after the card is down. */
   onOpen: () => void;
+  /** The primary button's word: 'Open' unless given. */
+  openWord?: string;
   /** Present only signed out: the door's own sign-in. */
   onSignIn?: () => void;
   /**
@@ -63,7 +65,7 @@ export class PublicAskModal extends BaseModal {
       <div class="atlas-modal-actions">
         <button type="button" class="atlas-btn-ghost" data-action="not-now">Not now</button>
         ${this.opts.onSignIn ? '<button type="button" class="atlas-btn-ghost" data-action="sign-in">Sign in</button>' : ''}
-        <button type="button" class="atlas-btn-primary" data-action="open">Open</button>
+        <button type="button" class="atlas-btn-primary" data-action="open">${this.opts.openWord ?? 'Open'}</button>
       </div>`;
     // The world's name is world data (conv. 93): text only.
     body.querySelector<HTMLElement>('[data-role="line"]')!.textContent = this.opts.line;

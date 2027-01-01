@@ -52,7 +52,7 @@ const CENSUS: Record<string, Entry> = {
   'src/middle/import-room.ts': {
     // The answer to notes and to another app's export draws both by one line (`act`): a button for the prompt, an anchor to the docs.
     acts: ["createElement('button')", '"convert-prompt"', '"ask-whats-new"', '"ask-names-alone"', '"example-copy"', '"example-download"', '"bring-in-first"'],
-    native: ['"back-to-start"', 'More ways to convert', 'a.href = EXPORTS_DOCS_URL'],
+    native: ['"back-to-start"', 'More ways to convert', 'a.href = bringUrl(f.app)'],
   },
   'src/middle/landing-account-worlds.ts': { link: ['"landing-worlds-settings"'], acts: ['"landing-worlds-retry"'] },
   'src/middle/settings-storage.ts': { acts: ['class="atlas-btn-link" data-action="change-atlas-root"'] },

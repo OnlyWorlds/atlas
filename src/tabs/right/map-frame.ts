@@ -8,6 +8,7 @@
  * stays in the file as it is. Only a missing size (absent or null) takes the picture's measure or the square.
  */
 
+import { prefStore, type PrefStore } from '../../core/memory-world';
 import type { WorldMap } from '../../core/types';
 import { IMAGELESS_MAP_SIZE } from '../../ui/image-dims';
 import { pickMapImageSource } from './map-image-source';
@@ -35,9 +36,9 @@ const MEASURES_KEY = 'atlas_map_picture_measures';
 const MEASURES_CAP = 300;
 type Measure = { picture: string; w: number; h: number };
 
-function readMeasures(): Record<string, Measure> {
+function readMeasures(from: PrefStore = prefStore()): Record<string, Measure> {
   try {
-    const parsed = JSON.parse(localStorage.getItem(MEASURES_KEY) ?? '{}') as unknown;
+    const parsed = JSON.parse(from.getItem(MEASURES_KEY) ?? '{}') as unknown;
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, Measure> : {};
   } catch {
     return {};
@@ -49,14 +50,14 @@ function keptMeasure(mapId: string): Measure | null {
   return m && typeof m.picture === 'string' && above0(m.w) && above0(m.h) ? { picture: m.picture, w: m.w, h: m.h } : null;
 }
 
-function keepMeasure(mapId: string, m: Measure): void {
+function keepMeasure(mapId: string, m: Measure, into: PrefStore): void {
   try {
-    const store = readMeasures();
+    const store = readMeasures(into);
     delete store[mapId]; // re-inserted last, so the cap drops the longest unmeasured first
     store[mapId] = m;
     const ids = Object.keys(store);
     for (const id of ids.slice(0, Math.max(0, ids.length - MEASURES_CAP))) delete store[id];
-    localStorage.setItem(MEASURES_KEY, JSON.stringify(store));
+    into.setItem(MEASURES_KEY, JSON.stringify(store));
   } catch { /* quota or a private window: the next load measures again */ }
 }
 
@@ -72,15 +73,15 @@ export function writtenFrame(map: WorldMap): Frame | null {
   return above0(map.width) && above0(map.height) ? { w: map.width, h: map.height } : null;
 }
 
-/** Keep the size the map's current picture decoded to, in memory and in this browser. */
-export function rememberPictureSize(map: WorldMap, size: Frame): void {
+/** Keep the size the map's current picture decoded to, in memory and in `into`, the world's own store (`prefStore`) taken before the decode. */
+export function rememberPictureSize(map: WorldMap, size: Frame, into: PrefStore = prefStore()): void {
   const picture = pictureOf(map);
   if (!picture || !above0(size.w) || !above0(size.h)) return;
   const prior = measured.get(map.id);
   measured.set(map.id, { picture, w: size.w, h: size.h, session: true });
   missed.delete(map.id);
   if (prior?.picture === picture && prior.w === size.w && prior.h === size.h) return;
-  keepMeasure(map.id, { picture, w: size.w, h: size.h });
+  keepMeasure(map.id, { picture, w: size.w, h: size.h }, into);
 }
 
 /** The size this session decoded for the map's current picture: the decode is skipped only on this. */

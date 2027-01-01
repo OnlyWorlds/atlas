@@ -52,10 +52,10 @@ const POLICY_LABEL: Record<SyncPolicy, string> = { 'local-wins': 'Local wins', '
 export function sharedWorldLine(entry: WorldRegistryEntry, reg: WorldsRegistry): string | null {
   if (entry.shared_with_others !== true || entry.api?.read_only) return null;
   if (sharedRuleHolds(entry)) {
-    return 'Shared with others. When an element changed both here and online, Atlas holds it for you to choose. While sync is on, it also pulls the latest changes each time this world opens.';
+    return 'Shared with others. When an element changed both here and online, Atlas holds it for you to choose. Where only the text of a page was changed, both texts stay on it. While sync is on, it also pulls the latest changes each time this world opens.';
   }
   const policy = reg.sync_default_policy ?? 'local-wins';
   return policy === 'local-wins'
-    ? `Shared with others, and following Settings, Storage: ${POLICY_LABEL[policy]}. Your edits replace the online copy, a collaborator's words included.`
+    ? `Shared with others, and following Settings, Storage: ${POLICY_LABEL[policy]}. Your edits replace the online copy, a collaborator's words included. Where only the text of a page was changed, both texts stay on it.`
     : `Shared with others, and following Settings, Storage: ${POLICY_LABEL[policy]}.`;
 }

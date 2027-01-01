@@ -27,6 +27,7 @@ import { hasLinkedSubMap } from './auto-open-map';
 import { disposeGhostsForMap } from './ghost-pins';
 import { ToastManager } from '../../ui/toast-manager';
 import { drawnFrame } from './map-frame';
+import { prefStore } from '../../core/memory-world';
 import { navigate, elementHash } from '../../core/router';
 import { mapTabCache, type MapTabCacheEntry } from './map-tab-cache';
 import { syncPins, refreshActiveMapPins, applyPinScale, refreshPinDates } from './map-tab-pins';
@@ -249,6 +250,7 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
       // also prevents the setView-during-restore from triggering an extra
       // save with the just-restored values (idempotent but noisy in logs).
       let savePending = false;
+      const remembers = prefStore();
       lMapForRestore.on('moveend', () => {
         if (savePending) return;
         savePending = true;
@@ -258,7 +260,7 @@ export function mountMapTab(target: HTMLElement, mapId: string, toasts: ToastMan
           if (mapTabCache.get(mapId) !== entry) return;
           const center = lMapForRestore.getCenter();
           const zoom = lMapForRestore.getZoom();
-          saveCameraState(mapId, { center: [center.lat, center.lng], zoom });
+          saveCameraState(mapId, { center: [center.lat, center.lng], zoom }, remembers);
         });
       });
       // The density layer: icons re-scale to the gap between them at

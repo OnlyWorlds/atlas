@@ -30,6 +30,7 @@ import { onlyWorldsSignInButtonHtml, wireOnlyWorldsSignIn } from '../ui/onlyworl
 import { isSeatWorld } from '../core/seat';
 import { pinCheckWaitLine, rateWaitOf } from '../sync/rate-wait';
 import { askAboutPin, __resetPinAskInFlightForTests } from '../sync/pin-ask';
+import { windowKeepsNothing } from '../core/capabilities';
 import { appWords } from '../core/app-words';
 
 // The question itself lives in `sync/pin-ask.ts` (1.125.0), shared with the World PIN dialog.
@@ -145,7 +146,7 @@ function renderAccountTokenBlock(reg: WorldsRegistry): string {
         </div>
       </form>
       <div class="atlas-modal-error" data-role="account-token-error"${signInError ? '' : ' hidden'}>${escapeText(signInError)}</div>
-      <p class="atlas-settings-hint">Your worlds appear in the sidebar, and each opens without a key to copy. Atlas keeps a token of its own ${import.meta.env.VITE_ATLAS_SHELL ? appWords('account.tokenFor.frag') : 'for this browser'}, never your password. ${noAccountYetHtml()}</p>
+      <p class="atlas-settings-hint">${windowKeepsNothing() ? 'This window keeps nothing, so your worlds open in a normal one.' : 'Your worlds appear in the sidebar, and each opens without a key to copy.'} Atlas keeps a token of its own ${windowKeepsNothing() ? 'while this window is open' : import.meta.env.VITE_ATLAS_SHELL ? appWords('account.tokenFor.frag') : 'for this browser'}, never your password. ${noAccountYetHtml()}</p>
       <details class="atlas-account-token-alt" data-role="account-token-alt">
         <summary>I have an account token</summary>
         <div class="atlas-settings-pin-row">

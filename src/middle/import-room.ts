@@ -20,7 +20,8 @@ import { ELEMENT_ICONS, SPATIAL_TYPES } from '../core/constants';
 import { typeName } from '../core/type-words';
 import { escapeText } from '../core/dom-utils';
 import { getState, openingLine, patchSlice, subscribe } from '../core/state';
-import { hasFolderMode } from '../core/capabilities';
+import { browserStorageDoorOpen, hasFolderMode } from '../core/capabilities';
+import { isMemoryWorld } from '../core/memory-world';
 import { requestPersistOnFirstBrowserWorld } from '../setup/world-parent';
 import { homeHash, importHash, navigate, parseHash } from '../core/router';
 import { ALL_ELEMENT_TYPES, type Element, type ElementType, type PerElementFailure } from '../core/types';
@@ -56,7 +57,7 @@ import { forPointer } from '../core/pointer';
 import { appWords } from '../core/app-words';
 import { buildNamesIndex } from '../import/names-index';
 import { WORLD_FILE_MAX_BYTES } from '../store/world-tree';
-import { EXPORTS_DOCS_URL, exportLine, foreignFile, foreignText, NOTES_LINE, type Foreign } from '../import/foreign';
+import { bringUrl, exportLine, foreignFile, foreignText, NOTES_LINE, type Foreign } from '../import/foreign';
 import { mountImportNames, namesById, nothingOpen, type NamesOpen } from './import-names';
 import { mountPairs, noPairsOpen, type PairsOpen, type PairsView } from './import-pairs';
 import { addToHtml, worldsToAddTo } from './import-into';
@@ -337,7 +338,10 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   let asWorld = takeBringInAsWorld();
   /** Counts the room's copies: a slow one is not written over what a later press put on the clipboard. */
   let copies = 0;
-  const inBrowser = isAtlasOnlyStorage(getState().registry.worlds.find(w => w.id === activeId));
+  const openRow = getState().registry.worlds.find(w => w.id === activeId);
+  const inBrowser = isAtlasOnlyStorage(openRow);
+  // A world only being read, in a window that can keep none: nothing can be brought in anywhere.
+  const outOnly = isMemoryWorld(openRow) && !hasFolderMode() && !browserStorageDoorOpen();
   // With no world open there is no folder to edit (#856's second gate, S5).
   const agentLine = activeId && hasFolderMode() && !inBrowser
     ? '<p class="atlas-import-ai-note">Or let an AI assistant edit this world\'s folder directly: Atlas shows its changes when you come back to this window.</p>'
@@ -350,13 +354,13 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   root.innerHTML = `
     <header class="atlas-room-header">
       <h1>Data</h1>
-      <p class="atlas-room-subtitle">${activeId
+      <p class="atlas-room-subtitle">${outOnly ? 'Take this world out as an OnlyWorlds file.' : activeId
         ? 'Take your world out as an OnlyWorlds file, or bring in anything in the OnlyWorlds format, whatever made it.'
         : 'Bring in a file, notes or JSON: a world file opens as it is, and OnlyWorlds JSON (an AI assistant can turn notes into it) becomes a world when you press Create world.'}</p>
       ${activeId ? '' : '<a class="atlas-btn-link atlas-import-back" href="#/" data-action="back-to-start">Back to start</a>'}
     </header>
     <div class="atlas-room-tabs" role="tablist">
-      <button type="button" class="atlas-room-tab is-active" data-tab="in" role="tab">
+      <button type="button" class="atlas-room-tab is-active" data-tab="in" role="tab" ${outOnly ? 'hidden' : ''}>
         <span class="material-symbols-outlined">download</span> Bring in
       </button>
       <button type="button" class="atlas-room-tab" data-tab="out" role="tab">
@@ -418,6 +422,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     panelOut.hidden = t !== 'out';
   }
   tabButtons.forEach(b => b.addEventListener('click', () => setTab((b.dataset.tab as 'in' | 'out') ?? 'in')));
+  if (outOnly) setTab('out');
 
   // ---- ephemeral parse/import state -----------------------------------------
   let parsed: ParseResult | null = null;
@@ -518,7 +523,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       return;
     }
     const a = document.createElement('a');
-    a.href = EXPORTS_DOCS_URL;
+    a.href = bringUrl(f.app);
     a.target = '_blank';
     a.rel = 'noopener';
     put(exportLine(f.app), "here's how it becomes a world", a);
@@ -1024,7 +1029,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const outWholeFile = outInBrowser && outEntry?.demo !== true;
     exportMount.innerHTML = `
       <p class="atlas-share-section-hint">Download <b>${escapeText(aw.meta?.name ?? 'this world')}</b> as an onlyworlds.com world export, the same file the site downloads. Untick types to export a subset.</p>
-      <p class="atlas-share-section-hint">${outInBrowser
+      <p class="atlas-share-section-hint">${isMemoryWorld(outEntry) ? "The file holds the world's elements. Download the whole world holds its pages, saved charts and images too, in one file." : outInBrowser
         ? (outWholeFile
           ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('export.staysInside') : "The file holds the world's elements. Pages, aliases, saved charts, notes, writing formatting and images stay in this browser. Download the whole world keeps all of it in one file.")
           // The tour world has no whole-world download.

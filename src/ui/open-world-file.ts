@@ -127,6 +127,18 @@ export interface OpenBytesOpts {
 
 /** Open a picked world file: a new world in this browser, a cleared one restored, or the one already here offered. */
 export async function openWorldFileFrom(file: File, toasts: ToastManager): Promise<void> {
+  // Another app's export, or somebody's notes, picked as a world: said for what it is, before the reader misses a world.json, and
+  // whether this browser keeps anything or not.
+  if (!import.meta.env.VITE_ATLAS_SHELL && !/\.owworld$/i.test(file.name) && file.size <= WORLD_FILE_MAX_BYTES) {
+    const { bringUrl, exportLine, foreignFile, NOTES_LINE } = await import('../import/foreign');
+    const other = await foreignFile(file);
+    if (other?.kind === 'notes') { toasts.info(NOTES_LINE, 15_000); return; }
+    if (other) {
+      const run = (): void => { window.open(bringUrl(other.app), '_blank', 'noopener'); };
+      toasts.show(exportLine(other.app).replace(/; here's.*$/, '.'), 'info', 20_000, { actions: [{ label: 'How it becomes a world', run }] });
+      return;
+    }
+  }
   if (!(await storageReady(toasts, FILE_WORDS))) return;
   // Past the budget, refused before the file is read into memory.
   if (file.size > WORLD_FILE_MAX_BYTES) {

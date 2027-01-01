@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.167.0',
+    date: '2026-12-31',
+    theme: 'A public world in a private window',
+    entries: [
+      {
+        id: 'read-in-a-private-window',
+        title: 'A public world opens in a private window',
+        body: 'A private window in Firefox or Safari keeps nothing for Atlas, so the link to a public world asked whether to open it there and then could not. Now it opens to read, with its pages, its maps and its Web, and nothing of it stays behind when you close the tab. A reload asks again. To keep it, download it as one file in Settings, under This world. A browser whose storage for Atlas is full opens it the same way.',
+        tags: ['onboarding', 'fix'],
+      },
+      {
+        id: 'an-export-leads-to-bring',
+        title: 'An export from another app leads straight to the page that opens it',
+        body: 'Drop an export from Kanka, World Anvil, LegendKeeper, Campfire or Notion into Bring in, and the link goes to bring.onlyworlds.com, at that app. Open a world file says so too, where it used to say that the file has no world.json.',
+        tags: ['import'],
+      },
+      {
+        id: 'old-time-fields-stay',
+        title: 'A world that comes with a calendar keeps its time fields',
+        body: 'Opening Charts in a world with a calendar emptied the old names and lengths of its time units, even when Atlas had not made that calendar from them. Now it does so only for a calendar it made from them.',
+        tags: ['charts', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.166.0',
     date: '2026-12-31',
     theme: 'Two saves, one page',

@@ -33,6 +33,14 @@ function cleanList(v: unknown): string[] {
     .slice(0, MAX_ENTRIES);
 }
 
+/**
+ * A calendar made from these fields and not finished: it holds their words in its description. Any other calendar
+ * beside them (a starter pack's, another tool's) says nothing about them, and they stay.
+ */
+export function mintedFrom(seed: LegacySeed, calendars: ReadonlyArray<{ description?: unknown }>): boolean {
+  return seed.description !== '' && calendars.some(c => typeof c.description === 'string' && c.description.includes(seed.description));
+}
+
 export function parseLegacySeed(meta: Record<string, unknown> | null | undefined): LegacySeed {
   const names = cleanList(meta?.['time_format_names']);
   const equivalents = cleanList(meta?.['time_format_equivalents']);

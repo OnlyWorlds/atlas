@@ -185,7 +185,7 @@ Even for api-linked worlds, media lives only in the folder and never uploads.
 
 ## The FolderStore
 
-The single source of truth for a world's data. The authoritative interface is `src/store/folder-store.ts`; `FsFolderStore` (`src/store/folder-store-fs.ts`) is the disk implementation and `tests/fixtures/mock-folder-store.ts` the in-memory one. The method groups:
+The single source of truth for a world's data. The authoritative interface is `src/store/folder-store.ts`; `FsFolderStore` (`src/store/folder-store-fs.ts`) is the disk implementation and `tests/fixtures/mock-folder-store.ts` the in-memory one. A public world read where the browser keeps nothing (conv. 188) is `FsFolderStore` on a directory in memory (`src/store/memory-dir.ts`), its lock and heartbeat included. The method groups:
 
 - **Lifecycle and guards**: `open(handle | null)`, `close()`, `setViewOnly()` (view-only worlds throw at every UI mutator; the engine's channels bypass).
 - **World meta**: `readWorldMeta({ strict? })`, `writeWorldMeta(patch, { fromSync? })` (serialized store-wide).

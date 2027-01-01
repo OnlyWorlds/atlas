@@ -180,7 +180,8 @@ export async function buildWorldFiles(src: WorldFileSource): Promise<BuiltWorldF
   // Up to 1.25 the scratch lived in OPFS: inside the lock nothing else
   // builds, so a scratch folder still there was left by a try that never
   // reached its own cleanup (a reload, a closed tab). Swept once, never made.
-  await (await opfsRoot()).removeEntry(SCRATCH, { recursive: true }).catch(() => {});
+  // Never waited for: a window that refuses browser storage has none to sweep, and one may not answer at all.
+  void opfsRoot().then(root => root.removeEntry(SCRATCH, { recursive: true })).catch(() => {});
   // The scratch is in memory since 1.25.1 (#126): the same store writes the
   // same files, and Firefox no longer pays an OPFS write for each of them.
   const dir = memoryDirectory('demo-scratch');
