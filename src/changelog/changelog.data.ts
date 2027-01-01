@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.174.0',
+    date: '2027-01-01',
+    theme: 'The second evening',
+    entries: [
+      {
+        id: 'v1-174-an-event-involves-a-location',
+        title: 'An Event involves a Location',
+        body: 'In the strand on Home, an Event or a story with a Location said that it takes place there. A Location can matter to an Event that happened somewhere else, so the line now says that it involves it. Where you tick how something belongs, you can still say that it takes place there.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.173.0',
     date: '2027-01-01',
     theme: 'Somebody beside a house is seen beside it',

@@ -222,7 +222,9 @@ describe('how they belong: the lines, and which are ticked to begin with', () =>
     expect(tieWords('here', 'character', n)).toBe('is in Grey Harbour now');
     expect(tieWords('lead', 'character', n)).toBe('takes the lead');
     expect(tieWords('lead', 'opener', n)).toBe('Mara takes the lead');
-    expect(tieWords('placed', 'opener', n)).toBe('takes place in Grey Harbour');
+    // Read from a list that holds whatever Location matters to it: no claim that it happened there.
+    expect(tieWords('placed', 'opener', n)).toBe('involves Grey Harbour');
+    expect(tieWords('placed', 'location', n)).toBe('The salt winter involves it');
   });
 
   it('a single link that holds something else says what it replaces, one that names nothing here too', () => {

@@ -271,7 +271,11 @@ export function tieLine(key: TieKey, n: ThreeNames): string {
 /** The smaller words under a line, where it has them. */
 export const TIE_UNDER: Partial<Record<TieKey, string>> = { lead: 'The story follows them.', part: 'They step in along the way.' };
 
-/** A tie as the box it stands on says it: `box` is the later of its two in drawn order. */
+/**
+ * A tie as the box it stands on says it, read from the world: `box` is the later of its two in drawn order.
+ * `locations` holds whatever Location matters to an Event or a story, where it happened or not, so a box says no more
+ * than "involves"; "takes place" is for a tick, where somebody says it themselves (`tieLine`).
+ */
 export function tieWords(key: TieKey, box: ThreeSlot, n: ThreeNames): string {
   const who = n.character?.start ?? YET.character.start;
   const loc = n.location?.mid ?? YET.location.mid;
@@ -283,7 +287,7 @@ export function tieWords(key: TieKey, box: ThreeSlot, n: ThreeNames): string {
     case 'here': return own ? `is in ${loc} now` : `${who} is here now`;
     case 'born': return own ? `was born in ${loc}` : `${who} was born here`;
     case 'founded': return own ? `founded ${loc}` : `${who} founded it`;
-    case 'placed': return box === 'opener' ? `takes place in ${loc}` : `${n.opener?.start ?? YET.opener.start} takes place here`;
+    case 'placed': return box === 'opener' ? `involves ${loc}` : `${n.opener?.start ?? YET.opener.start} involves it`;
   }
 }
 

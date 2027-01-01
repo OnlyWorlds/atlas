@@ -165,7 +165,7 @@ for (const size of SIZES) {
       expect(await markOnDisk(page)).toEqual({ narrative: story, character: mara, location: harbour });
       expect(await onDisk(page, mara)).toMatchObject({ location: harbour, birthplace: harbour });
       expect((await onDisk(page, story)).locations).toEqual([harbour]);
-      await expect(belongs(page, 'location')).toHaveText('Mara is here now, Mara was born here, The salt winter takes place here');
+      await expect(belongs(page, 'location')).toHaveText('Mara is here now, Mara was born here, The salt winter involves it');
       await expect(page.locator('[data-role="strand-whole"]')).toContainText('Your world has its first three. Everything else grows from here.');
       await expect(panel(page).locator('[data-role="strand-lines"], [data-role="strand-join"]')).toHaveCount(0);
 
