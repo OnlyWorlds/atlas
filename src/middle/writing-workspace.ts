@@ -62,6 +62,7 @@ import { capitalise, nameOrUnnamed } from '../core/type-words';
 import { savedWords } from '../core/saved-words';
 import { isShown, sceneRecord } from '../core/scene-record';
 import { createOpenText } from './open-text';
+import { createToldLine } from './told-line';
 import { sayQuietly } from '../ui/say-quietly';
 
 /**
@@ -189,7 +190,9 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       if (was) viewModeByNarrative.set(rec.id, was); else viewModeByNarrative.delete(rec.id);
       heldModes.delete(rec.id);
     },
+    said: () => toldLine.look(),
   });
+  const toldLine = createToldLine({ text, body: () => root.querySelector<HTMLElement>('.atlas-writing-workspace-body'), editor: () => editorHandle, noWrite });
   const wordCount = createWordCount({
     root,
     getSaved: () => (text.opening?.saved ? savedWords(text.opening.rec.worldId) : ''),
@@ -475,7 +478,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     setTimeout(() => afterPress(() => {
       const body = root.querySelector<HTMLElement>('.atlas-writing-workspace-body');
       const now = getActiveNarrative();
-      if (!closed && body && now && now.id === id && mountedForId === id) paintEmptyBook(body, now);
+      if (!closed && body && now && now.id === id && mountedForId === id) { paintEmptyBook(body, now); toldLine.look(); }
     }), 0);
   };
 
@@ -705,6 +708,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
         clearBelow: CORNER_HEIGHT,
         autolinkSeed: { elements: currentLore() },
         onUpdate: (snap) => {
+          toldLine.typed(snap.markdown);
           text.typed(snap);
           wordCount.updateIndicator(snap.wordCount);
         },
@@ -847,8 +851,9 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     const newCrumb = stickyBar.render(el);
     if (oldCrumb) oldCrumb.replaceWith(newCrumb);
 
-    // The empty Book's line comes and goes with its first part (derived each refresh).
+    // The empty Book's line comes and goes with its first part (derived each refresh), and so does what its Event gained.
     paintEmptyBook(body, el);
+    toldLine.look();
 
     // Cast / Details / References surfaces moved to the context pane (right
     // pane writing-context tab). No replacements needed here anymore.
@@ -962,5 +967,6 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     closed = true;
     teardownEditor();
     root.querySelector('.atlas-writing-notices')?.remove();
+    toldLine.end();
   };
 }

@@ -61,6 +61,12 @@ export const CHANGELOG: ChangelogRelease[] = [
     theme: 'The second evening',
     entries: [
       {
+        id: 'v1-174-more-was-told',
+        title: 'What was added to an Event reaches the story you made of it',
+        body: 'You made a story of an Event with Go on with this, and later somebody added a few lines to that Event. When you open the story, the new lines now stand over it. Add it at the end puts them after your last paragraph, and you can undo that like anything you type. Leave it puts them away until more is told. Lines you already have in the story are not offered, and the Event stays as it is.',
+        tags: ['writing'],
+      },
+      {
         id: 'v1-174-an-event-involves-a-location',
         title: 'An Event involves a Location',
         body: 'In the strand on Home, an Event or a story with a Location said that it takes place there. A Location can matter to an Event that happened somewhere else, so the line now says that it involves it. Where you tick how something belongs, you can still say that it takes place there.',
