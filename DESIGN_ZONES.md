@@ -203,6 +203,8 @@ With shift held during a press the new point lies on the nearest of the eight di
 
 ### 2.5 The strip, and strokes
 
+**An empty map says how to draw on it** (1.176.0, `src/tabs/right/draw-invite.ts`): on a map with no picture and nothing drawn or placed, a shore (or a road, for a line) draws itself in the middle with "Draw a shore here" and how the hand does it, for a mouse or a finger. It takes no press and goes at the first touch of the map. Before, the field was gray and the bar over it said "Polygon" and "0 markers"; the bar names no shape beside its switch now, and counts from the first point on.
+
 The strip stands in the map's one spot for words with presses (`map-bar-slot.ts`): under the toolbar, at the canvas's upper edge, where no keyboard comes. The question of the name and the bar after it take turns there, so there are never two bars; a placement's line hides the strip while it waits.
 
 **Two sets of words, told by what was last pressed with** (`src/core/last-pointer.ts`: a finger or a pen, or a mouse), never by the window's width (`stripOf`); the words change only once the press that changed the hand is through, so no button moves away under it:
