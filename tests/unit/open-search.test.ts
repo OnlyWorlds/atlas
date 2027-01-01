@@ -79,4 +79,60 @@ describe('openSearch', () => {
     await stands();
     expect(opened).toHaveBeenCalledExactlyOnceWith('');
   });
+
+  it('asked for again before the code has come, after an Escape or not, it holds anew', async () => {
+    openSearch();
+    key('a');
+    key('Escape');
+    openSearch();
+    type('no');
+    expect(shortcut).not.toHaveBeenCalled();
+    await stands();
+    expect(opened).toHaveBeenCalledExactlyOnceWith('no');
+  });
+
+  it('a press elsewhere and a window opened meanwhile call it off, and every key is theirs', async () => {
+    openSearch();
+    key('a');
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    key('n');
+    expect(shortcut).toHaveBeenCalledOnce();
+    await settled();
+    expect(opened).not.toHaveBeenCalled();
+
+    openSearch();
+    document.body.innerHTML = '<div class="atlas-modal-overlay"></div>';
+    expect(key('n').defaultPrevented).toBe(false);
+    await settled();
+    expect(opened).not.toHaveBeenCalled();
+    openSearch(); // no key at all, and still no second window over the first
+    await settled();
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it('a letter being put together is left to its field, and the key that asked, still held, is no letter', async () => {
+    openSearch();
+    key('/', { repeat: true });
+    for (const e of [key('Dead'), key('Process'), key('e', { isComposing: true })]) expect(e.defaultPrevented).toBe(false);
+    key('a');
+    key('a', { repeat: true });
+    await stands();
+    expect(opened).toHaveBeenCalledExactlyOnceWith('aa');
+  });
+
+  it('a box that does not come holds the keys for five seconds, and asked for again five more', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      openSearch();
+      vi.advanceTimersByTime(4900);
+      expect(key('a').defaultPrevented).toBe(true);
+      openSearch();
+      vi.advanceTimersByTime(4900);
+      expect(key('b').defaultPrevented).toBe(true);
+      vi.advanceTimersByTime(200);
+      expect(key('c').defaultPrevented).toBe(false);
+    } finally { vi.useRealTimers(); }
+    await stands();
+    expect(opened).toHaveBeenCalledExactlyOnceWith('b');
+  });
 });

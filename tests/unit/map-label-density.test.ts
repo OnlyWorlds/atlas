@@ -328,6 +328,21 @@ describe('moveOffLines: a name leaves the spot where another line runs', () => {
     expect(run([trees], lines(['brook', brook]), [], areas).moved.get('zone:trees')).toEqual(box(560, 364));
   });
 
+  it("nor into a larger area it does not lie in; into the one it lies in it may", () => {
+    const square = (x: number, y: number, r: number): P[] => [{ x: x - r, y: y - r }, { x: x + r, y: y - r }, { x: x + r, y: y + r }, { x: x - r, y: y + r }];
+    const wood: P[] = square(300, 300, 50), brook: P[] = [{ x: 300, y: 0 }, { x: 300, y: 800 }];
+    const c = cand('zone:wood', box(270, 354), { zone: 'wood', pri: 2, further: () => [box(330, 354), box(200, 354)] });
+    const beside = new Map([['wood', wood], ['moor', square(480, 300, 120)]]);
+    expect(run([c], lines(['brook', brook]), [], beside).moved.get('zone:wood')).toEqual(box(200, 354));
+    const round = new Map([['wood', wood], ['moor', square(300, 300, 290)]]);
+    expect(run([c], lines(['brook', brook]), [], round).moved.get('zone:wood')).toEqual(box(330, 354));
+  });
+
+  it('to the nearest clear place, wherever in the list it stands', () => {
+    const c = named('road', { x: 500, y: 400 }, road, { further: () => [box(700, 392), box(300, 200)], aside: () => [box(520, 392), box(400, 392)] });
+    expect(run([c], lines(['road', road], ['path', path])).moved.get('zone:road')).toEqual(box(520, 392));
+  });
+
   it('a name that had moved already for want of room moves on from a line too', () => {
     const at = { x: 300, y: 400 };
     const first = cand('pin:a', box(270, 392), { pri: 1 });

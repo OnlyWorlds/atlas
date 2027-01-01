@@ -27,9 +27,10 @@ const names = (page: Page) => canvas(page).evaluate(async box => {
 
 const SAND = '#d8cda6';
 const maps: Record<string, Area[]> = {
+  // Each crosses the other in its middle, where its name stands by itself.
   'a road and a path through a wood': [
-    { name: 'The old road', at: [[100, 1500], [900, 1050], [1900, 500]], line: true, color: SAND },
-    { name: 'Goat path', at: [[150, 400], [900, 1050], [1800, 1700]], line: true, color: SAND },
+    { name: 'The old road', at: [[100, 1500], [1900, 500]], line: true, color: SAND },
+    { name: 'Goat path', at: [[150, 400], [1850, 1600]], line: true, color: SAND },
     { name: 'Old wood', at: round(1000, 1000, 480), color: '#3b5740' },
   ],
   'a track and a brook by the trees in a wood': [
@@ -61,6 +62,33 @@ for (const [width, height, tag] of [[390, 780, ''], [1280, 800, ''], [1280, 800,
     }
   });
 }
+
+test("a name that leaves a crossing never lands on a Pin's name, also where the Pins' names are always shown", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.addInitScript(() => localStorage.setItem('atlas_map_view_defaults', JSON.stringify({ pin_labels: 'always', zone_labels: 'auto' })));
+  const ids = await world(page, maps['a road and a path through a wood']);
+  await openMap(page, ids);
+  const free = { 'The old road': [], 'Goat path': [], 'Old wood': [] };
+  await expect.poll(() => names(page)).toEqual(free);
+  // A Pin whose name, 30 px under it, falls just where the road's has gone.
+  await page.evaluate(async map => {
+    const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
+    const m = [...mapTabCache.values()][0].manager.getMap(), o = m.getContainer().getBoundingClientRect();
+    const r = [...m.getContainer().querySelectorAll('.atlas-zone-label span')].find((e: any) => e.textContent === 'The old road')!.getBoundingClientRect();
+    const at = m.containerPointToLatLng([(r.left + r.right) / 2 - o.left, (r.top + r.bottom) / 2 - o.top - 30]);
+    const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+    const inn = await store.createElement('location', { name: 'The inn' });
+    await store.createPin({ map_id: map, element_id: inn.id, element_type: 'location', x: Math.round(at.lng), y: Math.round(at.lat) });
+    api.patchData(await store.listElements());
+  }, ids.map);
+  await expect(canvas(page).locator('.pin-label-text')).toHaveText('The inn');
+  await page.waitForTimeout(300);
+  await expect.poll(() => names(page)).toEqual(free);
+  expect(await canvas(page).evaluate(box => {
+    const seen = [...box.querySelectorAll('.atlas-zone-label:not(.atlas-label-culled) span, .pin-label-text')].map(e => ({ name: e.textContent!, r: e.getBoundingClientRect() }));
+    return [seen.length, seen.flatMap((a, i) => seen.slice(i + 1).filter(b => a.r.left < b.r.right && a.r.right > b.r.left && a.r.top < b.r.bottom && a.r.bottom > b.r.top).map(b => `${a.name} on ${b.name}`))];
+  })).toEqual([4, []]);
+});
 
 for (const tag of ['', ' @firefox']) test(`letters typed at once after the first Ctrl+K stand in the box, and open no Notes${tag}`, async ({ page }) => {
   await world(page, [], true);
