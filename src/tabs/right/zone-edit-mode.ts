@@ -506,6 +506,8 @@ function buildVertexHandle(marker: Marker, place: number, canvasHeight: number):
     icon,
     draggable: true,
     keyboard: false,
+    // Over somebody's sign that stands on it (`setPinOnTop`), under the middle's handle.
+    zIndexOffset: 80,
   });
 
   // Drag handlers — dragstart blocks map clicks; drag is visual; dragend

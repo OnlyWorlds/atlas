@@ -541,6 +541,7 @@ export class Leaflet2DManager {
     // In somebody's hand its name goes along.
     marker.on('move', () => { if (this.carried === pin) label?.setLatLng(marker.getLatLng()); });
     marker.on('dragend', () => {
+      if (this.carry?.trembled(pin)) { this.cutShort(pin); return; } // `dragcut` tells whoever hears this after us
       this.carried = null;
       for (const el of [marker.getElement(), label?.getElement()]) el?.classList.remove('is-carried');
       pin.step = null; // it stands where it was seen; whether it has to step aside there is asked anew
@@ -598,10 +599,13 @@ export class Leaflet2DManager {
     this.carry?.draw(pin);
   }
 
-  /** Over the other signs it touches, or among them by its place, as Leaflet has it. */
+  /**
+   * Over the other signs it touches, or among them by its place, as Leaflet has it. By more than two that touch lie apart,
+   * and by less than what is laid over the signs: an area's handles (80 and 100), the door to a submap.
+   */
   setPinOnTop(id: string, on: boolean): void {
     const pin = this.pins.get(id);
-    if (pin && !pin.byName && (pin.marker.options.zIndexOffset ?? 0) !== (on ? 50000 : 0)) pin.marker.setZIndexOffset(on ? 50000 : 0);
+    if (pin && !pin.byName && (pin.marker.options.zIndexOffset ?? 0) !== (on ? 50 : 0)) pin.marker.setZIndexOffset(on ? 50 : 0);
   }
 
   /** Somebody holds this Pin: where it stands is the hand's, and its name's too. */
@@ -645,7 +649,8 @@ export class Leaflet2DManager {
    */
   private cutShort(pin: Pin2D): void {
     const { marker } = pin, el = pin.byName?.el ?? marker.getElement();
-    const lifted = !!el?.classList.contains('is-lifted');
+    // Hidden, it has no element to ask any more.
+    const lifted = !!el?.classList.contains('is-lifted') || this.carry?.has(pin) === true;
     el?.classList.remove('is-lifted', 'is-carried');
     pin.label?.getElement()?.classList.remove('is-carried');
     if (this.carried !== pin && !lifted) return;

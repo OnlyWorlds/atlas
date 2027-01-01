@@ -15,7 +15,7 @@ export const HOLD_MS = 350;
 const STILL_PX = 10;
 
 /** Leaflet's own handles on a drag, which its types leave out. */
-type Dragging = L.Evented & { _onDown(e: Event): void; finishDrag(noInertia?: boolean): void; _startPos: L.Point; _newPos: L.Point };
+type Dragging = L.Evented & { _onDown(e: Event): void; finishDrag(noInertia?: boolean): void; _moved: boolean; _startPoint: L.Point; _startPos: L.Point; _newPos: L.Point };
 export const draggableOf = (h: L.Handler | undefined): Dragging | undefined => (h as unknown as { _draggable?: Dragging } | undefined)?._draggable;
 
 export function holdToMove(map: L.Map, pins: () => Iterable<L.Marker>, his: (marker: L.Marker, x: number, y: number) => boolean, lifted: (marker: L.Marker, y: number) => void, cutShort: (marker: L.Marker) => void): void {

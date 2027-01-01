@@ -61,7 +61,9 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
   // the user starts a drag with the tooltip showing, no mouseout fires
   // during the drag and the tooltip would hang after delete (a smoke
   // note from Titus).
+  let cut = false;
   marker.on('dragstart', () => {
+    cut = false;
     entry.trashZone.setAttribute('data-active', 'true');
     entry.trashZone.setAttribute('data-hover', 'false');
     entry.tooltip.style.display = 'none';
@@ -93,6 +95,7 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
 
   // Ended with nobody letting go: the manager has put the Pin back, and nothing is written.
   marker.on('dragcut', () => {
+    cut = true;
     held = null;
     noLine();
     entry.trashZone.setAttribute('data-active', 'false');
@@ -103,6 +106,7 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
   marker.on('letgo', () => { noLine(); scheduleLabelDensity(entry); });
 
   marker.on('dragend', async () => {
+    if (cut) return; // the hand only trembled: the Pin is where it was
     const latlng = marker.getLatLng();
     const droppedOnTrash = overTrash(entry, held);
     held = null;

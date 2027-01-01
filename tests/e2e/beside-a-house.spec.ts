@@ -153,6 +153,55 @@ test.describe('a finger', () => {
     expect(await pins(page)).toEqual(were);
   });
 
+  test('a hand that only trembled has carried nobody, in an engine that says every pixel too', async ({ page }) => {
+    await harbour(page);
+    const were = await pins(page);
+    for (const type of ['institution', 'character']) {
+      const at = await boxOf(page, type);
+      // Chromium keeps so small a move to itself; Safari and Firefox hand it on.
+      await sign(page, type).evaluate(async (el, { x, y }) => {
+        const fire = (kind: string, x: number, y: number, down: boolean) => {
+          const t = new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+          el.dispatchEvent(new TouchEvent(kind, { bubbles: true, cancelable: true, touches: down ? [t] : [], targetTouches: down ? [t] : [], changedTouches: [t] }));
+        };
+        fire('touchstart', x, y, true); await new Promise(r => setTimeout(r, 600));
+        fire('touchmove', x + 2, y + 2, true); await new Promise(r => setTimeout(r, 60));
+        fire('touchend', x + 2, y + 2, false);
+      }, at);
+      await settled(page);
+      expect(near(await boxOf(page, type), at, 1), type).toBe(true);
+      await expect(canvas(page).locator('.is-carried, .is-lifted, .atlas-carry-line')).toHaveCount(0);
+    }
+    expect(await pins(page)).toEqual(were);
+  });
+
+  test('put down, it stays where it was seen while that is still being written; hidden while held, nothing of the hold is left', async ({ page }) => {
+    await harbour(page);
+    const send = await finger(page), home = await boxOf(page, 'character');
+    await send('touchStart', [home]);
+    await expect(sign(page, 'character')).toHaveClass(/is-lifted/);
+    await page.evaluate(async () => {
+      const { manager } = [...(await import('/src/tabs/right/map-tab-cache.ts' as string)).mapTabCache.values()][0];
+      const all = manager.getAllPins(), hidden = all.find((p: any) => /character/.test(p.data.name));
+      manager.setPinVisibility(all.filter((p: any) => p !== hidden).map((p: any) => p.id));
+      manager.setPinVisibility(all.map((p: any) => p.id));
+    });
+    await send('touchEnd', []);
+    await showMap(page);
+    expect(near(await boxOf(page, 'character'), home, 1)).toBe(true);
+
+    await page.evaluate(() => {
+      const store = (window as any).__atlasTestApi.getActiveStore(), write = store.updatePin.bind(store);
+      store.updatePin = async (...a: unknown[]) => { await new Promise(r => setTimeout(r, 500)); return write(...a); };
+    });
+    await send('touchStart', [home]);
+    await expect(sign(page, 'character')).toHaveClass(/is-lifted/);
+    for (let i = 1; i <= 6; i++) { await send('touchMove', [{ x: home.x + 15 * i, y: home.y - 12 * i }]); await page.waitForTimeout(12); }
+    const seen = await boxOf(page, 'character');
+    await send('touchEnd', []);
+    for (let i = 0; i < 8; i++) { expect(near(await boxOf(page, 'character'), seen, 2), `${i * 50} ms on`).toBe(true); await page.waitForTimeout(50); }
+  });
+
   test('the last of the map is reached too, where a finger has no room under it', async ({ page }) => {
     await harbour(page);
     await page.evaluate(async () => {
@@ -200,5 +249,40 @@ test.describe('a finger', () => {
     for (let i = 7; i >= 0; i--) { await send('touchMove', [{ x: at.x + 8 * i, y: at.y + 24 * i }]); await page.waitForTimeout(12); }
     await expect(line).toHaveCount(0);
     await send('touchEnd', []);
+  });
+});
+
+for (const tag of ['', ' @firefox']) test.describe(`a mouse${tag}`, () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test(`a click that slips on somebody a step aside opens their page and moves nobody${tag}`, async ({ page }) => {
+    await harbour(page);
+    const were = await pins(page), at = await boxOf(page, 'character');
+    expect(near(await spotAt(page, at), { x: 1036, y: 1012 }, 2 * await unit(page)), 'they stand a step aside').toBe(false);
+    await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x + 3, at.y + 2); await page.mouse.up();
+    await expect.poll(() => page.url()).toContain('/element/');
+    await settled(page);
+    expect(await pins(page)).toEqual(were);
+  });
+
+  for (const [part, spot] of [['corner', [1200, 1200]], ['middle', [1000, 1000]]] as const) test(`the ${part} of an area is its own while it is shaped, whoever stands on it${tag}`, async ({ page }) => {
+    const ids = await world(page, [{ name: 'Crow Wood', at: [[800, 800], [1200, 800], [1200, 1200], [800, 1200]], color: '#3b5740' }], false, [[1200, 1200, 'character'], [1000, 1000, 'creature']]);
+    await openMap(page, ids);
+    await page.evaluate(async z => {
+      const { enterEditMode } = await import('/src/tabs/right/zone-edit-mode.ts' as string);
+      const { toastManager } = await import('/src/ui/toast-manager.ts' as string);
+      enterEditMode(z, [...(await import('/src/tabs/right/map-tab-cache.ts' as string)).mapTabCache.values()][0].mapId, toastManager);
+    }, ids.zones['Crow Wood']);
+    await settled(page);
+    const were = await pins(page);
+    const corners = () => page.evaluate(async () => (await (window as any).__atlasTestApi.getActiveStore().listElements('marker')).map((m: any) => `${m.x},${m.y}`).sort().join(' '));
+    const before = await corners();
+    const at = await page.evaluate(async ([x, y]) => {
+      const e = [...(await import('/src/tabs/right/map-tab-cache.ts' as string)).mapTabCache.values()][0], r = e.container.getBoundingClientRect(), p = e.manager.getMap().latLngToContainerPoint([y, x]);
+      return { x: p.x + r.left, y: p.y + r.top };
+    }, [...spot]);
+    await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x - 30, at.y + 20, { steps: 5 }); await page.mouse.up();
+    await expect.poll(corners).not.toBe(before);
+    expect(await pins(page)).toEqual(were);
   });
 });

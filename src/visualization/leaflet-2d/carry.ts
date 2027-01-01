@@ -12,6 +12,8 @@ import type { Pin2D } from './types';
 /** The foot of what a finger carries is this far above the middle of the finger: a fingertip covers some 22 px around it. */
 const ABOVE_FINGER_PX = 24;
 
+/** Who goes no further than this has trembled, or slipped as they pressed: a Pin drawn off its spot would be put down there by it. */
+const TREMBLES_PX = 10;
 /** Between a sign and its name over it. */
 const NAME_AIR_PX = 2;
 const LINE_PANE = 'atlasCarryLine';
@@ -19,9 +21,16 @@ const LINE_PANE = 'atlasCarryLine';
 /** In the hand of a finger: how far above its spot it is held, where the map ends for a finger, and how far up its name goes. */
 interface Held { rise: number; foot: number; rising: number; nameUp: number }
 
+const pointOf = (e: L.LeafletEvent): { clientX: number; clientY: number } | undefined => {
+  const by = (e as unknown as { originalEvent?: MouseEvent | TouchEvent }).originalEvent;
+  return by && 'touches' in by ? by.touches[0] : by;
+};
+
 export class Carry {
   private held = new Map<Pin2D, Held>();
   private line: HTMLElement | null = null;
+  /** The Pin on its way that was drawn off its spot, and how far the hand has been from where it began. */
+  private way: { pin: Pin2D; far: number } | null = null;
 
   constructor(private map: L.Map, private roundUnder: (pin: Pin2D) => HTMLElement | undefined) {}
 
@@ -78,17 +87,30 @@ export class Carry {
     const drag = draggableOf(pin.marker.dragging);
     if (!drag) return;
     if (pin.step) drag._startPos = drag._startPos.add([pin.step.x, pin.step.y]);
-    const held = this.held.get(pin);
-    if (held) {
-      const rise = (e: L.LeafletEvent): void => {
-        const touch = ((e as unknown as { originalEvent?: TouchEvent }).originalEvent)?.touches?.[0];
-        if (touch) held.rising = riseAt(held, touch.clientY);
+    const held = this.held.get(pin), { x, y } = this.beside(pin);
+    const way = this.way = { pin, far: x || y ? 0 : Infinity };
+    if (way.far === 0) {
+      const from = drag._startPoint;
+      const going = (e: L.LeafletEvent): void => {
+        const at = pointOf(e);
+        if (at) way.far = Math.max(way.far, Math.hypot(at.clientX - from.x, at.clientY - from.y));
+        if (!held) return;
+        if (at) held.rising = riseAt(held, at.clientY);
         drag._newPos = drag._newPos.subtract([0, held.rising]);
       };
-      drag.on('predrag', rise);
-      pin.marker.once('dragend dragcut', () => { drag.off('predrag', rise); });
+      drag.on('predrag', going);
+      for (const end of ['dragend', 'dragcut']) pin.marker.once(end, () => { drag.off('predrag', going); });
     }
     this.draw(pin, true);
+  }
+
+  /** It was drawn off its spot, and the hand hardly moved: nobody has carried it anywhere. */
+  trembled(pin: Pin2D): boolean {
+    if (this.way?.pin !== pin || this.way.far >= TREMBLES_PX) return false;
+    // So it was a press, and the click that follows is one.
+    const drag = draggableOf(pin.marker.dragging);
+    if (drag) drag._moved = false;
+    return true;
   }
 
   /** A finger has it, whether it has set out or not. */

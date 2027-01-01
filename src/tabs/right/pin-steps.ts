@@ -103,8 +103,10 @@ export function placeSigns(entry: MapTabCacheEntry, names: ReadonlyMap<string, {
     const person = walks(byId.get((byId.get(p.id) as Pin | undefined)?.element_id ?? ''));
     if (person) people.add(p.id);
     // Off the spot itself and not off the picture: a Pin's place on the screen is rounded, and would turn with every drag.
+    // Where its sign was just put down, which the list says only once that is written.
+    const spot = p.marker.getLatLng();
     const name = names.get(p.id);
-    return { id: p.id, x: p.x * scale + (name?.dx ?? 0), y: -p.y * scale + (name?.dy ?? 0), size, person, ...(name ? { box: name } : {}) };
+    return { id: p.id, x: spot.lng * scale + (name?.dx ?? 0), y: -spot.lat * scale + (name?.dy ?? 0), size, person, ...(name ? { box: name } : {}) };
   });
   // The teardrop's tip is on the spot, and stays there.
   const steps = getEffectiveMapPrefs(entry.mapId).pin_style === 'pin-shape' ? new Map<string, At>() : stepsAside(signs);
