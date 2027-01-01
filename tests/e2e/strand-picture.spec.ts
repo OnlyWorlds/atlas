@@ -292,9 +292,11 @@ for (const tag of ['', ' @firefox']) {
     const lands: Array<[string, string, string, (p: Page) => Promise<void>, string]> = [
       ['line:narrative:writing', 'the writing room', `#/w/${wid}/writing/${S}`, async p => {
         await writingRoom(p);
-        // W8: the empty Book's line at the body's top, gone once its first chapter lands.
+        // One story: nothing of tiers. With a second the line stands at the body's top, and goes once its first chapter lands.
         const empty = p.locator('.atlas-writing-workspace-body > [data-role="writing-empty-book"]');
-        await expect(empty).toHaveText('Narratives nest as books, chapters and scenes, and you can rename these tiers in Settings. Press + to add the first.');
+        await expect(empty).toHaveCount(0);
+        await put(p, 'narrative', '0192a000-0000-7000-8000-000000950032', 'Another night', { supertype: 'Book' });
+        await expect(empty).toHaveText('Stories can stand inside one another, like chapters in a book.');
         await put(p, 'narrative', '0192a000-0000-7000-8000-000000950031', 'Chapter one', { supertype: 'Chapter', parent_narrative: S });
         await expect(empty).toHaveCount(0);
       }, 'narrative:open'],

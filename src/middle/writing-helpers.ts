@@ -266,21 +266,17 @@ export function buildNarrativeIndex(elements: Element[], worldId: string): Narra
 }
 
 /**
- * The empty Book's line (1.121.0; its words 1.122.0), derived, no stored flag: while an opened Narrative at tier l1 has no child
- * at tier l2 (a Draft does not count), in a world that is not view-only, the workspace body's top says how
- * narratives nest and that the tiers can be renamed, in the world's own labels. Null for a Chapter, a Scene, a Draft, a Book with a part, or a
- * view-only world.
+ * The line that says stories can stand in one another (1.121.0; when and how 1.172.0), derived, no stored flag: at the
+ * top of an opened story of the first tier that has a text, in a world with a second Narrative in the tree where none
+ * stands in another yet. Whoever is writing a first story hears nothing of tiers. Null in a view-only world.
  */
 export function emptyBookLine(el: Element, elements: readonly Element[], worldId: string, viewOnly: boolean): string | null {
-  if (viewOnly || el.type !== 'narrative' || getTierForNarrative(el, worldId) !== 'l1') return null;
-  const hasPart = elements.some(e => e.type === 'narrative'
-    && (e as Element & { parent_narrative?: string }).parent_narrative === el.id
-    && getTierForNarrative(e, worldId) === 'l2');
-  if (hasPart) return null;
-  // 1.122.0 (W8): the three tiers in the world's own names, plural and lower case, a blank one its default.
-  const l = getWritingLabels(worldId);
-  const tier = (label: string | undefined, fallback: string): string => pluralize((label ?? '').trim().toLowerCase() || fallback);
-  return `Narratives nest as ${tier(l.l1, 'book')}, ${tier(l.l2, 'chapter')} and ${tier(l.l3, 'scene')}, and you can rename these tiers in Settings. Press + to add the first.`;
+  if (viewOnly || getTierForNarrative(el, worldId) !== 'l1') return null;
+  const story = (el as Element & { story?: unknown }).story;
+  if (typeof story !== 'string' || !story.trim()) return null;
+  const { roots, byId } = buildNarrativeIndex(elements as Element[], worldId);
+  if (byId.size < 2 || roots.length < byId.size) return null;
+  return 'Stories can stand inside one another, like chapters in a book.';
 }
 
 /** Walk up `parent_narrative` from `id`, returning ancestor ids closest-first. */

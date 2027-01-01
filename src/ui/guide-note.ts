@@ -75,6 +75,7 @@ import { pickElement } from './element-picker-modal';
 import { keptOnlyHereLine } from '../core/changed-here';
 import { waitsOnPin } from '../core/saves-online';
 import { possessive } from '../core/possessive';
+import { openStoryToWrite } from '../middle/story-caret';
 import { pageAsksLocation } from '../core/short-page';
 
 interface Showing {
@@ -648,6 +649,12 @@ function fill(): void {
         // into a world that left the screen.
         if (made === 'failed' || made === 'away') { if (showing?.note === note) leave(); return; }
         const el = elementOf(id);
+        // Nothing written yet: to the white page, and nothing is said of chapters.
+        if (el && !String((el as { story?: unknown }).story ?? '').trim()) {
+          if (showing?.note === note) leave();
+          openStoryToWrite(worldId, id);
+          return;
+        }
         navigate(writingHash(worldId, id));
         if (el && getTierForNarrative(el, worldId) === 'l1') {
           offer({ id: 'chapter', narrative: id }, worldId, { fromAction: true, forced: false });

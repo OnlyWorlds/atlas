@@ -56,6 +56,7 @@ import { takeStoryCaret } from './story-caret';
 import { caretAfterLastLetter } from './writing-caret-end';
 import { mayChange } from '../core/may-change';
 import { anyModalOpen } from '../ui/modal-base';
+import { afterPress } from '../ui/press';
 import { capitalise, nameOrUnnamed } from '../core/type-words';
 import { savedWords } from '../core/saved-words';
 import { isShown, sceneRecord } from '../core/scene-record';
@@ -466,7 +467,16 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     if (text.opening) sayQuietly(savedWords(text.opening.rec.worldId));
   }
 
-  const onTextLeft = (): void => { if (text.opening?.saved && owed) sayAloud(); };
+  const onTextLeft = (): void => {
+    if (text.opening?.saved && owed) sayAloud();
+    // After the press that left it, which a line come in over the text would move from under the hand.
+    const id = mountedForId;
+    setTimeout(() => afterPress(() => {
+      const body = root.querySelector<HTMLElement>('.atlas-writing-workspace-body');
+      const now = getActiveNarrative();
+      if (!closed && body && now && now.id === id && mountedForId === id) paintEmptyBook(body, now);
+    }), 0);
+  };
 
   /** Bring the chips' labels up to the elements' names: a write of Atlas's own, never somebody's text. */
   function relabelChips(handle: WorkspaceEditorHandle, lookup: Parameters<WorkspaceEditorHandle['syncChipLabels']>[0]): void {
@@ -794,10 +804,14 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     lastRefreshMark = strandMarkKey(getState().active?.meta);
   }
 
-  /** The empty Book's line at the body's top, under the sticky bar: drawn, kept or taken as the world now reads. */
+  /**
+   * The line on stories in stories, at the body's top under the sticky bar: drawn, kept or taken as the world now reads.
+   * It stands over the text, so it neither comes nor goes while somebody is writing: as the text is left (`onTextLeft`).
+   */
   function paintEmptyBook(body: HTMLElement, el: Element): void {
     const text = emptyBookLine(el, getState().data.elements, getState().active?.worldId ?? '', viewOnly);
     const had = body.querySelector<HTMLElement>(':scope > [data-role="writing-empty-book"]');
+    if (!!had !== !!text && editorHandle && body.contains(document.activeElement)) return;
     if (!text) { had?.remove(); return; }
     if (had) { if (had.textContent !== text) had.textContent = text; return; }
     const p = document.createElement('p');

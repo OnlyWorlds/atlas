@@ -124,6 +124,12 @@ async function make(page: Page, name: string, kind: 'a character' | 'a location'
   await box.locator('input').first().fill(name);
   if (year !== undefined) await box.locator('input[type="number"]').fill(String(year));
   await page.keyboard.press('Enter');
+  if (kind === 'a story') {
+    // It opens to write (1.172.0): from there back to the squares.
+    await expect(page.locator('.atlas-writing-workspace-prose .ProseMirror')).toBeFocused();
+    await goHome(page);
+    await toPicture(page);
+  }
   await expect(square(page, name)).toHaveCount(1);
 }
 

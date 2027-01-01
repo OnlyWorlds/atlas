@@ -10,16 +10,16 @@ import { getState, patchSlice } from '../core/state';
 import { getActiveStore } from '../core/active-store';
 import { requestPushIfLinked } from '../sync/sync-attach';
 import { TEMPORAL_TYPE_FIELDS } from '../visualization/timeline/temporal-fields';
-import { reportGesture } from './guide-note';
+import { noteHand, reportGesture } from './guide-note';
 import { worldIsViewOnly } from '../core/view-only';
 
 export interface Made { id: string; type: ElementType }
 
 /**
  * Make an element of `type` named `name`; an Event takes `year` in its start field when given. Null when no
- * world is open.
+ * world is open. `goesOn`: the press opens what it made, so nothing is said of it here.
  */
-export async function makeFromSquare(type: ElementType, name: string, year?: number | null): Promise<Made | null> {
+export async function makeFromSquare(type: ElementType, name: string, year?: number | null, goesOn = false): Promise<Made | null> {
   const store = getActiveStore();
   const worldId = getState().active?.worldId;
   // A view-only world draws no + square; this is the write's own refusal too.
@@ -34,6 +34,6 @@ export async function makeFromSquare(type: ElementType, name: string, year?: num
   if (!here()) return null;
   patchSlice('data', { elements });
   requestPushIfLinked();
-  reportGesture({ kind: 'created', id: el.id });
+  (goesOn ? noteHand : reportGesture)({ kind: 'created', id: el.id });
   return { id: el.id, type };
 }

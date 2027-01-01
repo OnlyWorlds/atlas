@@ -50,6 +50,15 @@ async function put(page: Page, els: Array<Record<string, unknown>>): Promise<voi
     api.patchData(await store.listElements());
   }, els);
 }
+const square = (page: Page, name: string) => page.locator('[data-grid-id]').filter({ has: page.locator('.atlas-home-grid-name', { hasText: new RegExp(`^${name}$`) }) });
+/** Home's picture, where the world's squares stand. */
+async function toPicture(page: Page, press: Press): Promise<void> {
+  const tab = page.locator('[data-role="home-tabs"] [data-tab="picture"]');
+  await expect(async () => {
+    if (await tab.count() && (await tab.getAttribute('aria-selected')) !== 'true') await press(tab);
+    await expect(page.locator('.atlas-world-home [data-role="home-grid"]').first()).toBeVisible({ timeout: 1000 });
+  }).toPass();
+}
 const book = (page: Page) => page.locator('.atlas-room-nav-strip [data-room="writing"]');
 
 /** One press, by the hand the test is for. */
@@ -120,5 +129,22 @@ for (const hand of HANDS) for (const tag of ['', ' @firefox']) test.describe(`${
     await press(rows.nth(1));
     await expect(editor(page)).toHaveText('Dark, and no wind at all.');
     expect(await hash(page)).toBe(`#/w/${wid}/writing/${ID(2)}`);
+  });
+
+  test(`"+ add", a story, a name: a white page to type on${tag}`, async ({ page }) => {
+    const wid = await setup(page);
+    await put(page, [{ type: 'character', id: ID(1), name: 'Anders' }, { type: 'character', id: ID(2), name: 'Oda' }]);
+    await go(page, `#/w/${wid}/timeline`);
+    await home(page, wid);
+    await toPicture(page, press);
+    await press(page.locator('[data-grid-plus]'));
+    await press(page.getByRole('menuitem', { name: 'a story' }));
+    await page.keyboard.type('The ferry');
+    await page.keyboard.press('Enter');
+    await expect(editor(page)).toBeFocused();
+    await expect(page.locator('[data-role="writing-empty-book"], .atlas-guide-note')).toHaveCount(0);
+    await page.keyboard.type('It left at dawn.');
+    const id = (await hash(page)).split('/').pop()!;
+    await expect.poll(() => story(page, id)).toBe('It left at dawn.');
   });
 });
