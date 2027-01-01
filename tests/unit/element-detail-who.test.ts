@@ -238,7 +238,7 @@ describe('a name the world has', () => {
   it('is offered with where they are; the press moves them, and the line is empty for the next', async () => {
     await open();
     typeIn('mar');
-    expect(offers().sort()).toEqual(['Marit Oske, in no Location yet | Marit Oske is here', 'Marit Vey, in Saltmouth | Move Marit Vey here from Saltmouth']);
+    expect(offers().sort()).toEqual(['Marit Oske is here', 'Move Marit Vey here from Saltmouth']);
     const press = (words: string): void => [...host.querySelectorAll<HTMLButtonElement>('.atlas-who-offer button')].find(b => b.textContent === words)!.click();
     press('Move Marit Vey here from Saltmouth');
     await settle();
@@ -282,7 +282,7 @@ describe('a name the world has', () => {
     await settle();
     expect((await people()).find(p => p.id === M)!.location).toBeNull();
     expect([said(), line().value]).toEqual(['Not saved: Marit Vey was moved meanwhile.', 'Marit V']);
-    expect(offers()).toEqual(['Marit Vey, in no Location yet | Marit Vey is here']);
+    expect(offers()).toEqual(['Marit Vey is here']);
   });
 
   it('moved by a sync while the press waits its turn: what the press said is no longer so, and nothing is written', async () => {

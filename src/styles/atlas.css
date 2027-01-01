@@ -2065,7 +2065,6 @@ button.atlas-tie-said:hover { text-decoration: underline; text-decoration-color:
 .atlas-who-add { flex: none; }
 .atlas-who-offers { display: grid; gap: 6px; }
 .atlas-who-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; color: var(--atlas-text); overflow-wrap: anywhere; }
-.atlas-who-offer > span { min-width: 0; }
 .atlas-who-offer .atlas-btn-ghost { max-width: 100%; text-align: start; overflow-wrap: anywhere; }
 .atlas-short-foot { margin: 0 0 18px; }
 .atlas-short-foot .atlas-btn-ghost { padding: 4px 10px; font-size: 13px; }
@@ -2074,7 +2073,7 @@ button.atlas-tie-said:hover { text-decoration: underline; text-decoration-color:
   .atlas-tie-word, .atlas-tie-list, button.atlas-tie-said, .atlas-tie-row .atlas-btn-ghost.atlas-home-strand-act { min-height: 44px; }
   /* 16 px, or an iPhone zooms the page as the line is pressed. */
   .atlas-who-name { min-height: 44px; font-size: 16px; }
-  .atlas-who-add, .atlas-who-more, .atlas-who-row .atlas-link-chip, .atlas-who-offer .atlas-btn-ghost { min-height: 44px; }
+  .atlas-who-add, .atlas-who-more, .atlas-who-row .atlas-link-chip, .atlas-who .atlas-who-offer .atlas-btn-ghost { min-height: 44px; box-sizing: border-box; }
 }
 
 .atlas-detail-section {

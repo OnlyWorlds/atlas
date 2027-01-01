@@ -111,7 +111,6 @@ for (const face of FACES) test.describe(face.name, () => {
     await page.keyboard.type('mari');
     const offer = who(page).locator('.atlas-who-offer');
     await expect(offer).toHaveCount(1);
-    await expect(offer.locator(':scope > span').first()).toHaveText('Marit Vey, in Saltmouth');
     const move = offer.getByRole('button', { name: 'Move Marit Vey here from Saltmouth' });
     if (face.touch) { expect((await move.boundingBox())!.height).toBeGreaterThanOrEqual(44); await move.tap(); } else await move.click();
     await expect(row(page)).toHaveText(['Marit Vey']);

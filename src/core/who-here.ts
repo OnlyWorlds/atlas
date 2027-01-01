@@ -68,7 +68,8 @@ export function sameNameHere(all: readonly Element[], locationId: string, name: 
  */
 export function offeredFor(all: readonly Element[], locationId: string, typed: string, entry: WorldRegistryEntry | undefined, kept: (id: string) => boolean): Element[] {
   const key = nameKey(typed);
-  if (key === '') return [];
+  // One letter is nobody's name yet: in a large world it would offer three strangers.
+  if ([...key].length < 2) return [];
   const same: Element[] = [];
   const begin: Element[] = [];
   for (const el of all) {
@@ -81,20 +82,11 @@ export function offeredFor(all: readonly Element[], locationId: string, typed: s
   return first.length === WHO_OFFERED ? first : [...first, ...lastTouchedFirst(begin)].slice(0, WHO_OFFERED);
 }
 
-/** Where a Character is now, inside a sentence; null for nowhere. */
-function whereNow(el: Element, all: readonly Element[]): { in: string; from: string } | null {
+/** What the press on one offered does, with the Location it would take them from: that says who it is too. */
+export function offerWords(el: Element, all: readonly Element[]): string {
   const raw = (el as { location?: unknown }).location;
-  if (!isFilled(raw)) return null;
+  if (!isFilled(raw)) return `${nameIn(el, true)} is here`;
   const id = linkIdOf(raw);
   const at = id === null ? undefined : all.find(e => e.id === id);
-  const name = at ? nameIn(at) : "somewhere Atlas can't find here";
-  return { in: at ? `in ${name}` : name, from: name };
-}
-
-/** The words for one offered: who it is by where they are, and what the press does, with the Location it would take them from. */
-export function offerWords(el: Element, all: readonly Element[]): { who: string; press: string } {
-  const now = whereNow(el, all);
-  return now
-    ? { who: `${nameIn(el, true)}, ${now.in}`, press: `Move ${nameIn(el)} here from ${now.from}` }
-    : { who: `${nameIn(el, true)}, in no Location yet`, press: `${nameIn(el, true)} is here` };
+  return `Move ${nameIn(el)} here from ${at ? nameIn(at) : "somewhere Atlas can't find here"}`;
 }

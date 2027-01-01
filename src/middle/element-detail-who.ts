@@ -291,13 +291,11 @@ export function buildWho(v: WhoVisit): HTMLElement {
     offers.replaceChildren(...people.map((el, i) => {
       const one = document.createElement('div');
       one.className = 'atlas-who-offer';
-      const who = document.createElement('span');
-      who.textContent = words[i].who;
       const press = document.createElement('button');
       press.type = 'button';
       press.className = 'atlas-btn-ghost';
       press.setAttribute('data-strand-key', `who:move:${el.id}`);
-      press.textContent = words[i].press;
+      press.textContent = words[i];
       keepsCaret(press);
       pressOncePerKey(press);
       press.addEventListener('click', () => {
@@ -305,9 +303,8 @@ export function buildWho(v: WhoVisit): HTMLElement {
         input.focus({ preventScroll: true });
         move(v, el);
       });
-      one.append(who);
-      one.insertAdjacentHTML('beforeend', hiddenRowWord(el, state));
       one.append(press);
+      one.insertAdjacentHTML('beforeend', hiddenRowWord(el, state));
       return one;
     }));
     if (had) input.focus({ preventScroll: true });

@@ -71,7 +71,7 @@ describe('a name typed', () => {
       mk('6', 'creature', 'Marit', { local_updated_at: at(9) }),
     ];
     expect(ids(offeredFor(all, 'quay', 'marit', entry(), none))).toEqual(['1', '2', '3']);
-    expect(offeredFor(all, 'quay', '  ', entry(), none)).toEqual([]);
+    for (const few of ['  ', 'm', ' m ']) expect(offeredFor(all, 'quay', few, entry(), none)).toEqual([]);
   });
   it('offers nobody this person may not change, nor one known of, proposed or kept outside the view', () => {
     const role = entry({ state: 'api-linked', api: { member_role: 'contributor', membership: 'me' } });
@@ -86,17 +86,17 @@ describe('a name typed', () => {
 
 describe('the words of an offer', () => {
   const say = (location?: unknown) => offerWords(mk('m', 'character', 'Marit Vey', location === undefined ? {} : { location }), [quay, salt]);
-  it('say where they are, and where the press would take them from', () => {
-    expect(say('salt')).toEqual({ who: 'Marit Vey, in Saltmouth', press: 'Move Marit Vey here from Saltmouth' });
-    expect(say()).toEqual({ who: 'Marit Vey, in no Location yet', press: 'Marit Vey is here' });
-    expect(say('')).toEqual(say());
-    expect(say('gone')).toEqual({ who: "Marit Vey, somewhere Atlas can't find here", press: "Move Marit Vey here from somewhere Atlas can't find here" });
+  it('say what the press does, and where it would take them from', () => {
+    expect(say('salt')).toBe('Move Marit Vey here from Saltmouth');
+    expect(say()).toBe('Marit Vey is here');
+    expect(say('')).toBe(say());
+    expect(say('gone')).toBe("Move Marit Vey here from somewhere Atlas can't find here");
   });
 });
 
 it('a world of 5,000 Characters answers a letter at once', () => {
   const all = [quay, salt, ...Array.from({ length: 5000 }, (_, i) => mk(`c${i}`, 'character', `Marit ${i} of the long northern shore`, { location: i % 3 === 0 ? 'quay' : i % 3 === 1 ? 'salt' : null, local_updated_at: at(i % 59) }))];
-  const letter = (): void => { whoIsHere(all, 'quay'); offeredFor(all, 'quay', 'm', entry(), none); sameNameHere(all, 'quay', 'm'); };
+  const letter = (): void => { whoIsHere(all, 'quay'); offeredFor(all, 'quay', 'ma', entry(), none); sameNameHere(all, 'quay', 'm'); };
   letter();
   const began = performance.now();
   for (let i = 0; i < 5; i++) letter();
