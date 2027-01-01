@@ -76,7 +76,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       'label it your way with supertype and subtype',
       'add your own fields in the Custom fields section',
       "see a Character's Records: the runs of a game they took part in, such as a Tactical Tangle battle, newest first with the stories about them or told by them",
-      "say who is at a Location on its own page: type a name under Who is here? and press Enter, and a Character is made there; a name your world has already is offered under the line, to move them there",
+      "say who is at a Location on its own page: type a name under Who is here? and add it, and a Character is made there; a name your world has already is offered under the line, to move them there",
       'see who lives at a Location, holds it or works there: make a Relation with the supertype Home, Holding or Staff, the person as its actor and the Location in its Locations',
       'keep files with it in an online world, in the Files section: text, pdf, an image, or a world\'s own bundle, up to 25 MB each',
       'place it on a map from the header pin button',
