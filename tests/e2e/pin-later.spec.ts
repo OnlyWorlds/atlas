@@ -115,7 +115,7 @@ async function opensWithNoPinAndAsksInTheWorld(page: Page, folderPicker: boolean
     await expect(where.locator('.atlas-modal-title')).toHaveText(`Open "${NAME}", from your worlds on OnlyWorlds`);
     await expect(page.locator('.ow-toast', { hasText: 'from your worlds on OnlyWorlds?' })).toHaveCount(0);
     expect(keel.mints).toBe(0);
-    await where.locator('input[name="where"][value="browser"]').check();
+    await expect(where.locator('[data-role="where-short"]')).toContainText('The world stays on onlyworlds.com.');
     await where.locator('[data-action="go"]').click();
   } else {
     const card = page.locator('[data-modal="open-account"]');

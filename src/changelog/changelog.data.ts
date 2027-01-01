@@ -85,6 +85,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['onboarding', 'sync'],
       },
       {
+        id: 'your-world-stays-online',
+        title: 'Opening a world from your account says that it stays there',
+        body: 'Atlas asked where the world should live, in a folder or in this browser, and both sounded like taking it out of your account. Now it says that the world stays on onlyworlds.com and that Atlas keeps a copy in this browser, with a folder one press away.',
+        tags: ['onboarding', 'sync'],
+      },
+      {
         id: 'the-wrong-kind-of-export',
         title: 'Atlas says which file of another app becomes a world',
         body: "Bring in a file from LegendKeeper as Markdown, from Notion as HTML, from Campfire as a Word document or a single page saved from World Anvil, and the line under the box names the file that does become a world. An export from CartoVox is known by name too.",

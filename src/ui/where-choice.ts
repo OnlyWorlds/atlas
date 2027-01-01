@@ -46,11 +46,13 @@ export { FIREFOX_PERSIST_NOTE };
 
 /**
  * A world that stays on onlyworlds.com (Download a world, View a shared
- * world; Titus's call, 2026-10-22): clearing this
- * browser loses only what has not synced, so the question folds to one line.
+ * world; Titus's call, 2026-10-22; since 1.169.0 one opened from the account
+ * and a new online one too): clearing this browser loses only what has not
+ * synced, so the question folds to one line. That it stays comes first: whoever
+ * has just signed in read both rows as taking the world out of their account.
  * A world with no other copy keeps the whole question (1.17, conv. 129).
  */
-export const WHERE_ONLINE_LINE = import.meta.env.VITE_ATLAS_SHELL ? appWords('where.onlineLine') : 'Kept in this browser; the world stays on onlyworlds.com too.';
+export const WHERE_ONLINE_LINE = import.meta.env.VITE_ATLAS_SHELL ? appWords('where.onlineLine') : 'The world stays on onlyworlds.com. Atlas keeps a copy of it in this browser.';
 
 /**
  * The question's markup: the two rows, or the browser-only line. `online`:
@@ -168,6 +170,8 @@ export async function readyWhere(where: WorldWhere, toasts: ToastManager, purpos
  */
 export async function askWhere(opts: {
   title: string; action: string; purpose: string; toasts: ToastManager;
+  /** The world stays on onlyworlds.com (`WHERE_ONLINE_LINE`). */
+  online?: boolean;
   /**
    * The open from a link (1.125.0, 2026-11-22, R2): the question goes down, as a Cancel, on the tour's start and on
    * a real move of the address (a `navigate()` to the same hash fires a synthetic hashchange: compared away).
@@ -269,7 +273,7 @@ class WhereAskModal extends BaseModal {
   /** True once the question went down by `putDownOnMove` (a move, the tour, the caller's signal), not by a Cancel. */
   wasPutDown = false;
 
-  ask(opts: { title: string; action: string; purpose: string; toasts: ToastManager; withHome?: boolean; putDownOnMove?: boolean; line?: string; signal?: AbortSignal }): Promise<WhereAnswer | null> {
+  ask(opts: { title: string; action: string; purpose: string; toasts: ToastManager; online?: boolean; withHome?: boolean; putDownOnMove?: boolean; line?: string; signal?: AbortSignal }): Promise<WhereAnswer | null> {
     return new Promise((resolve) => {
       this.resolve = resolve;
       if (opts.putDownOnMove) {
@@ -290,13 +294,14 @@ class WhereAskModal extends BaseModal {
       body.innerHTML = `
         <form data-form="where-ask">
           ${opts.line !== undefined ? '<p class="atlas-modal-hint" data-role="where-line"></p>' : ''}
-          ${whereChoiceHtml()}
+          ${whereChoiceHtml({ online: opts.online })}
           <div class="atlas-modal-error" data-role="error" hidden></div>
           <div class="atlas-modal-actions">
             <button type="button" class="atlas-btn-ghost" data-action="cancel">Cancel</button>
             <button type="submit" class="atlas-btn-primary" data-action="go">${escapeText(opts.action)}</button>
           </div>
         </form>`;
+      wireWhereChoice(body);
       const form = body.querySelector<HTMLFormElement>('form')!;
       const lineEl = body.querySelector<HTMLElement>('[data-role="where-line"]');
       if (lineEl) lineEl.textContent = opts.line ?? '';

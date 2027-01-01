@@ -59,7 +59,7 @@ export class NewApiWorldModal extends BaseModal {
         ${PIN_REASON_HTML}
       </label>
       ${pinHelpHtml()}
-      ${whereChoiceHtml()}
+      ${whereChoiceHtml({ online: true })}
       <p class="atlas-modal-error" data-role="error" hidden></p>
       <div class="atlas-modal-progress" data-role="progress" hidden></div>
       <div class="atlas-modal-actions">

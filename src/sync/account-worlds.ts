@@ -281,6 +281,7 @@ async function openAccountWorldOnce(row: AccountWorldRow, toasts: ToastManager, 
     action: 'Open',
     purpose: 'Opening an online world downloads it into a new folder.',
     toasts,
+    online: true,
     ...(opts.fromLink ? { putDownOnMove: true } : {}),
   });
   if (!where) return false;
