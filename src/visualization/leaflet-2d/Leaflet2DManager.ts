@@ -22,7 +22,7 @@ import type {
   StoragePoint
 } from './types';
 import { leafletToStorage, storageToLeaflet, generateId } from './CoordinateUtils';
-import { holdToMove, takenBy } from './hold-to-move';
+import { holdToMove } from './hold-to-move';
 import { NamePin } from './name-pin';
 import { PinRounds } from './pin-rounds';
 import { holdTheGlide } from './glide';
@@ -165,7 +165,10 @@ export class Leaflet2DManager {
     }
 
     this.map = L.map(this.config.containerId, mapOptions);
-    holdToMove(this.map, () => [...this.pins.values()].map(p => p.marker));
+    holdToMove(this.map, () => [...this.pins.values()].map(p => p.marker), (marker, x, y) => {
+      const pin = [...this.pins.values()].find(p => p.marker === marker);
+      return !pin || this.pressIsHis(pin, x, y);
+    });
     holdTheGlide(this.map);
 
     // Add zoom control at bottom-right (unless fixedZoom disables zooming
@@ -519,12 +522,9 @@ export class Leaflet2DManager {
       this.emit('pin-contextmenu', { pin, originalEvent: e });
     });
 
-    marker.on('dragstart', () => {
-      if (!pin.byName) return;
-      const { off } = pin.byName;
-      takenBy(marker, off);
-      if (off.x || off.y) pin.byName.stand({ x: 0, y: 0 });
-    });
+    // A name that stands apart from its spot shows, while it is carried, the spot that goes along with it.
+    marker.on('dragstart', () => { pin.byName?.el.classList.add('is-carried'); });
+    marker.on('dragend', () => { pin.byName?.el.classList.remove('is-carried'); });
 
     // Add to map if visible
     if (pin.visible) {
@@ -738,12 +738,25 @@ export class Leaflet2DManager {
     let best: Pin2D | undefined;
     let near = Infinity;
     for (const pin of this.pins.values()) {
-      const r = pin.label?.getElement()?.querySelector('.pin-label-text')?.getBoundingClientRect();
+      const words = pin.byName ? (pin.byName.isDot ? null : pin.byName.words) : pin.label?.getElement()?.querySelector('.pin-label-text');
+      const r = words?.getBoundingClientRect();
       if (!r || !r.width || clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) continue;
       const off = Math.hypot(clientX - (r.left + r.right) / 2, clientY - (r.top + r.bottom) / 2);
       if (off < near) { near = off; best = pin; }
     }
     return best;
+  }
+
+  /** Whether another thing's name, a Zone's, lies at a point of the window: who draws the Zones says so. */
+  otherNameAt: (clientX: number, clientY: number) => boolean = () => false;
+
+  /**
+   * A press that reached this Pin is for it. One that is a name alone takes presses in the air round its letters too,
+   * so that a finger finds it: where somebody else's letters lie in that air, the press is theirs.
+   */
+  pressIsHis(pin: Pin2D, clientX: number, clientY: number): boolean {
+    if (!pin.byName || pin.byName.isOn(clientX, clientY)) return true;
+    return !this.pinNamedAt(clientX, clientY) && !this.otherNameAt(clientX, clientY);
   }
 
   /**

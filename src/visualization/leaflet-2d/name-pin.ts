@@ -14,6 +14,7 @@ export class NamePin {
   readonly icon: L.Icon;
   /** The name, always laid out, so that it can be measured while the dot stands for it. */
   readonly words = document.createElement('span');
+  private readonly dot = document.createElement('span');
   /** How far the middle of it lies from the Pin's spot, in pixels. */
   off = { x: 0, y: 0 };
   /** The Pins of this map show their names; else this is a dot. */
@@ -23,10 +24,9 @@ export class NamePin {
   constructor(public zone: string, name: string, hint: string, color: string) {
     this.el.className = 'leaflet-marker-icon atlas-name-pin';
     this.words.className = 'pin-label-text';
-    const dot = document.createElement('span');
-    dot.className = 'atlas-name-pin-dot';
-    dot.setAttribute('aria-hidden', 'true');
-    this.el.append(this.words, dot);
+    this.dot.className = 'atlas-name-pin-dot';
+    this.dot.setAttribute('aria-hidden', 'true');
+    this.el.append(this.words, this.dot);
     this.say(name, hint);
     this.paint(color);
     // The one element for good: a sync that draws every Pin anew takes neither the focus nor a hold from it.
@@ -45,10 +45,20 @@ export class NamePin {
     this.el.style.setProperty('--dot', color);
   }
 
+  /** The dot stands for it just now. */
+  get isDot(): boolean { return this.el.classList.contains('is-dot'); }
+
+  /** A point of the window on what is seen of it, the letters or the dot: not in the air round them. */
+  isOn(x: number, y: number): boolean {
+    const r = (this.isDot ? this.dot : this.words).getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+
   /** The name, its middle this far from the spot; null: the dot, on the spot. */
   stand(off: { x: number; y: number } | null): void {
     this.off = off ?? { x: 0, y: 0 };
     this.el.classList.toggle('is-dot', off === null);
+    this.el.classList.toggle('is-apart', this.off.x !== 0 || this.off.y !== 0);
     this.el.style.setProperty('--dx', `${this.off.x}px`);
     this.el.style.setProperty('--dy', `${this.off.y}px`);
   }

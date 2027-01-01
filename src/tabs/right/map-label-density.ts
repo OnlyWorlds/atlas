@@ -62,6 +62,8 @@ export interface LabelCandidate {
   aside?: () => readonly Box[];
   /** The obstacle this label belongs to (its own pin icon), which it may overlap. */
   owner?: string;
+  /** It lies in its own area, and doesn't go elsewhere for another name. */
+  stays?: boolean;
   /** The Zone this label names: its own line may run through it. */
   zone?: string;
   /** The text the label prints, normalised. A map prints a name once: a zone
@@ -171,7 +173,7 @@ export function chooseVisibleLabels(
       if (!inside(box, screen)) continue;
       const inTheWay = placed.filter(b => overlaps(padded(box), b));
       const by = inTheWay.length === 1 ? pinAt.get(inTheWay[0]) : undefined;
-      if (!by || !clearOf(box, c.owner, inTheWay[0])) continue;
+      if (!by || by.stays || !clearOf(box, c.owner, inTheWay[0])) continue;
       const to = by.boxes.findIndex(b => inside(b, screen) && !overlaps(padded(b), box) && clearOf(b, by.owner, inTheWay[0]));
       if (to < 0) continue;
       placed.splice(placed.indexOf(inTheWay[0]), 1, by.boxes[to], box);
@@ -909,7 +911,7 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
       if (boxes.length === 0) { standByName(b, null); continue; }
       const target = targetOf(id);
       const key = `pin:${id}`;
-      cands.push({ id: key, pri: isSelected(id, target) ? 0 : 1, weight: pinWeight(target, elements), boxes, owner: id, name: labelNameKey(b.pin.words.textContent) });
+      cands.push({ id: key, pri: isSelected(id, target) ? 0 : 1, weight: pinWeight(target, elements), boxes, owner: id, stays: true, name: labelNameKey(b.pin.words.textContent) });
       byNameById.set(key, b);
     }
   }

@@ -69,7 +69,7 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
     const lMap = entry.manager.getMap();
     if (!lMap) return;
     const latlng = marker.getLatLng();
-    const markerScreen = lMap.latLngToContainerPoint(latlng);
+    const markerScreen = inHand(entry, pinId, lMap.latLngToContainerPoint(latlng));
     entry.trashZone.setAttribute('data-hover', String(isInsideZone(entry, markerScreen)));
   });
 
@@ -78,7 +78,7 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
     const latlng = marker.getLatLng();
     let droppedOnTrash = false;
     if (lMap) {
-      const markerScreen = lMap.latLngToContainerPoint(latlng);
+      const markerScreen = inHand(entry, pinId, lMap.latLngToContainerPoint(latlng));
       droppedOnTrash = isInsideZone(entry, markerScreen);
     }
     // Always hide the zone — drag is over either way. Tooltip stays hidden
@@ -123,6 +123,12 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
       showProblem(err, { doing: droppedOnTrash ? 'deleting the pin' : 'moving the pin' });
     }
   });
+}
+
+/** What the hand holds: the spot, or the name that stands apart from it (`name-pin.ts`). */
+function inHand(entry: MapTabCacheEntry, pinId: string, spot: { x: number; y: number }): { x: number; y: number } {
+  const off = entry.manager.getPin(pinId)?.byName?.off;
+  return off ? { x: spot.x + off.x, y: spot.y + off.y } : spot;
 }
 
 /**

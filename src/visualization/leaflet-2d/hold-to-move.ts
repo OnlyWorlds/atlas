@@ -3,6 +3,9 @@
  * Chromium gives a touch beside a pin to the pin: on a map with pins on it a pan carried one off, and its new place was
  * saved. So at a touch the pin lets go and the map takes the finger; held still for a moment, the pin is lifted, and the
  * finger moves it. A mouse drags a pin as ever.
+ *
+ * A pin that is a name alone is held by the air round its letters too, and there another name's letters may lie: what
+ * comes down on those (`his` says no) is the map's, as on any name.
  */
 import L from 'leaflet';
 
@@ -12,26 +15,27 @@ export const HOLD_MS = 350;
 const STILL_PX = 10;
 
 /** Leaflet's own handles on a drag, which its types leave out. */
-type Dragging = { _onDown(e: Event): void; finishDrag(noInertia?: boolean): void; _startPos?: L.Point };
+type Dragging = { _onDown(e: Event): void; finishDrag(noInertia?: boolean): void };
 const draggableOf = (h: L.Handler | undefined): Dragging | undefined => (h as unknown as { _draggable?: Dragging } | undefined)?._draggable;
 
-/** A Pin taken by a name that stands away from its spot: the spot comes under the name, and goes where the hand lets go. */
-export function takenBy(marker: L.Marker, off: { x: number; y: number }): void {
-  const d = draggableOf(marker.dragging);
-  if (d?._startPos) d._startPos = d._startPos.add([off.x, off.y]);
-}
-
-export function holdToMove(map: L.Map, pins: () => Iterable<L.Marker>): void {
+export function holdToMove(map: L.Map, pins: () => Iterable<L.Marker>, his: (marker: L.Marker, x: number, y: number) => boolean): void {
   let letGo: (() => void) | null = null;
+  const under = (target: EventTarget | null): L.Marker | undefined => [...pins()].find(m => m.dragging?.enabled() && m.getElement()?.contains(target as Node));
+  map.getContainer().addEventListener('mousedown', e => {
+    const marker = under(e.target);
+    if (!marker || his(marker, e.clientX, e.clientY)) return;
+    marker.dragging!.disable();
+    document.addEventListener('mouseup', () => setTimeout(() => { if (marker.getElement()) marker.dragging?.enable(); }, 0), { capture: true, once: true });
+  }, { capture: true });
   map.getContainer().addEventListener('touchstart', e => {
     letGo?.(); // a second finger: two of them zoom, and no pin goes with that
     if (e.touches.length !== 1) return;
-    const marker = [...pins()].find(m => m.dragging?.enabled() && m.getElement()?.contains(e.target as Node));
+    const marker = under(e.target);
     if (!marker) return;
     const { clientX: x, clientY: y } = e.touches[0];
     // Taken off before the touch reaches the pin: the map, asked next, takes the finger.
     marker.dragging!.disable();
-    const lift = setTimeout(() => {
+    const lift = !his(marker, x, y) ? undefined : setTimeout(() => {
       map.off('dragstart', moved);
       document.removeEventListener('touchmove', trembles, true);
       const pane = draggableOf(map.dragging);

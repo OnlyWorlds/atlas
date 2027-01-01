@@ -20,6 +20,7 @@ import { worldIsViewOnly } from '../../core/view-only';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-attach';
 import { leafletToStorage } from '../../visualization/leaflet-2d/CoordinateUtils';
 import { Leaflet2DManager } from '../../visualization/leaflet-2d/Leaflet2DManager';
+import type { PinClickEvent } from '../../visualization/leaflet-2d/types';
 import type { Pin } from '../../core/types';
 import { ToastManager } from '../../ui/toast-manager';
 import { ElementCreateModal } from '../../ui/element-create-modal';
@@ -188,12 +189,15 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
   });
 
   // Pin right-click → toggle ghost pins around it (DESIGN_MAPS.md §3.8).
-  manager.on('pin-contextmenu', (ev) => showWhoIsThere(entry, ev.pin.id));
+  // In the air round a name that is its Pin, another name's letters come first.
+  const his = (ev: PinClickEvent): At | null => { const at = ev.originalEvent.originalEvent; return manager.pressIsHis(ev.pin, at.clientX, at.clientY) ? null : at; };
+  manager.otherNameAt = (x, y) => entry.zoneOverlay?.zoneNamedAt(x, y) !== undefined;
+  manager.on('pin-contextmenu', (ev) => { const at = his(ev); showWhoIsThere(entry, (at && pinNamedUnder(entry, at)) ?? ev.pin.id); });
 
   // Pin click → navigate to that element's detail. The active map tab
   // stays put — explicit map navigation lives in the element-detail top
   // bar (DESIGN_MAPS.md §3.5/§3.6).
-  manager.on('pin-click', (ev) => openPin(ev.pin.id));
+  manager.on('pin-click', (ev) => { const at = his(ev); if (at) openNamed(entry, at); else openPin(ev.pin.id); });
 
   // A name that opens something looks like it (the mouse only; asked once a frame).
   let asked = 0;

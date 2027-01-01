@@ -1,7 +1,7 @@
 /**
  * A wood needs no sign: a Location with its own area on the map shows its name alone, in the middle of it, and the name
  * is its Pin: pressed, held, moved, and reached by the keyboard. The villages keep their sign; so does the wood once its
- * area is out of sight. Where the names are off a dot stands for it.
+ * area is out of sight, and a city on the land drawn round it. Where the names are off a dot stands for it.
  */
 import { test, expect, type Page } from './engine';
 import { canvas, openMap, round, settled, world, type Pt } from './wood-world';
@@ -58,9 +58,9 @@ for (const face of [
   test.use({ viewport: { width: face.width, height: face.height }, hasTouch: face.touch });
   const press = (page: Page, at: { x: number; y: number }) => (face.touch ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y));
   /** Taken at `from` and put down `by` further: a finger holds it first. */
-  const carry = async (page: Page, from: { x: number; y: number }, by: { x: number; y: number }) => {
+  const carry = async (page: Page, from: { x: number; y: number }, by: { x: number; y: number }, inHand: () => Promise<void> = async () => {}) => {
     if (!face.touch) {
-      await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x + by.x, from.y + by.y, { steps: 8 }); await page.mouse.up();
+      await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x + by.x, from.y + by.y, { steps: 8 }); await inHand(); await page.mouse.up();
       return;
     }
     const cdp = await page.context().newCDPSession(page);
@@ -68,6 +68,7 @@ for (const face of [
     await send('touchStart', [from]);
     await expect(wood(page)).toHaveClass(/is-lifted/);
     for (let i = 1; i <= 8; i++) { await send('touchMove', [{ x: from.x + by.x * i / 8, y: from.y + by.y * i / 8 }]); await page.waitForTimeout(12); }
+    await inHand();
     await send('touchEnd', []);
   };
 
@@ -134,7 +135,7 @@ for (const face of [
     await expect.poll(() => signs(page)).toEqual(['Crow Wood', 'Netterby', 'Upper Tarn']);
   });
 
-  test(`a small wood has the name right under it, and taken there the Pin comes to the hand; whoever is there stands round it${face.tag}`, async ({ page }, info) => {
+  test(`a small wood has the name right under it, and carried it shows where the Pin will stand; whoever is there stands round it${face.tag}`, async ({ page }, info) => {
     const ids = await isle(page, round(700, 1250, 40), 'The Crow Wood of old');
     await expect.poll(async () => (await middle(page, '.pin-label-text')).y - (await spot(page, 700, 1210)).y).toBeGreaterThan(6);
     expect((await middle(page, '.pin-label-text')).y - (await spot(page, 700, 1210)).y).toBeLessThan(30);
@@ -151,12 +152,118 @@ for (const face of [
       return [...box.querySelectorAll<HTMLElement>('.atlas-standing')].filter(e => e.offsetWidth > 0).map(e => e.getBoundingClientRect()).filter(r => r.left < n.right && r.right > n.left && r.top < n.bottom && r.bottom > n.top).length;
     })).toBe(0);
     await canvas(page).screenshot({ path: info.outputPath(`small-wood-${face.width}.png`) });
-    // The hand lets go over a spot of the map, and there the Pin is.
-    const from = await middle(page, '.pin-label-text'), to = await spot(page, 1150, 1000);
-    await carry(page, from, { x: to.x - from.x, y: to.y - from.y });
+    // Carried, the Pin goes as far as the hand did, and the dot shows where it will stand.
+    const from = await middle(page, '.pin-label-text'), was = await spot(page, 700, 1250), by = { x: 100, y: 40 };
+    const dot = wood(page).locator('.atlas-name-pin-dot');
+    await expect(dot).toBeHidden();
+    await carry(page, from, by, async () => {
+      await expect(dot).toBeVisible();
+      const at = await middle(page, '.atlas-name-pin-dot');
+      expect(Math.hypot(at.x - was.x - by.x, at.y - was.y - by.y)).toBeLessThan(2);
+      expect(await wood(page).evaluate(el => getComputedStyle(el).zIndex)).toBe('100000');
+      const ring = await wood(page).evaluate(el => ['.pin-label-text', '.atlas-name-pin-dot'].map(s => getComputedStyle(el.querySelector(s)!).boxShadow.includes('34, 211, 238')));
+      expect(ring).toEqual([face.touch, false]);
+      await canvas(page).screenshot({ path: info.outputPath(`carried-${face.width}.png`) });
+    });
     await expect.poll(() => signs(page)).toEqual(['Netterby', 'The Crow Wood of old', 'Upper Tarn']);
     const [x, y] = await kept(page, ids.pin.wood), landed = await spot(page, x, y);
-    expect(Math.hypot(landed.x - to.x, landed.y - to.y)).toBeLessThan(3);
+    expect(Math.hypot(landed.x - was.x - by.x, landed.y - was.y - by.y)).toBeLessThan(3);
+  });
+
+  test(`a hand that trembles on a name under its area leaves the Pin in it${face.tag}`, async ({ page }) => {
+    const ids = await isle(page, round(700, 1250, 60), 'The Crow Wood of old');
+    const from = await middle(page, '.pin-label-text');
+    const unit = (await spot(page, 800, 1250)).x - (await spot(page, 700, 1250)).x;
+    await carry(page, from, { x: 4, y: 1 });
+    await page.waitForTimeout(500);
+    const [x, y] = await kept(page, ids.pin.wood);
+    expect(Math.hypot(x - 700, y - 1250) * unit / 100).toBeLessThan(6);
+    expect(await signs(page)).toEqual(['Netterby', 'Upper Tarn']);
+  });
+
+  test(`a name under its area, let go over the trash, is thrown away${face.tag}`, async ({ page }) => {
+    // High enough that the spot is well over the trash while the name is on it.
+    const ids = await isle(page, [[640, 950], [760, 950], [760, 1550], [640, 1550]], 'The Crow Wood of old');
+    const from = await middle(page, '.pin-label-text'), box = (await canvas(page).boundingBox())!;
+    expect(from.y - (await spot(page, 700, 1250)).y).toBeGreaterThan(40);
+    await carry(page, from, { x: box.x + box.width - 90 - from.x, y: box.y + 36 - from.y }, async () => {
+      await expect(page.locator('.atlas-pin-trash-zone')).toHaveAttribute('data-hover', 'true');
+    });
+    await expect.poll(() => page.evaluate(async id => (await (window as any).__atlasTestApi.getActiveStore().listElements('pin')).some((p: any) => p.id === id), ids.pin.wood)).toBe(false);
+  });
+
+  test(`the letters of a name beside it have the press, and the air is its own where there are none${face.tag}`, async ({ page }) => {
+    const ids = await isle(page);
+    // The mill's name hangs right over the letters in the wood, in the air a finger finds them by.
+    const mill = await page.evaluate(async map => {
+      const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
+      const unit = 2 ** [...mapTabCache.values()][0].manager.getMap().getZoom();
+      const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+      const l = await store.createElement('location', { name: 'Rook Mill' });
+      const p = await store.createPin({ map_id: map, element_id: l.id, element_type: 'location', x: 700, y: Math.round(1250 + 52 / unit) });
+      api.patchData(await store.listElements());
+      return { loc: l.id as string, pin: p.id as string };
+    }, ids.map);
+    await settled(page);
+    const at = await middle(page, '.pin-label-text');
+    const letters = (await canvas(page).locator('.leaflet-2d-pin-label .pin-label-text', { hasText: 'Rook Mill' }).boundingBox())!;
+    const air = (await wood(page).boundingBox())!;
+    const over = { x: at.x, y: letters.y + letters.height - 3 };
+    if (face.touch) {
+      expect(over.y).toBeGreaterThan(air.y);
+      // Held there, neither goes along: the finger has the map.
+      const were = [await kept(page, mill.pin), await kept(page, ids.pin.wood)];
+      const cdp = await page.context().newCDPSession(page);
+      const send = (type: string, p: Array<{ x: number; y: number }>) => cdp.send('Input.dispatchTouchEvent' as never, { type, touchPoints: p.map((q, id) => ({ ...q, id })) } as never);
+      await send('touchStart', [over]);
+      await page.waitForTimeout(450);
+      await expect(canvas(page).locator('.is-lifted')).toHaveCount(0);
+      await send('touchEnd', []);
+      expect([await kept(page, mill.pin), await kept(page, ids.pin.wood)]).toEqual(were);
+      await openMap(page, ids);
+    }
+    const again = await middle(page, '.pin-label-text');
+    await press(page, { x: again.x, y: again.y + over.y - at.y });
+    await expect.poll(() => page.url()).toContain(`/element/${mill.loc}`);
+    await openMap(page, ids);
+    const own = await middle(page, '.pin-label-text');
+    await press(page, { x: own.x, y: own.y + (face.touch ? 17 : 10) });
+    await expect.poll(() => page.url()).toContain(`/element/${ids.loc.wood}`);
+  });
+
+  test(`a city keeps its sign on the land drawn round it${face.tag}`, async ({ page }, info) => {
+    const ids = await isle(page);
+    await page.evaluate(async ({ map }) => {
+      const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+      const land = await store.createZone({ name: 'Halden', shape: 'polygon', atlas_color: '#b08a3c' });
+      for (const [order, x, y] of [[0, 800, 380], [1, 1200, 380], [2, 1290, 640], [3, 1180, 860], [4, 840, 880], [5, 720, 640]]) await store.createMarker({ name: '', map_id: map, zone_id: land.id, x, y, order });
+      const l = await store.createElement('location', { name: 'Halden', zone: land.id });
+      const inn = (await store.listElements('pin')).find((p: any) => p.x === 1000);
+      await store.updatePin(inn.id, { element_id: l.id });
+      api.patchData(await store.listElements());
+    }, ids);
+    await expect.poll(() => signs(page)).toEqual(['Halden', 'Upper Tarn']);
+    await expect.poll(() => names(page)).toEqual(['Crow Wood', 'Halden', 'Upper Tarn', 'Vossholm']);
+    await settled(page);
+    await canvas(page).screenshot({ path: info.outputPath(`city-${face.width}.png`) });
+  });
+
+  if (!face.touch) test(`while the wood is shaped its name is only lettering${face.tag}`, async ({ page }) => {
+    const ids = await isle(page);
+    const at = await middle(page, '.pin-label-text'), were = await kept(page, ids.pin.wood);
+    await page.mouse.dblclick(at.x, at.y - 30);
+    await expect(page.locator('.atlas-zone-editing')).toHaveCount(1);
+    // By its first letters: on its middle lies the handle that moves the whole area.
+    const now = await middle(page, '.pin-label-text');
+    await carry(page, { x: now.x - 27, y: now.y }, { x: 30, y: 12 });
+    await page.waitForTimeout(400);
+    expect(await kept(page, ids.pin.wood)).toEqual(were);
+    await expect(page.locator('.atlas-zone-editing')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.atlas-zone-editing')).toHaveCount(0);
+    expect(await kept(page, ids.pin.wood)).toEqual(were);
+    await press(page, await middle(page, '.pin-label-text'));
+    await expect.poll(() => page.url()).toContain(`/element/${ids.loc.wood}`);
   });
 
   if (!face.touch) test(`a right-click on the name shows who is there${face.tag}`, async ({ page }) => {

@@ -26,7 +26,7 @@ const square = (x0: number, y0: number, w: number, h: number) => [{ x: x0, y: y0
 const RING = square(100, 200, 120, 80);
 
 describe('which Pins', () => {
-  const wood = el('wood', 'location', { zone: 'trees' }), trees = el('trees', 'zone');
+  const wood = el('wood', 'location', { zone: 'trees' }), trees = el('trees', 'zone', { subtype: 'Forest' });
   const find = (elements: Element[], p: Pin, ring: typeof RING | null = RING) => [...pinsByName([p], new Map(elements.map(e => [e.id, e] as const)), id => (id === 'trees' ? ring : null))];
   it('one whose Location has a Zone of its own, as an area in sight, with the Pin inside it', () => {
     expect(find([wood, trees], pin('p', 'wood', 150, 240))).toEqual([['p', 'trees']]);
@@ -37,6 +37,16 @@ describe('which Pins', () => {
     expect(find([wood, trees], pin('p', 'wood', 150, 240), RING.slice(0, 2))).toEqual([]);
     expect(find([el('wood', 'location'), trees], pin('p', 'wood', 150, 240))).toEqual([]);
     expect(find([wood], pin('p', 'wood', 150, 240))).toEqual([]);
+  });
+  it('only an area that says what it is: by its kind, or by a wood\'s green', () => {
+    const by = (more: Record<string, unknown>) => find([wood, el('trees', 'zone', more)], pin('p', 'wood', 150, 240)).length === 1;
+    for (const subtype of ['Forest', 'marsh', 'Range', 'Desert', 'Lake', 'Sea', 'Lake: salt']) expect([subtype, by({ subtype })]).toEqual([subtype, true]);
+    for (const subtype of [undefined, 'Territory', 'Landmass', 'Coast', 'Ward']) expect([subtype, by({ subtype })]).toEqual([subtype, false]);
+    expect([by({ atlas_color: ' #3B5740 ' }), by({ atlas_color: '#22d3ee' }), by({ subtype: 'Territory', atlas_color: '#3b5740' })]).toEqual([true, false, true]);
+  });
+  it('a Zone that several Locations have is no one\'s own: each keeps its sign', () => {
+    expect(find([wood, trees, el('mill', 'location', { zone: 'trees' })], pin('p', 'wood', 150, 240))).toEqual([]);
+    expect(find([wood, trees, el('owl', 'creature', { zone: 'trees' })], pin('p', 'wood', 150, 240))).toHaveLength(1);
   });
   it('a Location\'s alone: whoever else names a Zone keeps the sign', () => {
     expect(find([el('wood', 'creature', { zone: 'trees' }), trees], pin('p', 'wood', 150, 240))).toEqual([]);
@@ -51,9 +61,9 @@ describe('on the map', () => {
   let entry: MapTabCacheEntry, n = 0;
   const rect = (x: number, y: number, width: number, height: number): DOMRect => ({ left: x, top: y, right: x + width, bottom: y + height, x, y, width, height, toJSON: () => null }) as DOMRect;
   const prefs = (p: Partial<MapViewPrefs>): void => setMapOverride('m', p);
-  /** A wood of 120 by 80 with its Pin in the middle, in its own words or these. */
+  /** A wood, by its kind (its green needs a real browser's drawing), of 120 by 80 with its Pin in the middle, in its own words or these. */
   const wood = (more: { zone?: Record<string, unknown>; loc?: Record<string, unknown>; map?: Record<string, unknown>; ring?: typeof RING; at?: [number, number] } = {}): Element[] => [
-    el('m', 'map', { width: SIDE, height: SIDE, ...more.map }), el('trees', 'zone', { name: 'Crow Wood', ...more.zone }),
+    el('m', 'map', { width: SIDE, height: SIDE, ...more.map }), el('trees', 'zone', { name: 'Crow Wood', subtype: 'Forest', ...more.zone }),
     ...(more.ring ?? RING).map((p, order) => el(`k${order}`, 'marker', { map_id: 'm', zone_id: 'trees', order, ...p })),
     el('wood', 'location', { name: 'Crow Wood', zone: 'trees', ...more.loc }), pin('p', 'wood', ...(more.at ?? [160, 240])),
   ];
@@ -137,7 +147,7 @@ describe('on the map', () => {
   it('the teardrop and a printed style keep their sign; a map with a picture does not', () => {
     prefs({ pin_style: 'pin-shape' }); draw(wood());
     expect(stands()).toBe('sign');
-    prefs({ pin_style: 'icon' }); draw(wood({ map: { atlas_map_style: 'ink' } }));
+    prefs({ pin_style: 'icon' }); draw(wood({ map: { atlas_map_style: 'ink' }, zone: { subtype: 'Lake' } }));
     expect(stands()).toBe('sign');
     draw(wood({ map: { image_url: 'https://example.org/a.png' } }));
     expect(stands()).toBe('name 0 0');
@@ -189,6 +199,24 @@ describe('on the map', () => {
     setLayerHidden(entry, 'zones', false);
     draw(wood({ loc: { name: ' ' } }));
     expect(stands()).toBe('dot');
+  });
+  it('a city keeps its sign on the land drawn round it, until that is said to be a forest', () => {
+    draw(wood({ zone: { subtype: 'Territory' } }));
+    expect(stands()).toBe('sign');
+    draw(wood());
+    expect(stands()).toBe('name 0 0');
+  });
+  it('in the air round the name somebody else\'s letters have the press, and its own always', () => {
+    draw(wood());
+    const at = (e: HTMLElement, y: number) => { e.getBoundingClientRect = () => rect(100, y, 60, 18); };
+    draw([...wood(), el('mill', 'location', { name: 'Mill' }), pin('q', 'mill', 160, 340)]);
+    at(byName()!.words, 100);
+    at(entry.container.querySelector<HTMLElement>('.leaflet-2d-pin-label .pin-label-text')!, 116);
+    const p = entry.manager.getPin('p')!, q = entry.manager.getPin('q')!;
+    expect([95, 110, 117, 125].map(y => entry.manager.pressIsHis(p, 130, y))).toEqual([true, true, true, false]);
+    expect(entry.manager.pressIsHis(q, 130, 110)).toBe(true); // a sign has no air round it
+    entry.manager.otherNameAt = () => true;
+    expect([95, 110].map(y => entry.manager.pressIsHis(p, 130, y))).toEqual([false, true]);
   });
   it('the same after the Pins were hidden and shown', () => {
     draw(wood());

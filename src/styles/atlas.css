@@ -4265,6 +4265,18 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
 }
 .atlas-name-pin.is-dot .atlas-name-pin-dot { display: block; }
 .atlas-map-pane .atlas-name-pin.is-dot .pin-label-text { position: absolute; visibility: hidden; }
+/* A name that stands apart from its spot, in somebody's hand: the dot goes along with it where the Pin will stand. */
+.atlas-name-pin.is-apart:is(.is-carried, .is-lifted) .atlas-name-pin-dot {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(calc(-50% - var(--dx)), calc(-50% - var(--dy)));
+}
+/* In the hand it is over everything, though at rest it lies under the signs. */
+.atlas-name-pin:is(.is-carried, .is-lifted) { z-index: 100000 !important; }
+/* While an area is shaped the name in it is only lettering. */
+.atlas-map-pane .atlas-zone-editing .leaflet-marker-icon.leaflet-interactive.atlas-name-pin:not(.is-dot) { pointer-events: none; }
 .atlas-name-pin:focus-visible :is(.pin-label-text, .atlas-name-pin-dot) { outline: 2px solid #22d3ee; outline-offset: 2px; }
 
 /* A pin's name takes no pointer events (what lies under it keeps its press); the map itself opens it (map-tab-interactions.ts). */
@@ -9016,7 +9028,7 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 }
 /* One that is its name alone has the ring round the name, or round its dot, not round all that a finger finds. */
 .atlas-map-pane .leaflet-marker-pane .leaflet-marker-icon.atlas-name-pin.is-lifted { box-shadow: none; }
-.atlas-name-pin.is-lifted :is(.pin-label-text, .atlas-name-pin-dot) { box-shadow: 0 0 0 4px #22d3ee, 0 6px 14px rgba(0, 0, 0, 0.55); }
+.atlas-name-pin.is-lifted:not(.is-dot) .pin-label-text, .atlas-name-pin.is-dot.is-lifted .atlas-name-pin-dot { box-shadow: 0 0 0 4px #22d3ee, 0 6px 14px rgba(0, 0, 0, 0.55); }
 
 .leaflet-marker-icon.atlas-zone-centroid-handle {
   display: flex;

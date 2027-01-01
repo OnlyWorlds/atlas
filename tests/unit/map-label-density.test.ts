@@ -431,6 +431,14 @@ describe('a Pin\'s name steps aside for one that has no place', () => {
     expect([chosen.get('wood'), chosen.get('mill')]).toEqual([0, 1]);
   });
 
+  it('one that lies in its own area stays there, with another place to go to', () => {
+    const wood = pin('wood', 100, 100, 60, { pri: 0 });
+    const mill = cand('mill', wood.c.boxes[0], { owner: 'mill' });
+    expect([...run([wood], [mill]).keys()].sort()).toEqual(['mill', 'wood']);
+    wood.c = { ...wood.c, stays: true };
+    expect([...run([wood], [mill])]).toEqual([['wood', 0]]);
+  });
+
   it('one with nowhere else to go stays, and so does the name of a Zone', () => {
     const fixed = pin('a', 100, 100, 60, { pri: 0 });
     fixed.c = { ...fixed.c, boxes: [fixed.c.boxes[0], fixed.c.boxes[0]] };
