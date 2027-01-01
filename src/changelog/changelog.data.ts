@@ -105,7 +105,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'go-on-with-this',
         title: 'Write on from what you told in an Event',
-        body: "The writing room shows the Events you have described and that no story names yet, under What you've told already. Press Go on with this, there or on the Event's own page, and a story opens with your words in it, the caret after the last one. Its Characters and Locations come along, and the Event stays as it is.",
+        body: "The writing room shows the Events you have described and that no story names yet, under Told already. Press Go on with this, there or on the Event's own page, and a story opens with your words in it, the caret after the last one. Its Characters and Locations come along, and the Event stays as it is.",
         tags: ['writing', 'onboarding'],
       },
     ],

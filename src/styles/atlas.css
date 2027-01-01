@@ -10114,6 +10114,7 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 .atlas-writing-told li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 8px; }
 .atlas-writing-told li > div { flex: 1 1 260px; min-width: 0; }
 .atlas-writing-told li > .atlas-btn-ghost { flex: 0 0 auto; }
+.atlas-writing-told-by { display: block; margin-top: 2px; font-size: 0.8rem; color: var(--atlas-text-muted); }
 .atlas-writing-stories-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .atlas-writing-stories-acts > button { display: inline-flex; align-items: center; gap: 6px; }
 .atlas-writing-stories-acts .material-symbols-outlined { font-size: 18px; }

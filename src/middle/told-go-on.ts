@@ -7,7 +7,9 @@
  */
 import type { Element } from '../core/types';
 import { getActiveStore } from '../core/active-store';
+import { inText } from '../core/bidi';
 import { excerpt } from '../core/excerpt';
+import { madeByOther } from '../core/made-by';
 import { mayAdd } from '../core/may-change';
 import { isMoppetopiaOpen } from '../core/moppetopia';
 import { getState } from '../core/state';
@@ -15,6 +17,7 @@ import { isTold, storyNaming, storyOfTold, TOLD_HEADING, TOLD_PRESS, TOLD_SHOWN,
 import { nameOrUnnamed, typeNameStart } from '../core/type-words';
 import { worldIsViewOnly } from '../core/view-only';
 import { isKeptHere, refreshElementsAfterWrite } from '../sync/sync-attach';
+import { rosterFor, rosterNow } from '../sync/world-roster';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { showProblem } from '../ui/problem-fixes';
 import { toastManager } from '../ui/toast-manager';
@@ -89,16 +92,33 @@ export function buildToldOffer(el: Element, worldId: string): HTMLElement | null
   return box;
 }
 
-export interface ToldRows { rows: Array<{ id: string; name: string; words: string }>; more: number; under: string }
+export interface ToldRows { /** `by`: who told it, where it was somebody else. */ rows: Array<{ id: string; name: string; words: string; by: string | null }>; more: number; under: string }
+
+/** Worlds whose members were asked for, once each: the list is drawn again when they come. */
+const asked = new Set<string>();
+function tellerIn(worldId: string, redraw: () => void): (el: Element) => string | null {
+  const { registry, data } = getState();
+  const entry = registry.worlds.find(w => w.id === worldId);
+  if (entry?.state !== 'api-linked') return () => null;
+  const roster = rosterNow(entry);
+  if (!roster && !asked.has(worldId)) {
+    asked.add(worldId);
+    void rosterFor(entry).then(rows => { if (rows) redraw(); else asked.delete(worldId); });
+  }
+  const role = entry.api?.member_role ?? entry.api?.seat?.role;
+  const reader = { mine: entry.api?.membership ?? null, owner: role === undefined || role === 'owner' };
+  return el => madeByOther(el, reader, roster, id => { const c = data.elements.find(e => e.id === id); return typeof c?.name === 'string' ? c.name : undefined; });
+}
 
 /** The rows of the writing room's list as they are drawn; null where there is nothing to offer. `all`: the rest was asked for. */
-export function toldRows(worldId: string, all: boolean): ToldRows | null {
+export function toldRows(worldId: string, all: boolean, redraw: () => void = () => {}): ToldRows | null {
   if (!offeredIn(worldId)) return null;
   const told = toldEvents(getState().data.elements, id => isKeptHere(worldId, id));
   if (told.length === 0) return null;
   const shown = all ? told : told.slice(0, TOLD_SHOWN);
+  const teller = tellerIn(worldId, redraw);
   return {
-    rows: shown.map(el => ({ id: el.id, name: nameOrUnnamed(el, { start: true }), words: excerpt(el.description, WORDS) })),
+    rows: shown.map(el => ({ id: el.id, name: nameOrUnnamed(el, { start: true }), words: excerpt(el.description, WORDS), by: teller(el) })),
     more: told.length - shown.length, under: underLine(true),
   };
 }
@@ -128,6 +148,12 @@ export function buildToldList(worldId: string, { rows, more, under }: ToldRows, 
     words.textContent = r.words;
     const text = document.createElement('div');
     text.append(name, ' ', words);
+    if (r.by) {
+      const by = document.createElement('span');
+      by.className = 'atlas-writing-told-by';
+      by.textContent = `by ${inText(r.by)}`;
+      text.append(' ', by);
+    }
     const go = goOnButton(r.id, worldId);
     go.setAttribute('aria-describedby', name.id);
     li.append(text, go);

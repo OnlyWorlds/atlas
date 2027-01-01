@@ -16,7 +16,7 @@ import { offerable } from './strand';
 
 /** How many stand before "+N more". */
 export const TOLD_SHOWN = 6;
-export const TOLD_HEADING = "What you've told already";
+export const TOLD_HEADING = 'Told already';
 export const TOLD_PRESS = 'Go on with this';
 /** Beside a story made of an Event, in the folder alone: the Event, and its text as it was taken over (ATLAS_FIELDS.md). */
 export const TOLD_FIELD = 'atlas_told';

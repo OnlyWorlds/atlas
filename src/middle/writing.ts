@@ -231,7 +231,7 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
   function drawLanding(worldId: string, labels: WritingLabels, roots: readonly NarrativeNode[], viewOnly: boolean): void {
     const touring = isTourFlagActive();
     const stories = touring ? null : storyRows(roots, worldId, allStories);
-    const told = toldRows(worldId, allTold);
+    const told = toldRows(worldId, allTold, () => render());
     const key = JSON.stringify([worldId, labels, viewOnly, roots.length, stories, told]);
     if (key === landingKey) return;
     if (landingKey !== null && pressHeld()) { afterPress(afterwards); return; }

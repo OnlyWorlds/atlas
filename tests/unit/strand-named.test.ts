@@ -133,7 +133,7 @@ describe('the press', () => {
     expect(await mark()).toEqual({ event: E, character: null, location: WOOD });
     draw();
     const card = q('[data-role="strand-card"]')!;
-    expect([card.dataset.cardSlot, card.querySelector('.atlas-home-strand-card-title > span:last-child')!.textContent]).toEqual(['character', 'Pick a Character who was involved.']);
+    expect([card.dataset.cardSlot, card.querySelector('.atlas-home-strand-card-title > span:last-child')!.textContent]).toEqual(['character', 'Who is it about?']);
     expect(named()).toEqual(['Gerda', 'Bas']);
     const over = card.querySelector('.atlas-home-strand-new')!;
     expect(over.textContent).toBe('Somebody new');

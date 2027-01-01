@@ -101,7 +101,9 @@ export function topOf(s: OwStrand): ThreeSlot | null {
 
 /** A card's question, read from what stands on top (what the world began with); null: nothing is there yet. `named`: the card begins with those the opener names, to pick from. */
 export function threeQuestion(slot: ThreeSlot, s: OwStrand, top: ThreeSlot | null, named = false): string {
-  const make = named ? 'Pick' : 'Create';
+  // Whoever is in it already stands under it by name: the question is which of them it is about, and nothing is made.
+  if (named && slot === 'character') return 'Who is it about?';
+  if (named && slot === 'location') return 'Where does it happen?';
   const first = top && threeSlot(s, top) && top !== slot ? top : null;
   if (slot === 'opener') {
     if (first === 'character') return `Create a story, or something that happened with ${threeNameIn(s, 'character')}.`;
@@ -109,12 +111,12 @@ export function threeQuestion(slot: ThreeSlot, s: OwStrand, top: ThreeSlot | nul
     return THREE_TEXT.opener;
   }
   if (slot === 'character') {
-    if (first === 'opener') return `${make} a Character who was involved.`;
-    if (first === 'location') return `${make} a Character at ${threeNameIn(s, 'location')}.`;
+    if (first === 'opener') return 'Create a Character who was involved.';
+    if (first === 'location') return `Create a Character at ${threeNameIn(s, 'location')}.`;
     return 'Name someone in your world: a Character.';
   }
-  if (first === 'character') return `${make} a Location for ${threeNameIn(s, 'character')}.`;
-  return first ? `${make} a Location.` : 'Define a physical space in your world: a Location.';
+  if (first === 'character') return `Create a Location for ${threeNameIn(s, 'character')}.`;
+  return first ? 'Create a Location.' : 'Define a physical space in your world: a Location.';
 }
 
 /** The title once one is picked: nothing is created there. */

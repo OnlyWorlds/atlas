@@ -93,7 +93,7 @@ for (const face of [
     const [mill] = await made(page, [['event', { name: 'The wheel', description: LINES.join('\n'), characters: [wouter] }]]);
     await go(page, `#/w/${w}/writing`);
     const told = page.locator('[data-role="writing-told"]');
-    await expect(told.locator('h2')).toHaveText("What you've told already");
+    await expect(told.locator('h2')).toHaveText('Told already');
     await expect(told).toContainText('Wouter went down with a lamp.');
     await expect(page.locator('.atlas-middle')).not.toContainText('No books yet');
     const on = told.locator('[data-action="told-go-on"]');

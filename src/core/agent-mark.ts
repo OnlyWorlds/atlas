@@ -70,7 +70,11 @@ export function memberNameOf(
   nameOf: (id: string) => string | undefined,
 ): string | null {
   if (!membership || !roster) return null;
-  const row = roster.find(m => m.id === membership);
+  return rowNameOf(roster.find(m => m.id === membership), nameOf);
+}
+
+/** The name on a row, the owner's too, which has no membership to be found by. */
+export function rowNameOf(row: OwMember | undefined, nameOf: (id: string) => string | undefined): string | null {
   if (!row) return null;
   const own = typeof row.name === 'string' ? row.name.trim() : '';
   if (own) return own;

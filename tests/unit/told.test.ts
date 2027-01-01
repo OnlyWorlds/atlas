@@ -126,7 +126,7 @@ describe('the writing room', () => {
     await open({ writing_labels: { l1: 'Saga', l2: 'Act', l3: 'Scene', l4: 'Sketch' } } as never);
     const t = room();
     await settle();
-    expect(t.querySelector('.atlas-writing-told h2')!.textContent).toBe("What you've told already");
+    expect(t.querySelector('.atlas-writing-told h2')!.textContent).toBe('Told already');
     expect(told(t)).toEqual([['<b>The bell</b>', 'The bell rang twice. Nobody had touched it.']]);
     expect(t.textContent).not.toContain('No sagas yet');
     expect([...t.querySelectorAll('.atlas-writing-stories-acts button')].map(b => b.lastElementChild!.textContent)).toEqual(['New saga', 'New sketch']);

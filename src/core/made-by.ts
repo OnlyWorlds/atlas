@@ -17,9 +17,23 @@
  */
 import type { OwMember } from '@onlyworlds/sdk';
 import { isKnownOf } from '../sync/known-of';
+import { memberNameOf, rowNameOf } from './agent-mark';
 import type { Element } from './types';
 
 export type MadeBy = 'people' | 'agents';
+
+/**
+ * Somebody else made this: their name as the roster has it; null for one's own, and where nobody can say. `mine` is
+ * one's own membership, `owner` whether one owns the world, whose elements carry no membership at all.
+ */
+export function madeByOther(
+  el: Element, reader: { mine: string | null; owner: boolean }, roster: readonly OwMember[] | null, nameOf: (id: string) => string | undefined,
+): string | null {
+  const by = (el as Record<string, unknown>).created_by;
+  if (by === undefined || by === '' || isKnownOf(el)) return null;
+  if (by === null) return reader.owner ? null : rowNameOf(roster?.find(m => m.role === 'owner'), nameOf);
+  return typeof by !== 'string' || by === reader.mine ? null : memberNameOf(by, roster, nameOf);
+}
 
 /** The roster as membership id to kind; null when it has not been read. */
 export type RosterKinds = ReadonlyMap<string, OwMember['kind']> | null;
