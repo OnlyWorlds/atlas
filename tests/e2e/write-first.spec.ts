@@ -137,7 +137,9 @@ for (const tag of ['', ' @firefox']) {
     const many = await at();
     expect(Math.abs(many.height - 0.6 * 768)).toBeLessThanOrEqual(1);
     // A line more, and the page stands where it stood.
-    await page.keyboard.press('Control+End');
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+    // Safari brings the foot of the box into sight with the first keys, a little at each: from there on the page stands.
+    await page.keyboard.type('.\nOne.');
     const before = await at();
     await page.keyboard.type('\nAnd one.');
     expect((await at()).home).toBe(before.home);
