@@ -69,7 +69,7 @@ async function signInAndOpen(page: Page) {
   await page.locator(`[data-remote-world-id="${WORLD_ID}"]`).click();
   const where = page.locator('[data-modal="where-ask"]');
   await expect(where).toBeVisible();
-  await expect(where.locator('[data-role="where-short"]')).toContainText('The world stays on onlyworlds.com.');
+  await where.locator('input[name="where"][value="browser"]').check();
   await where.locator('[data-action="go"]').click();
   await expect.poll(() => page.evaluate((id) => {
     const st = (window as any).__atlasTestApi.getState();

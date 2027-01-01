@@ -117,7 +117,8 @@ async function opensAndReopens(page: Page, folder: boolean) {
     await expect(where.locator('.atlas-modal-title')).toHaveText('Open "Open Realm", from your worlds on OnlyWorlds');
     await expect(page.locator('.ow-toast', { hasText: 'from your worlds on OnlyWorlds?' })).toHaveCount(0);
     expect(keel.mints).toBe(0);
-    await expect(where.locator('[data-role="where-short"]')).toContainText('The world stays on onlyworlds.com.');
+    // With a home folder its row is picked, so the whole question stands.
+    await where.locator('input[name="where"][value="browser"]').check();
     await where.locator('[data-action="go"]').click();
   } else {
     const card = page.locator('[data-modal="open-account"]');
