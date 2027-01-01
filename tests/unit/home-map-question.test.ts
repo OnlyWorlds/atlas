@@ -70,7 +70,7 @@ describe('the question', () => {
     expect([...whole.querySelectorAll('.atlas-home-door')].map(d => d.querySelector('.atlas-home-door-words')!.textContent)).toEqual([
       'Draw its map With a finger or the mouse. A shore is enough.', 'Bring a picture A map you have, as a photo or a file.',
     ]);
-    expect($('.atlas-home-map-under')!.textContent).toBe('LaterDrawn on paper? Draw makes a map from a photo of it, as a new world or in one you have on onlyworlds.com.');
+    expect($('.atlas-home-map-under')!.textContent).toBe('LaterWant to fly over it? In Draw you draw by hand or from a photo, and see the land from the air. It comes as a new world, or into one you have on onlyworlds.com.');
     expect($('.atlas-home-map-under a')!.getAttribute('href')).toBe('https://draw.onlyworlds.com');
     expect(document.activeElement).toBe(document.body);
   });

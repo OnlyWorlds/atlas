@@ -42,6 +42,7 @@ import { mayHoldWoods } from './map-wood';
 import { buildPreview, type DraftPreview } from './zone-draft-preview';
 import { startTrace, type Trace } from './zone-draft-trace';
 import { listenForDraftKeys, type DraftKeys } from './zone-draft-keys';
+import { buildDrawInvite, mapIsBare, type DrawInvite } from './draw-invite';
 import { buildDrawingOverlay, CUT_WORDS, type DrawingOverlayRefs } from './zone-drawing-overlay';
 import { keepShape, takeBack } from './zone-keep';
 import { isShape, LEAST, nextStep, withoutLastStep, withStroke, type DraftPoint, type DrawMode, type Landing, type MapSize } from './zone-stroke';
@@ -71,6 +72,8 @@ interface ActiveDraft {
   /** Whom the strip speaks to: the hand that pressed last, once that press is through. */
   finger: boolean;
   keyboard: KeyboardFit | null;
+  /** What an empty map says until it is touched; null on any other. */
+  invite: DrawInvite | null;
   offs: Array<() => void>;
 }
 
@@ -136,13 +139,19 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
     mode, entry, mapId: entry.mapId, worldId: entry.worldId, points: [], layer,
     preview: buildPreview({ layer, size: () => sizeOf(draft), mode: () => draft.mode, points: () => draft.points }),
     overlay, toasts, trace: null, asking: false, saving: false, more: { supertype: undefined, subtype: undefined }, left: [], store: null, finger: lastWasFinger(),
-    keyboard: null, offs: [],
+    keyboard: null, invite: mapIsBare(entry.mapId, getState().data.elements) ? buildDrawInvite() : null, offs: [],
   };
   active = draft;
   barSlotOf(entry).appendChild(overlay.root);
   // Pins and names take no press while one draws (the stylesheet), and the cursor is a crosshair.
   entry.container.classList.add('atlas-zone-drawing');
   entry.container.style.cursor = 'crosshair';
+  if (draft.invite) {
+    entry.container.appendChild(draft.invite.root);
+    const touched = (): void => { draft.invite?.root.remove(); draft.invite = null; };
+    entry.container.addEventListener('pointerdown', touched, { capture: true, once: true });
+    draft.offs.push(() => { entry.container.removeEventListener('pointerdown', touched, { capture: true }); touched(); });
+  }
   draft.offs.push(
     onHandChange((finger, pressed) => {
       const turn = (): void => { if (active !== draft) return; draft.finger = finger; if (finger) setTrace(true); refresh(); };
@@ -421,6 +430,7 @@ function refresh(): void {
   if (!d) return;
   paintToolbar(d.entry, d.mode);
   d.overlay.update({ finger: d.finger, mode: d.mode, count: d.points.length, trace: d.trace !== null }, d.asking);
+  d.invite?.update(d.mode, d.finger);
 }
 
 /**

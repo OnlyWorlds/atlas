@@ -18,7 +18,7 @@ export interface StripFacts {
 }
 
 export interface StripParts {
-  /** The first words: what to do for a finger, the shape's kind for a mouse. */
+  /** The first words: what to do, for a finger. Empty for a mouse. */
   lead: string;
   count: string | null;
   hint: 'snap' | 'trace' | null;
@@ -36,7 +36,8 @@ export function stripOf(f: StripFacts): StripParts {
     return { lead: 'Draw with your finger', count: null, hint: null, trace: false, keys: false, undo: f.count > 0, done: ready ? { label: 'Done', ready } : null };
   }
   return {
-    lead: f.mode === 'polygon' ? 'Polygon' : 'Line', count: String(f.count), hint: f.trace ? 'trace' : 'snap', trace: true, keys: true,
+    // The switch beside it says which shape; nothing is counted before there is anything.
+    lead: '', count: f.count > 0 ? String(f.count) : null, hint: f.trace ? 'trace' : 'snap', trace: true, keys: true,
     undo: f.count > 0, done: { label: 'Finish', ready },
   };
 }
@@ -137,7 +138,7 @@ export function buildDrawingOverlay(handlers: DrawingOverlayHandlers): DrawingOv
 
   const HINTS = {
     snap: '<span title="Hold shift while clicking to snap the new marker to a 45° axis from the previous marker; chain four shift-clicks for a perfect rectangle">Hold <kbd>Shift</kbd> to snap to 45° axis</span>',
-    trace: 'Drag to trace · the wheel zooms',
+    trace: 'Hold and move to draw · the wheel zooms',
   };
   let hint: string | null = null;
 
@@ -149,6 +150,7 @@ export function buildDrawingOverlay(handlers: DrawingOverlayHandlers): DrawingOv
     faces.ask.hidden = !asking;
     field.placeholder = SUGGESTS[f.mode];
     part('lead').textContent = s.lead;
+    part('lead').hidden = s.lead === '';
     part('count').hidden = s.count === null;
     get('.atlas-zone-draft-count-num').textContent = s.count ?? '';
     part('hint').hidden = s.hint === null;

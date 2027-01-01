@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.176.0',
+    date: '2027-01-02',
+    theme: 'Where to press, and how to get home',
+    entries: [
+      {
+        id: 'v1-176-draw-here',
+        title: 'An empty map says how to draw on it',
+        body: 'Draw its map opened an empty field, and nothing on it said that you draw by holding and moving. Now a shore draws itself in the middle, with the words, until you touch the map. The bar over it no longer counts markers before there are any.',
+        tags: ['maps'],
+      },
+      {
+        id: 'v1-176-way-home',
+        title: 'Every page names your world at its top left, and leads home',
+        body: 'Open somebody from Home, and the way back was a small house among other signs. Now your world stands there by its name.',
+        tags: ['elements', 'home'],
+      },
+      {
+        id: 'v1-176-home-air',
+        title: 'Home has more air, and where your world is kept comes last',
+        body: 'The sentences over the boxes stood tight between them. The card that says a world lives only in this browser is at the very bottom now.',
+        tags: ['home'],
+      },
+      {
+        id: 'v1-176-question',
+        title: 'The question at the foot of Home says what it is for',
+        body: 'Leave yourself a question for next time: when you come back to this world, it stands at the top. It worked that way before, and did not say so.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.175.0',
     date: '2027-01-02',
     theme: 'Somebody from another app opens with what they have',

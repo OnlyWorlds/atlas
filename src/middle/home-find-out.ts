@@ -11,7 +11,7 @@
 import { ELEMENT_TYPE_COLORS } from '../core/constants';
 import { markEscapeOwned } from '../core/escape-mark';
 import {
-  FIND_OUT_MAX, FIND_OUT_QUESTION, findOutNames, findOutOf, hasTheirOwn, leftHere, mayFindOut, oneLine, writeFindOut,
+  FIND_OUT_MAX, FIND_OUT_QUESTION, FIND_OUT_WHY, findOutNames, findOutOf, hasTheirOwn, leftHere, mayFindOut, oneLine, writeFindOut,
   type FindOut,
 } from '../core/find-out';
 import { isMoppetopiaOpen } from '../core/moppetopia';
@@ -311,7 +311,12 @@ export function buildFindOutFoot(worldId: string): HTMLElement | null {
   label.textContent = FIND_OUT_QUESTION;
   const box = buildBox(worldId, line?.text ?? '', 'foot', () => {});
   box.id = 'atlas-find-box';
-  foot.append(label, box);
+  const why = document.createElement('p');
+  why.id = 'atlas-find-why';
+  why.className = 'atlas-find-why';
+  why.textContent = FIND_OUT_WHY;
+  box.setAttribute('aria-describedby', why.id);
+  foot.append(label, why, box);
   return foot;
 }
 

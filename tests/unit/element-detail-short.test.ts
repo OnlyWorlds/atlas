@@ -187,6 +187,12 @@ describe('what a short page holds', () => {
     expect(showAll()).not.toBeNull();
   });
 
+  it('every page names the world at its top left, the way home', async () => {
+    await open();
+    const way = q<HTMLAnchorElement>('[data-role="way-home"]')!;
+    expect([way.parentElement!.firstElementChild === way, way.getAttribute('href'), way.getAttribute('aria-label')!.startsWith('Back to Home, ')]).toEqual([true, `#/w/${W}`, true]);
+  });
+
   it('the count is the same number before the press and after it', async () => {
     await store.updateElement(N, { description: null, start_date: null, supertype: 'b', subtype: 'c', history: 'd', challenges: 'e', consequences: 'f' } as unknown as Partial<Element>);
     await open(N);

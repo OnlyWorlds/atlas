@@ -19,7 +19,7 @@
 import { getState, openingLine, subscribe, patchSlice } from '../core/state';
 import { worldIsViewOnly } from '../core/view-only';
 import { isKnownOf, knownOfLine } from '../sync/known-of';
-import { onHashChange, parseHash, worldHash } from '../core/router';
+import { homeHash, onHashChange, parseHash, worldHash } from '../core/router';
 import type { Element } from '../core/types';
 import { getEditorSettings, setEditorSettings, saveRegistry } from '../registry/registry';
 import { toastManager } from '../ui/toast-manager';
@@ -282,6 +282,9 @@ export function mountElementDetail(target: HTMLElement): () => void {
 
   function renderDetail(el: Element): void {
     const header = renderHeader(el, { hiddenNote: true });
+    // The way back, by the world's own name: the house among the signs above was not seen for one. The tour has its own way.
+    const home = getState().active;
+    if (home && !isTourFlagActive()) header.prepend(buildWayHome(home.worldId, home.meta.name));
     target.appendChild(header);
     // The mark sits after the name, never inside it (the name is click-to-rename); mounted here, not in
     // renderHeader, which the writing workspace shares.
@@ -694,6 +697,23 @@ export function mountElementDetail(target: HTMLElement): () => void {
       line.append(document.createTextNode(' '), every);
     }
     return line;
+  }
+
+  function buildWayHome(worldId: string, name: string | undefined): HTMLElement {
+    const a = document.createElement('a');
+    a.className = 'atlas-header-home';
+    a.dataset.role = 'way-home';
+    a.href = homeHash(worldId);
+    a.title = 'Back to Home';
+    const sign = document.createElement('span');
+    sign.className = 'material-symbols-outlined';
+    sign.setAttribute('aria-hidden', 'true');
+    sign.textContent = 'chevron_left';
+    const words = document.createElement('bdi');
+    words.textContent = name?.trim() || 'Home';
+    a.setAttribute('aria-label', `Back to Home, ${words.textContent}`);
+    a.append(sign, words);
+    return a;
   }
 
   // ====== Footer ======

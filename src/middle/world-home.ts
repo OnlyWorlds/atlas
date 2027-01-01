@@ -452,8 +452,9 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       const under = buildCoverDoors(meta, worldId, counts, toasts);
       if (under) root.appendChild(under);
     }
-    if (keep && !tour?.section.hasAttribute('data-holds-copy')) root.appendChild(keep);
     if (totalElements > 0) drawLower(settled, elements, worldId);
+    // Last of all: it is about where the world is kept, and stood in the middle of the world.
+    if (keep && !tour?.section.hasAttribute('data-holds-copy')) root.appendChild(keep);
     // The strand's rows held at their tallest this visit (W5), on the whole draw, so the scroll put back
     // after it is never clamped short; the focus settles after that, its own scroll then moving the page
     // only to bring a control into view (1.122.1).

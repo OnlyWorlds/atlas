@@ -135,7 +135,12 @@ for (const size of SIZES) test.describe(size.name, () => {
     await hand.press(question(page).locator('[data-act="draw"]'));
     await expect(strip(page)).toBeVisible();
     await settled(page);
-    await expect(strip(page).locator('[data-part="lead"]')).toHaveText(size.touch ? 'Draw with your finger' : 'Polygon');
+    if (size.touch) await expect(strip(page).locator('[data-part="lead"]')).toHaveText('Draw with your finger');
+    await expect(strip(page).locator('[data-part="count"]')).toBeHidden();
+    // The empty map says itself what the hand does, and takes no press.
+    const invite = page.locator('[data-role="draw-invite"]');
+    await expect(invite.locator('[data-part="what"]')).toHaveText('Draw a shore here');
+    await expect(invite.locator('[data-part="how"]')).toHaveText(size.touch ? 'Put your finger down anywhere and move it.' : 'Hold the mouse button anywhere and move.');
     await expect(strip(page).locator('kbd').first()).toBeVisible({ visible: !size.touch });
     const [map] = await held(page, 'map');
     expect([map.name, map.width < map.height, Math.min(map.width, map.height), Math.max(map.width, map.height) <= 4000]).toEqual(['Grey Shoal', true, 2000, true]);
@@ -147,6 +152,7 @@ for (const size of SIZES) test.describe(size.name, () => {
     const shore = await island(page);
     await hand.drag(shore);
     await expect(field(page)).toBeVisible();
+    await expect(invite).toHaveCount(0);
     // A keyboard at hand, the caret is in the name; under a finger nothing brings one up.
     if (size.touch) await expect(field(page)).not.toBeFocused(); else await expect(field(page)).toBeFocused();
     await expect(page.getByRole('textbox', { name: 'What is this?', exact: true })).toHaveAttribute('placeholder', 'an island, a wood, a kingdom');

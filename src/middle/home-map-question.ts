@@ -129,7 +129,7 @@ export function buildMapQuestion(c: StrandContext, opts: StrandPanelOptions): HT
   draw.target = '_blank';
   draw.rel = 'noopener';
   draw.textContent = 'Draw';
-  paper.append('Drawn on paper? ', draw, ' makes a map from a photo of it, as a new world or in one you have on onlyworlds.com.');
+  paper.append('Want to fly over it? In ', draw, ' you draw by hand or from a photo, and see the land from the air. It comes as a new world, or into one you have on onlyworlds.com.');
   under.append(act('Later', 'whole:later', () => {
     noteStrandLine(worldId, 'hidden', LATER);
     opts.redraw();

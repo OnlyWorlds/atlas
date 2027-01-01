@@ -101,7 +101,8 @@ describe('the first evening', () => {
     leaveHome();
     await world();
     const section = q('[data-role="find-out-foot"]')!;
-    expect(section.querySelector('label')!.textContent).toBe('What would you like to find out next?');
+    expect(section.querySelector('label')!.textContent).toBe('Leave yourself a question for next time');
+    expect(section.querySelector('#atlas-find-why')!.textContent).toBe('When you come back to this world, it stands at the top.');
     expect(section.querySelector('label')!.htmlFor).toBe(foot()!.id);
     expect(section.nextElementSibling?.className).toBe('atlas-home-desk');
     expect(foot()!.maxLength).toBe(200);

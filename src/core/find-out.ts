@@ -15,7 +15,9 @@ import { countedElements } from './strand-journey';
 import { namedIn } from './written-of';
 import { saveRegistry, storedWorldEntry, updateWorldEntry } from '../registry/registry';
 
-export const FIND_OUT_QUESTION = 'What would you like to find out next?';
+export const FIND_OUT_QUESTION = 'Leave yourself a question for next time';
+/** What becomes of it, under the line: without it the line read as a note out of nowhere. */
+export const FIND_OUT_WHY = 'When you come back to this world, it stands at the top.';
 export const FIND_OUT_MAX = 200;
 /** At most this many names under the line. */
 export const FIND_OUT_NAMES = 3;

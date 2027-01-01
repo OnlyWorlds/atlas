@@ -7,7 +7,7 @@ import { world } from './wood-world';
 
 const top = (page: Page) => page.locator('[data-role="find-out-top"]');
 const foot = (page: Page) => page.locator('[data-role="find-out-foot"]');
-const box = (page: Page) => page.getByLabel('What would you like to find out next?');
+const box = (page: Page) => page.getByLabel('Leave yourself a question for next time');
 const QUESTION = 'Who is the guest at the inn?';
 
 /** A world with an inn in it, Home open. */
