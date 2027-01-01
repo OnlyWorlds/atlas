@@ -89,12 +89,14 @@ const WORDS: Record<string, Entry> = {
   'element.savedInside': 'Saved inside the app',
   'home.copyOutside': '{world} has a copy outside the app.',
   'home.keptOnlyInside': '{world} is kept only inside the app.',
+  'home.changesOnlyInside': 'What you changed in {world} is kept only inside the app.',
   'home.landingCount': 'Saving this world inside the app · {done} of {total} files. Keep the app open until it finishes.',
   'home.landing': 'Saving this world inside the app. Keep the app open until it finishes.',
   'keep.lossFolder': 'If the app\'s data is deleted, or its storage is cleared when the disk runs low, the world goes with it. Download a copy, or move it to a folder on your drive.',
   'keep.lossFile': 'If the app\'s data is deleted, or its storage is cleared when the disk runs low, the world goes with it. Download a copy you can open again anywhere.',
   'keep.titlePart': 'Part of this world lives only inside the app',
   'keep.title': 'This world lives only inside the app',
+  'keep.changesInside': 'What you change here stays inside the app for now.',
   // ---- end A ----
 
   // ---- B: Settings (storage, this world, account, general), the keepsafe card, the home ----

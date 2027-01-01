@@ -9,7 +9,9 @@
  * world changed since AND a week has passed; × hides it for a week. A world
  * that is online, or exported as JSON, still gets it, reduced: the account or
  * the file holds the elements but not what Atlas keeps beside them. A linked
- * world waiting on the account PIN is not online here: it saves nothing there yet.
+ * world waiting on the account PIN is on onlyworlds.com as it was brought here, and
+ * saves nothing there yet: no card until something is changed here, then one about that
+ * (`pin`, 1.170.1), however little it is.
  *
  * Named limit: "changed" is the newest `local_updated_at` of the elements the
  * home holds; notes, charts, styles and the world's name do not move it.
@@ -17,6 +19,7 @@
 
 import type { Element, WorldRegistryEntry } from '../core/types';
 import { isBrowserWorld } from '../core/browser-worlds';
+import { changedHere, keptBeside } from '../core/changed-here';
 import { plainTiesOf } from '../core/plain-tie';
 import { entryIsViewOnly } from '../core/view-only';
 
@@ -24,8 +27,11 @@ export const KEEPSAFE_THRESHOLD = 25;
 const WEEK_MS = 7 * 86_400_000;
 
 export interface KeepSafeCard {
-  /** `online` / `export`: the elements have a copy elsewhere, the rest does not. */
-  reduced: 'online' | 'export' | null;
+  /**
+   * `online` / `export`: the elements have a copy elsewhere, the rest does not. `pin`: the world is on
+   * onlyworlds.com, and what was changed here is not.
+   */
+  reduced: 'online' | 'export' | 'pin' | null;
 }
 
 /** The strand's part in the ask: its story's id, and whether it is whole (`strandWhole`: all three, or a five's Character and one Location). */
@@ -78,7 +84,7 @@ export function keepSafeCard(input: {
   strand?: KeepSafeStrand | null;
   /**
    * Linked and waiting on the account PIN (`waitsOnPin`, 1.125.0): nothing made here has reached
-   * onlyworlds.com yet, so the card is the full one, never "Your OnlyWorlds account holds".
+   * onlyworlds.com yet, so the card is about that, never "Your OnlyWorlds account holds".
    */
   waitsOnPin?: boolean;
 }): KeepSafeCard | null {
@@ -87,7 +93,11 @@ export function keepSafeCard(input: {
   // A view-only copy (conv. 177) is kept safe by the world it copies.
   if (entryIsViewOnly(entry)) return null;
   const online = entry.state === 'api-linked' && !!entry.api && !input.waitsOnPin;
-  if (!worthKeeping(entry, elements, input.strand ?? null, online)) return null;
+  // Brought from the account: as one online, but for what was changed here. Untouched it has nothing that is only here.
+  const waits = entry.state === 'api-linked' && !!entry.api && !!input.waitsOnPin;
+  const pin = waits && changedHere(elements);
+  if (waits && !pin && !keptBeside(entry, elements)) return null;
+  if (!pin && !worthKeeping(entry, elements, input.strand ?? null, online || waits)) return null;
   const snoozed = Date.parse(entry.keep_nudge_snoozed_until ?? '');
   if (Number.isFinite(snoozed) && now < snoozed) return null;
   const downloaded = Date.parse(entry.kept_download_at ?? '');
@@ -95,7 +105,7 @@ export function keepSafeCard(input: {
     const changedSince = newestChangeAt(elements) > downloaded;
     if (!changedSince || now < downloaded + WEEK_MS) return null;
   }
-  const reduced = online ? 'online' : entry.kept_export_at ? 'export' : null;
+  const reduced = pin ? 'pin' : online || waits ? 'online' : entry.kept_export_at ? 'export' : null;
   return { reduced };
 }
 

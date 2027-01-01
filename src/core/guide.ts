@@ -17,6 +17,7 @@ import { isStoryNarrative } from './narrative-kind';
 import { playNarrativeIds } from './records';
 import { isBrowserWorld } from './browser-worlds';
 import { getState } from './state';
+import { changedHere } from './changed-here';
 import { waitsOnPin } from './saves-online';
 import { isRoomElement } from './parlor-room';
 import { isProposed } from './review-mark';
@@ -111,9 +112,10 @@ export function guideDots(
     }
   }
   const placed = places.some(p => locations.has(p));
-  // A linked world waiting on the account PIN has nothing online yet (1.125.0): only a download or an export is its copy.
+  // A linked world waiting on the account PIN is online as it came; what was changed here is not (1.170.1): then only a
+  // download or an export is its copy.
   const pinWaits = opts.pinWaits ?? (!!entry && waitsOnPin(entry, getState().registry));
-  const copy = !!entry && !opts.keepSafeShowing && (!isBrowserWorld(entry) || (entry.state === 'api-linked' && !pinWaits)
+  const copy = !!entry && !opts.keepSafeShowing && (!isBrowserWorld(entry) || (entry.state === 'api-linked' && (!pinWaits || !changedHere(all)))
     || !!entry.kept_download_at || !!entry.kept_export_at);
   return { someone, placed, happened, story, copy };
 }
