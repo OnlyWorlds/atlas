@@ -344,3 +344,76 @@ describe('one thing at a time', () => {
     expect(getState().data.elements.find((e: Element) => e.id === S)).toMatchObject({ atlas_told: note(TOLD) });
   });
 });
+
+describe('the press asks again what it offers', () => {
+  const FULL = `${TOLD}\n\n${LAMP}`;
+  const blur = async () => { (document.activeElement as HTMLElement | null)?.blur?.(); await pass(5); };
+  /** What `run` does while the text has the caret, then a press on the line as it stands. */
+  const then = async (run: () => unknown) => {
+    await tells(FULL);
+    await open();
+    editor().view.focus();
+    window.dispatchEvent(new Event('pointerdown'));
+    await run();
+    await pass(5);
+    await blur();
+    if (line()) press('told-add');
+    window.dispatchEvent(new Event('pointerup'));
+    await pause();
+    return (await story()).story;
+  };
+  const byHand = () => editor().commands.insertContentAt(editor().state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text: LAMP }] });
+
+  it('an Event hidden or changed meanwhile adds nothing', async () => {
+    expect(await then(async () => { await folder.updateElement(E, { hidden: true } as never); await list(); })).toBe(TOLD);
+    await close();
+    await folder.updateElement(E, { hidden: null } as never);
+    expect(await then(async () => { await folder.updateElement(E, { description: 'Nobody left.' } as never); await list(); })).toBe(TOLD);
+  });
+  it('the same words typed by hand stand once', async () => {
+    expect(await then(byHand)).toBe(FULL);
+  });
+});
+
+describe('what goes along with the added text', () => {
+  const FULL = `${TOLD}\n\n${LAMP}`;
+  it('a save that failed, the story left and opened again: the note comes with the next one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await tells(FULL);
+    await open();
+    const write = folder.updateElementWith.bind(folder);
+    const broken = vi.spyOn(folder, 'updateElementWith').mockImplementation((eid, m) => (eid === S ? Promise.reject(new Error('full')) : write(eid, m)));
+    press('told-add');
+    type(' Lit.');
+    await pause();
+    await close();
+    broken.mockRestore();
+    await open();
+    await pause();
+    expect((await story()).story).toBe(`${FULL} Lit.`);
+    expect((await story()).atlas_told).toEqual(note(FULL));
+    expect(words()).toBeNull();
+  });
+  it('left since with more in it: the larger note stands', async () => {
+    const more = `${FULL}\n\nAnd the dog.`;
+    await tells(FULL);
+    await open();
+    press('told-add');
+    const write = folder.updateElementWith.bind(folder);
+    await write(S, () => ({ atlas_told: note(more) } as never));
+    await pause();
+    expect((await story()).story).toBe(FULL);
+    expect((await story()).atlas_told).toEqual(note(more));
+  });
+  it('somebody taken out of the added text before its save is not joined', async () => {
+    await tells(`${TOLD}\n\nMarit lit it.\n\nHe ran.`, { characters: [MARIT] });
+    await open();
+    press('told-add');
+    let at = { from: 0, to: 0 };
+    editor().state.doc.descendants((n, p) => { if (n.isTextblock && n.textContent.startsWith('Marit')) at = { from: p, to: p + n.nodeSize }; });
+    editor().commands.deleteRange(at);
+    await pause();
+    expect((await story()).story).toBe(`${TOLD}\n\nHe ran.`);
+    expect((await story()).characters ?? []).toEqual([]);
+  });
+});

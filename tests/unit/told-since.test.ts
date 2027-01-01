@@ -63,13 +63,18 @@ describe('what counts as more', () => {
 });
 
 describe('what the story has already', () => {
-  it('a paragraph that stands there word for word is not offered, as a paragraph or as lines', () => {
+  it('nothing is offered where all of it stands there word for word, as paragraphs or as lines', () => {
     const now = `${TOLD}\n\n${CAME}\n\nAnd the dog.`;
-    expect(added(TOLD, now, `${TOLD}\n\n${CAME}`)).toBe('And the dog.');
-    expect(added(TOLD, now, `${TOLD}  \n${CAME}  \nI wrote this.`)).toBe('And the dog.');
     expect(added(TOLD, now, `${TOLD}\n\nAnd the dog.\n\n${CAME}`)).toBeNull();
+    expect(added(TOLD, now, `${TOLD}  \n${CAME}  \nAnd the dog.  \nI wrote this.`)).toBeNull();
     // A part of a longer line is another sentence.
-    expect(added(TOLD, now, `${TOLD}\n\n${CAME} So he said.\n\nAnd the dog.`)).toBe(CAME);
+    expect(added(TOLD, now, `${TOLD}\n\n${CAME} So he said.\n\nAnd the dog.`)).toBe(`${CAME}\n\nAnd the dog.`);
+  });
+
+  it('where a part stands there it is offered whole: no line is cut out of the middle', () => {
+    const talk = 'No.\n\nHe asked her again.\n\nNo.', code = '```\nknock\n\nopen\n\nshut\n```';
+    expect(added(TOLD, `${TOLD}\n\n${talk}`, `${TOLD}\n\nNo.`)).toBe(talk);
+    expect(added(TOLD, `${TOLD}\n\n${code}`, `${TOLD}\n\nopen`)).toBe(code);
   });
 
   it('whatever the address of its links is, and as the editor writes it', () => {

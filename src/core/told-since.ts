@@ -16,7 +16,7 @@ export const SINCE_SHOWN = 300;
 export interface ToldNote { event: string; length: number; print: string }
 
 export interface ToldSince {
-  /** The new paragraphs the story lacks, as the Event has them. */
+  /** The new paragraphs, as the Event has them. */
   added: string;
   /** Their beginning, as it is read. */
   words: string;
@@ -59,17 +59,15 @@ function linesRead(text: string): string {
   return `\n${lines.join('\n')}\n`;
 }
 
-/** What `event` has gained that `story`, the text as it stands, lacks; null where there is nothing to say. */
+/** What `event` has gained; null where `story`, the text as it stands, has all of it, and where there is nothing to say. */
 export function toldSince(note: ToldNote | null, event: Element | undefined, story: string, kept: (id: string) => boolean): ToldSince | null {
   if (!note || event?.id !== note.event || event.type !== 'event' || !hasTold(event, kept)) return null;
   const text = event.description as string;
   const gained = gainedSince(text, note);
   if (gained === null) return null;
+  // All of it or nothing. With a part left out, what is said twice ("No.") or an empty line in code would tear the rest.
   const there = linesRead(story);
-  const all = paragraphsOf(gained);
-  const lacking = all.filter(p => !there.includes(linesRead(p)));
-  // Whole as it stands where the story has none of it: an empty line can be a part of it, in code.
-  const added = lacking.length === all.length ? gained : lacking.join('\n\n');
-  const words = excerpt(added, SINCE_SHOWN);
-  return words ? { added, words, took: takenOver(text) } : null;
+  if (paragraphsOf(gained).every(p => there.includes(linesRead(p)))) return null;
+  const words = excerpt(gained, SINCE_SHOWN);
+  return words ? { added: gained, words, took: takenOver(text) } : null;
 }

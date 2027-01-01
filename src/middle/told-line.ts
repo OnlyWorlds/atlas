@@ -54,12 +54,15 @@ const written = (offer: Offer): AlsoWritten => next => {
   const note = toldNoteOf(next);
   const { elements } = getState().data;
   const there = linkTargetsIn(elements);
-  const named = new Set(namedIn(markdownToPlainText(offer.added, true), elements).map(n => n.el.id));
-  const patch: Record<string, unknown> = note ? { [TOLD_FIELD]: { event: note.event, ...offer.took } } : {};
+  const namedBy = (text: unknown): Set<string> => new Set(typeof text === 'string' ? namedIn(markdownToPlainText(text, true), elements).map(n => n.el.id) : []);
+  // Named in what came, and still there as it is saved.
+  const [named, still] = [namedBy(offer.added), namedBy((next as Record<string, unknown>).story)];
+  // Left since, with more in it than this: that stands.
+  const patch: Record<string, unknown> = note && note.length <= offer.took.length ? { [TOLD_FIELD]: { event: note.event, ...offer.took } } : {};
   for (const [field, type] of [['characters', 'character'], ['locations', 'location']] as const) {
     const held = (next as Record<string, unknown>)[field];
     const has = linkIdsOf(held);
-    const more = [...new Set(linkIdsOf((offer.event as Record<string, unknown>)[field]))].filter(id => !has.includes(id) && named.has(id) && there(type, id));
+    const more = [...new Set(linkIdsOf((offer.event as Record<string, unknown>)[field]))].filter(id => !has.includes(id) && named.has(id) && still.has(id) && there(type, id));
     if (more.length > 0) patch[field] = [...(Array.isArray(held) ? held : has), ...more];
   }
   return patch as Partial<Element>;
@@ -165,6 +168,8 @@ export function createToldLine({ text, body, editor, noWrite }: ToldLineRoom) {
   function add(offer: Offer, finger: boolean): void {
     const [at, ed] = [text.opening, editor()];
     if (!at || !ed || at.rec.id !== offer.story || noWrite()) return;
+    // The line stands still while somebody writes. What it offers may be there by now, or the Event gone: asked at the press.
+    if (wanted(at, ed)?.key !== offer.key) { look(true); return; }
     const before = ed.getMarkdown();
     const also = written(offer);
     // Before the edit, whose text takes it along to its save.

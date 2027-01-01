@@ -106,6 +106,14 @@ export function parseRichtextJson(raw: unknown): JSONContent | null {
 
 export type OpenText = ReturnType<typeof createOpenText>;
 
+/** What goes along with a text that waits for its save, while this page is open: it is no text, so it is kept nowhere else. */
+const alongWith = new WeakMap<SceneRecord, AlsoWritten>();
+/** A text of mine that is in no file waits, with what goes along with it. */
+function keep(rec: SceneRecord, text: PendingWrite): void {
+  keepMine(rec, text);
+  if (text.also) alongWith.set(rec, text.also); else alongWith.delete(rec);
+}
+
 export function createOpenText(room: OpenTextRoom) {
   const { word, noWrite } = room;
   // Rooms are drawn anew on a world switch, so one read holds.
@@ -148,6 +156,7 @@ export function createOpenText(room: OpenTextRoom) {
     }
     if (rec.mine && !noWrite()) {
       opening.rec.unlinked = rec.mine.unlinked ?? [];
+      opening.also = alongWith.get(rec) ?? null;
       return { json: rec.mine.json, markdown: rec.mine.markdown, waits: true };
     }
     // A reload after an outside `story` edit skips the stale rich-text copy.
@@ -197,7 +206,7 @@ export function createOpenText(room: OpenTextRoom) {
     if (!at) return;
     const ed = room.editor();
     // Left with the choice open: what stands in the editor is kept, the last letters too.
-    if (at.rec.theirs && ed) keepMine(at.rec, textOf(ed, at));
+    if (at.rec.theirs && ed) keep(at.rec, textOf(ed, at));
     if (at.waiting !== null) window.clearTimeout(at.waiting);
     leave(at);
   }
@@ -244,7 +253,7 @@ export function createOpenText(room: OpenTextRoom) {
     opening = null;
     if (!at) return () => {};
     const { rec } = at;
-    if ((at.unsaved || rec.theirs) && ed) keepMine(rec, textOf(ed, at));
+    if ((at.unsaved || rec.theirs) && ed) keep(rec, textOf(ed, at));
     // No save still under way says anything of it.
     latestSave.set(rec.id, ++saveSeq);
     if (at.waiting !== null) window.clearTimeout(at.waiting);
@@ -397,13 +406,13 @@ export function createOpenText(room: OpenTextRoom) {
     if (at.shut) return; // the unmount and pagehide captures reach here too (conv. 149)
     const { rec } = at;
     // Neither text goes without a press: until then this one waits beside the folder.
-    if (rec.theirs) { keepMine(rec, snap); return; }
+    if (rec.theirs) { keep(rec, snap); return; }
     const seq = ++saveSeq;
     latestSave.set(rec.id, seq);
     const el = getState().data.elements.find(e => e.id === rec.id) ?? null;
     const folder = getState().active?.worldId === rec.worldId ? getActiveStore() : null;
     // The element isn't in the list just now, or its world is not the open one: nowhere to write to.
-    if (!el || !folder) { keepMine(rec, snap); if (rec.open === 0) sayLeft(at); return; }
+    if (!el || !folder) { keep(rec, snap); if (rec.open === 0) sayLeft(at); return; }
 
     // Nothing to write where the folder holds this very text as the editor
     // writes it. Never while a save of it is under way: letters taken back
@@ -423,7 +432,7 @@ export function createOpenText(room: OpenTextRoom) {
       if (theirs) {
         if (at === opening) receive(at, theirs);
         // It was left while this ran: the choice stands when it is opened again.
-        else if (!rec.theirs) { keepMine(rec, snap); if (rec.open === 0) sayLeft(at); }
+        else if (!rec.theirs) { keep(rec, snap); if (rec.open === 0) sayLeft(at); }
         return;
       }
       // What the folder holds is this text, and a later save says the rest for itself.
@@ -440,7 +449,7 @@ export function createOpenText(room: OpenTextRoom) {
     } catch (err) {
       // Kept until a save lands: a text left, a page closed, the next opening saves it.
       if (latestSave.get(rec.id) === seq && rec.read !== snap.markdown) {
-        keepMine(rec, snap);
+        keep(rec, snap);
         // It may have reached the file all the same, so letters taken back are a text to write, not one that stands.
         rec.read = null;
       }
@@ -521,7 +530,7 @@ export function createOpenText(room: OpenTextRoom) {
     const ed = room.editor()!;
     at.rec.base = base;
     at.rec.theirs = theirs;
-    keepMine(at.rec, textOf(ed, at));
+    keep(at.rec, textOf(ed, at));
     unsay(at);
     drawNotices();
     sayQuietly(choiceLine(at.rec, word));
