@@ -19,7 +19,7 @@
 
 import type { Element, WorldRegistryEntry } from '../core/types';
 import { isBrowserWorld } from '../core/browser-worlds';
-import { changedHere } from '../core/changed-here';
+import { changedHere, keptBeside } from '../core/changed-here';
 import { plainTiesOf } from '../core/plain-tie';
 import { entryIsViewOnly } from '../core/view-only';
 
@@ -93,8 +93,11 @@ export function keepSafeCard(input: {
   // A view-only copy (conv. 177) is kept safe by the world it copies.
   if (entryIsViewOnly(entry)) return null;
   const online = entry.state === 'api-linked' && !!entry.api && !input.waitsOnPin;
-  const pin = entry.state === 'api-linked' && !!entry.api && !!input.waitsOnPin;
-  if (pin ? !changedHere(elements) : !worthKeeping(entry, elements, input.strand ?? null, online)) return null;
+  // Brought from the account: as one online, but for what was changed here. Untouched it has nothing that is only here.
+  const waits = entry.state === 'api-linked' && !!entry.api && !!input.waitsOnPin;
+  const pin = waits && changedHere(elements);
+  if (waits && !pin && !keptBeside(entry, elements)) return null;
+  if (!pin && !worthKeeping(entry, elements, input.strand ?? null, online || waits)) return null;
   const snoozed = Date.parse(entry.keep_nudge_snoozed_until ?? '');
   if (Number.isFinite(snoozed) && now < snoozed) return null;
   const downloaded = Date.parse(entry.kept_download_at ?? '');
@@ -102,7 +105,7 @@ export function keepSafeCard(input: {
     const changedSince = newestChangeAt(elements) > downloaded;
     if (!changedSince || now < downloaded + WEEK_MS) return null;
   }
-  const reduced = pin ? 'pin' : online ? 'online' : entry.kept_export_at ? 'export' : null;
+  const reduced = pin ? 'pin' : online || waits ? 'online' : entry.kept_export_at ? 'export' : null;
   return { reduced };
 }
 

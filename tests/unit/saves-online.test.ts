@@ -58,6 +58,14 @@ describe('Home\'s keep-safe card', () => {
     expect(keepSafeCard({ ...pin, elements: edited })).toEqual({ reduced: 'pin' });
   });
 
+  it('notes, aliases and a picture of this computer go up with no sync: they are named as in any world online', () => {
+    const clean = pulled(KEEPSAFE_THRESHOLD);
+    expect(keepSafeCard({ ...pin, entry: linked({ notes: 'The mill burned twice.' }), elements: clean })).toEqual({ reduced: 'online' });
+    expect(keepSafeCard({ ...pin, entry: linked({ notes: '  ' }), elements: clean })).toBeNull();
+    expect(keepSafeCard({ ...pin, elements: [{ ...clean[0], atlas_aliases: ['Jon'] } as Element, ...clean.slice(1)] })).toEqual({ reduced: 'online' });
+    expect(keepSafeCard({ ...pin, elements: [{ ...clean[0], atlas_aliases: [] } as Element, ...clean.slice(1)] })).toBeNull();
+  });
+
   it('with the PIN it is one online, and never one that lives only here', () => {
     expect(keepSafeCard({ ...pin, elements: pulled(KEEPSAFE_THRESHOLD), waitsOnPin: false })).toEqual({ reduced: 'online' });
   });
@@ -68,7 +76,7 @@ describe('Home\'s keep-safe card', () => {
     patchSlice('active', { worldId: own.id, meta: { name: own.name } } as never);
     const card = buildKeepSafe(own.id, chars(1), {} as never)!;
     expect(card.querySelector('h2')!.textContent).toBe('What you change here stays in this browser for now');
-    expect(card.querySelector('.atlas-home-onboarding-copy')!.textContent).toBe('The world itself is on onlyworlds.com. Add your account PIN, and your changes go there too.');
+    expect(card.querySelector('.atlas-home-onboarding-copy')!.textContent).toBe('The world itself is on onlyworlds.com. Add your account PIN, and the elements you change go there too. A download holds everything.');
     expect([...card.querySelectorAll('.atlas-home-keepsafe-actions button')].map(x => [x.textContent, x.className])[0]).toEqual(['Add PIN', 'atlas-btn-primary']);
     expect(card.querySelectorAll('.atlas-btn-primary')).toHaveLength(1);
     expect(buildKeepSafe(own.id, pulled(40), {} as never)).toBeNull();

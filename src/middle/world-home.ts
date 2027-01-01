@@ -1046,7 +1046,7 @@ export function buildKeepSafe(worldId: string, elements: Element[], toasts: Toas
   const card = keepSafeCard({ entry, elements, loading: !!s.data.loading, now: Date.now(), strand: keepSafeStrand(worldId), waitsOnPin: pinWaits });
   if (!card || !entry) return null;
   const line = card.reduced === 'pin'
-    ? `The world itself is on onlyworlds.com. ${isSeatWorld(entry) ? SEAT_SECRET_MISSING_LINE : 'Add your account PIN, and your changes go there too.'}`
+    ? `The world itself is on onlyworlds.com. ${isSeatWorld(entry) ? SEAT_SECRET_MISSING_LINE : 'Add your account PIN, and the elements you change go there too.'} A download holds everything.`
     : card.reduced
     ? `${card.reduced === 'online' ? 'Your OnlyWorlds account holds' : 'Your JSON file holds'} this world's elements, but not its pages, aliases, notes, writing formatting, saved charts or images kept in Atlas. A download holds all of it.`
     : hasFolderMode()

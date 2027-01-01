@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'from-account-not-only-here',
         title: 'A world you opened from your account no longer reads as living only in this browser',
-        body: 'Open a world from onlyworlds.com without giving your account PIN, and Home said that it lives only in this browser. It does not: it is on onlyworlds.com as you opened it. Now nothing is said until you change something here. Then Home says that your changes stay in this browser for now, and Add PIN is the first press.',
+        body: 'Open a world from onlyworlds.com without giving your account PIN, and Home said that it lives only in this browser. It does not: it is on onlyworlds.com as you opened it. Now Home says nothing of the kind. Once you make or edit an element, it says that what you change here stays in this browser for now, and Add PIN is the first press.',
         tags: ['sync', 'fix'],
       },
     ],
