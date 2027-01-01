@@ -98,6 +98,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
         touch: 'tap a name in your text to see who that is, then open their page, or link the name there when it has dots under it',
       },
       'with nothing picked, find your stories by name and begin another under them',
+      "under them, or on an Event's own page, press Go on with this to write on from what you told in an Event: a story opens with your words in it, and the Event stays as it is",
       {
         mouse: 'link every unlinked mention at once from the corner link icon; right-click a selection or a tree row for the same',
         touch: 'link every unlinked mention at once from the corner link icon',
@@ -107,7 +108,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       'split a long piece into siblings at the cursor',
       'keep a table, a comment or a picture from elsewhere in your story: a table and a comment stand there as typed, and you can edit them so',
       'open a story in Writing, then the Web tab: under Potentials stands a name you keep writing that no element has. Create makes one, × sends the name away',
-      "make the story you are writing the world's strand from the bar above it, and keep its Character and its Location in view beside it; an Event can be the world's strand too, from its page",
+      "put the story you are writing first in your world with Put this first, in the bar above it: it stands first on Home's Strand tab then (this is what Atlas calls a strand: a story or an Event, with its Character and its Location), and those two stay in view beside it; an Event has the same button on its page; where it names one Character or one Location, that one comes along",
     ],
   },
   knowledge: {

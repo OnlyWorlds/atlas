@@ -328,16 +328,16 @@ test.describe('Make this the world\'s strand', () => {
     }, { e1: E1, l1: L1 });
     await go(page, `#/w/${wid}/element/${N2}`);
     const offer = page.locator('[data-role="strand-offer"]');
-    await expect(offer.locator('[data-action="strand-make"]')).toHaveText("Make this the world's strand instead of The Long Road");
+    await expect(offer.locator('[data-action="strand-make"]')).toHaveText('Put this first instead of The Long Road');
     await offer.locator('[data-action="strand-make"]').click();
     // A five becomes a three (1.144.0): what stays and what leaves is said, and only the second press writes.
     await expect(page.locator('[data-role="strand-make-promise"]')).toHaveText('The strand keeps The Harbour. The Fire stays in the world, but leaves the strand.');
     await expect(offer.locator('[data-action="strand-make-confirm"]')).toBeFocused();
     expect(await markOnDisk(page)).toEqual({ narrative: N1, event: E1, location: L1 });
     await offer.locator('[data-action="strand-make-confirm"]').click();
-    await expect(offer).toContainText("This is the world's strand");
+    await expect(offer).toContainText('This stands first in your world');
     expect(await markOnDisk(page)).toEqual({ narrative: N2, character: null, location: L1 });
-    const toast = page.locator('.ow-toast', { hasText: "The world's strand" });
+    const toast = page.locator('.ow-toast', { hasText: 'This stands first in your world now' });
     await toast.locator('.ow-toast-action', { hasText: 'Open it' }).click();
     await expect(tab(page, 'strand')).toHaveAttribute('aria-selected', 'true');
     await expect(box(page, 'opener').locator('.atlas-home-strand-name')).toHaveText('The Short Road');
@@ -345,10 +345,10 @@ test.describe('Make this the world\'s strand', () => {
 
     await go(page, `#/w/${wid}/element/${N2}`);
     await offer.locator('[data-action="strand-clear"]').click();
-    await expect(page.locator('[data-role="strand-clear-promise"]')).toContainText('The Short Road will no longer be the world\'s strand');
+    await expect(page.locator('[data-role="strand-clear-promise"]')).toContainText('The Short Road will no longer stand first in your world');
     expect(await markOnDisk(page)).toEqual({ narrative: N2, character: null, location: L1 });
     await offer.locator('[data-action="strand-clear-confirm"]').click();
-    await expect(offer.locator('[data-action="strand-make"]')).toHaveText("Make this the world's strand");
+    await expect(offer.locator('[data-action="strand-make"]')).toHaveText('Put this first');
     expect(await markOnDisk(page)).toBeNull();
   });
 
@@ -360,7 +360,7 @@ test.describe('Make this the world\'s strand', () => {
     await page.locator('.atlas-tab[data-tab-kind="context"]').click();
     await expect(page.locator('.atlas-context-pane')).toBeVisible();
     const bar = page.locator('.atlas-writing-workspace-crumb [data-action="strand-make"]');
-    await expect(bar).toHaveText("Make this the world's strand instead of The Long Road");
+    await expect(bar).toHaveText('Put this first instead of The Long Road');
     await expect(page.locator('[data-role="strand-frame"]')).toHaveCount(0);
     await bar.click();
     // A five would let go of its Event: a dialog says so, and closing it changes nothing (1.144.0).
@@ -373,7 +373,7 @@ test.describe('Make this the world\'s strand', () => {
     await dialog.locator('[data-action="go-on"]').click();
     await expect(bar).toHaveCount(0);
     const frame = page.locator('[data-role="strand-frame"]');
-    await expect(frame).toContainText("This story is the world's strand");
+    await expect(frame).toContainText('This story stands first in your world');
     await expect(frame.locator('[data-slot]')).toHaveCount(2);
     await expect(frame.locator('[data-slot="character"]')).toContainText('Character');
     await expect(frame.locator('[data-slot="location"]')).toContainText('Location');
@@ -383,7 +383,7 @@ test.describe('Make this the world\'s strand', () => {
     // A pull takes the strand elsewhere: the bar offers again and the frame goes, with no keystroke.
     await setMark(page, { narrative: N1, event: E1, location: GONE_L });
     await expect(frame).toHaveCount(0);
-    await expect(bar).toHaveText("Make this the world's strand instead of The Long Road");
+    await expect(bar).toHaveText('Put this first instead of The Long Road');
   });
 
   test('[half-mark] from the bar on a world with no strand: the bar then shows nothing and the frame leads the context', async ({ page }) => {
@@ -393,10 +393,10 @@ test.describe('Make this the world\'s strand', () => {
     await go(page, `#/w/${wid}/writing/${N1}`);
     await page.locator('.atlas-tab[data-tab-kind="context"]').click();
     const bar = page.locator('.atlas-writing-workspace-crumb [data-action="strand-make"]');
-    await expect(bar).toHaveText("Make this the world's strand");
+    await expect(bar).toHaveText('Put this first');
     await bar.click();
     await expect(bar).toHaveCount(0);
-    await expect(page.locator('[data-role="strand-frame"]')).toContainText("This story is the world's strand");
+    await expect(page.locator('[data-role="strand-frame"]')).toContainText('This story stands first in your world');
   });
 });
 

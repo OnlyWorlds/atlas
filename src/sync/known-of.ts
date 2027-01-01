@@ -19,10 +19,10 @@ export const KNOWN_OF_KEPT_KEYS: readonly string[] = [
 
 /**
  * Atlas's own fields that mirror a wire field the stub leaves unset (the
- * story's rich text, a page's blocks): a stub does not keep them, or the
+ * story's rich text, the text it was made of, a page's blocks): a stub does not keep them, or the
  * story's text would stay on disk and in the writing room.
  */
-export const KNOWN_OF_DROPS_LOCAL: readonly string[] = ['atlas_richtext_json', 'atlas_page_blocks', 'atlas_page_refs'];
+export const KNOWN_OF_DROPS_LOCAL: readonly string[] = ['atlas_richtext_json', 'atlas_told', 'atlas_page_blocks', 'atlas_page_refs'];
 
 export function isKnownOf(el: unknown): boolean {
   return !!el && typeof el === 'object' && (el as Record<string, unknown>).known_of === true;

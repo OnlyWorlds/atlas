@@ -350,7 +350,7 @@ describe('the writing tree', () => {
       const content = document.createElement('div');
       const u = mountWritingBody({ content, toasts });
       expect(content.querySelector('.atlas-writing-sidebar-empty')!.textContent)
-        .toBe(readOnly ? 'No books in this world.' : 'No books yet. Use the button above to create one.');
+        .toBe(readOnly ? 'No books in this world.' : 'No books yet.');
       u();
     }
   });

@@ -62,6 +62,7 @@ import { doorTrail, type DoorRead, type TrailStep } from '../core/door-trail';
 import { doorsNow, onDoorsChanged, refreshDoors } from '../sync/element-doors';
 import { buildCharterMarkOffer } from './element-detail-charter-mark';
 import { buildPageStrandOffer } from './strand-offer';
+import { buildToldOffer } from './told-go-on';
 import { nameOrUnnamed } from '../core/type-words';
 
 /**
@@ -332,13 +333,13 @@ export function mountElementDetail(target: HTMLElement): () => void {
     }
     // An unmarked Charter: the keeper's one write that makes it the world's (the charter profile, 1.100).
     const activeId = st.active?.worldId;
-    let strand: HTMLElement | null = null;
+    let offers: HTMLElement[] = [];
     if (activeId) {
       const offer = buildCharterMarkOffer(el, st.registry.worlds.find(w => w.id === activeId), st.active?.meta, activeId, st.data.elements);
       if (offer) detail.appendChild(offer);
-      // A story Narrative: the keeper's Make this the world's strand, or the line that it is (S7). A short page moves it down.
-      strand = buildPageStrandOffer(el, activeId);
-      if (strand) detail.appendChild(strand);
+      // An Event nobody has gone on from: Go on with this. Then, for it and for a story, the keeper's Put this first, or the line that it is (S7). A short page moves both down.
+      offers = [buildToldOffer(el, activeId), buildPageStrandOffer(el, activeId)].filter((x): x is HTMLElement => x !== null);
+      detail.append(...offers);
     }
     body.appendChild(detail);
 
@@ -469,7 +470,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     if (visit) visit.who = asked;
     // A whole page has no place for what they want: a text in that box is left as with the page, written or told.
     if (!short && visit?.tie?.want) { leaveWant(visit.tie.want); visit.tie.want = null; }
-    const here = short ? drawShort(detail, el, sections, short, strand, inRow) : drawWhole(detail, el, sections, touring, inRow);
+    const here = short ? drawShort(detail, el, sections, short, offers, inRow) : drawWhole(detail, el, sections, touring, inRow);
 
     // Map-specific: the "Local image" row, directly under the image_url row
     // (folder-stored file as map background).
@@ -588,9 +589,9 @@ export function mountElementDetail(target: HTMLElement): () => void {
    * A page with little in it (`element-detail-short.ts`): what it holds and Description, how it belongs, and
    * Show all fields at the foot. Pressed, the rest stands under the press, with the page's own switch over it,
    * so nothing above moves. Its sections don't fold: a fold kept from another page would hide the box.
-   * What somebody came to say stands first: `strand`, the world's strand to make of it, comes after that and how it belongs.
+   * What somebody came to say stands first: `offers`, what may be made of it, come after that and how it belongs.
    */
-  function drawShort(detail: HTMLElement, el: Element, all: SectionLayout[], v: PageVisit, strand: HTMLElement | null, inRow?: ReadonlySet<string>): boolean {
+  function drawShort(detail: HTMLElement, el: Element, all: SectionLayout[], v: PageVisit, offers: readonly HTMLElement[], inRow?: ReadonlySet<string>): boolean {
     readWritten(v, el);
     const written = buildWritten(v);
     if (written) detail.appendChild(written);
@@ -619,7 +620,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     const box = v.box ? buildDescriptionBox(v, el) : null;
     if (box) description?.replaceWith(box);
     if (belong) (box ?? description)?.after(belong);
-    if (strand) detail.appendChild(strand);
+    detail.append(...offers);
     if (v.lead) {
       const empty = emptyIn(all, el);
       if (empty > 0) detail.appendChild(standInForShowAll(buildEmptyFieldsToggle(false, empty)));

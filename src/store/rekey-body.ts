@@ -27,6 +27,8 @@
  *     which recompiles story): card/circle/collection/map ids, `fullPinIds`,
  *     and prose blocks' markdown + richtext. Block ids, chart ids and any
  *     unknown kind are left alone;
+ *   - `atlas_told`, what a story was made of (`core/told.ts`): its Event's id, and the
+ *     links in its copy of that Event's text, as the Event's own text has them;
  *   - inside an `x_` value that is an object or a list, at any depth up to
  *     `NESTED_REKEY_DEPTH` (deeper branches left as they are), a
  *     string that IS an old id, whole and as written (folder spec §3.3: the
@@ -61,6 +63,7 @@ const SKIP = new Set<string>([
 ]);
 const SIDECAR = 'atlas_richtext_json';
 const BLOCKS = 'atlas_page_blocks';
+const TOLD = 'atlas_told';
 const CHIP_NODES = new Set(['elementChip', 'mention']);
 
 /** Schema text fields per type: prose, never equality-rewritten. */
@@ -213,6 +216,14 @@ function rekeyIdArray(value: unknown, map: IdMap): unknown {
   return changed ? out : value;
 }
 
+/** What a story was made of: the Event, and the links in the text taken from it. */
+function rekeyTold(value: unknown, map: IdMap): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const { event, text } = value as { event?: unknown; text?: unknown };
+  const next = { event: rewriteId(map)(event), text: rekeyHref(text, map) };
+  return next.event === event && next.text === text ? value : { ...value, ...next };
+}
+
 /** A schema multi-link's list: rewritten, each element once. */
 function rekeyLinkList(value: unknown, map: IdMap): unknown {
   if (!Array.isArray(value)) return value;
@@ -347,6 +358,7 @@ export function rekeyBody(body: Element, map: IdMap): { body: Element; changed: 
     let next: unknown = value;
     if (key === SIDECAR) next = rekeySidecar(value, map);
     else if (key === BLOCKS) next = rekeyBlocks(value, map);
+    else if (key === TOLD) next = rekeyTold(value, map);
     else if (typeof value === 'string') {
       next = !prose.has(key) && map.has(value) ? map.get(value)! : rekeyOwLinks(value, map);
     } else if (key.startsWith('x_') && value !== null && typeof value === 'object') {

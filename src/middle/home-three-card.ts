@@ -13,6 +13,10 @@
  *   The opener's asks, in a small world, who else was in it: a tick for each other Character (`core/opener-card.ts`).
  *   Over its text stand one or two stories or Events the world holds already, by name: a press is the pick its foot has.
  *
+ *   Where the opener names a Character or a Location already, that slot's card begins with them, by name (1.173.0,
+ *   `core/strand-named.ts`): a press puts that one there, with no lines to tick, since the link stands. The form is
+ *   under them, for somebody new.
+ *
  *   A pick writes nothing: the card then shows the picked name, its own lines, "Use <name>" and Cancel, which
  *   gives the card back as it was typed. The same card, opened by a box's Use another, puts another element
  *   in a slot that is filled. A single link that holds something else, an element another takes the place
@@ -27,7 +31,8 @@ import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
 import { inText } from '../core/bidi';
 import { escapeText } from '../core/dom-utils';
 import { escapeOwned, markEscapeOwned } from '../core/escape-mark';
-import { offerable, storedMark, strandBegun } from '../core/strand';
+import { isThree, offerable, openerOf, storedMark, strandBegun } from '../core/strand';
+import { namedIn, NAMED_SHOWN } from '../core/strand-named';
 import { badWhenWords, parseWhen, whenOf, type CardValues } from '../core/strand-journey';
 import {
   isTicked, markPromises, pickedTitle, STORY_EMPTY, STORY_NAME, keptFromFive, fiveToThreeWords, THREE_TEXT, threeNameIn, threeQuestion, threeSlot, threeType,
@@ -121,6 +126,21 @@ function haveGroup(els: readonly Element[], pick: (id: string) => void): HTMLEle
   return group;
 }
 
+/** Those the opener names for this slot, each a press that puts them there. */
+function namedGroup(els: readonly Element[], slot: ThreeSlot, labelledBy: string, all: boolean, put: (el: Element) => void, showAll: (next: string) => void): HTMLElement {
+  const group = document.createElement('div');
+  group.className = 'atlas-home-strand-have';
+  group.setAttribute('role', 'group');
+  group.setAttribute('data-role', 'strand-named');
+  group.setAttribute('aria-labelledby', labelledBy);
+  const key = (el: Element): string => `card:${slot}:named-${el.id}`;
+  const shown = all ? els : els.slice(0, NAMED_SHOWN);
+  group.append(...shown.map(el => act(nameIn(el, true), key(el), () => put(el))));
+  const next = els[shown.length];
+  if (next) group.appendChild(act(`+${els.length - shown.length} more`, `card:${slot}:named-more`, () => showAll(key(next)), 'atlas-btn-link atlas-home-strand-quiet'));
+  return group;
+}
+
 /** Who else was in the opener, a tick each, and in words whoever its story has another word for. */
 function whoGroup(w: WhoElse, kind: OpenerKind, touched: WhoTicks, change: (t: WhoTick, shown: boolean) => void, worldId: string, again: (key: string) => void): HTMLElement {
   const { set, legend } = wayGroup();
@@ -185,6 +205,10 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   // Nor does a card ask when a Location was founded: a shoe repair was never founded. Its page asks it.
   const dated = !!whenOf(type) && ((!first && type !== 'location') || draft.values.when !== '');
 
+  /** Whom the opener names for this slot already: they stand first. */
+  const named = slot === 'opener' || picked || !isThree(c.strand) ? []
+    : namedIn(c.byId.get(openerOf(c.strand)?.id ?? ''), slot, c.byId, c.kept).filter(e => e.id !== held?.id);
+
   const form = document.createElement('form');
   form.className = 'atlas-home-strand-card is-make is-three';
   form.noValidate = true;
@@ -200,7 +224,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   h.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${escapeText(ELEMENT_ICONS[type] ?? 'category')}</span><span></span>`;
   h.querySelector('span:last-child')!.textContent = held
     ? `Use another ${slot === 'opener' ? 'story or Event' : slot === 'character' ? 'Character' : 'Location'} in place of ${threeNameIn(c.strand, slot)}.`
-    : picked ? pickedTitle(type) : threeQuestion(slot, c.strand, top);
+    : picked ? pickedTitle(type) : threeQuestion(slot, c.strand, top, named.length > 0);
   form.appendChild(h);
   const letGo = holdWhileFocused(form, worldId);
   // A press here redraws the card and moves the focus, often onto what submits it: an Enter still held is no press of that.
@@ -335,6 +359,22 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   // The first card's heading belongs to the text right under it, so what the world has already comes before both.
   const headed = story && first;
   if (has.length > 0) { if (headed) h.before(haveGroup(has, pickIt)); else form.appendChild(haveGroup(has, pickIt)); }
+  if (named.length > 0) {
+    const where = `${worldId}\u0000${slot}`;
+    const puts = (el: Element): void => {
+      const back = `card:${slot}:named-${el.id}`;
+      const lines = markPromises(storedMark(c.meta), c.strand, slot, { name: nameIn(el, true), type, id: el.id }, c.byId, false, c.whole);
+      letGo();
+      sayThenRun({
+        slot, where: 'card', lines, press: `Use ${nameIn(el)}`, back,
+        go: (now, nowOpts) => void runThree({ pick: el.id, next: nextFor(slot, type) }, { slot, card: true, names: namesWith(c, slot, elementNames(el)), then: held ? `${type}:open` : `next:${slot}`, back }, now, nowOpts),
+      }, c, opts);
+    };
+    const or = document.createElement('p');
+    or.className = 'atlas-home-strand-new';
+    or.textContent = slot === 'character' ? 'Somebody new' : 'Somewhere else';
+    form.append(namedGroup(named, slot, h.id, memory.namedAll === where, puts, next => { memory.namedAll = where; again(next); }), or);
+  }
   const nameField = field(story ? STORY_NAME : 'Name', name);
   const textField = field(THREE_TEXT[slot], text);
   // One element is both: a reader hears the heading, and the field by its name.

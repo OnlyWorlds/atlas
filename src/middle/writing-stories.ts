@@ -59,7 +59,7 @@ export function buildStoryList(worldId: string, { rows, more }: { rows: readonly
     li.appendChild(a);
     list.appendChild(li);
   }
-  wrap.appendChild(list);
+  if (rows.length > 0) wrap.appendChild(list);
   if (more > 0) {
     const b = document.createElement('button');
     b.type = 'button';

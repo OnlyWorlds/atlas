@@ -13,8 +13,8 @@ import { editedSinceBaseline } from '../store/sync-stamp';
 export const changedHere = (elements: readonly Element[]): boolean =>
   elements.some(el => !(el as { server_updated_at?: unknown }).server_updated_at || editedSinceBaseline(el));
 
-/** What of those fields a person puts there. The others are sync's own notes, and a download writes them by itself. */
-const SYNC_NOTES: ReadonlySet<string> = new Set(['atlas_baseline_unknown', 'atlas_hidden_shown_online', 'atlas_page_pub']);
+/** What of those fields a person puts there. The others are Atlas's own notes, most of them sync's: nothing of anybody's is lost with one. */
+const SYNC_NOTES: ReadonlySet<string> = new Set(['atlas_baseline_unknown', 'atlas_hidden_shown_online', 'atlas_page_pub', 'atlas_told']);
 const OWN_FIELDS = ATLAS_LOCAL_ONLY_FIELDS.filter(f => !SYNC_NOTES.has(f));
 
 /** Is anything kept beside the elements that no sync takes along: the world's notes, aliases, a page, a picture? */

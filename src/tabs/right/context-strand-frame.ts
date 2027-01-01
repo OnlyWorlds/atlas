@@ -1,7 +1,7 @@
 /**
  * The strand's frame beside its story (Atlas's contract S8): in the writing room, while the open
  * Narrative is the world's strand's story, the right pane's writing context leads with one block,
- * "This story is the world's strand", with its Character and its Location; for a strand of five its
+ * "This story stands first in your world", with its Character and its Location; for a strand of five its
  * Character, Event, Where it happened and Where they are now. Each is a chip that opens its element. An
  * empty one offers "Pick on Home" (Home asking that slot) where the strand still asks for it (a five: a
  * Character, then one Location: 1.144.0) and this person may fill it, and says "Empty" otherwise, or while the path shows (Home draws no tab
@@ -41,7 +41,7 @@ export function buildStrandFrame(narrative: Element): HTMLElement | null {
   block.dataset.role = 'strand-frame';
   const title = document.createElement('h3');
   title.className = 'atlas-context-strand-title';
-  title.textContent = "This story is the world's strand";
+  title.textContent = 'This story stands first in your world';
   block.appendChild(title);
   const list = document.createElement('ul');
   list.className = 'atlas-context-strand-slots';

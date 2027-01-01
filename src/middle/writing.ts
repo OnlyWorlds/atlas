@@ -5,7 +5,8 @@
  * `src/sidebar/writing-sidebar.ts`). The middle pane is now a single-column
  * surface showing the selected narrative's element-detail with a contextual
  * "+ new child" toolbar above it. When no narrative is selected, the stories
- * there are stand there by name (`writing-stories.ts`), and a world's only
+ * there are stand there by name (`writing-stories.ts`), under them what was
+ * told in an Event and not gone on from (`told-go-on.ts`), and a world's only
  * story opens by itself, in the address's place.
  *
  * Setup screen (when `isWritingInitialized` is false) still mounts here.
@@ -36,6 +37,8 @@ import {
 } from './writing-helpers';
 import { openStoryToWrite } from './story-caret';
 import { buildStoryList, storyRows, STORIES_SHOWN } from './writing-stories';
+import { TOLD_SHOWN } from '../core/told';
+import { buildToldList, toldRows } from './told-go-on';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { afterPress, pressHeld } from '../ui/press';
 import type { Element } from '../core/types';
@@ -181,6 +184,7 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
   // What the landing was drawn from: a state tick that changed none of it leaves the press, the focus and the scroll be.
   let landingKey: string | null = null;
   let allStories = false;
+  let allTold = false;
   let closed = false;
   const afterwards = (): void => { if (!closed) render(); };
 
@@ -221,17 +225,20 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
   }
 
   /**
-   * The room with nothing picked: the stories there are (`writing-stories.ts`) and under them the buttons that make one
-   * more, or, with none, those that make the first. Under the guided tour the old sentence stands, since its steps point at the tree beside it.
+   * The room with nothing picked: the stories there are (`writing-stories.ts`), what was told and not gone on from, or
+   * that alone (`told-go-on.ts`), and under them the buttons that make one more; with neither, those that make the first. Under the guided tour the old sentence stands, since its steps point at the tree beside it.
    */
   function drawLanding(worldId: string, labels: WritingLabels, roots: readonly NarrativeNode[], viewOnly: boolean): void {
     const touring = isTourFlagActive();
     const stories = touring ? null : storyRows(roots, worldId, allStories);
-    const key = JSON.stringify([worldId, labels, viewOnly, roots.length, stories]);
+    const told = toldRows(worldId, allTold);
+    const key = JSON.stringify([worldId, labels, viewOnly, roots.length, stories, told]);
     if (key === landingKey) return;
     if (landingKey !== null && pressHeld()) { afterPress(afterwards); return; }
     landingKey = key;
-    const held = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-story-id]')?.dataset.storyId;
+    const on = document.activeElement as HTMLElement | null;
+    const held = on?.closest<HTMLElement>('[data-story-id]')?.dataset.storyId;
+    const heldTold = on?.closest<HTMLElement>('[data-told]')?.dataset.told;
     const scrolled = detailSlot.querySelector('.atlas-writing-stories')?.scrollTop ?? 0;
     detailSlot.innerHTML = '';
 
@@ -253,12 +260,17 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
       createButton('l1', labels.l1, 'add', first, worldId),
       createButton('l4', labels.l4, 'edit_note', 'atlas-btn-ghost', worldId),
     ];
-    if (stories && roots.length > 0) {
+    if (stories && (roots.length > 0 || told)) {
       const list = buildStoryList(worldId, stories, () => {
         allStories = true;
         render();
         detailSlot.querySelectorAll<HTMLElement>('[data-story-id]')[STORIES_SHOWN]?.focus({ preventScroll: true });
       });
+      if (told) list.appendChild(buildToldList(worldId, told, () => {
+        allTold = true;
+        render();
+        detailSlot.querySelectorAll<HTMLElement>('[data-told]')[TOLD_SHOWN]?.focus({ preventScroll: true });
+      }));
       if (!viewOnly) {
         const acts = document.createElement('div');
         acts.className = 'atlas-writing-stories-acts';
@@ -270,6 +282,7 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
       detailSlot.appendChild(list);
       list.scrollTop = scrolled;
       if (held) [...list.querySelectorAll<HTMLElement>('[data-story-id]')].find(r => r.dataset.storyId === held)?.focus({ preventScroll: true });
+      if (heldTold) [...list.querySelectorAll<HTMLElement>('[data-told]')].find(r => r.dataset.told === heldTold)?.focus({ preventScroll: true });
       return;
     }
     roomHeader.appendChild(tiers);
