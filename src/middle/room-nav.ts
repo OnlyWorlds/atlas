@@ -30,6 +30,7 @@ import { escapeText } from '../core/dom-utils';
 import { inText } from '../core/bidi';
 import { renderGate } from '../ui/render-gate';
 import { afterPress, pressHeld } from '../ui/press';
+import { openSearch } from '../ui/open-search';
 import { nameOrUnnamed } from '../core/type-words';
 
 interface RoomDef {
@@ -78,12 +79,6 @@ export function shownBeneath(): { icon: string; name: string } {
 
 export interface RoomNavMount {
   target: HTMLElement;
-}
-
-/** Open the Cmd+K palette (dynamic import — same lazy path the hotkey uses). */
-async function openPalette(): Promise<void> {
-  const { openCommandPalette } = await import('../ui/command-palette');
-  openCommandPalette();
 }
 
 /** Rooms shown in the labeled onboarding preview (settings joins later). */
@@ -437,7 +432,7 @@ export function mountRoomNav(mount: RoomNavMount): () => void {
       `<span class="material-symbols-outlined">search</span>` +
       `<span class="atlas-room-nav-search-text">Search</span>` +
       `<kbd class="atlas-room-nav-search-kbd">ctrl k</kbd>`;
-    search.addEventListener('click', () => { void openPalette(); });
+    search.addEventListener('click', openSearch);
     strip.appendChild(search);
 
     strip.appendChild(drawerToggle('right', 'right_panel_open', 'Web, maps and charts'));

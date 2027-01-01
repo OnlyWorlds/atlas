@@ -35,7 +35,7 @@ import type { Element } from '../../core/types';
 import { buildReverseIndex } from './context-pane-graph';
 import { resolveStyle } from '../../core/world-styles';
 import type { MapTabCacheEntry } from './map-tab-cache';
-import { pointInPolygon, type Point } from '../../visualization/leaflet-2d/ZoneGeometry';
+import { pointInPolygon, polygonArea, type Point } from '../../visualization/leaflet-2d/ZoneGeometry';
 
 export const LABEL_CULLED_CLASS = 'atlas-label-culled';
 
@@ -56,8 +56,12 @@ export interface LabelCandidate {
   /** Further placements, for a name no place of its own had room for: tried once every other name has had its first
    *  turn, so none that shows without them loses its place. Worked out only when asked. */
   further?: () => readonly Box[];
+  /** Places after those, for a name that has to leave a line it lies on (`moveOffLines`), and for that alone. */
+  aside?: () => readonly Box[];
   /** The obstacle this label belongs to (its own pin icon), which it may overlap. */
   owner?: string;
+  /** The Zone this label names: its own line may run through it. */
+  zone?: string;
   /** The text the label prints, normalised. A map prints a name once: a zone
    *  and the pin of the same name (Moppetopia's Snack Nebula) share one
    *  label, and the higher-ranked candidate (the pin) carries it. */
@@ -158,6 +162,83 @@ export function chooseVisibleLabels(
     if (c.name) names.add(c.name);
   }
   return chosen;
+}
+
+/** Half a drawn line's width, and a hair: a name this near to it lies on it. */
+const STROKE_PX = 2;
+
+/** Whether a line passes through a box. */
+function runsThrough(line: readonly { x: number; y: number }[], b: Box): boolean {
+  const x0 = b.x0 - STROKE_PX, x1 = b.x1 + STROKE_PX, y0 = b.y0 - STROKE_PX, y1 = b.y1 + STROKE_PX;
+  for (let i = 1; i < line.length; i++) {
+    const p = line[i - 1], q = line[i];
+    if (Math.max(p.x, q.x) < x0 || Math.min(p.x, q.x) > x1 || Math.max(p.y, q.y) < y0 || Math.min(p.y, q.y) > y1) continue;
+    // The stretch of the segment inside the box, as shares of its length.
+    let from = 0, to = 1;
+    for (const [at, by, lo, hi] of [[p.x, q.x - p.x, x0, x1], [p.y, q.y - p.y, y0, y1]]) {
+      if (by === 0) continue; // within lo and hi, by the test above
+      const a = (lo - at) / by, c = (hi - at) / by;
+      from = Math.max(from, Math.min(a, c));
+      to = Math.min(to, Math.max(a, c));
+    }
+    if (from <= to) return true;
+  }
+  return false;
+}
+
+/**
+ * Names that lie on a line not their own, moved off it: where a path crosses a road is the one spot a map is looked at
+ * for. Run once every name has its place, over the names `chosen` and `moved` hold: a name goes to the first of its
+ * `further` places, then its `aside` ones, that no such line runs through and that is free of every other name and Pin, a line's own name
+ * before an area's. An area's never goes onto a smaller one of `areas`, whose name it would seem. One with no such place stays, so no name that shows is lost by this. What it moved is in `moved`.
+ */
+export function moveOffLines(
+  cands: readonly LabelCandidate[],
+  chosen: Map<string, number>,
+  moved: Map<string, Box>,
+  lines: ReadonlyMap<string, readonly { x: number; y: number }[]>,
+  viewport: { w: number; h: number },
+  obstacles: readonly Obstacle[] = [],
+  areas: () => ReadonlyMap<string, readonly { x: number; y: number }[]> = () => new Map(),
+): void {
+  if (lines.size === 0) return;
+  const screen: Box = { x0: 0, y0: 0, x1: viewport.w, y1: viewport.h };
+  const stands = new Map<string, readonly Box[]>();
+  for (const c of cands) {
+    const i = chosen.get(c.id);
+    const to = moved.get(c.id) ?? (i === undefined ? undefined : c.boxes[i]);
+    if (to && overlaps(to, screen)) stands.set(c.id, (!moved.has(c.id) && c.parts?.[i!]) || [to]);
+  }
+  const onALine = (b: Box, own: string | undefined): boolean => {
+    for (const [id, line] of lines) if (id !== own && runsThrough(line, b)) return true;
+    return false;
+  };
+  let rings: Array<{ id: string; ring: readonly { x: number; y: number }[]; size: number }> | undefined;
+  const smallerThan = (id: string | undefined): Array<readonly { x: number; y: number }[]> => {
+    if (id === undefined || lines.has(id)) return [];
+    rings ??= [...areas()].map(([at, ring]) => ({ id: at, ring: [...ring, ring[0]], size: Math.abs(polygonArea(ring as Point[])) }));
+    const size = rings.find(r => r.id === id)?.size ?? 0;
+    return rings.filter(r => r.id !== id && r.size < size).map(r => r.ring);
+  };
+  const own = (c: LabelCandidate): number => (c.zone !== undefined && lines.has(c.zone) ? 0 : 1);
+  const sorted = cands.filter(c => c.further && stands.has(c.id))
+    .sort((a, b) => own(a) - own(b) || a.pri - b.pri || b.weight - a.weight || (a.id < b.id ? -1 : 1));
+  for (const c of sorted) {
+    if (!onALine(stands.get(c.id)![0], c.zone)) continue;
+    const free = (b: Box): boolean => {
+      const pb = padded(b);
+      for (const [id, boxes] of stands) if (id !== c.id && boxes.some(o => overlaps(pb, o))) return false;
+      return !obstacles.some(o => o.id !== c.owner && overlaps(pb, o.box));
+    };
+    const small = smallerThan(c.zone);
+    const fits = (b: Box): boolean => inside(b, screen) && !onALine(b, c.zone) && free(b)
+      && !small.some(ring => runsThrough(ring, b) || pointInPolygon({ x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 }, ring as Point[]));
+    const to = c.further!().find(fits) ?? c.aside?.().find(fits);
+    if (!to) continue;
+    stands.set(c.id, [to]);
+    moved.set(c.id, to);
+    chosen.delete(c.id);
+  }
 }
 
 /** The key a label's text is compared by: trimmed, case-folded. */
@@ -317,6 +398,23 @@ export function areaNamePlaces(first: Box, at: { x: number; y: number }, ring: r
 }
 
 /**
+ * Beside an area, for its name to leave a line by: under it and over it a quarter to either side, then from its middle
+ * outward, then to its right and its left.
+ */
+export function areaNameAside(first: Box, at: { x: number; y: number }, ring: readonly { x: number; y: number }[]): Box[] {
+  if (ring.length < 3) return [];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of ring) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+  const w = first.x1 - first.x0, h = first.y1 - first.y0, gap = Math.max(2, first.y0 - at.y);
+  const mid = (x0 + x1) / 2, quarter = (x1 - x0) / 4;
+  const put = (x: number, y: number): Box => ({ x0: x, x1: x + w, y0: y, y1: y + h });
+  const rows = [first.y0, y0 - gap - h];
+  const starts = [mid + quarter - w / 2, mid - quarter - w / 2, mid, mid - w];
+  const level = (y0 + y1 - h) / 2;
+  return starts.flatMap(x => rows.map(y => put(x, y))).concat(put(x1 + gap, level), put(x0 - gap - w, level));
+}
+
+/**
  * Median distance from each point to its nearest other point, in the units
  * the points come in. O(n^2) — 200 pins is 40k distance checks, 2000 is 4M,
  * both fine at sync cadence; computed in STORAGE units once per pin set and
@@ -450,8 +548,10 @@ function alongFaceKey(el: globalThis.Element): string {
  * One read of a rendered span, before any write this pass makes. Against the label's own element, which Leaflet stands
  * at the anchor and its margins move from there, never against the map: a pass after a zoom can run while the markers
  * still glide to their new places, and measured on the way every name was placed where it does not stand.
+ * `margins`: a Pin's name has its place by them. A Zone's has none of its own: there they are what the last pass moved
+ * it by, and measured with them every name on the map was taken to stand that far from where it does.
  */
-function calibrate(el: HTMLElement): LabelMetrics | null {
+function calibrate(el: HTMLElement, margins: boolean): LabelMetrics | null {
   const span = el.querySelector('span') as HTMLElement | null;
   if (!span) return null;
   const r = span.getBoundingClientRect(), own = el.getBoundingClientRect();
@@ -465,8 +565,8 @@ function calibrate(el: HTMLElement): LabelMetrics | null {
   return {
     chromeW: r.width - tw,
     h: r.height,
-    dx: r.left - own.left + (parseFloat(el.style.marginLeft) || 0),
-    dy: r.top - own.top + (parseFloat(el.style.marginTop) || 0),
+    dx: r.left - own.left + (margins ? parseFloat(el.style.marginLeft) || 0 : 0),
+    dy: r.top - own.top + (margins ? parseFloat(el.style.marginTop) || 0 : 0),
     calibratedW: r.width,
     font,
     upper,
@@ -604,7 +704,7 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
       if (el.classList.contains(LABEL_CULLED_CLASS) || el.style.display === 'none') continue;
       // As numbers: a browser hands 16.119999999999997px back as 16.12px, and no name would be found at its anchor.
       if (Math.abs(parseFloat(el.style.marginLeft) + PIN_LABEL_HALF_WIDTH) > 0.01 || Math.abs(parseFloat(el.style.marginTop) - iconHalf - gap) > 0.01) continue;
-      pinMetrics = calibrate(el);
+      pinMetrics = calibrate(el, true);
       if (pinMetrics) break;
     }
     // The last pass moved or culled every one of them, as it does on a map with a few Pins close together: one goes
@@ -614,7 +714,7 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
       back.el.classList.remove(LABEL_CULLED_CLASS);
       back.el.style.marginLeft = defaultMarginLeft;
       back.el.style.marginTop = defaultMarginTop;
-      pinMetrics = calibrate(back.el);
+      pinMetrics = calibrate(back.el, true);
     }
   }
   if (zonesAuto && viewport.w > 0) {
@@ -622,7 +722,7 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
       if (el.classList.contains(LABEL_CULLED_CLASS)) continue;
       const face = labelFace(el);
       if (calibratedNow.has(face)) continue;
-      const m = calibrate(el);
+      const m = calibrate(el, false);
       if (m) { zoneMetrics.set(face, m); calibratedNow.add(face); }
     }
   }
@@ -758,6 +858,8 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
         further: el.classList.contains('atlas-zone-label-ink') || extent * 2 < ink.x1 - ink.x0 || !overlay.isOnScreen(id, viewport) ? undefined : () => line
           ? lineNamePlaces(ink, anchor, overlay.getOutline(id), viewport.w, iconHalf + iconLift)
           : areaNamePlaces(ink, anchor, overlay.getOutline(id), () => overlay.getInnermostPoint(id), viewport.w),
+        aside: line ? undefined : () => areaNameAside(ink, anchor, overlay.getOutline(id)),
+        zone: id,
         name: labelNameKey(el.textContent),
       });
       zoneById.set(key, { el, ink });
@@ -767,6 +869,16 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
   const tk = performance.now();
   const moved = new Map<string, Box>();
   const chosen = chooseVisibleLabels(cands, viewport, obstacles, moved);
+  const overlay = entry.zoneOverlay;
+  if (overlay && cands.some(c => c.further)) {
+    const lines = new Map<string, Point[]>();
+    for (const id of overlay.getZoneIds()) {
+      if (overlay.getZoneMode(id) === 'line' && overlay.isZoneVisible(id) && overlay.isOnScreen(id, viewport)) lines.set(id, overlay.getOutline(id));
+    }
+    moveOffLines(cands, chosen, moved, lines, viewport, obstacles, () => new Map(overlay.getZoneIds()
+      .filter(id => overlay.getZoneMode(id) === 'polygon' && overlay.isZoneVisible(id) && overlay.isOnScreen(id, viewport))
+      .map((id): [string, Point[]] => [id, overlay.getOutline(id)]).filter(([, ring]) => ring.length > 2)));
+  }
   performance.measure('atlas:label-density:kernel', { start: tk });
   for (const c of cands) {
     const idx = chosen.get(c.id);

@@ -6,6 +6,9 @@ import { ELEMENT_ICONS as SDK_ELEMENT_ICONS } from '@onlyworlds/sdk';
 import type { ElementType } from './types';
 import { ELEMENT_FAMILIES, elementColor } from './element-colors';
 
+/** Where another app's export becomes a world: each app has a line of its own under it. */
+export const BRING_URL = 'https://bring.onlyworlds.com';
+
 /**
  * Material Symbol name per element type (re-exported from SDK with strict typing).
  * SDK 4.7.3 (dist.19) gives Marker `polyline` and Zone `pentagon`, so the local

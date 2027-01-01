@@ -56,6 +56,7 @@ import { openHashOfAddress, pasteIsForAField } from './core/open-address';
 import { LANDING_MISSING_ONE_LINE, clearOpenLanding, hintOpenLandingType, landingStep, peekOpenLanding, setOpenLanding } from './core/open-landing';
 import { writingLandingFor, writingOutsideLine } from './middle/writing-helpers';
 import { openPacketBar } from './ui/open-packet-bar';
+import { openSearch } from './ui/open-search';
 import { installForgetPresence } from './setup/forget-browser';
 import { dropHeldSeat, heldSeatsChanged, isHeldSeatStorageKey, settleHeldSeats, spareHeldLine } from './core/held-seats';
 import { getActiveStore } from './core/active-store';
@@ -537,8 +538,7 @@ export function startApp(container: HTMLElement): AppHandle {
     openCommandPalette: () => {
       const active = getState().active;
       if (!active) return;
-      // Lazy chunk — same pattern as the notes/help overlays.
-      void import('./ui/command-palette').then(m => m.openCommandPalette());
+      openSearch();
     },
     hasSelectedElement: () => Boolean(getState().ui.selectedElementId),
     deselectToHome: () => {

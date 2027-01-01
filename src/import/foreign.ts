@@ -4,13 +4,14 @@
  * answer it had. The marks were read on real exports of each app.
  */
 import { unzipSync } from 'fflate';
+import { BRING_URL } from '../core/constants';
 
 export type Foreign = { kind: 'notes' } | { kind: 'export'; app: string };
 const NOTES: Foreign = { kind: 'notes' };
 const from = (app: string): Foreign => ({ kind: 'export', app });
 
 /** Where an app's export becomes a world: Bring, at that app's own line. */
-export const bringUrl = (app: string): string => `https://bring.onlyworlds.com/${app.toLowerCase().replace(/ /g, '-')}`;
+export const bringUrl = (app: string): string => `${BRING_URL}/${app.toLowerCase().replace(/ /g, '-')}`;
 export const NOTES_LINE = 'These are notes, not a world yet. You can paste them into a new world as a story, or copy our prompt and give both to an AI.';
 export const exportLine = (app: string): string => `This looks like a ${app} export. Atlas can't open it yet; here's how it becomes a world.`;
 

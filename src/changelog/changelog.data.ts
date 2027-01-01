@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.168.0',
+    date: '2027-01-01',
+    theme: 'Names off the crossings',
+    entries: [
+      {
+        id: 'names-off-crossings',
+        title: 'A name on the map moves off a crossing',
+        body: 'Where a path crosses a road, or a track meets a brook, the name of one of them used to lie right on the spot. Now a name that lies on another line slides along its own line until it is clear, and the name of an area goes over it, under it or beside it. Where there is no clear spot it stays where it was, and every name that showed still shows.',
+        tags: ['maps'],
+      },
+      {
+        id: 'names-measured-where-they-stand',
+        title: 'Names keep clear of each other after one of them has moved',
+        body: 'Once Atlas had moved the name of a line or an area to a free spot, it could take the other names on that map to stand somewhere they did not, and put one on top of another or leave one out.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'search-takes-what-you-type',
+        title: 'Search takes what you type straight after Ctrl+K',
+        body: 'On a page you had just opened, the first letters typed after Ctrl+K could be taken as shortcuts, so that an n opened your notes. They go into the search box now.',
+        tags: ['layout', 'fix'],
+      },
+      {
+        id: 'from-another-app',
+        title: 'A new world says where a world from another app goes',
+        body: 'Under "What do you want to start with?" a line now leads to bring.onlyworlds.com, which makes a world out of an export from Kanka, World Anvil, LegendKeeper, Campfire or Notion.',
+        tags: ['onboarding', 'import'],
+      },
+    ],
+  },
+  {
     version: '1.167.0',
     date: '2026-12-31',
     theme: 'A public world in a private window',

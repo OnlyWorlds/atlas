@@ -122,7 +122,9 @@ describe('the start', () => {
   it('something else is under + New: a quiet line beneath the doors opens New with no type chosen, and goes and comes with them', async () => {
     await open();
     const line = () => q('[data-role="strand-else"]');
-    expect(line()!.textContent).toBe('Something else? An Object, a Creature, a Language and more are under + New.');
+    expect(line()!.textContent).toBe('Something else? An Object, a Creature, a Language and more are under + New. Or bring a world from another app.');
+    const bring = line()!.querySelector('a')!;
+    expect([bring.href, bring.target, bring.rel]).toEqual(['https://bring.onlyworlds.com/', '_blank', 'noopener']);
     expect(line()!.previousElementSibling).toBe(q('[data-role="strand-doors"]'));
     line()!.querySelector('button')!.click();
     const dialog = document.querySelector('[data-modal="create-element"]')!;

@@ -7,7 +7,7 @@
  *
  * The group says its question, and each button whether its card is open.
  */
-import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
+import { BRING_URL, ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
 import { escapeText } from '../core/dom-utils';
 import { START_QUESTION, STARTS, type ThreeSlot } from '../core/strand-ties';
 import { openCreateDoor } from '../ui/create-element-door';
@@ -72,11 +72,17 @@ export function buildDoors(open: ThreeSlot | null, c: StrandContext, opts: Stran
   return wrap;
 }
 
-/** Under the shut doors, for whoever has none of the three in mind: New, with no type chosen. */
+/** Under the shut doors, for whoever has none of the three in mind: New, with no type chosen; or a world made elsewhere. */
 export function buildElse(): HTMLElement {
   const p = document.createElement('p');
   p.className = 'atlas-home-doors-else';
   p.setAttribute('data-role', 'strand-else');
-  p.append('Something else? An Object, a Creature, a Language and more are under ', act('+ New', 'start:else', () => openCreateDoor(toastManager, { noTypeYet: true }), 'atlas-btn-link'), '.');
+  const bring = document.createElement('a');
+  bring.className = 'atlas-btn-link';
+  bring.href = BRING_URL;
+  bring.target = '_blank';
+  bring.rel = 'noopener';
+  bring.textContent = 'bring a world from another app';
+  p.append('Something else? An Object, a Creature, a Language and more are under ', act('+ New', 'start:else', () => openCreateDoor(toastManager, { noTypeYet: true }), 'atlas-btn-link'), '. Or ', bring, '.');
   return p;
 }
