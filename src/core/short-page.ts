@@ -41,9 +41,19 @@ const OWN_SECTIONS: ReadonlySet<string> = new Set(['map', 'pin', 'zone', 'marker
 const TIE_FIELDS: ReadonlySet<string> = new Set(['supertype', 'subtype', 'actor', 'characters']);
 const NONE: ReadonlySet<string> = new Set();
 
-/** The fields a page's own title says, so a short page neither counts nor shows them: a plain tie's four. */
-export const saidByTitle = (el: Element, all: readonly Element[]): ReadonlySet<string> =>
-  (el.type === 'relation' && plainTiesOf(all).some(t => t.id === el.id) ? TIE_FIELDS : NONE);
+/** What one sees on the map, its shape, and the shape's word, which Atlas writes into a Zone's supertype where the person left it empty (`zone-shape-word.ts`). */
+const SHAPE: ReadonlySet<string> = new Set(['shape']);
+const SHAPE_AND_WORD: ReadonlySet<string> = new Set(['shape', 'supertype']);
+const SHAPE_WORDS: ReadonlySet<unknown> = new Set(['polygon', 'line']);
+
+/**
+ * The fields a page's own title says, so a short page neither counts nor shows them: a plain tie's four, and an area's
+ * shape with the word for it, which nobody typed.
+ */
+export const saidByTitle = (el: Element, all: readonly Element[]): ReadonlySet<string> => {
+  if (el.type === 'zone') return SHAPE_WORDS.has((el as { supertype?: unknown }).supertype) ? SHAPE_AND_WORD : SHAPE;
+  return el.type === 'relation' && plainTiesOf(all).some(t => t.id === el.id) ? TIE_FIELDS : NONE;
+};
 
 /** How many fields hold something, the name not counted: the standard's, the aliases and the person's own. `but`: not these. */
 export function filledCount(el: Element, but: ReadonlySet<string> = NONE): number {
@@ -66,11 +76,11 @@ export function isOrdinary(el: Element, all: readonly Element[]): boolean {
 
 /**
  * May this page open short, however little it holds? Only while nobody has chosen what happens to empty fields,
- * where this person may write, and for an ordinary element. The tour has its own rule.
+ * where this person may write, and for an ordinary element or an area somebody drew. The tour has its own rule.
  */
 export function mayOpenShort(el: Element, all: readonly Element[], reg: WorldsRegistry, entry: WorldRegistryEntry | undefined, touring: boolean): boolean {
   return reg.editor_settings?.hide_empty_fields === undefined && !touring
-    && !isKnownOf(el) && !entryIsViewOnly(entry) && mayChange(entry, el) && isOrdinary(el, all);
+    && !isKnownOf(el) && !entryIsViewOnly(entry) && mayChange(entry, el) && (el.type === 'zone' || isOrdinary(el, all));
 }
 
 /** The sections with only the fields in `shown`, and the rest of them; a section with none on a side is left out there. */

@@ -102,7 +102,7 @@ const COUNTS: Record<string, number> = {
   'src/middle/writing-stories.ts': 1,
   'src/tabs/right/context-strand-frame.ts': 1,
   'src/tabs/right/map-zone-panel.ts': 2,
-  'src/middle/element-detail-zone-sections.ts': 1,
+  'src/middle/element-detail-zone-sections.ts': 2,
   'src/ui/create-world-modal.ts': 1,
   'src/ui/where-choice.ts': 1,
   'src/ui/sign-in-ended-ways.ts': 2,

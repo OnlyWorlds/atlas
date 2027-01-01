@@ -83,7 +83,15 @@ describe('when a page may open short', () => {
     expect(mayOpenShort(c, [], reg, { ...local, api: { read_only: true } } as unknown as WorldRegistryEntry, false)).toBe(false);
     expect(mayOpenShort(el('character', 'a', { known_of: true }), [], reg, local, false)).toBe(false);
     expect(mayOpenShort(el('character', 'a', { created_by: 'other' }), [], reg, contributor, false)).toBe(false);
-    for (const t of ['map', 'pin', 'zone', 'marker']) expect(mayOpenShort(el(t, 'a'), [], reg, local, false), t).toBe(false);
+    for (const t of ['map', 'pin', 'marker']) expect(mayOpenShort(el(t, 'a'), [], reg, local, false), t).toBe(false);
+  });
+  it('an area somebody drew does, and neither counts nor shows its shape and the word Atlas wrote for it', () => {
+    const wood = el('zone', 'z', { shape: 'polygon', supertype: 'polygon' });
+    expect(mayOpenShort(wood, [], reg, local, false)).toBe(true);
+    expect([...saidByTitle(wood, [])].sort()).toEqual(['shape', 'supertype']);
+    expect(filledCount(wood, saidByTitle(wood, []))).toBe(0);
+    // A word somebody typed is theirs and stays in sight.
+    expect([...saidByTitle(el('zone', 'z', { shape: 'polygon', supertype: 'Forest' }), [])]).toEqual(['shape']);
   });
   it('the sections split by what is shown, each field on one side, no empty section', () => {
     const s = [{ name: 'Base', fields: [{ name: 'description' }, { name: 'supertype' }] }, { name: 'World', fields: [{ name: 'location' }] }];

@@ -461,7 +461,8 @@ export function buildDescriptionBox(v: PageVisit, el: Element): HTMLElement {
   const stands = o?.was === el ? o.value : el.description;
   text.value = drafts.get(key)?.text ?? words(stands);
   // The page of a tie between two people says who they are over an empty box: what the box is for is said in it.
-  if (v.little && v.titled.size > 0) text.placeholder = 'The story behind it';
+  if (el.type === 'zone') text.placeholder = 'What is it?';
+  else if (v.little && v.titled.size > 0) text.placeholder = 'The story behind it';
   const under = document.createElement('div');
   under.className = 'atlas-short-under';
   under.dataset.role = 'short-theirs';

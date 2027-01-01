@@ -73,6 +73,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['elements', 'writing'],
       },
       {
+        id: 'page-of-an-area',
+        title: 'The page of an area you drew begins with its name and a box for what it is',
+        body: 'It used to begin with "Supertype: polygon", a word Atlas writes for other tools, and a line of empty fields. Those wait under Show all fields now. A color you gave an area can be taken off there too.',
+        tags: ['maps', 'elements'],
+      },
+      {
         id: 'above-the-finger',
         title: 'A Pin you carry with a finger shows above it',
         body: 'Hold a Pin until its ring shows, and it rises from under your fingertip, so you can see where it will stand. It lands where you see it. With a mouse it stays under the pointer. Its name goes along now, with a mouse too.',
