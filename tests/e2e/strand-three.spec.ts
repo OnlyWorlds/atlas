@@ -591,6 +591,7 @@ test.describe('on a phone', () => {
       for (const slot of ['character', 'opener', 'location'] as const) {
         await reopenHome(page, wid);
         await page.locator('.atlas-world-home').evaluate(h => { h.scrollTop = 0; });
+        await page.waitForTimeout(450); // a tap on the same spot sooner is the last door's double tap
         await page.locator(`[data-strand-key="start:${slot}"]`).tap();
         const caret = slot === 'opener' ? 'text' : 'name';
         await expect(field(page, caret)).toBeFocused();

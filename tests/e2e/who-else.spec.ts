@@ -115,7 +115,7 @@ for (const size of [{ n: 'desk', width: 1366, height: 650, touch: false }, { n: 
     await press(card(page).locator('[data-act="unpick"]'));
     await expect(name(page)).toHaveValue('The long night');
     if (size.touch) {
-      const low = await card(page).locator('.atlas-home-strand-act, .atlas-home-strand-way').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().height)).filter(h => h < 44));
+      const low = await card(page).locator('.atlas-home-strand-act, .atlas-home-strand-way').evaluateAll(els => els.filter(e => e.checkVisibility()).map(e => Math.round(e.getBoundingClientRect().height)).filter(h => h < 44));
       expect(low).toEqual([]);
     }
 
