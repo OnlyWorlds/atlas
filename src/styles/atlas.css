@@ -2029,6 +2029,14 @@ button.atlas-map-tree-name {
 @media (max-width: 560px) { .atlas-short-label { flex-direction: row; align-items: baseline; gap: 10px; } }
 .atlas-short-lead > .atlas-detail-section-header { display: none; }
 .atlas-belong { display: grid; gap: 8px; max-width: 680px; margin: 8px 0 10px; }
+/* Who has written of somebody before their page was made (element-detail-written.ts). */
+.atlas-written-of { max-width: 680px; margin: 0 0 14px; }
+.atlas-written-of h3 { margin: 0 0 4px; font-size: 0.8rem; font-weight: 700; color: var(--atlas-text-muted); }
+.atlas-written-of ul { margin: 0; padding: 0; list-style: none; }
+.atlas-written-of li > a { display: block; padding: 5px 0; color: var(--atlas-text); text-decoration: none; font-size: 0.95rem; line-height: 1.5; overflow-wrap: anywhere; }
+.atlas-written-of li > a:hover .atlas-written-of-who, .atlas-written-of li > a:focus-visible .atlas-written-of-who { text-decoration: underline; }
+.atlas-written-of-who { color: var(--atlas-accent-text); }
+.atlas-written-of-words strong { font-weight: 700; }
 .atlas-belong .atlas-home-strand-act { min-height: 30px; }
 .atlas-belong-ticks { display: grid; gap: 8px; min-width: 0; }
 /* Who this Character is to another, in a word of one's own (1.150.0, element-detail-tie.ts): under the ticks, with no box to tick. */
@@ -2081,6 +2089,8 @@ button.atlas-tie-said:hover { text-decoration: underline; text-decoration-color:
 .atlas-short-foot .atlas-btn-ghost { padding: 4px 10px; font-size: 13px; }
 @media (pointer: coarse) {
   .atlas-belong .atlas-home-strand-way, .atlas-belong .atlas-home-strand-act, .atlas-short-under-acts .atlas-btn-ghost { min-height: 44px; box-sizing: border-box; }
+  .atlas-written-of li > a { padding: 10px 0; }
+  .atlas-written-of .atlas-btn-link { min-height: 44px; }
   .atlas-tie-word, .atlas-tie-list, button.atlas-tie-said, .atlas-tie-row .atlas-btn-ghost.atlas-home-strand-act { min-height: 44px; }
   /* 16 px, or an iPhone zooms the page as the line is pressed. */
   .atlas-want-text { min-height: 44px; font-size: 16px; }
@@ -4255,7 +4265,7 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   min-width: 24px;
   min-height: 24px;
   outline: none;
-  translate: calc(-50% + var(--dx, 0px)) calc(-50% + var(--dy, 0px));
+  translate: calc(-50% + var(--dx, 0px) + var(--aside-x, 0px)) calc(-50% + var(--dy, 0px) + var(--aside-y, 0px));
 }
 @media (pointer: coarse) {
   .atlas-map-pane .leaflet-marker-icon.atlas-name-pin { min-width: 44px; min-height: 44px; }
@@ -4281,8 +4291,26 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   top: 50%;
   transform: translate(calc(-50% - var(--dx)), calc(-50% - var(--dy)));
 }
-/* In the hand it is over everything, though at rest it lies under the signs. */
-.atlas-name-pin:is(.is-carried, .is-lifted) { z-index: 100000 !important; }
+/* From a Pin in somebody's hand back to where it came from, or to the area its name belongs to (carry.ts). */
+.atlas-carry-line {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 2px;
+  transform-origin: 0 50%;
+  background: repeating-linear-gradient(to right, rgb(var(--atlas-canvas-ink-rgb)) 0 5px, transparent 5px 9px);
+  filter: drop-shadow(0 0 1.5px rgba(var(--atlas-canvas-scrim-rgb), 0.9)) drop-shadow(0 0 0.5px rgb(var(--atlas-canvas-scrim-rgb)));
+  pointer-events: none;
+}
+/* In the hand a Pin is over everything, though at rest a name lies under the signs. */
+.atlas-map-pane .leaflet-marker-icon:is(.is-carried, .is-lifted) { z-index: 100000 !important; }
+/* A sign, its name and its round are drawn beside the spot where another sign lies on it (pin-steps.ts), and above a
+   finger that holds it (carry.ts). Leaflet moves them by `transform`, so this is `translate`. */
+.atlas-map-pane :is(img.leaflet-marker-icon, .leaflet-2d-pin-label, .atlas-pin-round) { translate: var(--aside-x, 0px) var(--aside-y, 0px); }
+/* It rises from under the finger; once it goes along it is where the finger says. */
+@media (prefers-reduced-motion: no-preference) {
+  .atlas-map-pane .leaflet-marker-icon.is-lifted:not(.is-carried) { transition: translate 0.12s ease-out; }
+}
 /* While an area is shaped the name in it is only lettering. */
 .atlas-map-pane .atlas-zone-editing .leaflet-marker-icon.leaflet-interactive.atlas-name-pin:not(.is-dot) { pointer-events: none; }
 .atlas-name-pin:focus-visible :is(.pin-label-text, .atlas-name-pin-dot) { outline: 2px solid #22d3ee; outline-offset: 2px; }
@@ -10078,11 +10106,20 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 .atlas-writing-story-name { display: block; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
 .atlas-writing-story-words { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--atlas-text-soft); font-size: 0.9rem; line-height: 1.45; overflow-wrap: anywhere; }
 .atlas-writing-stories-more { margin-top: 8px; }
+/* What was told in an Event, with the press that goes on from it (told-go-on.ts). */
+.atlas-writing-told { max-width: 760px; }
+.atlas-writing-stories > ul + .atlas-writing-told, .atlas-writing-stories > .atlas-writing-stories-more + .atlas-writing-told { margin-top: 28px; }
+.atlas-writing-told > h2 { margin: 0; font-size: 1rem; font-weight: 700; color: var(--atlas-text); }
+.atlas-writing-told > ul { margin: 10px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--atlas-divider); }
+.atlas-writing-told li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 8px; }
+.atlas-writing-told li > div { flex: 1 1 260px; min-width: 0; }
+.atlas-writing-told li > .atlas-btn-ghost { flex: 0 0 auto; }
+.atlas-writing-told-by { display: block; margin-top: 2px; font-size: 0.8rem; color: var(--atlas-text-muted); }
 .atlas-writing-stories-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .atlas-writing-stories-acts > button { display: inline-flex; align-items: center; gap: 6px; }
 .atlas-writing-stories-acts .material-symbols-outlined { font-size: 18px; }
 .atlas-writing-stories > .atlas-writing-landing-labels { margin-top: 16px; }
-@media (pointer: coarse) { .atlas-writing-story, .atlas-writing-stories > .atlas-writing-stories-more, .atlas-writing-stories .atlas-writing-stories-acts > button { min-height: 44px; box-sizing: border-box; } }
+@media (pointer: coarse) { .atlas-writing-story, .atlas-writing-stories > .atlas-writing-stories-more, .atlas-writing-told > .atlas-writing-stories-more, .atlas-writing-told li > .atlas-btn-ghost, .atlas-writing-stories .atlas-writing-stories-acts > button { min-height: 44px; box-sizing: border-box; } }
 
 /* ============================================================================
    Writing workspace v3.0 (DESIGN_WRITING.md §The writing workspace)
@@ -20088,6 +20125,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 /* One or two written already, over the Name. */
 .atlas-home-strand-have { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .atlas-home-strand-have > p { margin: 0; color: var(--atlas-text-soft); font-size: 0.86rem; }
+.atlas-home-strand-new { margin: 4px 0 0; color: var(--atlas-text); font-size: 0.92rem; font-weight: 700; }
 .atlas-home-strand-have > .atlas-home-strand-act { max-width: 100%; white-space: normal; text-align: start; overflow-wrap: anywhere; }
 /* A box's own: how it belongs, in one press, its lines opening under it as ticks. */
 .atlas-home-strand-ties { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
@@ -20203,6 +20241,8 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 }
 .atlas-strand-offer { margin: 4px 0 10px; max-width: 680px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .atlas-strand-offer-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; line-height: 1.45; color: var(--atlas-text); }
+.atlas-strand-offer:has(> .atlas-page-offer-under) { row-gap: 4px; margin-bottom: 18px; }
+.atlas-page-offer-under { flex: 1 1 100%; margin: 0; color: var(--atlas-text-soft); font-size: 12px; line-height: 1.45; }
 .atlas-strand-offer-sep { color: var(--atlas-text-muted); }
 .atlas-strand-offer-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (pointer: coarse) { .atlas-strand-offer .atlas-btn-link, .atlas-strand-offer .atlas-btn-ghost, .atlas-strand-offer .atlas-btn-primary { min-height: 44px; } }

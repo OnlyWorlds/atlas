@@ -20,6 +20,7 @@ import { patchActiveMeta, patchSlice } from '../core/state';
 import { singleStillDrawn, storedMark, strandMarkKey } from '../core/strand';
 import { createFields, type CardValues } from '../core/strand-journey';
 import { STRAND_KEY } from '../core/strand-mark';
+import { mayBeNamed, NAMED_SLOTS, type NamedSlot } from '../core/strand-named';
 import { extraMembers, markOfThree, type PageTie, type ThreeSlot, type TieKey, type TieView } from '../core/strand-ties';
 import { requestPushIfLinked } from '../sync/sync-attach';
 import { getWritingLabels } from '../middle/writing-helpers';
@@ -32,6 +33,9 @@ import { refreshSaid, stillHere, storeFor, type Store, type StrandWriteResult } 
 /** `who`: somebody else in the opener (`core/opener-card.ts`), whose tick is left out once they are gone from the world. */
 export interface TieChange { view: TieView; set: boolean; who?: true }
 
+/** An opener's own Character and Location, by id. */
+export type BroughtIds = Partial<Record<NamedSlot, string>>;
+
 export interface ThreePress {
   worldId: string;
   /** The whole stored mark as drawn (`strandMarkKey`; null: none). */
@@ -43,8 +47,10 @@ export interface ThreePress {
   needs?: readonly string[];
   /** The ties to write, a null id in a view standing for the element made. */
   changes?: readonly TieChange[];
-  /** The mark after it, from the one stored; `id` the element made or picked. Null: the mark is not written. */
-  next: ((stored: unknown, id: string) => Record<string, unknown>) | null;
+  /** Whom the opener picked brings along into the slots nobody fills (`core/strand-named.ts`), by id: one who is gone by now, or could stand there no more, is left out and the rest stands. */
+  brings?: BroughtIds;
+  /** The mark after it, from the one stored; `id` the element made or picked, `brought` who of `brings` is still there. Null: the mark is not written. */
+  next: ((stored: unknown, id: string, brought: BroughtIds) => Record<string, unknown>) | null;
 }
 
 export interface ThreeOutcome {
@@ -76,6 +82,13 @@ async function allThere(store: Store, ids: readonly string[]): Promise<boolean> 
 async function stillThere(store: Store, changes: readonly TieChange[]): Promise<TieChange[]> {
   const out: TieChange[] = [];
   for (const c of changes) if (!c.who || !c.set || (await allThere(store, [c.view.toId!]))) out.push(c);
+  return out;
+}
+
+/** Whom the opener brings along, less whoever was deleted, hidden or sent for review since it was drawn. */
+async function stillBrought(store: Store, brings: BroughtIds): Promise<BroughtIds> {
+  const out: BroughtIds = {};
+  for (const slot of NAMED_SLOTS) { const id = brings[slot]; if (id && mayBeNamed(await store.getElement(id), slot)) out[slot] = id; }
   return out;
 }
 
@@ -143,11 +156,13 @@ export async function pressThree(p: ThreePress): Promise<ThreeOutcome> {
   if (fields === 'bad-when') return { result: 'nothing', missed: [] };
   let made: Element | undefined;
   let located: string | null = null;
+  let brought: BroughtIds = {};
   // 1. The guard, before anything is made.
   try {
     if (strandMarkKey(await store.readWorldMeta({ strict: true })) !== p.mark || !(await linksStillDrawn(store, changes))
       || !(await allThere(store, [...(p.needs ?? []), ...(p.pick !== undefined ? [p.pick] : [])]))) return { result: 'refused', missed: [] };
     changes = await stillThere(store, changes);
+    brought = await stillBrought(store, p.brings ?? {});
   } catch (err) {
     showProblem(err, { doing: 'reading the strand', toasts: toastManager });
     return { result: 'failed', missed: [] };
@@ -180,7 +195,7 @@ export async function pressThree(p: ThreePress): Promise<ThreeOutcome> {
     try {
       await store.writeWorldMetaWith(cur => {
         if (strandMarkKey(cur) !== p.mark) { moved = true; return null; }
-        wrote = p.next!(storedMark(cur), id);
+        wrote = p.next!(storedMark(cur), id, brought);
         return { [STRAND_KEY]: wrote } as unknown as Partial<WorldMeta>;
       });
     } catch (err) {
@@ -221,13 +236,15 @@ export async function pressTie(worldId: string, change: { view: PageTie; set: bo
   return missed.length > 0 ? 'refused' : 'wrote';
 }
 
-/** A slot's own change to the mark: what a card, a pick and Use another write. */
-export function nextFor(slot: ThreeSlot, type: 'narrative' | 'event' | 'character' | 'location'): (stored: unknown, id: string) => Record<string, unknown> {
-  return (stored, id) => markOfThree(stored, slot === 'opener' ? { opener: { type: type as 'narrative' | 'event', id } } : { [slot]: id });
+/** A slot's own change to the mark: what a card, a pick and Use another write; an opener's, with whom it brings along. */
+export function nextFor(slot: ThreeSlot, type: 'narrative' | 'event' | 'character' | 'location'): (stored: unknown, id: string, brought?: BroughtIds) => Record<string, unknown> {
+  return (stored, id, brought = {}) => markOfThree(stored, slot === 'opener' ? { opener: { type: type as 'narrative' | 'event', id }, ...brought } : { [slot]: id });
 }
 
 /** A five made a three by another opener: what it keeps was said and is handed in, read from the strand drawn; a member no form has goes along. */
-export function nextFromFive(type: 'narrative' | 'event', kept: { character: string | null; location: string | null }): (stored: unknown, id: string) => Record<string, unknown> {
-  return (stored, id) => ({ ...markOfThree(null, { opener: { type, id }, ...kept }), ...extraMembers(stored) });
+export function nextFromFive(type: 'narrative' | 'event', kept: { character: string | null; location: string | null }): (stored: unknown, id: string, brought?: BroughtIds) => Record<string, unknown> {
+  return (stored, id, brought = {}) => ({
+    ...markOfThree(null, { opener: { type, id }, character: kept.character ?? brought.character ?? null, location: kept.location ?? brought.location ?? null }), ...extraMembers(stored),
+  });
 }
 

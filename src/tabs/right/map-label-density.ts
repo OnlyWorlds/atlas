@@ -36,6 +36,7 @@ import type { Element } from '../../core/types';
 import { buildReverseIndex } from './context-pane-graph';
 import { resolveStyle } from '../../core/world-styles';
 import type { MapTabCacheEntry } from './map-tab-cache';
+import { placeSigns } from './pin-steps';
 import { DOT_PX, type NamePin } from '../../visualization/leaflet-2d/name-pin';
 import { pointInPolygon, polygonArea, type Point } from '../../visualization/leaflet-2d/ZoneGeometry';
 
@@ -756,12 +757,20 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
       const { x, y } = lMap.latLngToContainerPoint(p.marker.getLatLng());
       const places = nameInAreaPlaces({ x, y }, { w: r.width, h: r.height }, entry.zoneOverlay.getOutline(p.byName.zone));
       byName.push({ id: p.id, pin: p.byName, spot: { x, y }, places });
-      continue;
     }
+  }
+  const showsName = ({ pin }: typeof byName[number]): boolean => pin.named && !!pin.words.textContent?.trim();
+  placeSigns(entry, new Map(byName.map(b => {
+    const at = showsName(b) ? b.places[0] : { x0: b.spot.x - DOT_PX / 2, x1: b.spot.x + DOT_PX / 2, y0: b.spot.y - DOT_PX / 2, y1: b.spot.y + DOT_PX / 2 };
+    return [b.id, { dx: (at.x0 + at.x1) / 2 - b.spot.x, dy: (at.y0 + at.y1) / 2 - b.spot.y, w: at.x1 - at.x0, h: at.y1 - at.y0 }] as const;
+  })));
+  for (const p of entry.manager.getAllPins()) {
+    if (p.byName || entry.manager.holds(p.id)) continue;
     const el = p.label?.getElement() as HTMLElement | undefined;
     if (!el || !p.marker.getElement()) continue;
     const pt = lMap.latLngToContainerPoint(p.marker.getLatLng());
-    pinLabelEls.push({ id: p.id, el, anchor: { x: pt.x, y: pt.y } });
+    // The name goes along with a sign that stands beside its spot.
+    pinLabelEls.push({ id: p.id, el, anchor: { x: pt.x + (p.step?.x ?? 0), y: pt.y + (p.step?.y ?? 0) } });
   }
   const zoneLabelEls: Anchored[] = [];
   if (entry.zoneOverlay) {
@@ -857,7 +866,6 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
     if (pin.held) return; // it is where somebody's hand has it
     pin.stand(at && { x: (at.x0 + at.x1) / 2 - spot.x, y: (at.y0 + at.y1) / 2 - spot.y });
   };
-  const showsName = ({ pin }: typeof byName[number]): boolean => pin.named && !!pin.words.textContent?.trim();
   for (const b of byName) standByName(b, showsName(b) ? b.places[0] : null);
   for (const { id, el } of alongEls) {
     el.classList.remove(LABEL_CULLED_CLASS);

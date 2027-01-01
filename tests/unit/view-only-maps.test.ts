@@ -92,7 +92,7 @@ describe('pin drag', () => {
     const marker = fakeMarker();
     enablePinDrag(fakeEntry(), marker, 'p1');
     expect(marker.dragging.enable).toHaveBeenCalled();
-    expect(marker.on.mock.calls.map(c => c[0])).toEqual(['dragstart', 'drag', 'dragcut', 'letgo', 'dragend']);
+    expect(marker.on.mock.calls.map(c => c[0])).toEqual(['dragstart', 'lifted', 'drag', 'dragcut', 'letgo', 'dragend']);
   });
 });
 

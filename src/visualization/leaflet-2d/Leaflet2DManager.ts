@@ -24,6 +24,7 @@ import type {
 import { leafletToStorage, storageToLeaflet, generateId } from './CoordinateUtils';
 import { holdToMove } from './hold-to-move';
 import { NamePin } from './name-pin';
+import { Carry } from './carry';
 import { PinRounds } from './pin-rounds';
 import { holdTheGlide } from './glide';
 // view-only-ok: its updatePin is the manager's own marker redraw, not a store write (conv. 149).
@@ -168,10 +169,16 @@ export class Leaflet2DManager {
     holdToMove(this.map, () => [...this.pins.values()].map(p => p.marker), (marker, x, y) => {
       const pin = [...this.pins.values()].find(p => p.marker === marker);
       return !pin || this.pressIsHis(pin, x, y);
+    }, (marker, y) => {
+      const pin = [...this.pins.values()].find(p => p.marker === marker);
+      if (!pin) return;
+      marker.fire('lifted');
+      this.carry?.lift(pin, y);
     }, marker => {
       const pin = [...this.pins.values()].find(p => p.marker === marker);
       if (pin) this.cutShort(pin);
     });
+    this.carry = new Carry(this.map, pin => this.rounds?.under(pin.marker));
     holdTheGlide(this.map);
 
     // Add zoom control at bottom-right (unless fixedZoom disables zooming
@@ -526,8 +533,27 @@ export class Leaflet2DManager {
     });
 
     // A name that stands apart from its spot shows, while it is carried, the spot that goes along with it.
-    marker.on('dragstart', () => { this.carried = pin; pin.byName?.el.classList.add('is-carried'); });
-    marker.on('dragend', () => { this.carried = null; pin.byName?.el.classList.remove('is-carried'); });
+    marker.on('dragstart', () => {
+      this.carried = pin;
+      for (const el of [marker.getElement(), label?.getElement()]) el?.classList.add('is-carried');
+      this.carry?.setOut(pin);
+    });
+    // In somebody's hand its name goes along.
+    marker.on('move', () => { if (this.carried === pin) label?.setLatLng(marker.getLatLng()); });
+    marker.on('dragend', () => {
+      if (this.carry?.trembled(pin)) { this.cutShort(pin); return; } // `dragcut` tells whoever hears this after us
+      this.carried = null;
+      for (const el of [marker.getElement(), label?.getElement()]) el?.classList.remove('is-carried');
+      pin.step = null; // it stands where it was seen; whether it has to step aside there is asked anew
+      this.carry?.letGo(pin);
+      this.carry?.draw(pin);
+    });
+    marker.on('letgo', () => {
+      this.carry?.letGo(pin);
+      if (this.carried !== pin) this.carry?.draw(pin);
+    });
+    // Shown again, or its round given: both are new elements.
+    for (const layer of [marker, label]) layer?.on('add', () => { if (this.carried !== pin) this.carry?.draw(pin); });
     // Hidden, or gone, while in somebody's hand: Leaflet lets go of it without a word.
     marker.on('remove', () => this.cutShort(pin));
 
@@ -541,6 +567,7 @@ export class Leaflet2DManager {
 
     this.pins.set(data.id, pin);
     this.rounds?.give(marker, iconSize);
+    this.carry?.draw(pin);
     this.emit('pin-added', pin);
     this.log(`Pin added: ${data.id}`);
 
@@ -554,7 +581,59 @@ export class Leaflet2DManager {
     if (!this.map || on === (this.rounds !== null)) return;
     if (!on) { this.rounds?.clear(); this.rounds = null; return; }
     this.rounds = new PinRounds(this.map);
-    this.pins.forEach(pin => { if (!pin.byName) this.rounds!.give(pin.marker, this.iconSizeOf(pin)); });
+    this.pins.forEach(pin => {
+      if (pin.byName) return;
+      this.rounds!.give(pin.marker, this.iconSizeOf(pin));
+      if (this.carried !== pin) this.carry?.draw(pin);
+    });
+  }
+
+  private carry: Carry | null = null;
+
+  /** Draws a Pin's sign, with its name and its round, this far beside its spot; null: on it. Not while somebody holds it. */
+  setPinStep(id: string, step: { x: number; y: number } | null): void {
+    const pin = this.pins.get(id);
+    if (!pin || this.holds(id)) return;
+    if ((pin.step?.x ?? 0) === (step?.x ?? 0) && (pin.step?.y ?? 0) === (step?.y ?? 0)) return;
+    pin.step = step;
+    this.carry?.draw(pin);
+  }
+
+  /**
+   * Over the other signs it touches, or among them by its place, as Leaflet has it. By more than two that touch lie apart,
+   * and by less than what is laid over the signs: an area's handles (80 and 100), the door to a submap.
+   */
+  setPinOnTop(id: string, on: boolean): void {
+    const pin = this.pins.get(id);
+    if (pin && !pin.byName && (pin.marker.options.zIndexOffset ?? 0) !== (on ? 50 : 0)) pin.marker.setZIndexOffset(on ? 50 : 0);
+  }
+
+  /** Somebody holds this Pin: where it stands is the hand's, and its name's too. */
+  holds(id: string): boolean {
+    const pin = this.pins.get(id);
+    return !!pin && (this.carried === pin || this.carry?.has(pin) === true);
+  }
+
+  /** The spot a Pin would be put down on, in the map's own pixels: while it is held, where it is seen. */
+  spotInHand(id: string): { x: number; y: number } | null {
+    const pin = this.pins.get(id);
+    if (!pin || !this.map) return null;
+    const { x, y } = this.map.latLngToContainerPoint(pin.marker.getLatLng());
+    const off = this.carried === pin ? { x: 0, y: 0 } : this.carry?.beside(pin) ?? { x: 0, y: 0 };
+    return { x: x + off.x, y: y + off.y };
+  }
+
+  /** The spot a Pin came from, in the map's own pixels. */
+  spotBefore(id: string): { x: number; y: number } | null {
+    const pin = this.pins.get(id);
+    if (!pin || !this.map) return null;
+    const { x, y } = this.map.latLngToContainerPoint(storageToLeaflet({ x: pin.x, y: pin.y }, this.config.canvasHeight));
+    return { x, y };
+  }
+
+  /** A dashed line from the Pin in the hand to a point of the map; null: none. */
+  lineFromHand(id: string, to: { x: number; y: number } | null): void {
+    this.carry?.reach(to && this.spotInHand(id), to);
   }
 
   private iconSizeOf(pin: Pin2D): number {
@@ -570,13 +649,19 @@ export class Leaflet2DManager {
    */
   private cutShort(pin: Pin2D): void {
     const { marker } = pin, el = pin.byName?.el ?? marker.getElement();
-    const lifted = !!el?.classList.contains('is-lifted');
+    // Hidden, it has no element to ask any more.
+    const lifted = !!el?.classList.contains('is-lifted') || this.carry?.has(pin) === true;
     el?.classList.remove('is-lifted', 'is-carried');
+    pin.label?.getElement()?.classList.remove('is-carried');
     if (this.carried !== pin && !lifted) return;
     this.carried = null;
+    this.carry?.letGo(pin);
     // Put down by Leaflet too, with no `dragend`, which would write where it is now. Off the map it has done so itself.
     if (marker.getElement() && marker.dragging?.enabled()) { marker.dragging.disable(); marker.dragging.enable(); }
-    marker.setLatLng(storageToLeaflet({ x: pin.x, y: pin.y }, this.config.canvasHeight));
+    const home = storageToLeaflet({ x: pin.x, y: pin.y }, this.config.canvasHeight);
+    marker.setLatLng(home);
+    pin.label?.setLatLng(home);
+    this.carry?.draw(pin);
     marker.fire('dragcut');
   }
 
@@ -607,6 +692,7 @@ export class Leaflet2DManager {
       pin.byName = new NamePin(as.zone, pin.data.label || pin.data.name, pin.data.hint ?? '', as.color);
       this.rounds?.take(pin.marker);
       if (pin.label) this.labelsLayer?.removeLayer(pin.label);
+      pin.step = null;
       pin.marker.setIcon(pin.byName.icon);
       // Broad, and under a finger taller than its letters: a neighbour's sign keeps its own press.
       pin.marker.setZIndexOffset(-100000);

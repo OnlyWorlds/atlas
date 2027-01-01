@@ -89,7 +89,7 @@ test('a tick, and Gelon stands at Gela: at once, the same after a reload, and go
   const settled = async () => { await page.waitForTimeout(250); return [...await names(page), JSON.stringify(await gelon.boundingBox())]; };
   const stood = await settled();
   for (const more of ['Fought at Himera.', 'Won it.', 'Died in his bed.']) { await change(page, who.Gelon, { description: more }); expect(await settled()).toEqual(stood); }
-  await tick.uncheck();
+  await page.getByRole('radio', { name: 'Somewhere else' }).check();
   await expect(gelon).toHaveCount(0);
   await tick.check();
   await expect(gelon).toBeVisible();

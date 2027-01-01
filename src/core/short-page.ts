@@ -41,9 +41,19 @@ const OWN_SECTIONS: ReadonlySet<string> = new Set(['map', 'pin', 'zone', 'marker
 const TIE_FIELDS: ReadonlySet<string> = new Set(['supertype', 'subtype', 'actor', 'characters']);
 const NONE: ReadonlySet<string> = new Set();
 
-/** The fields a page's own title says, so a short page neither counts nor shows them: a plain tie's four. */
-export const saidByTitle = (el: Element, all: readonly Element[]): ReadonlySet<string> =>
-  (el.type === 'relation' && plainTiesOf(all).some(t => t.id === el.id) ? TIE_FIELDS : NONE);
+/** What one sees on the map, its shape, and the shape's word, which Atlas writes into a Zone's supertype where the person left it empty (`zone-shape-word.ts`). */
+const SHAPE: ReadonlySet<string> = new Set(['shape']);
+const SHAPE_AND_WORD: ReadonlySet<string> = new Set(['shape', 'supertype']);
+const SHAPE_WORDS: ReadonlySet<unknown> = new Set(['polygon', 'line']);
+
+/**
+ * The fields a page's own title says, so a short page neither counts nor shows them: a plain tie's four, and an area's
+ * shape with the word for it, which nobody typed.
+ */
+export const saidByTitle = (el: Element, all: readonly Element[]): ReadonlySet<string> => {
+  if (el.type === 'zone') return SHAPE_WORDS.has((el as { supertype?: unknown }).supertype) ? SHAPE_AND_WORD : SHAPE;
+  return el.type === 'relation' && plainTiesOf(all).some(t => t.id === el.id) ? TIE_FIELDS : NONE;
+};
 
 /** How many fields hold something, the name not counted: the standard's, the aliases and the person's own. `but`: not these. */
 export function filledCount(el: Element, but: ReadonlySet<string> = NONE): number {
@@ -57,20 +67,20 @@ export const hasLittle = (el: Element, but?: ReadonlySet<string>): boolean => fi
 
 /**
  * An element of the world itself. A message, a charter, a guide or a domain, a knowledge entry, a page and what a
- * game recorded each have a page that is read their own way, and open whole.
+ * game recorded each have a page that is read their own way, and open whole. `played`: what a game recorded, asked of many.
  */
-export function isOrdinary(el: Element, all: readonly Element[]): boolean {
+export function isOrdinary(el: Element, all: readonly Element[], played?: ReadonlySet<string>): boolean {
   if (OWN_SECTIONS.has(el.type) || isMessage(el) || aidKind(el) !== null || playKindOf(el) !== null) return false;
-  return el.type !== 'narrative' || (isStoryNarrative(el) && !playNarrativeIds(all).has(el.id));
+  return el.type !== 'narrative' || (isStoryNarrative(el) && !(played ?? playNarrativeIds(all)).has(el.id));
 }
 
 /**
  * May this page open short, however little it holds? Only while nobody has chosen what happens to empty fields,
- * where this person may write, and for an ordinary element. The tour has its own rule.
+ * where this person may write, and for an ordinary element or an area somebody drew. The tour has its own rule.
  */
 export function mayOpenShort(el: Element, all: readonly Element[], reg: WorldsRegistry, entry: WorldRegistryEntry | undefined, touring: boolean): boolean {
   return reg.editor_settings?.hide_empty_fields === undefined && !touring
-    && !isKnownOf(el) && !entryIsViewOnly(entry) && mayChange(entry, el) && isOrdinary(el, all);
+    && !isKnownOf(el) && !entryIsViewOnly(entry) && mayChange(entry, el) && (el.type === 'zone' || isOrdinary(el, all));
 }
 
 /** The sections with only the fields in `shown`, and the rest of them; a section with none on a side is left out there. */
@@ -199,7 +209,7 @@ export function belongLines(el: Element, all: readonly Element[], entry: WorldRe
     return !!on && mayChange(entry, on);
   };
   const others = counted.filter(e => e.id !== el.id).sort(newestEditFirst).map(other => ({ other, holds: belongKind(other, played) }));
-  return [...others.filter(o => !isThing(o.holds)), ...others.filter(o => isThing(o.holds))].flatMap(({ other, holds }) => {
+  const lines = [...others.filter(o => !isThing(o.holds)), ...others.filter(o => isThing(o.holds))].flatMap(({ other, holds }) => {
     if (!holds) return [];
     const ties = isThing(page) || isThing(holds)
       ? THINGS.filter(r => (r.thing === page && r.other === holds) || (r.thing === holds && r.other === page)).map(r => r.tie)
@@ -208,7 +218,11 @@ export function belongLines(el: Element, all: readonly Element[], entry: WorldRe
       .map((tie): BelongLine => ({ page, holds, tie, otherId: other.id }))
       .filter(l => writable(l) && !saidAlready(l, el.id, byId))
       .slice(0, MOST_FOR_ONE);
-  }).slice(0, MOST_LINES);
+  });
+  // A choice with some of its Locations left out would be a wrong question: all of them stand in it, and it counts as one line.
+  const where = whereLines(lines);
+  let left = where.length > 0 ? MOST_LINES - 1 : MOST_LINES;
+  return lines.filter(l => where.includes(l) || left-- > 0);
 }
 
 /** The names a line's words and its promise need: by the slots of a strand, and the other's own. */
@@ -224,6 +238,20 @@ export function belongNames(l: BelongLine, id: string, byId: ReadonlyMap<string,
 
 /** "How does Joren Oske belong? Tick all that fit." */
 export const belongTitle = (el: Element): string => belongQuestion(nameIn(el));
+
+/**
+ * The Locations this page offers for where somebody or something is now, where there are several: one can only be at one
+ * of them, so they are one choice and no ticks. One alone stays a tick among the others; empty then.
+ */
+export function whereLines(lines: readonly BelongLine[]): BelongLine[] {
+  const at = lines.filter(l => l.holds === 'location' && (l.tie === 'here' || l.tie === 'at'));
+  return at.length > 1 ? at : [];
+}
+
+/** "Where is Bram Tolley now?" */
+export const whereQuestion = (el: Element): string => `Where is ${nameIn(el)} now?`;
+/** The last of that choice: none of the Locations over it. */
+export const ELSEWHERE = 'Somewhere else';
 
 /** The same over a page with no ticks, where a word is all there is to give. */
 export const belongAsk = (el: Element): string => `How does ${nameIn(el)} belong?`;

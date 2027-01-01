@@ -99,8 +99,11 @@ export function topOf(s: OwStrand): ThreeSlot | null {
 
 // ---- The words of a card ----
 
-/** A card's question, read from what stands on top (what the world began with); null: nothing is there yet. */
-export function threeQuestion(slot: ThreeSlot, s: OwStrand, top: ThreeSlot | null): string {
+/** A card's question, read from what stands on top (what the world began with); null: nothing is there yet. `named`: the card begins with those the opener names, to pick from. */
+export function threeQuestion(slot: ThreeSlot, s: OwStrand, top: ThreeSlot | null, named = false): string {
+  // Whoever is in it already stands under it by name: the question is which of them it is about, and nothing is made.
+  if (named && slot === 'character') return 'Who is it about?';
+  if (named && slot === 'location') return 'Where does it happen?';
   const first = top && threeSlot(s, top) && top !== slot ? top : null;
   if (slot === 'opener') {
     if (first === 'character') return `Create a story, or something that happened with ${threeNameIn(s, 'character')}.`;
@@ -346,6 +349,12 @@ export function markOfThree(stored: unknown, change: ThreeChange): Record<string
   };
 }
 
+/** The mark with its story or Event taken away, the Character and the Location left where they stand; undefined: nobody is left, and the mark goes. */
+export function markWithoutOpener(stored: unknown): Record<string, unknown> | undefined {
+  const was = threeMarkOf(stored);
+  return was && (was.character || was.location) ? { character: was.character, location: was.location, ...extraMembers(stored) } : undefined;
+}
+
 /** What a five keeps when a person makes another opener the strand: its Character, and the Event's Location, else where they are now. */
 export function keptFromFive(s: OwStrand): { character: ThreeFilled | null; location: ThreeFilled | null } {
   return { character: s.character, location: s.location ?? s.now };
@@ -358,8 +367,9 @@ const listWords = (xs: readonly string[]): string => (xs.length < 2 ? xs.join(''
  * replaces is named by whoever asks; `mark` is the stored one, whose Event or Location may be named and
  * not shown (the story lists it no more, or this copy does not hold it): those leave too, and are said.
  * `whole`: nothing of the world can lie anywhere but here, so what is not here was deleted, and is not said.
+ * `brought`: whom the new opener brings along (`core/strand-named.ts`): they leave nothing.
  */
-export function fiveToThreeWords(s: OwStrand, mark: unknown, openerId: string, byId: ReadonlyMap<string, Element>, whole = false): string[] {
+export function fiveToThreeWords(s: OwStrand, mark: unknown, openerId: string, byId: ReadonlyMap<string, Element>, whole = false, brought: readonly string[] = []): string[] {
   const kept = keptFromFive(s);
   const stay = [kept.character, kept.location].filter((f): f is ThreeFilled => !!f);
   const m = (mark && typeof mark === 'object' ? mark : {}) as Record<string, unknown>;
@@ -368,7 +378,7 @@ export function fiveToThreeWords(s: OwStrand, mark: unknown, openerId: string, b
   const gone = new Map<string, Element>();
   let unseen = false;
   for (const id of [s.event?.id, m.event, m.location, s.now?.id]) {
-    if (typeof id !== 'string' || id === openerId || stay.some(f => f.id === id)) continue;
+    if (typeof id !== 'string' || id === openerId || brought.includes(id) || stay.some(f => f.id === id)) continue;
     const el = byId.get(id);
     if (el) gone.set(id, el); else unseen = true;
   }
@@ -432,15 +442,21 @@ export function heldByMark(mark: unknown, s: OwStrand, slot: ThreeSlot, byId: Re
  * named it already), one the mark names that does not show here, and a second opener the mark should not have
  * (but for the one that opener is made the strand's own: then it is the story whose place is taken).
  * In a world that is `whole` here, an element that is not here was deleted: a new one takes its place unsaid.
+ * `next.brings`: whom the new opener brings along, each into a slot that reads empty, and said the same way.
  */
-export function markPromises(mark: unknown, s: OwStrand, slot: ThreeSlot, next: { name: string; type: string; id?: string }, byId: ReadonlyMap<string, Element>, filledSaid = false, whole = false): string[] {
+export function markPromises(mark: unknown, s: OwStrand, slot: ThreeSlot, next: { name: string; type: string; id?: string; brings?: Partial<Record<'character' | 'location', Element>> }, byId: ReadonlyMap<string, Element>, filledSaid = false, whole = false): string[] {
+  const brought = Object.values(next.brings ?? {});
   if (unreadMark(mark)) return [UNREAD_WORDS];
-  if (storyGone(mark, s)) return [whole ? "The strand's story is gone." : "Atlas can't find the strand's story here.", ...fiveToThreeWords(s, mark, next.id ?? '', byId, whole)];
+  if (storyGone(mark, s)) return [whole ? "The strand's story is gone." : "Atlas can't find the strand's story here.", ...fiveToThreeWords(s, mark, next.id ?? '', byId, whole, brought.map(e => e.id))];
   const out: string[] = [];
-  const old = filledSaid ? null : threeNameIn(s, slot);
-  const id = heldId(mark, s, slot);
-  const held = old ?? (id && whole && !byId.has(id) ? null : heldByMark(mark, s, slot, byId));
+  // What the mark names for a slot that reads empty here.
+  const unseen = (x: ThreeSlot): string | null => { const id = heldId(mark, s, x); return id && whole && !byId.has(id) ? null : heldByMark(mark, s, x, byId); };
+  const held = (filledSaid ? null : threeNameIn(s, slot)) ?? unseen(slot);
   if (held) out.push(inPlaceWords(next.name, next.type, held));
+  for (const el of brought) {
+    const old = unseen(el.type as ThreeSlot);
+    if (old) out.push(inPlaceWords(nameIn(el, true), el.type, old));
+  }
   const m = threeMarkOf(mark);
   if (m?.narrative && m.event && !(slot === 'opener' && next.id === m.event)) {
     const el = byId.get(m.event);

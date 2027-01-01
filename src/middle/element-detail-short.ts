@@ -29,9 +29,11 @@ import { onLeaveWorld } from '../core/leave-flush';
 import { sameStored } from '../core/strand-journey';
 import { nameIn, replacesWords } from '../core/strand-ties';
 import {
-  belongAsk, belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, hasLittle, saidByTitle, type BelongLine,
+  belongAsk, belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, ELSEWHERE, hasLittle, saidByTitle, whereLines, whereQuestion, type BelongLine,
 } from '../core/short-page';
+import { linkIdOf } from '../core/guide';
 import { WANT_FIELD } from '../core/want-line';
+import { writtenOf, type WrittenOf } from '../core/written-of';
 import { fieldHint } from '../editor/field-hint';
 import { isKeptHere } from '../sync/sync-attach';
 import { afterPress } from '../ui/press';
@@ -133,12 +135,20 @@ export interface PageVisit {
   wrote: Map<string, readonly unknown[]>;
   /** Null until the world is read. */
   lines: BelongLine[] | null;
+  /** Who has written of this one before, read as the page opens; null until the world is read. */
+  written: WrittenOf[] | null;
+  /** "and 4 more" was pressed. */
+  writtenAll: boolean;
   /** The line that says who this Character is to another, read with them; null where it has nobody to offer. */
   tie: TieVisit | null;
   /** Fields of this element a tick filled: the tick says them, so no row comes for them under the hand. */
   ticked: Set<string>;
   /** Ticks pressed and not landed yet. */
   pending: Map<string, boolean>;
+  /** "Somewhere else" was pressed in this opening. */
+  elsewhere: boolean;
+  /** It was pressed, and what stood there is not taken away yet: that press's own number. 0: nothing waits. */
+  leaving: number;
   /** Ticks pressed in this opening: each stays to be taken away again. */
   pressed: Set<string>;
   /** The last of them, by its key on the page. */
@@ -159,7 +169,7 @@ export function openVisit(worldId: string, el: Element): PageVisit {
   return {
     worldId, id: el.id, titled, little: hasLittle(el, titled) && !shownWhole.has(el.id), lead: null,
     box: !isFieldFilled(el, 'description') || drafts.has(draftKey(worldId, el.id)),
-    boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, tie: null, ticked: new Set(), pending: new Map(), pressed: new Set(), lastTick: null, who: false, ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
+    boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, written: null, writtenAll: false, tie: null, ticked: new Set(), pending: new Map(), elsewhere: false, leaving: 0, pressed: new Set(), lastTick: null, who: false, ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
   };
 }
 
@@ -456,7 +466,8 @@ export function buildDescriptionBox(v: PageVisit, el: Element): HTMLElement {
   const stands = o?.was === el ? o.value : el.description;
   text.value = drafts.get(key)?.text ?? words(stands);
   // The page of a tie between two people says who they are over an empty box: what the box is for is said in it.
-  if (v.little && v.titled.size > 0) text.placeholder = 'The story behind it';
+  if (el.type === 'zone') text.placeholder = 'What is it?';
+  else if (v.little && v.titled.size > 0) text.placeholder = 'The story behind it';
   const under = document.createElement('div');
   under.className = 'atlas-short-under';
   under.dataset.role = 'short-theirs';
@@ -550,7 +561,10 @@ async function runTick(v: PageVisit, line: BelongLine, on: boolean, promised: st
     done();
     return;
   }
-  const promise = on ? replacesWords(view, names, byId) : null;
+  // Another of the same choice gives way without a word: that is what choosing is.
+  const among = new Set(whereLines(v.lines ?? []).map(l => l.otherId));
+  const chosen = among.has(line.otherId) && among.has(linkIdOf(view.raw) ?? '');
+  const promise = on && !chosen ? replacesWords(view, names, byId) : null;
   if (promise && promise !== promised) {
     v.ask = { line, words: promise };
     v.focus = CONFIRM;
@@ -573,12 +587,18 @@ function press(v: PageVisit, line: BelongLine, on: boolean, promised: string | n
   v.queue = v.queue.then(() => runTick(v, line, on, promised)).catch(err => { console.error('[element-detail] a tie failed:', err); });
 }
 
+/** Read once, with the world whole: who has written of this one. */
+export function readWritten(v: PageVisit, el: Element): void {
+  const s = getState();
+  if (v.written === null && !s.data.loading) v.written = writtenOf(el, s.data.elements, id => isKeptHere(v.worldId, id));
+}
+
 /** The lines of this opening, read from the world the first time it is whole, and the one with a word to type under them; null while there are none. */
 export function buildBelong(v: PageVisit, el: Element): HTMLElement | null {
   const s = getState();
   if (v.lines === null && !s.data.loading) {
     v.lines = belongLines(el, s.data.elements, s.registry.worlds.find(w => w.id === v.worldId), id => isKeptHere(v.worldId, id));
-    v.tie = openTie(v.worldId, el);
+    v.tie = openTie(v.worldId, el, (v.written ?? []).map(w => w.id));
     // With the field's own row on the page, that row holds the value it was drawn with: its redraw waits for no press.
     if (v.tie?.want) v.tie.want.writes = values => { if (!v.lead) v.wrote.set(WANT_FIELD, values); };
   }
@@ -598,9 +618,12 @@ export function buildBelong(v: PageVisit, el: Element): HTMLElement | null {
     const had = shortFocus(ticks);
     // Whoever has gone on to type or press elsewhere keeps the focus.
     const free = had !== null || document.activeElement === document.body || document.activeElement === null;
+    const where = whereLines(v.lines!).filter(l => belongView(l, v.id, byId) !== null);
+    const choice = where.length > 1 ? whereChoice(v, self, where, byId) : null;
+    const rest = choice ? v.lines!.filter(l => !where.includes(l)) : v.lines!;
     const { set, legend } = wayGroup();
-    legend.textContent = v.lines!.length > 0 ? belongTitle(self) : belongAsk(self);
-    for (const line of v.lines!) {
+    legend.textContent = rest.length > 0 ? belongTitle(self) : belongAsk(self);
+    for (const line of rest) {
       const view = belongView(line, v.id, byId);
       if (!view) continue;
       const key = belongKey(line);
@@ -623,7 +646,7 @@ export function buildBelong(v: PageVisit, el: Element): HTMLElement | null {
     said.textContent = v.said;
     const ask = v.ask;
     const back = (): void => { v.ask = null; v.focus = tickKey(ask!.line); };
-    ticks.replaceChildren(set, said, ...(ask ? [promiseRow({
+    ticks.replaceChildren(...(choice ? [choice] : []), ...(choice && rest.length === 0 && !v.tie ? [] : [set]), said, ...(ask ? [promiseRow({
       lines: [ask.words], press: 'Change', key: 'belong',
       go: () => { back(); press(v, ask.line, true, ask.words); paint(); },
       cancel: () => { back(); paint(); },
@@ -637,6 +660,52 @@ export function buildBelong(v: PageVisit, el: Element): HTMLElement | null {
   v.repaint = paint;
   paint();
   return v.tie || block.querySelector('[data-tie]') ? block : null;
+}
+
+/** The presses on "Somewhere else", counted: only the last of them is where it ends. */
+let leavings = 0;
+
+/** Where they are now: the Locations by name, one of them or none. What was pressed last is shown until it is written. */
+function whereChoice(v: PageVisit, self: Element, lines: readonly BelongLine[], byId: ReadonlyMap<string, Element>): HTMLElement {
+  const { set, legend } = wayGroup();
+  set.dataset.role = 'belong-where';
+  legend.textContent = whereQuestion(self);
+  const waits = v.leaving ? undefined : [...v.pending].reverse().find(([k, on]) => on && lines.some(l => belongKey(l) === k))?.[0];
+  const stands = v.leaving ? undefined : lines.find(l => (waits ? belongKey(l) === waits : v.pending.get(belongKey(l)) ?? belongView(l, v.id, byId)!.now));
+  const option = (label: string, key: string, on: boolean, run: () => void): HTMLInputElement => {
+    const box = document.createElement('input');
+    box.type = 'radio';
+    box.name = `belong-where-${v.id}`;
+    box.checked = on;
+    box.disabled = v.ask !== null;
+    box.setAttribute(KEY, key);
+    box.addEventListener('change', () => { if (box.checked) run(); });
+    const { row, words } = wayRow(box);
+    words.textContent = label;
+    words.dir = 'auto';
+    set.appendChild(row);
+    return box;
+  };
+  for (const line of lines) {
+    const box = option(nameIn(byId.get(line.otherId)!, true), tickKey(line), line === stands, () => { v.elsewhere = false; v.leaving = 0; press(v, line, true); });
+    box.setAttribute('data-tie', line.tie);
+    box.setAttribute('data-tie-to', line.otherId);
+  }
+  option(ELSEWHERE, 'belong:elsewhere', !stands && v.elsewhere, () => {
+    v.said = '';
+    v.ask = null;
+    const mine = ++leavings;
+    v.elsewhere = true;
+    v.leaving = mine;
+    v.lastTick = 'belong:elsewhere';
+    for (const l of lines) v.pending.delete(belongKey(l));
+    // At its turn, after every Location pressed before it: which of them holds then is the one that goes.
+    v.queue = v.queue.then(async () => {
+      const now = lines.find(l => belongView(l, v.id, byIdNow())?.now);
+      if (now && v.leaving === mine) await runTick(v, now, false, null);
+    }).catch(err => { console.error('[element-detail] a tie failed:', err); }).then(() => { if (v.leaving === mine) v.leaving = 0; afterPress(() => v.repaint()); });
+  });
+  return set;
 }
 
 // ---- Show all fields ----

@@ -112,11 +112,15 @@ for (const face of [
     expect(box.height).toBeGreaterThanOrEqual(face.touch ? 44 : 24);
     // Within the wood: the name is where it was put down, and the Pin with it.
     const unit = await page.evaluate(async () => { const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string); return 2 ** [...mapTabCache.values()][0].manager.getMap().getZoom() as number; });
-    await carry(page, { x: at.x + 8, y: at.y + 2 }, { x: -14, y: 10 });
+    let seen = at;
+    await carry(page, { x: at.x + 8, y: at.y + 2 }, { x: -14, y: 10 }, async () => { seen = await middle(page, '.pin-label-text'); });
+    // A finger carries it above its tip, and it is put down where it is seen.
+    if (face.touch) expect(at.y + 12 - seen.y).toBeGreaterThan(24);
+    else expect(Math.abs(seen.y - at.y - 10)).toBeLessThan(2);
     await expect.poll(async () => (await kept(page, ids.pin.wood))[0]).not.toBe(700);
     const [x, y] = await kept(page, ids.pin.wood);
     expect(Math.abs(x - (700 - 14 / unit))).toBeLessThan(3 / unit);
-    expect(Math.abs(y - (1250 - 10 / unit))).toBeLessThan(3 / unit);
+    expect(Math.abs(y - (1250 - (seen.y - at.y) / unit))).toBeLessThan(3 / unit);
     await settled(page);
     await expect(wood(page)).not.toHaveClass(/is-lifted/);
     expect(await off(page, '.pin-label-text', x, y)).toBeLessThan(1.5);
@@ -130,7 +134,7 @@ for (const face of [
     await expect(wood(page)).toBeFocused();
     expect(await wood(page).locator('.pin-label-text').evaluate(e => getComputedStyle(e).outlineStyle)).toBe('solid');
     // Out of the wood it marks a spot of its own.
-    const from = await middle(page, '.pin-label-text'), out = await spot(page, 700, 750);
+    const from = await middle(page, '.pin-label-text'), out = await spot(page, 600, 450);
     await carry(page, from, { x: out.x - from.x, y: out.y - from.y });
     await expect.poll(() => signs(page)).toEqual(['Crow Wood', 'Netterby', 'Upper Tarn']);
   });
@@ -152,14 +156,18 @@ for (const face of [
       return [...box.querySelectorAll<HTMLElement>('.atlas-standing')].filter(e => e.offsetWidth > 0).map(e => e.getBoundingClientRect()).filter(r => r.left < n.right && r.right > n.left && r.top < n.bottom && r.bottom > n.top).length;
     })).toBe(0);
     await canvas(page).screenshot({ path: info.outputPath(`small-wood-${face.width}.png`) });
-    // Carried, the Pin goes as far as the hand did, and the dot shows where it will stand.
+    // Carried, the Pin goes as far as the hand did, above the tip of a finger, and the dot shows where it will stand.
+    let shown = { x: 0, y: 0 };
     const from = await middle(page, '.pin-label-text'), was = await spot(page, 700, 1250), by = { x: 100, y: 40 };
     const dot = wood(page).locator('.atlas-name-pin-dot');
     await expect(dot).toBeHidden();
     await carry(page, from, by, async () => {
       await expect(dot).toBeVisible();
       const at = await middle(page, '.atlas-name-pin-dot');
-      expect(Math.hypot(at.x - was.x - by.x, at.y - was.y - by.y)).toBeLessThan(2);
+      shown = at;
+      expect(Math.abs(at.x - was.x - by.x)).toBeLessThan(2);
+      const above = was.y + by.y - at.y;
+      if (face.touch) { expect(above).toBeGreaterThan(24); expect(above).toBeLessThan(42); } else expect(Math.abs(above)).toBeLessThan(2);
       expect(await wood(page).evaluate(el => getComputedStyle(el).zIndex)).toBe('100000');
       const ring = await wood(page).evaluate(el => ['.pin-label-text', '.atlas-name-pin-dot'].map(s => getComputedStyle(el.querySelector(s)!).boxShadow.includes('34, 211, 238')));
       expect(ring).toEqual([face.touch, false]);
@@ -167,7 +175,7 @@ for (const face of [
     });
     await expect.poll(() => signs(page)).toEqual(['Netterby', 'The Crow Wood of old', 'Upper Tarn']);
     const [x, y] = await kept(page, ids.pin.wood), landed = await spot(page, x, y);
-    expect(Math.hypot(landed.x - was.x - by.x, landed.y - was.y - by.y)).toBeLessThan(3);
+    expect(Math.hypot(landed.x - shown.x, landed.y - shown.y)).toBeLessThan(3);
   });
 
   test(`a hand that trembles on a name under its area leaves the Pin in it${face.tag}`, async ({ page }) => {

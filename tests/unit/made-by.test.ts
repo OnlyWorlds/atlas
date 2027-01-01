@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { OwMember } from '@onlyworlds/sdk';
-import { madeByOf, rosterHasAgent, rosterKinds } from '../../src/core/made-by';
+import { madeByOf, madeByOther, rosterHasAgent, rosterKinds } from '../../src/core/made-by';
 import { isRoomElement, loreElements, roomCount } from '../../src/core/parlor-room';
 import type { Element } from '../../src/core/types';
 
@@ -125,4 +125,25 @@ describe("the room profile's cases (dist.173)", () => {
       expect(isRoomElement(c.element as unknown as Element)).toBe(c.in_room);
     });
   }
+});
+
+describe('somebody else made it, by name', () => {
+  const roster = [
+    { id: null, kind: 'owner', role: 'owner', name: 'Ada', character: null },
+    { id: 'm-bas', kind: 'person', role: 'contributor', name: '', character: 'c-bas' },
+    { id: 'm-me', kind: 'person', role: 'co_builder', name: 'Me', character: null },
+    { id: 'm-x', kind: 'person', role: 'contributor', name: null, character: null },
+  ] as unknown as Parameters<typeof madeByOther>[2];
+  const by = (created_by: unknown, reader = { mine: 'm-me' as string | null, owner: false }, rows = roster) =>
+    madeByOther({ id: 'e', type: 'event', name: 'x', ...(created_by === undefined ? {} : { created_by }) } as never, reader, rows, id => (id === 'c-bas' ? 'Bas' : undefined));
+  it('says who, the owner too, and nothing of one\'s own or of whom the roster does not name', () => {
+    expect(by('m-bas')).toBe('Bas');
+    expect(by(null)).toBe('Ada');
+    expect(by('m-me')).toBeNull();
+    expect(by(undefined)).toBeNull();
+    expect([by('m-bas', { mine: null, owner: false }), by(null, { mine: null, owner: false })]).toEqual([null, null]); // one's own membership isn't known yet
+    expect(by(null, { mine: null, owner: true })).toBeNull();
+    expect(by('m-bas', { mine: null, owner: true })).toBe('Bas');
+    expect([by('m-x'), by('m-gone'), by('m-bas', undefined, null)]).toEqual([null, null, null]);
+  });
 });

@@ -21,7 +21,8 @@ import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-
 import type { MapTabCacheEntry } from './map-tab-cache';
 import { showProblem } from '../../ui/problem-fixes';
 import { handMarkFor } from '../../core/layout-recipe';
-import { scheduleLabelDensity } from './map-label-density';
+import { LABEL_CULLED_CLASS, scheduleLabelDensity } from './map-label-density';
+import { nearestOnRing, pointInPolygon } from '../../visualization/leaflet-2d/ZoneGeometry';
 
 /**
  * Clamp a pin coord to [0, max]. Defense-in-depth alongside Leaflet's
@@ -60,16 +61,33 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
   // the user starts a drag with the tooltip showing, no mouseout fires
   // during the drag and the tooltip would hang after delete (a smoke
   // note from Titus).
+  let cut = false;
   marker.on('dragstart', () => {
+    cut = false;
     entry.trashZone.setAttribute('data-active', 'true');
     entry.trashZone.setAttribute('data-hover', 'false');
     entry.tooltip.style.display = 'none';
+    nameIt();
   });
+
+  // A dashed line goes back to where it came from: a name's to the area that says whose it is, while it is out of it.
+  const reach = (): void => {
+    const pin = entry.manager.getPin?.(pinId), spot = pin && entry.manager.spotInHand(pinId);
+    if (!pin || !spot) return;
+    if (!pin.byName) { entry.manager.lineFromHand(pinId, entry.manager.spotBefore(pinId)); return; }
+    const ring = entry.zoneOverlay?.getOutline(pin.byName.zone) ?? [];
+    entry.manager.lineFromHand(pinId, ring.length < 3 || pointInPolygon(spot, ring) ? null : nearestOnRing(spot, ring));
+  };
+  // Its name goes along, and shows in the hand though there was no room for it.
+  const nameIt = (): void => { entry.manager.getPin?.(pinId)?.label?.getElement()?.classList.remove(LABEL_CULLED_CLASS); };
+  marker.on('lifted', nameIt);
+  const noLine = (): void => { entry.manager.lineFromHand?.(pinId, null); };
 
   // Where the hand is. A Pin is thrown away by that alone: its spot may be elsewhere, and a name's place is the map's.
   let held: { clientX: number; clientY: number } | null = null;
   marker.on('drag', (e?: { originalEvent?: MouseEvent | TouchEvent }) => {
     const at = e?.originalEvent;
+    reach();
     if (at) held = 'touches' in at ? at.touches[0] ?? held : at;
     if (entry.trashZone.getAttribute('data-active') !== 'true') return;
     entry.trashZone.setAttribute('data-hover', String(overTrash(entry, held)));
@@ -77,18 +95,22 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
 
   // Ended with nobody letting go: the manager has put the Pin back, and nothing is written.
   marker.on('dragcut', () => {
+    cut = true;
     held = null;
+    noLine();
     entry.trashZone.setAttribute('data-active', 'false');
     entry.trashZone.setAttribute('data-hover', 'false');
     scheduleLabelDensity(entry);
   });
   // No pass moved its name while it was held.
-  marker.on('letgo', () => scheduleLabelDensity(entry));
+  marker.on('letgo', () => { noLine(); scheduleLabelDensity(entry); });
 
   marker.on('dragend', async () => {
+    if (cut) return; // the hand only trembled: the Pin is where it was
     const latlng = marker.getLatLng();
     const droppedOnTrash = overTrash(entry, held);
     held = null;
+    noLine();
     // Always hide the zone — drag is over either way. Tooltip stays hidden
     // (the dragstart already cleared it); we keep it down here defensively
     // in case some marker variant skipped dragstart.

@@ -528,16 +528,80 @@ describe('the ticks', () => {
     expect((await disk(N)).characters).toEqual([J, M]);
   });
 
-  it('a Location already named is said before a second press; Cancel writes nothing, Change does', async () => {
+  it('several Locations are one choice: where they are now, by name, the last one pressed, or somewhere else', async () => {
+    await put('location', P, 'Greyfall');
+    await open();
+    const where = q('[data-role="belong-where"]')!;
+    expect([...where.querySelectorAll('legend, label')].map(e => e.textContent)).toEqual(['Where is Joren Oske now?', 'Greyfall', 'Hallow Quay', 'Somewhere else']);
+    expect([...where.querySelectorAll('input')].map(i => i.type)).toEqual(['radio', 'radio', 'radio']);
+    expect([...where.querySelectorAll('input')].some(i => i.checked)).toBe(false);
+    expect(host.querySelector('.atlas-belong')!.textContent).not.toContain('is in');
+    tick('here', Q).click();
+    await settle();
+    expect((await disk(J)).location).toBe(Q);
+    tick('here', P).focus();
+    tick('here', P).click();
+    await settle();
+    expect(q('[data-role="strand-promise"]')).toBeNull(); // choosing another is no correction
+    expect((await disk(J)).location).toBe(P);
+    expect([tick('here', Q).checked, tick('here', P).checked]).toEqual([false, true]);
+    expect(document.activeElement).toBe(tick('here', P));
+    const elsewhere = q<HTMLInputElement>('[data-strand-key="belong:elsewhere"]')!;
+    elsewhere.click();
+    await settle();
+    expect((await disk(J)).location ?? null).toBeNull();
+    expect(q<HTMLInputElement>('[data-strand-key="belong:elsewhere"]')!.checked).toBe(true);
+  });
+
+  it('somewhere else, pressed while a Location is still being written, is where it ends; and a Location after that holds', async () => {
+    await put('location', P, 'Greyfall');
+    await open();
+    const elsewhere = () => q<HTMLInputElement>('[data-strand-key="belong:elsewhere"]')!;
+    tick('here', Q).click();
+    tick('here', P).click();
+    elsewhere().click();
+    expect(elsewhere().checked).toBe(true);
+    await settle();
+    expect((await disk(J)).location ?? null).toBeNull();
+    expect([elsewhere().checked, tick('here', P).checked]).toEqual([true, false]);
+    tick('here', Q).click();
+    elsewhere().click();
+    tick('here', P).click();
+    await settle();
+    expect((await disk(J)).location).toBe(P);
+    expect([elsewhere().checked, tick('here', P).checked]).toEqual([false, true]);
+    // There, back and there again, as the arrow keys go.
+    elsewhere().click();
+    tick('here', Q).click();
+    elsewhere().click();
+    await settle();
+    expect((await disk(J)).location ?? null).toBeNull();
+    expect(elsewhere().checked).toBe(true);
+  });
+
+  it('two Locations pressed quickly: the second one holds', async () => {
     await put('location', P, 'Greyfall');
     await open();
     tick('here', Q).click();
+    tick('here', P).click();
+    await settle();
+    expect((await disk(J)).location).toBe(P);
+    expect([tick('here', Q).checked, tick('here', P).checked]).toEqual([false, true]);
+  });
+
+  it('a Location somebody else gave them meanwhile, not among the choice, is said before a second press; Cancel writes nothing, Change does', async () => {
+    await put('location', P, 'Greyfall');
+    await open();
+    const far = '0192a000-0000-7000-8000-0000000000fa';
+    await put('location', far, 'The far isle');
+    await other({ location: far });
+    await refresh();
     await settle();
     tick('here', P).click();
     await settle();
     const said = () => q('[data-role="strand-promise"] p')?.textContent;
-    expect(said()).toBe('Joren Oske is in Hallow Quay now. Greyfall takes its place.');
-    expect((await disk(J)).location).toBe(Q);
+    expect(said()).toBe('Joren Oske is in The far isle now. Greyfall takes its place.');
+    expect((await disk(J)).location).toBe(far);
     expect(document.activeElement).toBe(act('confirm'));
     act('cancel').click();
     await settle();
@@ -549,7 +613,6 @@ describe('the ticks', () => {
     act('confirm').click();
     await settle();
     expect((await disk(J)).location).toBe(P);
-    expect([tick('here', Q).checked, tick('here', P).checked]).toEqual([false, true]);
   });
 
   it('a Location\'s page: a tick for somebody takes them into the row at its top, with a Creature\'s Located here under the ticks', async () => {
@@ -590,7 +653,7 @@ describe('the ticks', () => {
     expect(tick('involved', N).checked).toBe(false);
   });
 
-  it('refused because the world had moved on: the list is read again, and the next press says what stands there', async () => {
+  it('refused because the world had moved on: the list is read again and shows where they are, and the next press holds', async () => {
     await put('location', P, 'Greyfall');
     await open();
     await other({ location: P });
@@ -598,9 +661,9 @@ describe('the ticks', () => {
     await settle();
     expect(q('[data-role="belong"] [role="status"]')!.textContent).toBe('Not saved: Joren Oske is in Hallow Quay now.');
     expect(tick('here', P).checked).toBe(true);
-    tick('here', Q).click();
+    tick('here', Q).click(); // now that it's seen where they are
     await settle();
-    expect(q('[data-role="strand-promise"] p')!.textContent).toBe('Joren Oske is in Greyfall now. Hallow Quay takes its place.');
+    expect((await disk(J)).location).toBe(Q);
   });
 
   it('the focused line gone with its element: the focus is on the next line, and on the box after the last', async () => {

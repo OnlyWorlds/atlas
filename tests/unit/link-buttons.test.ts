@@ -24,6 +24,7 @@ const SRC = join(ROOT, 'src');
 interface Entry { link?: string[]; acts?: string[]; native?: string[] }
 
 const CENSUS: Record<string, Entry> = {
+  'src/middle/element-detail-written.ts': { acts: ['written-of-more'] },
   'src/middle/guide-room-bar.ts': { link: ["'guide-room-back'"] },
   'src/middle/home-grow.ts': {
     link: ["'grow-web'", 'r.link.role'],
@@ -41,7 +42,7 @@ const CENSUS: Record<string, Entry> = {
   'src/middle/home-strand-room.ts': { link: ["'data-line-link'"] },
   'src/middle/home-strand.ts': { acts: ["'atlas-btn-link atlas-home-strand-quiet'"] },
   'src/middle/home-three-box.ts': { link: ['`${type}:open`'], acts: ["'who:more'"] },
-  'src/middle/home-three-card.ts': { acts: ["'Or pick one from your world'", "'card:opener:who-more'", "'atlas-btn-link atlas-home-strand-quiet'"] },
+  'src/middle/home-three-card.ts': { acts: ["'Or pick one from your world'", "'card:opener:who-more'", '`card:${slot}:named-more`', "'atlas-btn-link atlas-home-strand-quiet'"] },
   'src/middle/home-story-waits.ts': { acts: ['act(STORY_GO_ON', 'act(STORY_COPY'] },
   'src/middle/home-three-second.ts': { link: ['`second:open:${p.id}`'], acts: ["'atlas-btn-link atlas-home-strand-quiet'"] },
   'src/middle/home-three-doors.ts': { acts: ["'start:else'"], native: ['bring.className'] },
@@ -58,9 +59,10 @@ const CENSUS: Record<string, Entry> = {
   'src/middle/landing-account-worlds.ts': { link: ['"landing-worlds-settings"'], acts: ['"landing-worlds-retry"'] },
   'src/middle/settings-storage.ts': { acts: ['class="atlas-btn-link" data-action="change-atlas-root"'] },
   'src/middle/settings-world.ts': { acts: ['"first-steps-again"', '"invite-someone"'] },
-  'src/middle/strand-offer.ts': { link: ["btn('Open it', 'strand-open'"], acts: ["'Clear the strand', 'strand-clear', ()"] },
+  'src/middle/strand-offer.ts': { link: ["btn('Open it', 'strand-open'"], acts: ["'Take it from there', 'strand-clear', ()"] },
   'src/middle/welcome-panel.ts': { acts: ['"setup-atlas"', 'atlas-landing-more-link" data-door'] },
   'src/middle/writing-stories.ts': { acts: ["'writing-stories-more'"] },
+  'src/middle/told-go-on.ts': { acts: ["'writing-told-more'"] },
   'src/middle/world-home.ts': { link: ['"demo-delete"'], acts: ["'aid-retire'", '"demo-start-own"'] },
   'src/tabs/right/context-strand-frame.ts': { link: ["'strand-pick-on-home'"] },
   'src/tabs/right/map-zone-panel.ts': { acts: ['"apply-to-zones"', '"clear-rule"'] },
@@ -72,6 +74,7 @@ const CENSUS: Record<string, Entry> = {
 
 /** How many `.atlas-btn-link` controls each file draws (the class's own occurrences). */
 const COUNTS: Record<string, number> = {
+  'src/middle/element-detail-written.ts': 1,
   'src/middle/guide-room-bar.ts': 1,
   'src/middle/home-grow.ts': 5,
   'src/middle/home-guide.ts': 2,
@@ -82,7 +85,7 @@ const COUNTS: Record<string, number> = {
   'src/middle/home-strand-room.ts': 1,
   'src/middle/home-strand.ts': 1,
   'src/middle/home-three-box.ts': 2,
-  'src/middle/home-three-card.ts': 3,
+  'src/middle/home-three-card.ts': 4,
   'src/middle/home-story-waits.ts': 2,
   'src/middle/home-three-second.ts': 2,
   'src/middle/home-three-doors.ts': 2,
@@ -98,9 +101,10 @@ const COUNTS: Record<string, number> = {
   'src/middle/welcome-panel.ts': 2,
   'src/middle/world-home.ts': 3,
   'src/middle/writing-stories.ts': 1,
+  'src/middle/told-go-on.ts': 1,
   'src/tabs/right/context-strand-frame.ts': 1,
   'src/tabs/right/map-zone-panel.ts': 2,
-  'src/middle/element-detail-zone-sections.ts': 1,
+  'src/middle/element-detail-zone-sections.ts': 2,
   'src/ui/create-world-modal.ts': 1,
   'src/ui/where-choice.ts': 1,
   'src/ui/sign-in-ended-ways.ts': 2,

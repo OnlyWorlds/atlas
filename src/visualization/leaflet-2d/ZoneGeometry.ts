@@ -137,6 +137,17 @@ export function polylineLabelAnchor(points: Point[]): Point | null {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
+/** The point of a closed outline nearest to `p`. */
+export function nearestOnRing(p: Point, ring: readonly Point[]): Point {
+  let best = ring[0], least = Infinity;
+  ring.forEach((a, i) => {
+    const q = projectToSegment(p, a, ring[(i + 1) % ring.length]);
+    const far = Math.hypot(q.x - p.x, q.y - p.y);
+    if (far < least) { least = far; best = q; }
+  });
+  return best;
+}
+
 /**
  * Point-in-polygon test (ray casting).
  *

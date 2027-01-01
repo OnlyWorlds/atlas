@@ -129,7 +129,7 @@ export const WORLD_META_FILE = 'world.json';
  * reader must not rewrite keys as a side effect, and an edit is not a
  * capture). Absence means pre-0.3.3 or unknown, which every reader tolerates.
  */
-export const FOLDER_FORMAT_VERSION = '0.3.34';
+export const FOLDER_FORMAT_VERSION = '0.3.35';
 export const ELEMENTS_DIR = 'elements' as const;
 export const SPATIAL_DIR = 'spatial' as const;
 export const MEDIA_DIR = 'media';
@@ -312,6 +312,9 @@ export const ATLAS_LOCAL_ONLY_FIELDS = [
   // Surfaces NOT to suggest again for this
   // narrative. Atlas-local; never pushed.
   'atlas_dismissed_suggestions',
+  // What a story was made of (1.173.0, `core/told.ts`): `{event, text}`, the Event somebody went on from and its
+  // text as it was taken over, so that what the Event gains later can be told apart. Read by nothing yet.
+  'atlas_told',
   // Sharing page composition (DESIGN_SHARING.md, core/sharing.ts). Stored on
   // Narrative elements with subtype 'page'. The blocks array is how this
   // machine sets the page's text; `atlas_page_refs` is the flat element-id mirror that

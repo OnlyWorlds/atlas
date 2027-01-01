@@ -83,7 +83,15 @@ describe('when a page may open short', () => {
     expect(mayOpenShort(c, [], reg, { ...local, api: { read_only: true } } as unknown as WorldRegistryEntry, false)).toBe(false);
     expect(mayOpenShort(el('character', 'a', { known_of: true }), [], reg, local, false)).toBe(false);
     expect(mayOpenShort(el('character', 'a', { created_by: 'other' }), [], reg, contributor, false)).toBe(false);
-    for (const t of ['map', 'pin', 'zone', 'marker']) expect(mayOpenShort(el(t, 'a'), [], reg, local, false), t).toBe(false);
+    for (const t of ['map', 'pin', 'marker']) expect(mayOpenShort(el(t, 'a'), [], reg, local, false), t).toBe(false);
+  });
+  it('an area somebody drew does, and neither counts nor shows its shape and the word Atlas wrote for it', () => {
+    const wood = el('zone', 'z', { shape: 'polygon', supertype: 'polygon' });
+    expect(mayOpenShort(wood, [], reg, local, false)).toBe(true);
+    expect([...saidByTitle(wood, [])].sort()).toEqual(['shape', 'supertype']);
+    expect(filledCount(wood, saidByTitle(wood, []))).toBe(0);
+    // A word somebody typed is theirs and stays in sight.
+    expect([...saidByTitle(el('zone', 'z', { shape: 'polygon', supertype: 'Forest' }), [])]).toEqual(['shape']);
   });
   it('the sections split by what is shown, each field on one side, no empty section', () => {
     const s = [{ name: 'Base', fields: [{ name: 'description' }, { name: 'supertype' }] }, { name: 'World', fields: [{ name: 'location' }] }];
@@ -147,10 +155,16 @@ describe('the lines', () => {
     }
   });
   it('at most six, and none in a world of more than twelve; pins and what is proposed are not counted', () => {
-    const many = (n: number) => Array.from({ length: n }, (_, i) => el('location', `L${i}`, at(i % 9)));
+    const many = (n: number) => Array.from({ length: n }, (_, i) => el('event', `L${i}`, at(i % 9)));
     expect(words(joren, [joren, ...many(11)])).toHaveLength(6);
     expect(words(joren, [joren, ...many(12)])).toEqual([]);
     expect(words(joren, [joren, ...many(11), el('pin', 'p1'), el('zone', 'z1')])).toHaveLength(6);
+  });
+  it('of several Locations none is left out, since they are one choice, and the choice counts as one line', () => {
+    const some = (type: string, n: number) => Array.from({ length: n }, (_, i) => el(type, `${type} ${i}`, at(i % 9)));
+    const got = words(joren, [joren, ...some('location', 4), ...some('event', 7)]);
+    expect(got.filter(w => w.startsWith('is in location'))).toHaveLength(4);
+    expect(got.filter(w => w.startsWith('was involved'))).toHaveLength(5);
   });
   it('a bell at the end of a wall: an Object, a Creature and a Phenomenon say how they belong, and are said on the others\' pages', () => {
     const bell = el('object', 'The bell', at(6));

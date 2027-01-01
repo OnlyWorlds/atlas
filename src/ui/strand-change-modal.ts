@@ -1,5 +1,5 @@
 /**
- * Said before a story in the writing room becomes the world's strand, where that lets go of something: what
+ * Said before a story in the writing room is put first in its world, where that lets go of something: what
  * the strand keeps and what leaves it (`strand-offer.ts`), and a second press. Closing it changes nothing.
  */
 import { BaseModal } from './modal-base';
@@ -30,7 +30,7 @@ export class StrandChangeModal extends BaseModal {
         return b;
       };
       btn('atlas-btn-ghost', 'cancel', 'Cancel', false);
-      const go = btn('atlas-btn-primary', 'go-on', 'Change the strand', true);
+      const go = btn('atlas-btn-primary', 'go-on', 'Put this first', true);
       body.appendChild(acts);
       this.modal = overlay;
       this.show();

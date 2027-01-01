@@ -352,7 +352,7 @@ export function mountWritingBody(mount: WritingBodyMount): () => void {
       empty.className = 'atlas-pane-empty atlas-writing-sidebar-empty';
       empty.textContent = viewOnly
         ? `No ${labels.l1.toLowerCase()}s in this world.`
-        : `No ${labels.l1.toLowerCase()}s yet. Use the button above to create one.`;
+        : `No ${labels.l1.toLowerCase()}s yet.`;
       list.appendChild(empty);
     } else {
       // Render only nodes that match the filter (when active) or all of them.

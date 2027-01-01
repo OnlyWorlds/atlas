@@ -50,6 +50,7 @@ export interface Pin2D {
   marker: L.Marker;
   label?: L.Marker;          // Optional text label below pin
   byName?: NamePin;          // Set where the pin is its name alone: no sign, and no label
+  step?: { x: number; y: number } | null; // How far beside its spot its sign is drawn, in pixels (pin-steps.ts)
   data: PinData;
   visible: boolean;
 }

@@ -2,7 +2,7 @@
  * A finger that swipes moves the map, wherever it came down; a pin goes along only after it was held. A finger is broad, and
  * Chromium gives a touch beside a pin to the pin: on a map with pins on it a pan carried one off, and its new place was
  * saved. So at a touch the pin lets go and the map takes the finger; held still for a moment, the pin is lifted, and the
- * finger moves it. A mouse drags a pin as ever.
+ * finger moves it, above the fingertip (`carry.ts`). A mouse drags a pin as ever.
  *
  * A pin that is a name alone is held by the air round its letters too, and there another name's letters may lie: what
  * comes down on those (`his` says no) is the map's, as on any name.
@@ -15,10 +15,10 @@ export const HOLD_MS = 350;
 const STILL_PX = 10;
 
 /** Leaflet's own handles on a drag, which its types leave out. */
-type Dragging = { _onDown(e: Event): void; finishDrag(noInertia?: boolean): void };
-const draggableOf = (h: L.Handler | undefined): Dragging | undefined => (h as unknown as { _draggable?: Dragging } | undefined)?._draggable;
+type Dragging = L.Evented & { _onDown(e: Event): void; finishDrag(noInertia?: boolean): void; _moved: boolean; _startPoint: L.Point; _startPos: L.Point; _newPos: L.Point };
+export const draggableOf = (h: L.Handler | undefined): Dragging | undefined => (h as unknown as { _draggable?: Dragging } | undefined)?._draggable;
 
-export function holdToMove(map: L.Map, pins: () => Iterable<L.Marker>, his: (marker: L.Marker, x: number, y: number) => boolean, cutShort: (marker: L.Marker) => void): void {
+export function holdToMove(map: L.Map, pins: () => Iterable<L.Marker>, his: (marker: L.Marker, x: number, y: number) => boolean, lifted: (marker: L.Marker, y: number) => void, cutShort: (marker: L.Marker) => void): void {
   let letGo: ((by?: Event) => void) | null = null;
   const under = (target: EventTarget | null): L.Marker | undefined => [...pins()].find(m => m.dragging?.enabled() && m.getElement()?.contains(target as Node));
   map.getContainer().addEventListener('mousedown', e => {
@@ -44,6 +44,7 @@ export function holdToMove(map: L.Map, pins: () => Iterable<L.Marker>, his: (mar
       marker.dragging!.enable();
       marker.getElement()!.classList.add('is-lifted');
       draggableOf(marker.dragging)?._onDown(e);
+      lifted(marker, y);
     }, HOLD_MS);
     const moved = (): void => clearTimeout(lift);
     const trembles = (m: TouchEvent): void => { if (Math.hypot(m.touches[0].clientX - x, m.touches[0].clientY - y) > STILL_PX) moved(); };

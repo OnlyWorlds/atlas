@@ -155,7 +155,7 @@ export function createStickyBar(deps: {
       right.appendChild(toggle);
     }
 
-    // A keeper's Make this the world's strand, while this story is not the strand (S7).
+    // A keeper's Put this first, while this story is not the strand's (S7).
     const strand = buildBarStrandOffer(el, worldId);
     if (strand) right.appendChild(strand);
 

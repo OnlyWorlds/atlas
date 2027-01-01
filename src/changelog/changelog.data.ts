@@ -56,6 +56,67 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.173.0',
+    date: '2027-01-01',
+    theme: 'Somebody beside a house is seen beside it',
+    entries: [
+      {
+        id: 'beside-the-house',
+        title: 'Somebody right beside a house no longer lies under its sign',
+        body: 'With the whole map in view, a Character or a Creature pinned close to a Location is drawn a small step beside it, on the side they stand on, wherever there is room for it. You see both, and can press both. Their Pin stays where you put it, and zoomed in they stand exactly there. Pins shown as teardrops stay as they were.',
+        tags: ['maps'],
+      },
+      {
+        id: 'already-mentioned',
+        title: 'The page of somebody you have written about before says where',
+        body: 'You wrote of Marit: "Will not carry Bram Tolley." Later you make Bram. His new page now begins with Already mentioned: Marit, and that sentence. Press it to go to her page. A name of one word counts only as you write it, with its capital, so a Rose does not get every rose. Your text stays as it is.',
+        tags: ['elements', 'writing'],
+      },
+      {
+        id: 'where-are-they-now',
+        title: 'Where somebody is now is one choice',
+        body: 'With several Locations in a small world, the page of a new Character, Creature or Object put each of them under "Tick all that fit", though nobody can be in two at once. Now it asks "Where is Bram Tolley now?" and lists them by name, with "Somewhere else" under them.',
+        tags: ['elements'],
+      },
+      {
+        id: 'page-of-an-area',
+        title: 'The page of an area you drew begins with its name and a box for what it is',
+        body: 'It used to begin with "Supertype: polygon", a word Atlas writes for other tools, and a line of empty fields. Those wait under Show all fields now, unless you have chosen in Settings what empty fields do. A color you gave an area can be taken off there too.',
+        tags: ['maps', 'elements'],
+      },
+      {
+        id: 'above-the-finger',
+        title: 'A Pin you carry with a finger shows above it',
+        body: 'Hold a Pin until its ring shows, and it rises from under your fingertip, so you can see where it will stand. It lands where you see it. With a mouse it stays under the pointer. Its name goes along now, with a mouse too.',
+        tags: ['maps'],
+      },
+      {
+        id: 'line-to-where-it-was',
+        title: 'A dashed line shows where a Pin you carry came from',
+        body: 'While you hold it, the line goes back to where it stood. A wood that shows its name alone is moved by that name, and there the line goes to the wood.',
+        tags: ['maps'],
+      },
+      {
+        id: 'put-this-first',
+        title: 'An Event or a story put first in your world brings its own along',
+        body: "On the page of an Event or a story the button is called Put this first now, and says under it where that shows. It was called Make this the world's strand. Where the page names one Character or one Location and nobody stands there yet, that one comes along, and you are not asked to create another. Where it names more, Home shows them by name to pick from, with Somebody new under them.",
+        tags: ['home', 'onboarding'],
+      },
+      {
+        id: 'go-on-with-this',
+        title: 'Write on from what you told in an Event',
+        body: "The writing room shows the Events you have described and that no story names yet, under Told already. Press Go on with this, there or on the Event's own page, and a story opens with your words in it, the caret after the last one. Its Characters and Locations come along, and the Event stays as it is.",
+        tags: ['writing', 'onboarding'],
+      },
+      {
+        id: 'folder-format-0-3-35',
+        title: 'A world folder Atlas writes says folder format 0.3.35',
+        body: 'The standard\'s newest folder format says what goes along when a tool makes a world file for somebody else. The world file Atlas makes is a whole copy for yourself, so nothing in a world changes but the version its folder names.',
+        tags: ['folder'],
+      },
+    ],
+  },
+  {
     version: '1.172.0',
     date: '2027-01-01',
     theme: 'Whoever is in sight can be gone to',
