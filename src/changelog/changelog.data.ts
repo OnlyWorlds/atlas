@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.173.0',
+    date: '2027-01-01',
+    theme: 'Somebody beside a house is seen beside it',
+    entries: [
+      {
+        id: 'beside-the-house',
+        title: 'Somebody right beside a house no longer lies under its sign',
+        body: 'With the whole map in view, a Character or a Creature pinned close to a Location is drawn a small step beside it, on the side they stand on, so that you see both and can press both. Their Pin stays where you put it, and zoomed in they stand exactly there.',
+        tags: ['maps'],
+      },
+      {
+        id: 'above-the-finger',
+        title: 'A Pin you carry with a finger shows above it',
+        body: 'Hold a Pin until its ring shows, and it rises from under your fingertip, so you can see where it will stand. It lands where you see it. With a mouse it stays under the pointer.',
+        tags: ['maps'],
+      },
+      {
+        id: 'line-to-its-area',
+        title: 'A name you carry away from its area keeps a line to it',
+        body: 'A wood that shows its name alone can be moved by that name. Out of the wood, a dashed line now goes back to it while you hold the name.',
+        tags: ['maps'],
+      },
+    ],
+  },
+  {
     version: '1.172.0',
     date: '2027-01-01',
     theme: 'Whoever is in sight can be gone to',

@@ -22,6 +22,7 @@ import type { MapTabCacheEntry } from './map-tab-cache';
 import { showProblem } from '../../ui/problem-fixes';
 import { handMarkFor } from '../../core/layout-recipe';
 import { scheduleLabelDensity } from './map-label-density';
+import { nearestOnRing, pointInPolygon } from '../../visualization/leaflet-2d/ZoneGeometry';
 
 /**
  * Clamp a pin coord to [0, max]. Defense-in-depth alongside Leaflet's
@@ -66,10 +67,23 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
     entry.tooltip.style.display = 'none';
   });
 
+  // A name is carried away from the area that says whose it is: a dashed line goes back to it.
+  const reach = (): void => {
+    const name = entry.manager.getPin?.(pinId)?.byName;
+    const spot = name && entry.manager.spotInHand(pinId);
+    const ring = name && entry.zoneOverlay?.getOutline(name.zone);
+    if (!name || !spot || !ring || ring.length < 3) return;
+    const to = pointInPolygon(spot, ring) ? null : nearestOnRing(spot, ring);
+    name.reach(to && { x: to.x - spot.x, y: to.y - spot.y });
+  };
+  const letGoOfArea = (): void => entry.manager.getPin?.(pinId)?.byName?.reach(null);
+  marker.on('lifted', reach);
+
   // Where the hand is. A Pin is thrown away by that alone: its spot may be elsewhere, and a name's place is the map's.
   let held: { clientX: number; clientY: number } | null = null;
   marker.on('drag', (e?: { originalEvent?: MouseEvent | TouchEvent }) => {
     const at = e?.originalEvent;
+    reach();
     if (at) held = 'touches' in at ? at.touches[0] ?? held : at;
     if (entry.trashZone.getAttribute('data-active') !== 'true') return;
     entry.trashZone.setAttribute('data-hover', String(overTrash(entry, held)));
@@ -78,17 +92,19 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
   // Ended with nobody letting go: the manager has put the Pin back, and nothing is written.
   marker.on('dragcut', () => {
     held = null;
+    letGoOfArea();
     entry.trashZone.setAttribute('data-active', 'false');
     entry.trashZone.setAttribute('data-hover', 'false');
     scheduleLabelDensity(entry);
   });
   // No pass moved its name while it was held.
-  marker.on('letgo', () => scheduleLabelDensity(entry));
+  marker.on('letgo', () => { letGoOfArea(); scheduleLabelDensity(entry); });
 
   marker.on('dragend', async () => {
     const latlng = marker.getLatLng();
     const droppedOnTrash = overTrash(entry, held);
     held = null;
+    letGoOfArea();
     // Always hide the zone — drag is over either way. Tooltip stays hidden
     // (the dragstart already cleared it); we keep it down here defensively
     // in case some marker variant skipped dragstart.

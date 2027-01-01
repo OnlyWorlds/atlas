@@ -35,6 +35,9 @@ export class PinRounds {
     this.rounds.set(sign, { marker, el, off: () => sign.off(along) });
   }
 
+  /** The round under this sign, to be drawn beside its spot with it. */
+  under(sign: L.Marker): HTMLElement | undefined { return this.rounds.get(sign)?.el; }
+
   take(sign: L.Marker): void {
     const has = this.rounds.get(sign);
     has?.off();

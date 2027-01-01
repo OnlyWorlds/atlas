@@ -4255,7 +4255,7 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   min-width: 24px;
   min-height: 24px;
   outline: none;
-  translate: calc(-50% + var(--dx, 0px)) calc(-50% + var(--dy, 0px));
+  translate: calc(-50% + var(--dx, 0px) + var(--aside-x, 0px)) calc(-50% + var(--dy, 0px) + var(--aside-y, 0px));
 }
 @media (pointer: coarse) {
   .atlas-map-pane .leaflet-marker-icon.atlas-name-pin { min-width: 44px; min-height: 44px; }
@@ -4281,8 +4281,29 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   top: 50%;
   transform: translate(calc(-50% - var(--dx)), calc(-50% - var(--dy)));
 }
-/* In the hand it is over everything, though at rest it lies under the signs. */
-.atlas-name-pin:is(.is-carried, .is-lifted) { z-index: 100000 !important; }
+/* Carried away from its area, a line back to it: whose name it is, and how far it has come. */
+.atlas-name-pin-line {
+  display: none;
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  height: 2px;
+  transform-origin: 0 50%;
+  transform: translate(calc(-1 * var(--dx, 0px)), calc(-50% - var(--dy, 0px))) rotate(var(--turn, 0rad));
+  background: repeating-linear-gradient(to right, rgb(var(--atlas-canvas-ink-rgb)) 0 5px, transparent 5px 9px);
+  filter: drop-shadow(0 0 1.5px rgba(var(--atlas-canvas-scrim-rgb), 0.9));
+  pointer-events: none;
+}
+/* In the hand a Pin is over everything, though at rest a name lies under the signs. */
+.atlas-map-pane .leaflet-marker-icon:is(.is-carried, .is-lifted) { z-index: 100000 !important; }
+/* A sign, its name and its round are drawn beside the spot where another sign lies on it (pin-steps.ts), and above a
+   finger that holds it (carry.ts). Leaflet moves them by `transform`, so this is `translate`. */
+.atlas-map-pane :is(img.leaflet-marker-icon, .leaflet-2d-pin-label, .atlas-pin-round) { translate: var(--aside-x, 0px) var(--aside-y, 0px); }
+/* It rises from under the finger; once it goes along it is where the finger says. */
+@media (prefers-reduced-motion: no-preference) {
+  .atlas-map-pane .leaflet-marker-icon.is-lifted:not(.is-carried) { transition: translate 0.12s ease-out; }
+}
 /* While an area is shaped the name in it is only lettering. */
 .atlas-map-pane .atlas-zone-editing .leaflet-marker-icon.leaflet-interactive.atlas-name-pin:not(.is-dot) { pointer-events: none; }
 .atlas-name-pin:focus-visible :is(.pin-label-text, .atlas-name-pin-dot) { outline: 2px solid #22d3ee; outline-offset: 2px; }
