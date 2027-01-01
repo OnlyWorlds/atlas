@@ -31,6 +31,7 @@ import { nameIn, replacesWords } from '../core/strand-ties';
 import {
   belongAsk, belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, hasLittle, saidByTitle, type BelongLine,
 } from '../core/short-page';
+import { WANT_FIELD } from '../core/want-line';
 import { fieldHint } from '../editor/field-hint';
 import { isKeptHere } from '../sync/sync-attach';
 import { afterPress } from '../ui/press';
@@ -38,6 +39,7 @@ import { sayQuietly } from '../ui/say-quietly';
 import { editStrandElement, refreshSaid } from '../ui/strand-write';
 import { listChanged, pressTie } from '../ui/strand-three-write';
 import { toastManager } from '../ui/toast-manager';
+import { forgetSentForTests } from '../ui/want-write';
 import { isFieldFilled } from './filled-fields';
 import { promiseRow } from './home-three-acts';
 import { wayGroup, wayRow } from './home-three-card';
@@ -170,6 +172,7 @@ export function resetShortPagesForTests(): void {
   for (const t of waits.values()) clearTimeout(t);
   waits.clear();
   owed.clear();
+  forgetSentForTests();
 }
 
 /** The part of a short page that has the focus, by its key, so the redraw that takes it away gives it back. */
@@ -576,6 +579,8 @@ export function buildBelong(v: PageVisit, el: Element): HTMLElement | null {
   if (v.lines === null && !s.data.loading) {
     v.lines = belongLines(el, s.data.elements, s.registry.worlds.find(w => w.id === v.worldId), id => isKeptHere(v.worldId, id));
     v.tie = openTie(v.worldId, el);
+    // With the field's own row on the page, that row holds the value it was drawn with: its redraw waits for no press.
+    if (v.tie?.want) v.tie.want.writes = values => { if (!v.lead) v.wrote.set(WANT_FIELD, values); };
   }
   if (!v.lines || (v.lines.length === 0 && !v.tie)) return null;
   const block = document.createElement('div');

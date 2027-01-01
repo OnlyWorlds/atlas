@@ -127,6 +127,9 @@ for (const face of FACES) test.describe(face.name, () => {
     await page.keyboard.press('Enter');
     await expect(who(page).locator('.atlas-tie-said')).toHaveText("Joren Hask is Marit Vey's nephew");
     await expect(word).toBeHidden();
+    // The caret is in the question that comes, and Enter there, with nothing to say, goes on to the next name.
+    await expect(page.getByRole('textbox', { name: 'What does Joren Hask want?' })).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(line(page)).toBeFocused();
     // The next name typed, and the page has nothing more to ask about the last one.
     await page.keyboard.type('M');
