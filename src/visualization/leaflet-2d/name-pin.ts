@@ -48,9 +48,15 @@ export class NamePin {
   /** The dot stands for it just now. */
   get isDot(): boolean { return this.el.classList.contains('is-dot'); }
 
-  /** A point of the window on what is seen of it, the letters or the dot: not in the air round them. */
+  /** In somebody's hand: lifted by a finger, or on its way. Where it stands is the hand's then, and no pass moves it. */
+  get held(): boolean { return this.el.classList.contains('is-carried') || this.el.classList.contains('is-lifted'); }
+
+  /** What is seen of it: the letters, or the dot. */
+  get seen(): HTMLElement { return this.isDot ? this.dot : this.words; }
+
+  /** A point of the window on what is seen of it, not in the air round that. */
   isOn(x: number, y: number): boolean {
-    const r = (this.isDot ? this.dot : this.words).getBoundingClientRect();
+    const r = this.seen.getBoundingClientRect();
     return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   }
 

@@ -5,7 +5,8 @@
  * three Leaflet marker events (dragstart / drag / dragend) onto a pin marker:
  * - dragstart: reveal trash zone, hide hover tooltip (tooltip's mouseout
  *   never fires during a drag, so it would hang after delete otherwise)
- * - drag: live-update `data-hover` on trash zone as the marker passes over it
+ * - drag: live-update `data-hover` on trash zone as the hand passes over it
+ * - dragcut: the carry was cut short; the trash goes, nothing is written
  * - dragend: drop on trash → deletePin; drop elsewhere → updatePin coords
  *
  * Also exports `clampToCanvas` — used by every pin-write path (placement-
@@ -20,6 +21,7 @@ import { refreshElementsAfterWrite, requestPushIfLinked } from '../../sync/sync-
 import type { MapTabCacheEntry } from './map-tab-cache';
 import { showProblem } from '../../ui/problem-fixes';
 import { handMarkFor } from '../../core/layout-recipe';
+import { scheduleLabelDensity } from './map-label-density';
 
 /**
  * Clamp a pin coord to [0, max]. Defense-in-depth alongside Leaflet's
@@ -64,23 +66,29 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
     entry.tooltip.style.display = 'none';
   });
 
-  marker.on('drag', () => {
+  // Where the hand is. A Pin is thrown away by that alone: its spot may be elsewhere, and a name's place is the map's.
+  let hand: { clientX: number; clientY: number } | null = null;
+  marker.on('drag', (e?: { originalEvent?: MouseEvent | TouchEvent }) => {
+    const at = e?.originalEvent;
+    if (at) hand = 'touches' in at ? at.touches[0] ?? hand : at;
     if (entry.trashZone.getAttribute('data-active') !== 'true') return;
-    const lMap = entry.manager.getMap();
-    if (!lMap) return;
-    const latlng = marker.getLatLng();
-    const markerScreen = inHand(entry, pinId, lMap.latLngToContainerPoint(latlng));
-    entry.trashZone.setAttribute('data-hover', String(isInsideZone(entry, markerScreen)));
+    entry.trashZone.setAttribute('data-hover', String(overTrash(entry, hand)));
   });
 
+  // Ended with nobody letting go: the manager has put the Pin back, and nothing is written.
+  marker.on('dragcut', () => {
+    hand = null;
+    entry.trashZone.setAttribute('data-active', 'false');
+    entry.trashZone.setAttribute('data-hover', 'false');
+    scheduleLabelDensity(entry);
+  });
+  // No pass moved its name while it was held.
+  marker.on('letgo', () => scheduleLabelDensity(entry));
+
   marker.on('dragend', async () => {
-    const lMap = entry.manager.getMap();
     const latlng = marker.getLatLng();
-    let droppedOnTrash = false;
-    if (lMap) {
-      const markerScreen = inHand(entry, pinId, lMap.latLngToContainerPoint(latlng));
-      droppedOnTrash = isInsideZone(entry, markerScreen);
-    }
+    const droppedOnTrash = overTrash(entry, hand);
+    hand = null;
     // Always hide the zone — drag is over either way. Tooltip stays hidden
     // (the dragstart already cleared it); we keep it down here defensively
     // in case some marker variant skipped dragstart.
@@ -91,7 +99,7 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
     try {
       const store = getActiveStore();
       if (!store) return;
-      const hand = handMarkFor(mapOnScreen(entry.mapId)); // the Map as seen at the press, read before any await
+      const mark = handMarkFor(mapOnScreen(entry.mapId)); // the Map as seen at the press, read before any await
 
       if (droppedOnTrash) {
         await store.deletePin(pinId);
@@ -108,7 +116,7 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
       await store.updatePin(pinId, {
         x: clampToCanvas(Math.round(point.x), dragCanvasW),
         y: clampToCanvas(Math.round(point.y), dragCanvasH),
-        ...hand,
+        ...mark,
       });
       if (!patchElementsFrom(store, await store.listElements())) return; // the world switched: no push for the screen's world
       // Local write succeeded — schedule autosave. Without this, dragged pins
@@ -125,26 +133,9 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
   });
 }
 
-/** What the hand holds: the spot, or the name that stands apart from it (`name-pin.ts`). */
-function inHand(entry: MapTabCacheEntry, pinId: string, spot: { x: number; y: number }): { x: number; y: number } {
-  const off = entry.manager.getPin(pinId)?.byName?.off;
-  return off ? { x: spot.x + off.x, y: spot.y + off.y } : spot;
-}
-
-/**
- * Check whether a marker's container-point lies inside the trash zone's
- * bounding rect. Both rects are relative to the map container (offsetParent),
- * so we read getBoundingClientRect on both and compare client coords.
- */
-function isInsideZone(entry: MapTabCacheEntry, markerScreen: { x: number; y: number }): boolean {
-  const containerRect = entry.container.getBoundingClientRect();
-  const zoneRect = entry.trashZone.getBoundingClientRect();
-  const mx = containerRect.left + markerScreen.x;
-  const my = containerRect.top + markerScreen.y;
-  return (
-    mx >= zoneRect.left &&
-    mx <= zoneRect.right &&
-    my >= zoneRect.top &&
-    my <= zoneRect.bottom
-  );
+/** Whether the hand is over the trash. Both are in the window's own pixels. */
+function overTrash(entry: MapTabCacheEntry, hand: { clientX: number; clientY: number } | null): boolean {
+  if (!hand) return false;
+  const r = entry.trashZone.getBoundingClientRect();
+  return hand.clientX >= r.left && hand.clientX <= r.right && hand.clientY >= r.top && hand.clientY <= r.bottom;
 }

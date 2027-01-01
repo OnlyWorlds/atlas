@@ -218,6 +218,54 @@ describe('on the map', () => {
     entry.manager.otherNameAt = () => true;
     expect([95, 110].map(y => entry.manager.pressIsHis(p, 130, y))).toEqual([false, true]);
   });
+  it('and somebody else\'s dot has it as their letters do', () => {
+    prefs({ pin_labels: 'never' });
+    draw([...wood(), el('reeds', 'zone', { subtype: 'Marsh' }), ...square(240, 200, 120, 80).map((p, order) => el(`r${order}`, 'marker', { map_id: 'm', zone_id: 'reeds', order, ...p })),
+      el('fen', 'location', { name: 'Fen', zone: 'reeds' }), pin('q', 'fen', 300, 240)]);
+    const p = entry.manager.getPin('p')!, q = entry.manager.getPin('q')!;
+    p.byName!.seen.getBoundingClientRect = () => rect(100, 100, 10, 10);
+    q.byName!.seen.getBoundingClientRect = () => rect(100, 118, 10, 10);
+    expect([105, 115, 123].map(y => entry.manager.pressIsHis(p, 105, y))).toEqual([true, true, false]);
+    expect(entry.manager.pinNamedAt(105, 123)).toBe(q);
+  });
+  describe('in somebody\'s hand', () => {
+    /** A name that stands under its small area, on its way: the Pin is at 300, 100 of the window just now. */
+    const carried = () => {
+      draw(wood({ ring: square(140, 220, 50, 60), at: [150, 240] }));
+      const p = entry.manager.getPin('p')!, cut = vi.fn();
+      p.marker.on('dragcut', cut);
+      p.marker.fire('dragstart');
+      p.marker.setLatLng([300, 300]);
+      return { p, cut };
+    };
+    const left = (e: HTMLElement) => [...e.classList].filter(c => c === 'is-carried' || c === 'is-lifted');
+    it('no pass moves the name, nor one that is only lifted; let go, the next does', () => {
+      const { p } = carried();
+      const was = { ...p.byName!.off };
+      refreshLabelDensity(entry); syncZones(entry); refreshLabelDensity(entry);
+      expect(p.byName!.off).toEqual(was);
+      p.marker.fire('dragend');
+      refreshLabelDensity(entry);
+      expect(p.byName!.off).not.toEqual(was);
+      const now = { ...p.byName!.off };
+      p.byName!.el.classList.add('is-lifted');
+      p.marker.setLatLng([240, 150]); refreshLabelDensity(entry);
+      expect(p.byName!.off).toEqual(now);
+    });
+    it('cut short by hiding it or by its sign coming back, it is where it was and nothing of the carry is left', () => {
+      const one = carried();
+      entry.manager.setPinVisibility([]); entry.manager.setPinVisibility(['p']);
+      expect([left(one.p.byName!.el), one.p.marker.getLatLng().lat, one.p.marker.getLatLng().lng, one.cut.mock.calls.length]).toEqual([[], 240, 150, 1]);
+      draw([]); // and anew
+      const two = carried();
+      setLayerHidden(entry, 'zones', true);
+      expect([stands(), left(two.p.marker.getElement()!), two.p.marker.getLatLng().lat, two.cut.mock.calls.length]).toEqual(['sign', [], 240, 1]);
+      // A sign's own carry, which a sync ends, leaves as little.
+      two.p.marker.fire('dragstart'); two.p.marker.getElement()!.classList.add('is-lifted');
+      syncPins(entry);
+      expect([left(two.p.marker.getElement()!), two.cut.mock.calls.length]).toEqual([[], 2]);
+    });
+  });
   it('the same after the Pins were hidden and shown', () => {
     draw(wood());
     setLayerHidden(entry, 'pins', true);

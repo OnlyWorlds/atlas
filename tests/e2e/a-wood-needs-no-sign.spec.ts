@@ -187,9 +187,35 @@ for (const face of [
     const from = await middle(page, '.pin-label-text'), box = (await canvas(page).boundingBox())!;
     expect(from.y - (await spot(page, 700, 1250)).y).toBeGreaterThan(40);
     await carry(page, from, { x: box.x + box.width - 90 - from.x, y: box.y + 36 - from.y }, async () => {
+      // The map draws its names anew meanwhile, as a sync has it do: this one stays in the hand.
+      const held = await middle(page, '.pin-label-text');
+      await page.evaluate(async () => {
+        const { mapTabCache } = await import('/src/tabs/right/map-tab-cache.ts' as string);
+        (await import('/src/tabs/right/map-label-density.ts' as string)).refreshLabelDensity([...mapTabCache.values()][0]);
+      });
+      expect(await middle(page, '.pin-label-text')).toEqual(held);
       await expect(page.locator('.atlas-pin-trash-zone')).toHaveAttribute('data-hover', 'true');
     });
     await expect.poll(() => page.evaluate(async id => (await (window as any).__atlasTestApi.getActiveStore().listElements('pin')).some((p: any) => p.id === id), ids.pin.wood)).toBe(false);
+  });
+
+  if (face.touch) for (const how of ['the system takes the touch', 'a second finger comes']) test(`a carry cut short, ${how}: the Pin is where it was`, async ({ page }) => {
+    const ids = await isle(page, round(700, 1250, 40), 'The Crow Wood of old');
+    const from = await middle(page, '.pin-label-text');
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: string, p: Array<{ x: number; y: number }>) => cdp.send('Input.dispatchTouchEvent' as never, { type, touchPoints: p.map((q, id) => ({ ...q, id })) } as never);
+    await send('touchStart', [from]);
+    await expect(wood(page)).toHaveClass(/is-lifted/);
+    for (let i = 1; i <= 8; i++) { await send('touchMove', [{ x: from.x + 10 * i, y: from.y + 5 * i }]); await page.waitForTimeout(12); }
+    await expect(wood(page)).toHaveClass(/is-carried/);
+    const to = { x: from.x + 80, y: from.y + 40 };
+    if (how.startsWith('the system')) await send('touchCancel', []);
+    else { await send('touchStart', [to, { x: to.x - 100, y: to.y + 120 }]); await send('touchEnd', []); }
+    await expect(wood(page)).not.toHaveClass(/is-carried|is-lifted/);
+    await expect(page.locator('.atlas-pin-trash-zone')).toHaveAttribute('data-active', 'false');
+    await page.waitForTimeout(500);
+    expect(await kept(page, ids.pin.wood)).toEqual([700, 1250]);
+    expect(await signs(page)).toEqual(['Netterby', 'Upper Tarn']);
   });
 
   test(`the letters of a name beside it have the press, and the air is its own where there are none${face.tag}`, async ({ page }) => {

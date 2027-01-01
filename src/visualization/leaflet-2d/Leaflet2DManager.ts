@@ -168,6 +168,9 @@ export class Leaflet2DManager {
     holdToMove(this.map, () => [...this.pins.values()].map(p => p.marker), (marker, x, y) => {
       const pin = [...this.pins.values()].find(p => p.marker === marker);
       return !pin || this.pressIsHis(pin, x, y);
+    }, marker => {
+      const pin = [...this.pins.values()].find(p => p.marker === marker);
+      if (pin) this.cutShort(pin);
     });
     holdTheGlide(this.map);
 
@@ -523,8 +526,10 @@ export class Leaflet2DManager {
     });
 
     // A name that stands apart from its spot shows, while it is carried, the spot that goes along with it.
-    marker.on('dragstart', () => { pin.byName?.el.classList.add('is-carried'); });
-    marker.on('dragend', () => { pin.byName?.el.classList.remove('is-carried'); });
+    marker.on('dragstart', () => { this.carried = pin; pin.byName?.el.classList.add('is-carried'); });
+    marker.on('dragend', () => { this.carried = null; pin.byName?.el.classList.remove('is-carried'); });
+    // Hidden, or gone, while in somebody's hand: Leaflet lets go of it without a word.
+    marker.on('remove', () => this.cutShort(pin));
 
     // Add to map if visible
     if (pin.visible) {
@@ -556,6 +561,25 @@ export class Leaflet2DManager {
     return (pin.data.scale || 1) * this.config.defaultIconSize;
   }
 
+  /** The Pin on its way in somebody's hand. */
+  private carried: Pin2D | null = null;
+
+  /**
+   * A carry that ends with nobody letting go: the Pin is hidden or drawn anew, a second finger comes, the system takes
+   * the touch. Nothing of it is left to see, the Pin is where it was, and `dragcut` tells whoever showed more.
+   */
+  private cutShort(pin: Pin2D): void {
+    const { marker } = pin, el = pin.byName?.el ?? marker.getElement();
+    const lifted = !!el?.classList.contains('is-lifted');
+    el?.classList.remove('is-lifted', 'is-carried');
+    if (this.carried !== pin && !lifted) return;
+    this.carried = null;
+    // Put down by Leaflet too, with no `dragend`, which would write where it is now. Off the map it has done so itself.
+    if (marker.getElement() && marker.dragging?.enabled()) { marker.dragging.disable(); marker.dragging.enable(); }
+    marker.setLatLng(storageToLeaflet({ x: pin.x, y: pin.y }, this.config.canvasHeight));
+    marker.fire('dragcut');
+  }
+
   private signOf(data: PinData): L.Icon {
     const iconSize = (data.scale || 1) * this.config.defaultIconSize;
     return L.icon({
@@ -578,6 +602,7 @@ export class Leaflet2DManager {
       return false;
     }
     if (!as === !pin.byName) return false;
+    this.cutShort(pin);
     if (as) {
       pin.byName = new NamePin(as.zone, pin.data.label || pin.data.name, pin.data.hint ?? '', as.color);
       this.rounds?.take(pin.marker);
@@ -698,6 +723,7 @@ export class Leaflet2DManager {
         iconEl.style.marginLeft = `${-iconAnchorXY[0]}px`;
         iconEl.style.marginTop = `${-iconAnchorXY[1]}px`;
       } else {
+        this.cutShort(pin); // Leaflet drops a drag when a sign is set anew
         pin.marker.setIcon(nextIcon);
       }
       // The label hangs off the icon's bottom edge by a pixel gap, and that
@@ -730,7 +756,7 @@ export class Leaflet2DManager {
   }
 
   /**
-   * The pin whose drawn name lies at a point of the window. The names take no
+   * The pin whose drawn name, or the dot that stands for it, lies at a point of the window. The names take no
    * pointer events themselves, so nothing under one loses its press; whoever
    * hears a press that nothing more pressing wanted asks here.
    */
@@ -738,7 +764,7 @@ export class Leaflet2DManager {
     let best: Pin2D | undefined;
     let near = Infinity;
     for (const pin of this.pins.values()) {
-      const words = pin.byName ? (pin.byName.isDot ? null : pin.byName.words) : pin.label?.getElement()?.querySelector('.pin-label-text');
+      const words = pin.byName ? pin.byName.seen : pin.label?.getElement()?.querySelector('.pin-label-text');
       const r = words?.getBoundingClientRect();
       if (!r || !r.width || clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) continue;
       const off = Math.hypot(clientX - (r.left + r.right) / 2, clientY - (r.top + r.bottom) / 2);
@@ -752,7 +778,7 @@ export class Leaflet2DManager {
 
   /**
    * A press that reached this Pin is for it. One that is a name alone takes presses in the air round its letters too,
-   * so that a finger finds it: where somebody else's letters lie in that air, the press is theirs.
+   * so that a finger finds it: where somebody else's letters or dot lie in that air, the press is theirs.
    */
   pressIsHis(pin: Pin2D, clientX: number, clientY: number): boolean {
     if (!pin.byName || pin.byName.isOn(clientX, clientY)) return true;

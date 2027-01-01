@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'a-wood-needs-no-sign',
         title: 'A wood shows its name alone on the map',
-        body: 'Where a Location has an area of its own on the map, and the area shows what it is (a wood, a marsh, mountains, a desert, a lake or a sea), no sign stands on the middle of it. Its name stands there instead, or right under the area where there is no room. The name is the Pin: press it to open the page, hold or drag it to move it. Where the names of Pins are off, or the name fits nowhere, a small dot stands for it. A city with its land drawn round it keeps its sign, and a hidden area gives the sign back.',
+        body: 'Where a Location has an area of its own on the map, and the area shows what it is (a wood, a marsh, mountains, a desert, a lake or a sea), no sign stands on the middle of it. Its name stands there instead, or right under the area where there is no room. The name is the Pin: press it to open the page, hold or drag it to move it. Where the names of Pins are off, or the name fits nowhere, a small dot stands for it. A city with plain land drawn round it keeps its sign, and a hidden area gives the sign back.',
         tags: ['maps'],
       },
       {

@@ -18,8 +18,8 @@ const STILL_PX = 10;
 type Dragging = { _onDown(e: Event): void; finishDrag(noInertia?: boolean): void };
 const draggableOf = (h: L.Handler | undefined): Dragging | undefined => (h as unknown as { _draggable?: Dragging } | undefined)?._draggable;
 
-export function holdToMove(map: L.Map, pins: () => Iterable<L.Marker>, his: (marker: L.Marker, x: number, y: number) => boolean): void {
-  let letGo: (() => void) | null = null;
+export function holdToMove(map: L.Map, pins: () => Iterable<L.Marker>, his: (marker: L.Marker, x: number, y: number) => boolean, cutShort: (marker: L.Marker) => void): void {
+  let letGo: ((by?: Event) => void) | null = null;
   const under = (target: EventTarget | null): L.Marker | undefined => [...pins()].find(m => m.dragging?.enabled() && m.getElement()?.contains(target as Node));
   map.getContainer().addEventListener('mousedown', e => {
     const marker = under(e.target);
@@ -47,13 +47,16 @@ export function holdToMove(map: L.Map, pins: () => Iterable<L.Marker>, his: (mar
     }, HOLD_MS);
     const moved = (): void => clearTimeout(lift);
     const trembles = (m: TouchEvent): void => { if (Math.hypot(m.touches[0].clientX - x, m.touches[0].clientY - y) > STILL_PX) moved(); };
-    const end = (): void => {
+    const end = (by?: Event): void => {
       letGo = null;
       clearTimeout(lift);
       map.off('dragstart', moved);
       document.removeEventListener('touchmove', trembles, true);
       for (const t of ['touchend', 'touchcancel']) document.removeEventListener(t, end, true);
+      // Nobody let go of it: a second finger came, or the system took the touch.
+      if (by?.type !== 'touchend') cutShort(marker);
       marker.getElement()?.classList.remove('is-lifted');
+      marker.fire('letgo');
       // After whoever still hears this touch: the next press, a mouse's too, finds the pin as it was.
       setTimeout(() => { if (marker.getElement()) marker.dragging?.enable(); }, 0);
     };

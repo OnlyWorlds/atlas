@@ -853,8 +853,10 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
     if (parseFloat(el.style.marginLeft) || parseFloat(el.style.marginTop)) { el.style.marginLeft = '0px'; el.style.marginTop = '0px'; }
   }
   /** A name that stands for its Pin, in this place; in none, its dot. */
-  const standByName = ({ pin, spot }: typeof byName[number], at: Box | null): void =>
+  const standByName = ({ pin, spot }: typeof byName[number], at: Box | null): void => {
+    if (pin.held) return; // it is where somebody's hand has it
     pin.stand(at && { x: (at.x0 + at.x1) / 2 - spot.x, y: (at.y0 + at.y1) / 2 - spot.y });
+  };
   const showsName = ({ pin }: typeof byName[number]): boolean => pin.named && !!pin.words.textContent?.trim();
   for (const b of byName) standByName(b, showsName(b) ? b.places[0] : null);
   for (const { id, el } of alongEls) {
