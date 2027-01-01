@@ -24,7 +24,7 @@
  * The owner's own press on onlyworlds.com (1.172.0). Three links on the pages only a world's owner sees send the site's
  * address along, and nothing else on the site does, so `document.referrer` tells that press from a link anybody made.
  * `captureSitePress` reads it once, as the page loads; the door then asks no second question for a world of theirs. The
- * browser keeps that address for as long as the tab lives, over a reload and for every link opened into it after, so
+ * browser says that address to every link opened into the tab after, and may say it over a reload too, so
  * only the link the page was loaded with counts, in a load that was a press and no reload or Back.
  */
 import { linkOfMemoryAddress, openMemoryWorldId } from './memory-world';
