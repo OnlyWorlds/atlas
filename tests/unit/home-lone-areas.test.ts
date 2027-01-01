@@ -52,7 +52,9 @@ describe('a Zone on the Picture', () => {
   it('that two Locations have is no one\'s own, and one whose Location the Picture leaves out stays', () => {
     const [a, b] = [mk(ISLAND, 'location', { zone: ID(SHORE) }), mk(5, 'location', { zone: ID(SHORE) })];
     expect(read(a, b, ...drawn(SHORE)).ids).toContain(ID(SHORE));
-    expect(read({ ...a, hidden: true } as unknown as Element, ...drawn(SHORE)).ids).toContain(ID(SHORE));
+    expect(read({ ...a, x_review_proposed: { by: 'an agent' } } as unknown as Element, ...drawn(SHORE)).ids).toContain(ID(SHORE));
+    // One that is hidden stands there, and its area is its own.
+    expect(read({ ...a, hidden: true } as unknown as Element, ...drawn(SHORE)).ids).toEqual([ID(INN), ID(MARA), ID(ISLAND)]);
   });
 });
 

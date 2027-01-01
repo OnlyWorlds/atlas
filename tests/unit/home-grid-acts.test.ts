@@ -64,6 +64,29 @@ const key = (el: HTMLElement, k: string, shift = false) => {
 afterEach(() => { resetGridActsForTests(); document.body.innerHTML = ''; });
 
 describe('presses', () => {
+  it('a + stands on each that could be linked to, and goes with the press', () => {
+    const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Harbour', line: 0, pos: 1 }, { id: 'Ilse', line: 0, pos: 2 }]);
+    acts(host);
+    cell(host, 'Mira').click();
+    expect([...host.querySelectorAll('[data-grid-id]')].map(c => c.querySelectorAll('.atlas-home-grid-offer').length)).toEqual([0, 1, 0]);
+    key(cell(host, 'Mira'), 'Escape');
+    expect(host.querySelector('.atlas-home-grid-offer')).toBeNull();
+  });
+
+  it('one that is tied to already is said before anything is written, and never that it cannot be linked', () => {
+    const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Harbour', line: 0, pos: 1 }, { id: 'Ilse', line: 0, pos: 2 }]);
+    const a = acts(host, { linkedTo: id => (id === 'Mira' ? ['Harbour', 'Ilse'] : []) });
+    cell(host, 'Mira').click();
+    expect(host.querySelector('[data-grid-promises]')!.textContent).toContain('Tied to Harbour and Ilse. Enter opens its page');
+    cell(host, 'Harbour').click();
+    expect([a.drops, a.said[a.said.length - 1]]).toEqual([[], 'Mira will be in Harbour']);
+    cell(host, 'Harbour').click();
+    expect(a.drops).toEqual([['Mira', 'Harbour']]);
+    cell(host, 'Mira').click();
+    cell(host, 'Ilse').click();
+    expect([a.said[a.said.length - 1], cell(host, 'Ilse').classList.contains('is-selected')]).toEqual([null, true]);
+  });
+
   it('a holding target writes on the second press', () => {
     const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Harbour', line: 0, pos: 1 }]);
     const a = acts(host);
@@ -329,6 +352,7 @@ describe('Tab while a square is held', () => {
     const host = grid([...squares, { id: 'Ilse', line: 1, pos: 0 }]);
     host.insertAdjacentHTML('afterbegin', '<svg><path data-ends="Ilse Mira"/><path data-ends="Ilse Founding"/><path data-ends="Harbour Mira"/></svg>');
     acts(host, { linkedTo: id => (id === 'Mira' ? ['Ilse'] : []) });
+    expect(host.querySelector('.atlas-home-grid-offer')).toBeNull();
     key(cell(host, 'Mira'), 'Enter');
     expect([...host.querySelectorAll('.is-linked')].map(e => e.getAttribute('data-grid-id'))).toEqual(['Ilse']);
     // Harbour stands above Mira in a stack, and no link joins them: its line is not hers.

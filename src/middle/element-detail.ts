@@ -40,13 +40,13 @@ import { drawElementLink, openDrawnElementLink, renderSection } from './element-
 import { markdownToHtml } from '@onlyworlds/sdk';
 import { filledSections, isFieldFilled } from './filled-fields';
 import {
-  buildBelong, readWritten, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
+  buildBelong, readWritten, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, rememberWhole, shortFocus, standInForShowAll, type PageVisit,
 } from './element-detail-short';
 import { buildWritten } from './element-detail-written';
 import { buildTieWhole, leaveTie } from './element-detail-tie';
 import { leaveWant, wantSays } from './element-detail-want';
 import { buildWho, leaveWho, openWho, whoAsked, type WhoVisit } from './element-detail-who';
-import { mayOpenShort, splitSections } from '../core/short-page';
+import { emptyAway, mayOpenShort, splitSections } from '../core/short-page';
 import { WANT_FIELD } from '../core/want-line';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack, shortenTitle } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
@@ -548,7 +548,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
 
   /** Every field, or the filled ones alone where empty ones hide; answers whether who is at a Location was drawn. */
   function drawWhole(detail: HTMLElement, el: Element, all: SectionLayout[], touring: boolean, inRow?: ReadonlySet<string>): boolean {
-    const hideEmpty = touring || getEditorSettings(getState().registry).hide_empty_fields;
+    const hideEmpty = touring || emptyAway(el, getState().data.elements, getState().registry, visit?.empties ?? false);
     let sections = all;
     let hiddenCount = 0;
     // Who is at a Location comes before what can be written about it. In the tour it stays among what links here, where its step points.
@@ -564,7 +564,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // its own spot, so one press above them is under the hand that opened it. Not in the tour.
     if (!touring) {
       const emptyCount = hideEmpty ? hiddenCount : emptyIn(sections, el);
-      if (emptyCount > 0) detail.appendChild(buildEmptyFieldsToggle(hideEmpty, emptyCount));
+      if (emptyCount > 0) detail.appendChild(buildEmptyFieldsToggle(hideEmpty, emptyCount, unchosen(el) ? visit : null));
     }
     sections.forEach((section) => {
       // Base collapses like every other section (Titus — it was the
@@ -581,6 +581,10 @@ export function mountElementDetail(target: HTMLElement): () => void {
     else if (waiting) detail.querySelector('.atlas-detail-section')?.before(waiting.node);
     return here !== null;
   }
+
+  /** Nobody has chosen what empty fields do, and this page keeps them away by itself: a press here is for this opening. */
+  const unchosen = (el: Element): boolean =>
+    getState().registry.editor_settings?.hide_empty_fields === undefined && emptyAway(el, getState().data.elements, getState().registry, false);
 
   const emptyIn = (sections: readonly SectionLayout[], el: Element): number =>
     sections.reduce((n, s) => n + s.fields.filter(f => !isFieldFilled(el, f.name)).length, 0);
@@ -638,9 +642,10 @@ export function mountElementDetail(target: HTMLElement): () => void {
   /**
    * "12 empty fields hidden · Show them", or "Hide the 12 empty fields": the
    * Hide empty fields setting (#24), flipped where the rows are. The same
-   * switch sits in Settings, Elements.
+   * switch sits in Settings, Elements. `v`: nobody has chosen, so the press is for this opening alone, and beside it
+   * stands the one that is for every page.
    */
-  function buildEmptyFieldsToggle(hiding: boolean, count: number): HTMLElement {
+  function buildEmptyFieldsToggle(hiding: boolean, count: number, v: PageVisit | null = null): HTMLElement {
     const line = document.createElement('div');
     line.className = 'atlas-empty-fields-toggle';
     const fields = `${count} empty field${count === 1 ? '' : 's'}`;
@@ -655,12 +660,29 @@ export function mountElementDetail(target: HTMLElement): () => void {
     btn.dataset.action = hiding ? 'show-empty-fields' : 'hide-empty-fields';
     btn.textContent = hiding ? (count === 1 ? 'Show it' : 'Show them')
       : count === 1 ? 'Hide the empty field' : `Hide the ${fields}`;
-    btn.addEventListener('click', () => {
-      const next = setEditorSettings(getState().registry, { hide_empty_fields: !hiding });
+    const choose = (hide: boolean): void => {
+      const next = setEditorSettings(getState().registry, { hide_empty_fields: hide });
       saveRegistry(next);
       patchSlice('registry', next);
+    };
+    btn.addEventListener('click', e => {
+      if (!v) { choose(!hiding); return; }
+      v.empties = hiding;
+      rememberWhole(v.id, hiding);
+      redrawVisit();
+      // The press stands where it stood: by keys the focus stays on it.
+      if (e.detail === 0) target.querySelector<HTMLElement>('.atlas-empty-fields-toggle button')?.focus({ preventScroll: true });
     });
     line.appendChild(btn);
+    if (v && !hiding) {
+      const every = document.createElement('button');
+      every.type = 'button';
+      every.className = 'atlas-btn-link';
+      every.dataset.action = 'show-empty-everywhere';
+      every.textContent = 'Show them on every page';
+      every.addEventListener('click', () => choose(false));
+      line.append(document.createTextNode(' '), every);
+    }
     return line;
   }
 

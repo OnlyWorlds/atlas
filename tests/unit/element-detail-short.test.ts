@@ -121,13 +121,35 @@ describe('what a short page holds', () => {
     expect(ways()).toHaveLength(2);
   });
 
-  it('five filled fields: the page of today, whole, with its own press', async () => {
+  it('five filled fields: a whole page, its empty fields away until they are asked for, and no setting written', async () => {
     await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e' } as Partial<Element>);
     await open();
-    expect(fields().length).toBeGreaterThan(30);
+    expect(fields()).toHaveLength(5);
     expect(q('[data-role="belong"]')).toBeNull();
     expect(showAll()).toBeNull();
+    expect(q('.atlas-empty-fields-toggle')!.textContent).toMatch(/^\d+ empty fields hidden · Show them$/);
+    q('[data-action="show-empty-fields"]')!.click();
+    expect(fields().length).toBeGreaterThan(30);
     expect(q('[data-action="hide-empty-fields"]')!.textContent).toMatch(/^Hide the \d+ empty fields$/);
+    // It is left as it was: the same page opens with them, another without.
+    await go(M);
+    await go(J);
+    expect(fields().length).toBeGreaterThan(30);
+    q('[data-action="hide-empty-fields"]')!.click();
+    expect(fields()).toHaveLength(5);
+    expect(getState().registry.editor_settings?.hide_empty_fields).toBeUndefined();
+  });
+
+  it('"Show them on every page" is the setting, and then the line is the setting\'s own', async () => {
+    await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e' } as Partial<Element>);
+    await open();
+    expect(q('[data-action="show-empty-everywhere"]')).toBeNull();
+    q('[data-action="show-empty-fields"]')!.click();
+    q('[data-action="show-empty-everywhere"]')!.click();
+    expect(getState().registry.editor_settings?.hide_empty_fields).toBe(false);
+    await go(M);
+    expect(fields().length).toBeGreaterThan(30);
+    expect(q('[data-action="show-empty-everywhere"]')).toBeNull();
   });
 
   it('a choice made, either way, is kept: true hides as before, false shows everything', async () => {

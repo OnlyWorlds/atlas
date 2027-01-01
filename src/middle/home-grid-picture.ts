@@ -21,6 +21,12 @@
  *
  *   A plain tie (`core/plain-tie.ts`) between two squares is a line with its word on it, and no square. The words
  *   are placed as the grid is drawn, so in a hidden pane once it is shown, and again when the fonts have come.
+ *
+ *   A link written into somebody's text joins the two as well (1.175.0): a dotted line, where no link draws one. It
+ *   moves no square.
+ *
+ *   Somebody hidden stands there with a crossed-out eye (1.175.0): the picture is for whoever holds the world, who is
+ *   counted them beside it. Who may not see them is never handed them.
  */
 
 import { worldGraph } from '@onlyworlds/sdk';
@@ -28,7 +34,8 @@ import type { Element } from '../core/types';
 import { gridOf, slotCell, strandPinsOf, STRAND_COLS, type Grid, type GridPins } from '../core/home-grid';
 import { onlyOnMapLine, zonesOffPicture } from '../core/on-map';
 import { drawnWord, headOf, lineText, lineWords, nameWithin, pairKey, plainTiesOf, tieSaid, tiesByPair } from '../core/plain-tie';
-import { looseIds, MAP_SPACE_TYPES as MAP_SPACE } from '../core/world-links';
+import { looseIds, MAP_SPACE_TYPES as MAP_SPACE, textLinksOf } from '../core/world-links';
+import { isHiddenMark } from '../core/hidden-mark';
 import { drawGrid, geometryFor, gridHeight, withoutPlusLine, type GridGeometry, type GridTie, type PlusSquare } from './home-grid-view';
 import { missingWords, nameOrUnnamed } from '../core/type-words';
 import { strandWord } from '../core/strand-journey';
@@ -44,11 +51,13 @@ export { looseIds };
 
 export interface GridInput {
   grid: (perLine: number) => Grid;
-  names: { nameOf(id: string): string; typeOf(id: string): string; isLoose(id: string): boolean };
+  names: { nameOf(id: string): string; typeOf(id: string): string; isLoose(id: string): boolean; isHidden(id: string): boolean };
   /** The lines that stand for plain ties, each with its words. */
   ties: GridTie[];
   count: number;
-  /** Whom a link joins to this one, either way, a place that holds it included. */
+  /** Pairs only a text joins, each as `pairKey`. */
+  written: ReadonlySet<string>;
+  /** Whom a link joins to this one, either way, a place that holds it and one a text names included. */
   linkedTo(id: string): string[];
   /** The picture's element ids. */
   ids: string[];
@@ -76,8 +85,8 @@ export function cheapHeight(input: Pick<GridInput, 'count' | 'blockRows' | 'pinn
 }
 
 /**
- * The grid's input from the lore (no room, no proposed, no hidden, no map space, no reading aids: `worldGraph`'s
- * nodes at the owner's rung). `pins`: the strand as this opening read it, for Home's Picture only (never the
+ * The grid's input from the lore (no room, no proposed, no map space, no reading aids: `worldGraph`'s nodes at the
+ * owner's rung, whoever is hidden among them). `pins`: the strand as this opening read it, for Home's Picture only (never the
  * guide card's grid); a slot whose element is not a node of this read leaves its cell empty.
  */
 export function gridInput(lore: readonly Element[], all: readonly Element[], pins: GridPins | null = null): GridInput | null {
@@ -87,7 +96,7 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
   if (content.filter(e => e.type !== 'relation' && e.type !== 'zone').length > TOO_MANY) return null;
   let graph: ReturnType<typeof worldGraph>;
   try {
-    graph = worldGraph({ elements: lore as unknown as object[] } as Parameters<typeof worldGraph>[0], { rung: 'owner' });
+    graph = worldGraph({ elements: lore as unknown as object[] } as Parameters<typeof worldGraph>[0], { rung: 'owner' }, { hidden: true });
   } catch {
     return null;
   }
@@ -112,6 +121,16 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
   }
   // One line for the pair, unless a link of the two's own draws it already.
   const edges = [...own, ...[...byPair].filter(([key]) => !joined.has(key)).map(([, [{ a, b }]]) => ({ source: a, field: '', target: b, index: 0 }))];
+  // And a dotted one, where nothing but somebody's text joins the two.
+  const drawnPairs = new Set(edges.map(e => pairKey(e.source, e.target)));
+  const written = new Set<string>();
+  const stands = (id: string): string | null => { const at = standsFor.get(id) ?? id; return isNode.has(at) && !asLine.has(at) && !leftOut.has(at) ? at : null; };
+  for (const [from, targets] of textLinksOf(lore)) for (const to of targets) {
+    const [source, target] = [stands(from), stands(to)];
+    if (source === null || target === null || source === target || drawnPairs.has(pairKey(source, target)) || written.has(pairKey(source, target))) continue;
+    written.add(pairKey(source, target));
+    edges.push({ source, field: '', target, index: 0 });
+  }
   const nodes = graph.nodes.filter(n => !asLine.has(n.id) && !leftOut.has(n.id)).map(n => ({ id: n.id, type: n.type, created_at: (byId.get(n.id) as { created_at?: unknown } | undefined)?.created_at }));
   const loose = looseIds(all);
   const memo = new Map<number, Grid>();
@@ -131,6 +150,7 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
       },
       typeOf: id => graph.nodes.find(x => x.id === id)?.type ?? '',
       isLoose: id => loose.has(id),
+      isHidden: id => isHiddenMark(byId.get(id)),
     },
     ties: [...byPair.values()].map(list => {
       const { shown, more } = lineWords(list);
@@ -138,6 +158,7 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
       return { a: list[0].a, b: list[0].b, to, whole: list.map(t => tieSaid(t, nameWithin(byId))).join('\n'), words: [...shown.map(t => lineText(t, to, drawnWord)), ...(more > 0 ? [`+${more}`] : [])].join(' · ') };
     }),
     count: nodes.length,
+    written,
     linkedTo: id => [...new Set(edges.flatMap(e => (e.source === id ? [e.target] : e.target === id ? [e.source] : [])))].filter(x => x !== id),
     ids: nodes.map(n => n.id),
     blockRows,
@@ -200,7 +221,7 @@ export function buildGridPicture(
       ? document.activeElement.getAttribute('data-grid-id') ?? (document.activeElement.closest('[data-grid-plus]') ? 'plus' : null)
       : null;
     unwire?.();
-    drawGrid(host, laid(), geo, input.names, plus, input.ties);
+    drawGrid(host, laid(), geo, input.names, plus, input.ties, input.written);
     unwire = afterDraw?.(host);
     if (had) {
       const back = had === 'plus' ? host.querySelector<HTMLElement>('[data-grid-plus]') : host.querySelector<HTMLElement>(`[data-grid-id="${CSS.escape(had)}"]`);

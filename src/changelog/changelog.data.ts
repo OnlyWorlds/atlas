@@ -66,6 +66,30 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Somebody with one sentence written about them opened with that sentence and 37 empty fields, because notes the import keeps for itself counted as filled in. Now the page opens short, as any page with little in it does, and Show all fields is at its foot.',
         tags: ['elements', 'import'],
       },
+      {
+        id: 'v1-175-empty-away',
+        title: 'Empty fields wait until you ask for them',
+        body: 'A page with a lot in it shows what it holds, and how many fields are empty. Show them brings them on this page, and beside it you can have them on every page. If you have already chosen in Settings, nothing changes.',
+        tags: ['elements'],
+      },
+      {
+        id: 'v1-175-written-ties',
+        title: 'The picture shows who is linked in your texts',
+        body: 'A name you linked in a description is a tie too, and Home\'s picture draws it now, as a dotted line. Somebody who is only linked that way is no longer said to be connected to nothing.',
+        tags: ['home'],
+      },
+      {
+        id: 'v1-175-press-shows-ties',
+        title: 'Press somebody in the picture and see whom they are tied to',
+        body: 'They stand out, with the lines between them. What you could link them to next has a + on it. It used to light up instead, and looked like the ties themselves. A press on somebody already tied says what it would change before it writes anything.',
+        tags: ['home'],
+      },
+      {
+        id: 'v1-175-hidden-in-picture',
+        title: 'Somebody hidden stands in your picture, with a crossed-out eye',
+        body: 'They were counted on Home and missing from the picture, without a word. Whoever may not see them still doesn\'t, and a published page leaves them out as before.',
+        tags: ['home'],
+      },
     ],
   },
   {

@@ -19937,6 +19937,10 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-grid-tie > span { padding: 0 4px; border-radius: 6px; background: var(--atlas-bg); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .atlas-home-grid-cell.is-loose .atlas-home-grid-square { border-style: dashed; opacity: 0.55; }
 .atlas-home-grid-cell.is-loose .atlas-home-grid-name { color: var(--atlas-text-muted); }
+/* A link written into somebody's text, and no link of its own: quiet at rest, since a world of notes has many. */
+.atlas-home-grid-link.is-written { stroke: rgba(var(--atlas-accent-rgb), 0.32); stroke-dasharray: 1 5; stroke-linecap: round; }
+/* Hidden from whoever the world is handed to. */
+.atlas-home-grid-square .atlas-home-grid-eye { position: absolute; top: -9px; left: -9px; width: 20px; height: 20px; border-radius: 50%; background: var(--atlas-bg); color: var(--atlas-text-soft); font-size: 15px; line-height: 20px; text-align: center; }
 .atlas-home-grid-plus .atlas-home-grid-square { border: 2px dashed var(--type-color, var(--atlas-accent)); color: var(--type-color, var(--atlas-accent)); }
 .atlas-home-grid-plus-badge {
   position: absolute;
@@ -19968,6 +19972,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-grow-line[data-said] + .atlas-home-grow-hint { visibility: hidden; }
 .atlas-home-grow-recap, .atlas-home-grow-open, .atlas-home-grow-just { margin: 6px 0 0; color: var(--atlas-text-soft); font-size: 0.86rem; }
 .atlas-home-grow-open:empty { display: none; }
+.atlas-home-grow-open [data-role="grow-offer"] { margin-left: 12px; }
 .atlas-home-grow-just { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--atlas-text); }
 .atlas-home-grow-just-tag { padding: 1px 6px; border-radius: 4px; background: var(--atlas-accent); color: var(--atlas-bg); font-size: 0.72rem; }
 .atlas-home-grow-fallback { margin: 10px 0 4px; }
@@ -19982,10 +19987,13 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-grid-cell.is-loose.is-selected .atlas-home-grid-square { opacity: 1; }
 .atlas-home-grid-cell.is-loose.is-selected .atlas-home-grid-name { color: var(--atlas-text); }
 .atlas-home-grid-square .atlas-home-grid-more { position: absolute; top: -11px; right: -11px; width: 20px; height: 20px; border-radius: 50%; background: var(--atlas-accent); color: var(--atlas-bg); font-size: 18px; line-height: 20px; text-align: center; pointer-events: none; }
-.atlas-home-grid-cell.is-target .atlas-home-grid-square { box-shadow: 0 0 0 3px rgba(var(--atlas-accent-rgb), 0.55); }
-/* While one is selected: whom it is linked to stands as before with the lines between them, where it can go has
-   a ring, and the rest steps back. */
-.atlas-home-grid.has-selection .atlas-home-grid-cell[data-grid-id]:not(.is-target):not(.is-selected):not(.is-linked) { opacity: 0.55; }
+/* While one is selected: whom it is tied to stands out with the lines between them, all else steps back, and a + is on
+   each it could be linked to next. The + keeps its strength: the square under it is what steps back. */
+.atlas-home-grid-square .atlas-home-grid-offer { position: absolute; top: -9px; right: -9px; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--atlas-accent); background: var(--atlas-bg); color: var(--atlas-accent-text); font-size: 15px; line-height: 17px; text-align: center; font-weight: 700; }
+.atlas-home-grid-cell.is-linked .atlas-home-grid-square { box-shadow: 0 0 0 2px rgba(var(--atlas-accent-rgb), 0.45); }
+.atlas-home-grid.has-selection .atlas-home-grid-cell[data-grid-id]:not(.is-target):not(.is-selected):not(.is-linked) { opacity: 0.5; }
+.atlas-home-grid.has-selection .atlas-home-grid-cell.is-target:not(.is-linked) :is(.atlas-home-grid-square > .material-symbols-outlined, .atlas-home-grid-name) { opacity: 0.6; }
+.atlas-home-grid.has-selection .atlas-home-grid-cell.is-target:not(.is-linked) .atlas-home-grid-square { opacity: 1; border-color: color-mix(in srgb, var(--type-color) 55%, var(--atlas-bg)); }
 .atlas-home-grid.has-selection .atlas-home-grid-lines path:not(.is-own) { opacity: 0.35; }
 .atlas-home-grid.has-selection :is(.atlas-home-grid-tie, .atlas-home-grid-tie-head):not(.is-asked) { opacity: 0.35; }
 .atlas-home-grid-lines path.is-own { stroke: var(--atlas-accent); stroke-width: 2.6; }

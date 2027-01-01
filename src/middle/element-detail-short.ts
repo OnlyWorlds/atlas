@@ -117,6 +117,8 @@ export interface PageVisit {
   worldId: string;
   id: string;
   little: boolean;
+  /** On a whole page whose empty fields are away by themselves (`core/short-page.ts` `emptyAway`): they were asked for in this opening. */
+  empties: boolean;
   /** Fields the page's title says: a short page leaves them to Show all fields, filled as they are. */
   titled: ReadonlySet<string>;
   /** Null until Show all fields is pressed in this opening; then the fields that stood above the press, which stay there. */
@@ -167,10 +169,15 @@ export interface PageVisit {
 export function openVisit(worldId: string, el: Element): PageVisit {
   const titled = saidByTitle(el, getState().data.elements);
   return {
-    worldId, id: el.id, titled, little: hasLittle(el, titled) && !shownWhole.has(el.id), lead: null,
+    worldId, id: el.id, titled, little: hasLittle(el, titled) && !shownWhole.has(el.id), empties: shownWhole.has(el.id), lead: null,
     box: !isFieldFilled(el, 'description') || drafts.has(draftKey(worldId, el.id)),
     boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, written: null, writtenAll: false, tie: null, ticked: new Set(), pending: new Map(), elsewhere: false, leaving: 0, pressed: new Set(), lastTick: null, who: false, ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
   };
+}
+
+/** Opened again in this session, the page stands as it was left: with its empty fields, or without. */
+export function rememberWhole(id: string, whole: boolean): void {
+  if (whole) shownWhole.add(id); else shownWhole.delete(id);
 }
 
 /** For tests: nothing typed, and no page asked for whole. */

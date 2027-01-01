@@ -83,6 +83,13 @@ export function mayOpenShort(el: Element, all: readonly Element[], reg: WorldsRe
     && !isKnownOf(el) && !entryIsViewOnly(entry) && mayChange(entry, el) && (el.type === 'zone' || isOrdinary(el, all));
 }
 
+/**
+ * Are empty fields away on a whole page? As somebody has chosen; while nobody has, on an ordinary element's page, where
+ * they come at a press for as long as it is open. A map's, a message's or a charter's page is read its own way.
+ */
+export const emptyAway = (el: Element, all: readonly Element[], reg: WorldsRegistry, asked: boolean): boolean =>
+  reg.editor_settings?.hide_empty_fields ?? (!asked && isOrdinary(el, all));
+
 /** The sections with only the fields in `shown`, and the rest of them; a section with none on a side is left out there. */
 export function splitSections<S extends { fields: ReadonlyArray<{ name: string }> }>(sections: readonly S[], shown: ReadonlySet<string>): { lead: S[]; rest: S[] } {
   const side = (on: boolean): S[] => sections.map(s => ({ ...s, fields: s.fields.filter(f => shown.has(f.name) === on) })).filter(s => s.fields.length > 0);

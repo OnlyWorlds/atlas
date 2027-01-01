@@ -336,7 +336,7 @@ export function buildGrowBlock(dots: Dots, worldId: string, toasts: ToastManager
   if (hint) section.appendChild(hint);
   section.appendChild(fallbackSlot);
 
-  appendOpenAndJustNow(section, worldId);
+  appendOpenAndJustNow(section, worldId, input);
 
   for (const r of said.recap) {
     const p = document.createElement('p');
@@ -392,12 +392,13 @@ export function buildGrowBlock(dots: Dots, worldId: string, toasts: ToastManager
 }
 
 /** The selection's Open line (the near door to an element the card made), then what changed just now with its Undo. */
-function appendOpenAndJustNow(section: HTMLElement, worldId: string): void {
+function appendOpenAndJustNow(section: HTMLElement, worldId: string, input: Input | null): void {
   const openLine = document.createElement('p');
   openLine.className = 'atlas-home-grow-open';
   openLine.setAttribute('data-role', 'grow-open');
   section.appendChild(openLine);
-  paintOpen(section, worldId, selectedIn(worldId), openLine);
+  const lit = selectedIn(worldId);
+  paintOpen(section, worldId, lit, openLine, lit !== null && input !== null && input.ids.includes(lit) && targetsOf(lit, input, worldId).length > 0);
   const j = justNowIn(worldId);
   if (!j) return;
   const row = document.createElement('p');
@@ -450,7 +451,7 @@ function wireActs(host: HTMLElement, worldId: string, input: Input, section: HTM
     say,
     drop: (from, to) => void drop(worldId, from, to),
     open: id => navigate(elementHash(worldId, id)),
-    onSelect: id => paintOpen(section, worldId, id),
+    onSelect: id => paintOpen(section, worldId, id, undefined, id !== null && targetsOf(id, input, worldId).length > 0),
   });
 }
 
@@ -501,7 +502,7 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
     p.textContent = `${nameOf(loose, true)} isn't connected to anything yet.`;
     section.appendChild(p);
   }
-  appendOpenAndJustNow(section, worldId);
+  appendOpenAndJustNow(section, worldId, input);
   return {
     section,
     mount(): void {
@@ -533,7 +534,8 @@ function targetsOf(id: string, input: Input, worldId: string): string[] {
   return out;
 }
 
-function paintOpen(section: HTMLElement, worldId: string, id: string | null, el?: HTMLElement): void {
+/** `offers`: a + stands on others, so the line says what it is for. */
+function paintOpen(section: HTMLElement, worldId: string, id: string | null, el?: HTMLElement, offers = false): void {
   const line = el ?? section.querySelector<HTMLElement>('[data-role="grow-open"]');
   if (!line) return;
   line.innerHTML = '';
@@ -546,6 +548,11 @@ function paintOpen(section: HTMLElement, worldId: string, id: string | null, el?
   a.textContent = `Open ${nameOf(target)}`;
   a.addEventListener('click', openedFromPicture);
   line.appendChild(a);
+  if (!offers) return;
+  const what = document.createElement('span');
+  what.setAttribute('data-role', 'grow-offer');
+  what.textContent = `Press a + to link it to ${nameOf(target)}.`;
+  line.appendChild(what);
 }
 
 /**
