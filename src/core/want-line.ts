@@ -18,8 +18,8 @@ export function wantOf(el: Element | undefined): unknown {
 export const wantQuestion = (el: Element): string => `What does ${nameIn(el)} want?`;
 
 /**
- * May `text` be written over what the field holds now? `sent`: the texts this line sent there itself, from whatever
- * opening of the page, each with its turn; `turn`: this one's. A field that is empty, or says one of those, takes it;
+ * May `text` be written over what the field holds now? `sent`: what this line sent there itself, from whatever
+ * opening of the page, and may stand there still, each with its turn; `turn`: this one's. A field that is empty, or says one of those, takes it;
  * the very same text stands there already; any other is somebody else's, and is never written over. An older text
  * tried again never goes over a newer one of one's own.
  */

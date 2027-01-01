@@ -3,9 +3,10 @@
  * with what the folder holds inside the element's own lock, where it is asked again whether this person may change
  * them. A text that came there meanwhile is handed back to be shown, never written over.
  *
- *   What is one's own is known by comparing: every text sent is kept for as long as Atlas is open, by world and
- *   Character. A page left and opened again over a slow folder, or a write that reached the file and was called failed,
- *   would else show somebody their own words as another's.
+ *   What is one's own is known by comparing, by world and Character, for as long as Atlas is open: the text that landed
+ *   last, and those since of which it isn't known what came. A page left and opened again over a slow folder, or a write
+ *   that reached the file and was called failed, would else show somebody their own words as another's. An older text of
+ *   theirs that stands there again was put back by somebody.
  */
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
@@ -24,7 +25,7 @@ export type WantOutcome =
   /** Nothing written; `words` says why as a sentence, null when it was said as a problem. */
   | { result: 'not'; words: string | null };
 
-/** The texts sent, by world and Character, each with its turn. */
+/** What was sent and may stand there, by world and Character, each text with its turn. */
 const sent = new Map<string, Map<unknown, number>>();
 
 /** For tests: nothing was sent. */
@@ -51,8 +52,10 @@ export async function writeWant(worldId: string, id: string, text: string, turn:
         : takes === 'newer' ? { result: 'not', words: 'a newer text of yours stands there.' } : { result: 'wrote' };
       // Before the file is written: a write can reach it and still be called failed.
       if (out.result === 'wrote') mine.set(text, turn);
+      if (out.result === 'theirs') mine.clear();
       return takes === 'write' ? ({ [WANT_FIELD]: text } as Partial<Element>) : null;
     });
+    if (out.result === 'wrote') for (const [older, at] of mine) if (at < turn) mine.delete(older);
   } catch (err) {
     showProblem(err, { doing: 'saving what they want', worldId, toasts: toastManager });
     return { result: 'not', words: null };

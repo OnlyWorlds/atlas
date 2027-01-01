@@ -421,6 +421,28 @@ describe('a text from elsewhere', () => {
     expect([(await disk()).motivations, theirs(), said(), saved()]).toEqual(['To stay a while', '', '', 'Saved in its folder']);
   });
 
+  it('once a write has landed only that text is this line\'s own: an older one put back by somebody is theirs, and so is one that stood before theirs', async () => {
+    await open(); await tie();
+    for (const text of ['To go home', 'To stay']) { typeIn(text); key('Enter'); await settle(); }
+    await other({ motivations: 'To go home' });
+    typeIn('To stay a while'); key('Enter'); await settle();
+    expect([(await disk()).motivations, theirs()]).toEqual(['To go home', 'Somebody wrote this meanwhile:To go home']);
+    await other({ motivations: 'To stay' });
+    key('Enter'); await settle();
+    expect([(await disk()).motivations, theirs()]).toEqual(['To stay', 'Somebody wrote this meanwhile:To stay']);
+  });
+
+  it('theirs shown, what this line had saved before is saved no longer: typed again it is not called so, and Enter leaves theirs in sight', async () => {
+    await open(); await tie();
+    typeIn('To go home'); key('Enter'); await settle();
+    await other({ motivations: 'To stay.' });
+    typeIn('To go home soon'); key('Enter'); await settle();
+    typeIn('To go home');
+    expect([saved(), theirs()]).toEqual(['', 'Somebody wrote this meanwhile:To stay.']);
+    key('Enter'); await settle();
+    expect([(await disk()).motivations, saved(), theirs(), box().value]).toEqual(['To stay.', '', 'Somebody wrote this meanwhile:To stay.', 'To go home']);
+  });
+
   it('an older text tried once more by itself does not go over a newer one, and is told', async () => {
     await open(); await tie();
     vi.spyOn(toastManager, 'error').mockImplementation(() => undefined as never);
@@ -558,6 +580,29 @@ describe('nothing typed is lost', () => {
     box()?.blur(); await settle();
     await go(M);
     expect(told()).toEqual(['Not saved, what Marit Vey wants: To sleep']);
+  });
+
+  it('told as the world was to be left, and the person stays: a text asked for again is told again, and one that failed is tried again with the page', async () => {
+    const show = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
+    const told = () => show.mock.calls.filter(c => c[0].startsWith('Not saved')).length;
+    typeIn('To go home');
+    await other({ motivations: 'To stay.' });
+    await flushBeforeLeavingWorld(); await settle();
+    expect(told()).toBe(1);
+    typeIn('To go'); typeIn('To go home'); box().blur(); await settle();
+    await flushBeforeLeavingWorld(); await settle();
+    expect(told()).toBe(2);
+    box().focus(); key('Enter'); await settle();
+    await go(Q);
+    expect(told()).toBe(3);
+    show.mockClear();
+    await open(M); await tie('uncle');
+    const update = failing(2);
+    typeIn('To rest');
+    await flushBeforeLeavingWorld(); await settle();
+    expect([told(), update.mock.calls.length, (await disk(M)).motivations]).toEqual([1, 2, undefined]);
+    await go(Q);
+    expect([told(), (await disk(M)).motivations]).toEqual([1, 'To rest']);
   });
 
   it('the short page gives way to the whole one: a refused text is told there and then, a failed one tried once more', async () => {

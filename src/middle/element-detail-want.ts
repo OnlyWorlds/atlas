@@ -47,7 +47,7 @@ export interface WantVisit {
   refused: string;
   /** It was refused by a write that failed, not for a reason: it may do another time. */
   failed: boolean;
-  /** The text that was said off its page: one is said once. */
+  /** The text that was said off its page: one is said once, until a letter is typed or Enter asks for it again. */
   told: string | null;
   /** Its page was left. */
   gone: boolean;
@@ -87,7 +87,7 @@ onLeaveWorld(async () => {
   if (line) commit(line, 'leaving');
   while (writes.size > 0) await Promise.all([...writes]);
   // What was under way already when the world was left had its first try only.
-  if (line?.failed) { commit(line, 'leaving'); while (writes.size > 0) await Promise.all([...writes]); }
+  if (line?.failed && line.told !== line.refused) { commit(line, 'leaving'); while (writes.size > 0) await Promise.all([...writes]); }
 });
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => {
   const line = pageLine();
@@ -103,7 +103,6 @@ export function leaveWant(w: WantVisit | null): void {
 
 /** Said off its page, with the text to take along. */
 function tell(w: WantVisit, text: string): void {
-  w.failed = false;
   if (w.told === text) return;
   w.told = text;
   toastManager.show(`Not saved, what ${w.name} wants: ${text}`, 'info', 20000, {
@@ -158,6 +157,8 @@ function commit(w: WantVisit, how: 'asked' | 'left' | 'leaving', turn = ++turns)
     } else {
       w.refused = text;
       w.theirs = out.result === 'theirs' ? { value: out.theirs } : null;
+      // Nothing of this line's stands there any more.
+      if (w.theirs) w.base = null;
       w.failed = out.result === 'not' && out.words === null;
       w.said = out.result === 'theirs' ? '' : out.words === null ? 'Not saved' : `Not saved: ${out.words}`;
       if (how === 'leaving' || w.gone || pageLine() !== w) {
@@ -248,11 +249,12 @@ export function buildWant(w: WantVisit, done: () => void, goesOn: boolean): HTML
   };
 
   const enter = (): void => {
+    w.told = null;
     commit(w, 'asked');
     // At once, not when it has landed: the next name can be typed while the folder is slow.
     if (goesOn) done();
   };
-  box.addEventListener('input', () => { w.text = box.value; w.said = ''; paint(); });
+  box.addEventListener('input', () => { w.text = box.value; w.said = ''; w.told = null; paint(); });
   box.addEventListener('keydown', e => {
     if (e.isComposing) return;
     if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) enter(); return; }
