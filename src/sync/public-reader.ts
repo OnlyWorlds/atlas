@@ -17,7 +17,7 @@
  */
 import { OwApiError, OwV2Client } from '@onlyworlds/sdk';
 import type { ElementType } from '../core/types';
-import { SERVER_AUTHOR_FIELDS } from '../core/constants';
+import { SERVER_AUTHOR_FIELDS, SERVER_VISITOR_FIELDS } from '../core/constants';
 import type { OwApiClient, WorldMetaWire } from './sync-engine';
 import { ATLAS_CLIENT_NAME, DEFAULT_V2_BASE, adaptV2Record, adaptWorldMetaBody } from './ow-v2-client-adapter';
 
@@ -206,8 +206,8 @@ export class PublicWorldReader implements OwApiClient {
       const from = out.length;
       for (const r of res.data ?? []) {
         const rec = adaptV2Record(r, type);
-        // Who wrote an element is no part of a copy (the world file's writer leaves it out too).
-        for (const k of SERVER_AUTHOR_FIELDS) delete rec[k];
+        // Who wrote an element, and how it came in, is no part of a copy (the world file's writer leaves it out too).
+        for (const k of [...SERVER_AUTHOR_FIELDS, ...SERVER_VISITOR_FIELDS]) delete rec[k];
         out.push(rec);
       }
       this.onRecords?.(out.slice(from));

@@ -245,6 +245,12 @@ export const ATLAS_WIRE_EXTENSION_FIELDS = [
 export const SERVER_AUTHOR_FIELDS = ['created_by', 'changed_by', 'changed_via', 'changed_client', 'doors'] as const;
 
 /**
+ * What keel tells a visitor of an open world, and no member, where its owner lets it: how an element came in (`seat`,
+ * `other`, `before`). It is about the read: no copy keeps it, no export hands it on, and an import doesn't ask about it.
+ */
+export const SERVER_VISITOR_FIELDS = ['came_in'] as const;
+
+/**
  * keel's marks about an element, said only to some readers: `hidden: true`
  * on a body served to whoever sees a hidden element (the
  * owner, a co-builder, its maker), absent otherwise. Server-said like

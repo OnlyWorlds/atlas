@@ -63,9 +63,9 @@ describe('normalizeRecord — keepUnknown (envelope §8c passthrough)', () => {
 
   it('strips who last wrote it (changed_by, changed_via): the source world\'s, not this one\'s', () => {
     const { record } = normalizeRecord(
-      { name: 'A', changed_by: 'b1c2d3e4-0000-4000-8000-000000000001', changed_via: 'seat' },
+      { name: 'A', changed_by: 'b1c2d3e4-0000-4000-8000-000000000001', changed_via: 'seat', came_in: 'seat' },
       'character' as never, { keepUnknown: true });
-    expect(record.changed_by).toBeUndefined();
+    expect([record.changed_by, (record as Record<string, unknown>).came_in]).toEqual([undefined, undefined]);
     expect(record.changed_via).toBeUndefined();
   });
 

@@ -31,7 +31,7 @@ function keel(o: KeelOpts = {}) {
       { id: BOOK, type: 'narrative', name: 'Blood Meridian (the novel)', supertype: 'Book', parent_narrative: null, updated_at: T },
       { id: CH1, type: 'narrative', name: 'Chapter I', supertype: 'Chapter', parent_narrative: BOOK, order: 1, updated_at: T },
     ],
-    character: [{ id: 'c0000000-0000-4000-8000-000000000001', type: 'character', name: 'The kid', created_by: 'someone', changed_by: 'someone', changed_via: 'atlas', changed_client: 'someone', doors: ['someone'], updated_at: T }],
+    character: [{ id: 'c0000000-0000-4000-8000-000000000001', type: 'character', name: 'The kid', created_by: 'someone', changed_by: 'someone', changed_via: 'atlas', changed_client: 'someone', doors: ['someone'], came_in: 'seat', updated_at: T }],
   };
   const counts = o.counts ?? { narrative: 2, character: 1 };
   const json = (status: number, body: unknown, extra: Record<string, string> = {}) =>
@@ -89,7 +89,7 @@ describe('a public world comes down whole, or not at all', () => {
     expect(text(built.world.files)).toEqual(text(there.files));
     expect(built.world.worldName).toBe(there.worldName);
     // Who wrote an element is in keel's answer and in neither.
-    expect(JSON.stringify(text(built.world.files))).not.toMatch(/someone|created_by|changed_|doors/);
+    expect(JSON.stringify(text(built.world.files))).not.toMatch(/someone|created_by|changed_|doors|came_in/);
   });
 
   it('a type short by one against keel\'s counts opens nothing, in the not-whole words', async () => {
