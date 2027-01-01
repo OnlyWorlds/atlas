@@ -98,6 +98,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
         touch: 'tap a name in your text to see who that is, then open their page, or link the name there when it has dots under it',
       },
       'with nothing picked, find your stories by name and begin another under them',
+      "under them, or on an Event's own page, press Go on with this to write on from what you told in an Event: a story opens with your words in it, and the Event stays as it is",
       {
         mouse: 'link every unlinked mention at once from the corner link icon; right-click a selection or a tree row for the same',
         touch: 'link every unlinked mention at once from the corner link icon',

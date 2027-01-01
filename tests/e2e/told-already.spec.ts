@@ -1,7 +1,8 @@
 /**
  * What somebody has told already is taken along (1.173.0): an Event put first in its world brings the one Character and
- * the one Location it names, and with two of each the cards offer them by name. Under a finger
- * at 390, at a desk, and in Firefox.
+ * the one Location it names, and with two of each the cards offer them by name; and whoever told three lines in an Event
+ * finds them in the writing room, goes on from them with one press, and finds all of it again after a reload. Under a
+ * finger at 390, at a desk, and in Firefox.
  */
 import { test, expect, type Locator, type Page } from './engine';
 import { world } from './wood-world';
@@ -17,10 +18,12 @@ const made = (page: Page, list: ReadonlyArray<readonly [string, Record<string, u
 const go = (page: Page, hash: string) => page.evaluate(h => { window.location.hash = h; }, hash);
 const onDisk = (page: Page, type: string) => page.evaluate(async t => (await (window as any).__atlasTestApi.getActiveStore().listElements()).filter((e: any) => e.type === t), type) as Promise<Array<Record<string, unknown>>>;
 const mark = (page: Page) => page.evaluate(async () => (await (window as any).__atlasTestApi.getActiveStore().readWorldMeta()).x_strand ?? null);
+const editor = (page: Page) => page.locator('.atlas-writing-workspace-prose .ProseMirror');
 const look = async (page: Page, name: string): Promise<void> => { if (process.env.LOOK) await page.screenshot({ path: `${process.env.LOOK}/${name}.png` }); };
 const noSideways = async (page: Page): Promise<void> => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
 const NIGHT = 'Gerda heard it first. By the time Bas had his boots on, the whole wood was singing.';
+const LINES = ['The mill wheel turned in the night, and nobody had opened the sluice.', 'Wouter went down with a lamp.', 'He came back without it.'];
 
 for (const face of [
   { name: 'a phone', width: 390, height: 780, touch: true, tag: '' },
@@ -82,5 +85,68 @@ for (const face of [
     await expect(card).toHaveCount(0);
     expect(await mark(page)).toEqual({ event: night, character: bas, location: wood });
     expect(await onDisk(page, 'character')).toHaveLength(2);
+  });
+
+  test(`three lines told in an Event are written on from, and are there after a reload${face.tag}`, async ({ page }) => {
+    const { w } = await world(page);
+    const [wouter] = await made(page, [['character', { name: 'Wouter' }]]);
+    const [mill] = await made(page, [['event', { name: 'The wheel', description: LINES.join('\n'), characters: [wouter] }]]);
+    await go(page, `#/w/${w}/writing`);
+    const told = page.locator('[data-role="writing-told"]');
+    await expect(told.locator('h2')).toHaveText("What you've told already");
+    await expect(told).toContainText('Wouter went down with a lamp.');
+    await expect(page.locator('.atlas-middle')).not.toContainText('No books yet');
+    const on = told.locator('[data-action="told-go-on"]');
+    await expect(on).toHaveText('Go on with this');
+    if (face.touch) expect((await on.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await noSideways(page);
+    await look(page, `writing-${face.width}`);
+    await press(on);
+    await expect(editor(page)).toBeFocused();
+    for (const line of LINES) await expect(editor(page)).toContainText(line);
+    // Each stands on a line of its own, as it was told.
+    const tops = await editor(page).evaluate((root, lines) => lines.map(line => {
+      // A name in the text is a node of its own, so a line is found over all of them.
+      let at = root.textContent!.indexOf(line);
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n && at >= 0; n = walk.nextNode()) {
+        const size = n.textContent!.length;
+        if (at >= size) { at -= size; continue; }
+        const r = document.createRange();
+        r.setStart(n, at); r.setEnd(n, at + 1);
+        return Math.round(r.getBoundingClientRect().top);
+      }
+      return -1;
+    }), LINES);
+    expect(tops[0]).toBeGreaterThan(0);
+    expect(tops[1]).toBeGreaterThan(tops[0]);
+    expect(tops[2]).toBeGreaterThan(tops[1]);
+    await page.keyboard.type(' Nobody asked him why.');
+    const stories = () => onDisk(page, 'narrative');
+    await expect.poll(async () => String((await stories())[0]?.story)).toContain('He came back without it. Nobody asked him why.');
+    await look(page, `written-${face.width}`);
+    const [story] = await stories();
+    expect(await stories()).toHaveLength(1);
+    expect(story).toMatchObject({ name: 'The wheel', supertype: 'Book', events: [mill], characters: [wouter], atlas_told: { event: mill, text: LINES.join('\n') } });
+    expect((await onDisk(page, 'event'))[0].description).toBe(LINES.join('\n'));
+    await page.reload();
+    await expect(editor(page)).toContainText('He came back without it. Nobody asked him why.');
+    for (const line of LINES) await expect(editor(page)).toContainText(line);
+    // Told and gone on from: the Event's page offers it no more.
+    await go(page, `#/w/${w}/element/${mill}`);
+    await expect(page.locator('.atlas-field[data-field="description"]')).toBeVisible();
+    await expect(page.locator('[data-action="told-go-on"]')).toHaveCount(0);
+  });
+
+  test(`from the Event's own page${face.tag}`, async ({ page }) => {
+    const { w } = await world(page);
+    const [mill] = await made(page, [['event', { name: 'The wheel', description: LINES[0] }]]);
+    await go(page, `#/w/${w}/element/${mill}`);
+    const on = page.locator('[data-role="told-offer"] [data-action="told-go-on"]');
+    await on.scrollIntoViewIfNeeded();
+    await on.dblclick();
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type(' Nobody slept.');
+    await expect.poll(async () => (await onDisk(page, 'narrative')).map(s => s.story)).toEqual([`${LINES[0]} Nobody slept.`]);
   });
 });

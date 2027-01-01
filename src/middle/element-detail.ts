@@ -61,6 +61,7 @@ import { doorTrail, type DoorRead, type TrailStep } from '../core/door-trail';
 import { doorsNow, onDoorsChanged, refreshDoors } from '../sync/element-doors';
 import { buildCharterMarkOffer } from './element-detail-charter-mark';
 import { buildPageStrandOffer } from './strand-offer';
+import { buildToldOffer } from './told-go-on';
 import { nameOrUnnamed } from '../core/type-words';
 
 /**
@@ -335,8 +336,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
     if (activeId) {
       const offer = buildCharterMarkOffer(el, st.registry.worlds.find(w => w.id === activeId), st.active?.meta, activeId, st.data.elements);
       if (offer) detail.appendChild(offer);
-      // An Event or a story: the keeper's Put this first, or the line that it is (S7). A short page moves it down.
-      offers = [buildPageStrandOffer(el, activeId)].filter((x): x is HTMLElement => x !== null);
+      // An Event nobody has gone on from: Go on with this. Then, for it and for a story, the keeper's Put this first, or the line that it is (S7). A short page moves both down.
+      offers = [buildToldOffer(el, activeId), buildPageStrandOffer(el, activeId)].filter((x): x is HTMLElement => x !== null);
       detail.append(...offers);
     }
     body.appendChild(detail);

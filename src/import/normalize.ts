@@ -71,6 +71,8 @@ const STRIP_ALWAYS = new Set([
   // Sync's note that the SOURCE copy had no record of what its world held (conv. 192): about a
   // stamp the import strips anyway, so never carried.
   'atlas_baseline_unknown',
+  // What a story was made of in the SOURCE folder (`core/told.ts`): a note beside that folder's own Event.
+  'atlas_told',
 ]);
 
 /** keel's hidden mark, kept on import (folder spec §4.8; `src/core/hidden-mark.ts`). */
