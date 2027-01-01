@@ -347,6 +347,9 @@ export async function openWritable(handle: FileSystemFileHandle, opts: { onDisk:
   }
 }
 
+/** So often a new file that is held is looked at again: within a second. */
+const HELD_LOOKS = 3;
+
 /** Waits between attempts while a file is busy: about two seconds in all. */
 let busyRetryDelays: readonly number[] = [100, 250, 500, 1000];
 /** Test seam: shorter waits (`null` restores the defaults). */
@@ -361,6 +364,13 @@ export function setBusyRetryDelaysForTests(delays: readonly number[] | null): vo
  * disk (`opts.onDisk`), a file that refuses at the open is read-only
  * (`openWritable`): it throws FileReadOnlyError at once, never retried.
  *
+ * `opts.held`: for a file that is new and nobody else's. A sync service or a
+ * virus scanner can hold a file it has just seen, so the read-back is refused
+ * though the write was closed. The look is then tried again for a moment, and
+ * if the file is still held, `held` is told and the write counts: only bytes
+ * that were READ and are others overrule a write that was closed. Never for a
+ * write after which something else is removed: that one needs the look.
+ *
  * Returns the final file's stamp, read from the verify pass it already does:
  * a later stat of an untouched file equals it (measured, Chromium OPFS), so
  * the live folder can tell Atlas's own writes from anyone else's for free.
@@ -369,7 +379,7 @@ export async function writeJsonAtomic(
   dir: FileSystemDirectoryHandle,
   name: string,
   value: unknown,
-  opts: { onDisk?: boolean } = {},
+  opts: { onDisk?: boolean; held?: () => void } = {},
 ): Promise<FileStamp> {
   // Trailing newline (the git hop of the migration bout): every other
   // writer of the format ends a file with one, and git shows "no newline at
@@ -392,7 +402,7 @@ export async function writeJsonAtomic(
 
   for (let attempt = 0; ; attempt++) {
     try {
-      return await writeJsonOnce(dir, name, json, before, opts.onDisk === true);
+      return await writeJsonOnce(dir, name, json, before, opts.onDisk === true, opts.held);
     } catch (err) {
       // Only a refused WRITE retries. A NotReadableError at the read-back
       // means the file changed after our close succeeded: someone else wrote
@@ -411,6 +421,7 @@ async function writeJsonOnce(
   json: string,
   before: string | null,
   onDisk: boolean,
+  held?: () => void,
 ): Promise<FileStamp> {
   // Truncate first: a writable opened with keepExistingData would otherwise
   // leave the old tail behind a shorter body (malformed JSON on the next read).
@@ -429,8 +440,18 @@ async function writeJsonOnce(
   // Read-back verify. Catches the silent-write quirk where close() reports
   // success but the on-disk content didn't actually change. If this fires,
   // we throw rather than letting the caller believe the write succeeded.
-  const finalFile = await handle.getFile();
-  const finalVerify = await finalFile.text();
+  const look = async () => { const file = await handle.getFile(); return { file, text: await file.text() }; };
+  let seen: Awaited<ReturnType<typeof look>> | null = null;
+  for (let attempt = 0; !seen; attempt++) {
+    try {
+      seen = await look();
+    } catch (err) {
+      if (!held || (err as { name?: unknown } | null)?.name !== 'NotReadableError') throw err;
+      if (attempt >= HELD_LOOKS) { held(); return { lastModified: -1, size: -1 }; }
+      await new Promise(resolve => setTimeout(resolve, busyRetryDelays[attempt] ?? 0));
+    }
+  }
+  const { file: finalFile, text: finalVerify } = seen;
   if (finalVerify !== json) {
     console.warn(`[fs-utils] writeJsonAtomic final read-back diverges from intent`, {
       name,

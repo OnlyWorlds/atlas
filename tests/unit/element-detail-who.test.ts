@@ -101,7 +101,7 @@ describe('the line', () => {
     const update = vi.spyOn(store, 'updateElementWith');
     const node = line();
     await say('  Marit   Vey ');
-    expect(create.mock.calls).toEqual([['character', { id: expect.any(String), name: 'Marit Vey', location: Q }]]);
+    expect(create.mock.calls).toEqual([['character', { name: 'Marit Vey', location: Q }, { heldIsMade: true }]]);
     expect(update).not.toHaveBeenCalled();
     expect(row()).toEqual(['Marit Vey']);
     expect(said()).toBe('Marit Vey is here. Saved in its folder.');
@@ -138,7 +138,7 @@ describe('the line', () => {
 
   it('empty it makes nobody, and says what is missing', async () => {
     await open();
-    for (const nothing of ['   ', '\u200B', ' \uFEFF\u2060 ']) {
+    for (const nothing of ['   ', '\u200B', ' \uFEFF\u2060 ', '\u3164', '\u2800\u00AD']) {
       typeIn(nothing); enter();
       await settle();
       expect(said()).toBe('Type a name first');
@@ -399,40 +399,20 @@ describe('nothing typed is lost', () => {
     expect([line().value, row()]).toEqual(['', ['Marit Vey']]);
   });
 
-  /** The file is written, and the look at it that follows is refused: a sync service, a virus scanner. */
-  const lostAnswer = (): void => {
-    const real = store.createElement.bind(store);
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(store, 'createElement').mockImplementationOnce(async (t, d) => { await real(t, d); throw Object.assign(new Error('x'), { name: 'NotReadableError' }); });
-  };
-  it('a file written whose answer was lost is found, and nobody is called not saved', async () => {
-    await open();
-    const problem = vi.spyOn(toastManager, 'error').mockImplementation(() => undefined as never);
-    lostAnswer();
-    await say('Marit Vey');
-    expect([line().value, said(), row(), (await people()).length]).toEqual(['', 'Marit Vey is here. Saved in its folder.', ['Marit Vey'], 1]);
-    expect(problem).not.toHaveBeenCalled();
-  });
-
-  it('with the folder silent at that look too, the next try is the same file', async () => {
-    await open();
-    failing();
-    const create = vi.spyOn(store, 'createElement').mockRejectedValueOnce(new Error('no'));
-    const rescan = vi.spyOn(store, 'rescanDisk').mockRejectedValueOnce(new Error('no'));
-    await say('Marit Vey');
-    expect(rescan).toHaveBeenCalledTimes(1);
-    enter();
-    await settle();
-    const ids = create.mock.calls.map(c => (c[1] as { id?: string }).id);
-    expect(ids).toHaveLength(2);
-    expect(ids[0]).toBeTruthy();
-    expect(ids[1]).toBe(ids[0]);
-    await say('Joren Hask');
-    expect((create.mock.calls[2][1] as { id?: string }).id).not.toBe(ids[0]);
-  });
-
   const again = () => [...host.querySelectorAll('.atlas-who-again .atlas-who-offer')].map(o => [...o.children].map(c => c.textContent).join(' | '));
   const pressAgain = (words: string): void => [...host.querySelectorAll<HTMLButtonElement>('.atlas-who-again button')].find(b => b.textContent === words)!.click();
+
+  it('a name refused that is somebody here by another way goes from under the line, and the line stays as it is typed', async () => {
+    await open();
+    failing();
+    typeIn('Marit'); enter(); typeIn('Marit Os'); await settle();
+    expect(again()).toHaveLength(1);
+    await put('character', M, 'Marit', { location: Q });
+    await refresh();
+    await settle();
+    expect([row(), again(), line().value]).toEqual([['Marit'], [], 'Marit Os']);
+  });
+
   it('with the next name begun by then, it stands under the line to be tried again, and the line is left alone', async () => {
     await open();
     failing();
