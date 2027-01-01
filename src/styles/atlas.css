@@ -2052,6 +2052,13 @@ button.atlas-tie-said:hover { text-decoration: underline; text-decoration-color:
 @media (max-width: 560px) { .atlas-tie-line { padding-right: 10px; } .atlas-tie-word { flex-basis: 100%; max-height: calc(4lh + 12px); } }
 /* A Location's page asks it about somebody just made there, and begins with their name. */
 .atlas-tie-me { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+/* What they want, asked under that word once it is written (1.171.0, element-detail-want.ts). */
+.atlas-want { display: grid; gap: 6px; min-width: 0; margin-top: 4px; }
+.atlas-want-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.atlas-want-label { min-width: 0; font-size: 14px; font-weight: 700; color: var(--atlas-text); overflow-wrap: anywhere; }
+.atlas-want-text { min-width: 0; font-size: 0.92rem; resize: none; field-sizing: content; max-height: calc(4lh + 12px); overflow-y: auto; overflow-wrap: anywhere; }
+.atlas-want .atlas-short-under { margin: 0; }
+.atlas-want .atlas-short-under:empty { display: none; }
 /* Who is here, first on a Location's page (1.170.0, element-detail-who.ts): the names, and one line to type the next one in. */
 .atlas-who { display: grid; gap: 8px; max-width: 680px; margin: 2px 0 18px; }
 .atlas-who-label { justify-self: start; font-size: 15px; font-weight: 700; color: var(--atlas-text); }
@@ -2074,6 +2081,7 @@ button.atlas-tie-said:hover { text-decoration: underline; text-decoration-color:
   .atlas-belong .atlas-home-strand-way, .atlas-belong .atlas-home-strand-act, .atlas-short-under-acts .atlas-btn-ghost { min-height: 44px; box-sizing: border-box; }
   .atlas-tie-word, .atlas-tie-list, button.atlas-tie-said, .atlas-tie-row .atlas-btn-ghost.atlas-home-strand-act { min-height: 44px; }
   /* 16 px, or an iPhone zooms the page as the line is pressed. */
+  .atlas-want-text { min-height: 44px; font-size: 16px; }
   .atlas-who-name { min-height: 44px; font-size: 16px; }
   .atlas-who-add, .atlas-who-more, .atlas-who-row .atlas-link-chip, .atlas-who .atlas-who-offer .atlas-btn-ghost { min-height: 44px; box-sizing: border-box; }
 }

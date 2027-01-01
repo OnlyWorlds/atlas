@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.171.0',
+    date: '2027-01-01',
+    theme: 'A page begins with what you came to say',
+    entries: [
+      {
+        id: 'short-page-text-first',
+        title: 'The text comes first on a page with little in it',
+        body: "An Event or a story you have just begun shows its text right under its name, then how it belongs, and only then the button that makes it the world's strand. The long ID at the foot of such a page waits until you press Show all fields.",
+        tags: ['editor', 'onboarding'],
+      },
+      {
+        id: 'what-do-they-want',
+        title: 'Say what somebody wants, in one line',
+        body: "In a small world, once it's written who a Character is to another, the page asks what they want. Type a line and press Enter, and it is saved in their Motivations. A Location's page asks it too, about the Character you have just made there. It is not asked of somebody whose Motivations are filled already.",
+        tags: ['editor', 'onboarding'],
+      },
+    ],
+  },
+  {
     version: '1.170.0',
     date: '2027-01-01',
     theme: 'Who is here?',

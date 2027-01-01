@@ -31,6 +31,7 @@ import { nameIn, replacesWords } from '../core/strand-ties';
 import {
   belongAsk, belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, hasLittle, saidByTitle, type BelongLine,
 } from '../core/short-page';
+import { WANT_FIELD } from '../core/want-line';
 import { fieldHint } from '../editor/field-hint';
 import { isKeptHere } from '../sync/sync-attach';
 import { afterPress } from '../ui/press';
@@ -576,6 +577,8 @@ export function buildBelong(v: PageVisit, el: Element): HTMLElement | null {
   if (v.lines === null && !s.data.loading) {
     v.lines = belongLines(el, s.data.elements, s.registry.worlds.find(w => w.id === v.worldId), id => isKeptHere(v.worldId, id));
     v.tie = openTie(v.worldId, el);
+    // With the field's own row on the page, that row holds the value it was drawn with: its redraw waits for no press.
+    if (v.tie?.want) v.tie.want.writes = values => { if (!v.lead) v.wrote.set(WANT_FIELD, values); };
   }
   if (!v.lines || (v.lines.length === 0 && !v.tie)) return null;
   const block = document.createElement('div');

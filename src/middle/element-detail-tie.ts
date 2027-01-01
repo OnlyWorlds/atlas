@@ -14,6 +14,9 @@
  *
  *   A Location's page asks it once of somebody just made there (`element-detail-who.ts`, 1.170.0). That page is not
  *   theirs, so the line and its rows begin with their name, and with a word written the box goes (`named`).
+ *
+ *   Once a word stands between the two, what this Character wants is asked under it (`element-detail-want.ts`,
+ *   1.171.0): part of this line, so it stands, goes and is left with it on either page.
  */
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
@@ -28,6 +31,7 @@ import { isKeptHere } from '../sync/sync-attach';
 import { afterPress } from '../ui/press';
 import { takeTieAway, writeTie, type TieOutcome } from '../ui/tie-write';
 import { toastManager } from '../ui/toast-manager';
+import { buildWant, leaveWant, openWant, type WantVisit } from './element-detail-want';
 import { act } from './home-strand-acts';
 import { buildTieLine } from './tie-line-parts';
 
@@ -56,6 +60,8 @@ export interface TieVisit {
   taking: Set<string>;
   /** The line stands on a page that is not this Character's, and is asked once; `done` takes the focus as its box goes. */
   named: { done: () => void } | null;
+  /** What they want, asked once a word stands; null where it is said already. */
+  want: WantVisit | null;
   repaint: () => void;
 }
 
@@ -68,7 +74,7 @@ export function openTie(worldId: string, el: Element): TieVisit | null {
 /** The line about `id` and these others; null with nobody to offer. */
 export function tieFor(worldId: string, id: string, people: readonly string[], named: TieVisit['named']): TieVisit | null {
   return people.length === 0 ? null
-    : { worldId, id, people, other: people[0], text: '', writing: false, said: '', refused: '', failed: false, gone: false, made: new Map(), hand: null, taking: new Set(), named, repaint: () => {} };
+    : { worldId, id, people, other: people[0], text: '', writing: false, said: '', refused: '', failed: false, gone: false, made: new Map(), hand: null, taking: new Set(), named, want: openWant(worldId, id), repaint: () => {} };
 }
 
 /** Writes under way, and the line on the page now: both finished before a world is left. */
@@ -98,6 +104,7 @@ export function leaveTie(t: TieVisit | null | undefined): void {
   if (!t || t.gone) return;
   t.gone = true;
   commit(t, 'leaving');
+  leaveWant(t.want);
 }
 
 const KEY = 'data-strand-key';
@@ -221,7 +228,7 @@ export function buildTie(t: TieVisit): HTMLElement {
   const said = document.createElement('p');
   said.className = 'atlas-home-strand-card-note';
   said.setAttribute('role', 'status');
-  root.append(held, line, said, full);
+  root.append(held, line, said, full, ...(t.want ? [buildWant(t.want, () => (t.named ? t.named.done() : box.focus({ preventScroll: true })))] : []));
   const lead = document.createElement('strong');
   lead.className = 'atlas-tie-me';
   if (t.named) line.prepend(lead);
@@ -233,14 +240,15 @@ export function buildTie(t: TieVisit): HTMLElement {
   };
 
   let heldDrawn = '';
-  const drawHeld = (byId: ReadonlyMap<string, Element>): void => {
+  /** Answers how many ties stand. */
+  const drawHeld = (byId: ReadonlyMap<string, Element>): number => {
     const said = tiesOfPerson(getState().data.elements, t.id);
     // Written here, and held for review since: no tie of the world's yet, but still this person's own word.
     const waiting = [...t.made.keys()].flatMap(id => waitingTie(byId.get(id), byId) ?? []);
     const ties = [...said, ...waiting];
     // Only when a line changed: leaving the box to press one of these begins a write, and the press must land.
     const now = JSON.stringify(ties.map(tie => [tie.id, reads(tie, byId), nameIn(byId.get(tie.id)!), t.made.has(tie.id), t.taking.has(tie.id), waiting.includes(tie), t.hand === tie.id]));
-    if (now === heldDrawn) return;
+    if (now === heldDrawn) return ties.length;
     heldDrawn = now;
     const had = held.contains(document.activeElement) ? document.activeElement!.getAttribute(KEY) : null;
     held.replaceChildren(...ties.map(tie => {
@@ -287,6 +295,7 @@ export function buildTie(t: TieVisit): HTMLElement {
       return row;
     }));
     if (had) [...held.querySelectorAll<HTMLElement>(`[${KEY}]`)].find(x => x.getAttribute(KEY) === had)?.focus({ preventScroll: true });
+    return ties.length;
   };
 
   /** The words of a line this page wrote, back in the box, whose it is with them. A word still being written lands first. */
@@ -334,13 +343,15 @@ export function buildTie(t: TieVisit): HTMLElement {
       lead.textContent = `${nameIn(me, true)} `;
       drawWho(nameIn(me), people, byId.get(t.other)!);
     }
-    drawHeld(byId);
+    const ties = drawHeld(byId);
     if (box.value !== t.text) box.value = t.text;
     fit();
     box.readOnly = t.writing;
     const list = who.querySelector('select');
     if (list) list.disabled = t.writing;
     said.textContent = t.said;
+    // Where the line is asked once it gives its place to this; with its words back in the box it has it again.
+    if (t.want) { t.want.asked = ties > 0 && (!t.named || line.hidden); t.want.repaint(); }
   }
 
   /** On the way to the list: some browsers give it no focus on a press, so what comes after is watched for once. */
