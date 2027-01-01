@@ -33,7 +33,7 @@ const type = (text: string): void => { editor().commands.insertContentAt(editor(
 const set = (text: string): void => { editor().commands.setContent(text, { emitUpdate: true, contentType: 'markdown' }); };
 const refresh = async () => patchSlice('data', { elements: await store.listElements(), loading: false } as never);
 const world = (entry: Partial<WorldRegistryEntry> = {}): void =>
-  patchSlice('registry', { ...defaultRegistry(), sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'local-only', ...entry } as WorldRegistryEntry] });
+  patchSlice('registry', { ...defaultRegistry(), pin: '1234', sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'local-only', ...entry } as WorldRegistryEntry] });
 const go = async (id: string): Promise<void> => { window.location.hash = writingHash(W, id); await pass(5); };
 /** The disk slow to write, for what happens while a save is under way. */
 const slow = (ms: number): void => {

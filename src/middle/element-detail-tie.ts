@@ -15,6 +15,7 @@
  *   A Location's page asks it once of somebody just made there (`element-detail-who.ts`, 1.170.0). That page is not
  *   theirs, so the line and its rows begin with their name, and with a word written the box goes (`named`).
  */
+import { savedWords } from '../core/saved-words';
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
 import { markEscapeOwned } from '../core/escape-mark';
@@ -127,7 +128,7 @@ function commit(t: TieVisit, how: 'asked' | 'left' | 'leaving'): void {
     t.writing = false;
     t.refused = '';
     t.failed = false;
-    if (out.result === 'wrote') { t.made.set(out.made.id, out.made); putDown(t); t.said = 'Saved'; }
+    if (out.result === 'wrote') { t.made.set(out.made.id, out.made); putDown(t); t.said = savedWords(t.worldId); }
     else if (out.result === 'there') { putDown(t); t.said = out.words; }
     else {
       t.refused = at;

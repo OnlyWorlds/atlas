@@ -127,7 +127,7 @@ describe('a word written', () => {
     expect(rows()).toEqual(['is Marit Oske\'s debtor | Open | Take away']);
     expect(box().value).toBe('');
     expect(box().readOnly).toBe(false);
-    expect(said()).toBe('Saved');
+    expect(said()).toBe('Saved in its folder');
   });
 
   it('when the line is left; the focus stays in the box after Enter', async () => {
@@ -557,7 +557,7 @@ describe('put right', () => {
     expect(await relations()).toMatchObject([{ id, name: 'Joren Oske to Marit Oske: deckhand, and then some', supertype: 'Personal', subtype: 'deckhand, and then some', actor: J, characters: [M] }]);
     expect(await relations()).toHaveLength(1);
     expect(rows()).toEqual(['is Marit Oske\'s deckhand, and then some | Open | Take away']);
-    expect([box().value, said()]).toEqual(['', 'Saved']);
+    expect([box().value, said()]).toEqual(['', 'Saved in its folder']);
     // As it is written now, it can be put right again, and taken away.
     await press();
     typeIn('deckhand');
@@ -592,7 +592,7 @@ describe('put right', () => {
       typeIn(becomes);
       key('Enter');
       await settle();
-      expect(said()).toBe('Saved');
+      expect(said()).toBe('Saved in its folder');
     }
     expect(rows()).toEqual(['is Marit Oske\'s Debtor | Open | Take away', 'is Marit Oske\'s daughter | Open | Take away']);
   });
