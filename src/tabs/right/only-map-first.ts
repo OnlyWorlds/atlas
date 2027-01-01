@@ -58,7 +58,10 @@ export function installOnlyMapFirst(): () => void {
     if (map) openMapTab(map);
   };
   // After the patches that open a world have all landed: one may name the new world over the old one's elements.
-  const soon = (): void => { if (!waits && (getState().active?.worldId ?? null) !== looked) { waits = true; queueMicrotask(look); } };
+  const soon = (): void => {
+    if ((getState().active?.worldId ?? null) === looked) { began = null; return; }
+    if (!waits) { waits = true; queueMicrotask(look); }
+  };
   soon();
   return subscribe(soon);
 }

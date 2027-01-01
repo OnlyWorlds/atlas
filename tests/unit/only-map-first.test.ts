@@ -75,6 +75,16 @@ describe('a world with a single Map', () => {
     await settle();
     expect(shown()).toBe('map-index');
   });
+  it('a world left while it loads begins anew when it is opened again', async () => {
+    await open('b', [el('character', 'c')]);
+    patchSlice('active', { worldId: 'a', meta: { id: 'a', name: 'a' } } as never);
+    patchSlice('data', { elements: [], loading: true } as never);
+    await settle();
+    await open('b', [el('character', 'c')]);
+    tabs([...FIXED, { kind: 'map', mapId: 'old', label: 'Old', worldId: 'z' }] as RightTabRef[], 3);
+    await open('a', [el('map', 'm')]);
+    expect(shown()).toBe('m');
+  });
   it('the list pressed while the world loads stays', async () => {
     tabs([...FIXED, { kind: 'map', mapId: 'old', label: 'Old', worldId: 'z' }] as RightTabRef[], 3);
     patchSlice('data', { elements: [], loading: true } as never);

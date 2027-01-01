@@ -24,7 +24,7 @@
 import { getState } from '../core/state';
 import { homeHash, navigate, parseHash, settingsHash } from '../core/router';
 import { isMemoryWorld } from '../core/memory-world';
-import { opensSettled } from '../core/activation-chain';
+import { opensSettled, pickPending } from '../core/activation-chain';
 import { findLinkedWorld, findWorldByServerId } from '../registry/registry';
 import { accountWorldsWhenFetched, openAccountWorld } from '../sync/account-worlds';
 import { activateWorld } from '../sidebar/worlds-sidebar';
@@ -96,7 +96,6 @@ async function openWorldById(id: string, toasts: ToastManager, pressed = false):
   // The boot reconciliation runs first on the chain and can bring a lost
   // copy back into the registry: look for one after it. A world whose drive
   // does not answer (the app) is waited for two seconds, never for good.
-  const at = window.location.hash;
   await opensSettled(2_000);
   if (await openHere(id, toasts)) return;
   const token = getState().registry.account_token;
@@ -134,7 +133,8 @@ async function openWorldById(id: string, toasts: ToastManager, pressed = false):
   if (!hasFolderMode() && await storageAnswer('ok') !== 'ok') { await unkept(); return; }
   const where = pressed && row.role === 'owner' ? await whereUnasked() : null;
   // Another world picked, or another page, while the list was read: they are in the middle of something, and are asked.
-  const still = !getState().active?.worldId && window.location.hash === at;
+  // The link left `#/` in the address, and a world picked may still wait its turn.
+  const still = !getState().active?.worldId && !pickPending() && window.location.hash === '#/';
   askToOpen(row, token, toasts, still ? where : null);
   ifStorageSaysNo(() => !!document.querySelector('[data-modal="open-account"]'), () => { void unkept(); });
 }
