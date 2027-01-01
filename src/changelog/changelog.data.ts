@@ -66,6 +66,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'At the foot of Home there is now one line: What would you like to find out next? Write "Who is the guest at the inn?", and it is kept as you type. When you come back another day it stands right under the name of your world, with The inn under it to press. I know now puts it away, and Something else changes it. It stays in this browser alone: it is not in the files of the world, in a download or on a page you publish.',
         tags: ['home'],
       },
+      {
+        id: 'copy-once-drawn',
+        title: 'Home asks you to keep a copy once you have drawn on a map',
+        body: 'A world that lives only in this browser asked for a copy at 25 elements, or once there was a story or a picture in it. Now it asks as soon as you have drawn an area or put a Location on a map, unless the world is online or you have exported it.',
+        tags: ['home', 'maps'],
+      },
     ],
   },
   {

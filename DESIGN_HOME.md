@@ -187,6 +187,7 @@ Two strangers, asked what they would come back for, both named something they di
 - **Home begins at the very top** in the first opening of a visit, and stays there through every redraw until somebody presses, types or scrolls.
 - **Where it is kept**: `find_out` on the world's entry in this browser's registry, `{text, at}`, and nowhere else: "Did the priest do it?" is just what a game master writes there before handing the world to the players. Not in `WORLD_PREF_KEYS`, so not in the folder; not in an export, a world file, a copy, a published page or anything sent. Forget world takes it along. Of two tabs the newest text counts. The help says where it is kept; the page does not.
 - **While the caret is in the line** Home's redraws wait, as for a strand's card (`holdWhileFocused`), and its own writes redraw nothing (`wireFindOut`), so a Tab from the foot goes on to Recent.
+- **The keep-safe card asks earlier** (the same release): an area drawn on a map, or a Location put on one, asks for a copy as a whole strand does, where there is no copy online or exported (`onItsMap` in `src/middle/home-keepsafe.ts`).
 - **Guards**: `tests/unit/visit.test.ts`, `tests/unit/find-out.test.ts`, `tests/unit/find-out-kept.test.ts` (what leaves the browser without it), `tests/unit/home-find-out.test.ts` (the real Home), `tests/unit/home-keepsafe.test.ts`, `tests/e2e/find-out.spec.ts`.
 
 ---
