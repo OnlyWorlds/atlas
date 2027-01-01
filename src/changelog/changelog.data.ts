@@ -78,6 +78,18 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Escape no longer empties a story you have begun there, and it is still on its card when you reload the page in the same tab. Clear throws it away, and asks first when there is much of it. Ctrl+Enter, or Cmd+Enter on a Mac, creates it.',
         tags: ['home'],
       },
+      {
+        id: 'the-wrong-kind-of-export',
+        title: 'Atlas says which file of another app becomes a world',
+        body: "Bring in a file from LegendKeeper as Markdown, from Notion as HTML, from Campfire as a Word document or a single page saved from World Anvil, and the line under the box names the file that does become a world. An export from CartoVox is known by name too.",
+        tags: ['import'],
+      },
+      {
+        id: 'lists-keep-what-is-under-them',
+        title: 'What is indented under a point stays under it',
+        body: 'On a card and on a published page, code, a quote or a second paragraph under a point of a list used to fall out of the list, and the points after it began a new one.',
+        tags: ['editor', 'fix'],
+      },
     ],
   },
   {
