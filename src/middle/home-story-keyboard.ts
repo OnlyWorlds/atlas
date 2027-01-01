@@ -1,8 +1,8 @@
 /**
  * Writing a story on a phone (Atlas 1.169.0): with the caret in its text the keyboard takes the lower half of the
- * screen, and the doors, the title and a label took most of the upper one. So under a finger the page scrolls until
- * the text's top stands right under the room bar: when the text takes the focus, and once more when the keyboard has
- * come. From the first letter or the first scroll on the page is the writer's, and stays where they have it. Nothing
+ * screen, and the doors and the title took most of the upper one. So under a finger the page scrolls until the text,
+ * with "What happened?" over it, stands right under the room bar: when the text takes the focus, and once more when the
+ * keyboard has come. The question stays in sight, for an empty box that asks nothing is a riddle. From the first letter or the first scroll on the page is the writer's, and stays where they have it. Nothing
  * here runs at a desk, and nothing without a focus: a text that stands open again after a reload scrolls nothing.
  */
 import { isCoarsePointer } from '../core/pointer';
@@ -25,12 +25,12 @@ function lend(home: HTMLElement, px: number): void {
   document.addEventListener('focusin', onFocus);
 }
 
-function putUnderBar(text: HTMLElement): void {
+function putUnderBar(text: HTMLTextAreaElement): void {
   const home = text.closest<HTMLElement>('.atlas-world-home');
   if (!home) return;
   // A phone may have moved its window over the page by itself: what is seen begins there.
   const top = Math.max(home.getBoundingClientRect().top, window.visualViewport?.offsetTop ?? 0) + AIR_PX;
-  const to = home.scrollTop + text.getBoundingClientRect().top - top;
+  const to = home.scrollTop + (text.labels[0] ?? text).getBoundingClientRect().top - top;
   const short = to - (home.scrollHeight - home.clientHeight);
   if (short > 0) lend(home, short);
   home.scrollTop = to;

@@ -176,8 +176,8 @@ for (const tag of ['', ' @firefox']) test(`a text whose card is not in sight say
 
 test.describe('under a finger', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  /** How far under the room bar the text stands. */
-  const under = (page: Page) => text(page).evaluate(e => Math.round(e.getBoundingClientRect().top - document.querySelector('.atlas-world-home')!.getBoundingClientRect().top));
+  /** How far under the room bar the question over the text stands. */
+  const under = (page: Page) => text(page).evaluate(e => Math.round((e as HTMLTextAreaElement).labels[0].getBoundingClientRect().top - document.querySelector('.atlas-world-home')!.getBoundingClientRect().top));
 
   test('letters no phone zooms for, every press a thumb, Create as wide as the card', async ({ page }, info) => {
     await setup(page);
@@ -191,7 +191,7 @@ test.describe('under a finger', () => {
     await page.screenshot({ path: info.outputPath('finger.png') });
   });
 
-  test('the text stands under the room bar when the caret comes and when the keyboard does, and never moves once somebody writes', async ({ page }) => {
+  test('the question and its text stand under the room bar when the caret comes and when the keyboard does, and never moves once somebody writes', async ({ page }) => {
     await setup(page);
     await page.locator('[data-strand-key="start:opener"]').tap();
     await expect.poll(() => under(page)).toBe(8);

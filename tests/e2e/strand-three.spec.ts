@@ -601,9 +601,9 @@ test.describe('on a phone', () => {
           const box = rect(`[data-role="strand-card"] [data-field="${caret}"]`);
           return { row: rect('.atlas-home-doors-list').top - home.top, title: rect('.atlas-home-strand-card-title').top - home.top, top: box.top - home.top, field: box.bottom - home.top, half: home.height / 2 };
         }, caret);
-        // A story is written: its text stands right under the room bar, and the doors may leave the screen for it.
+        // A story is written: its question and its text stand right under the room bar, and the doors may leave the screen for it.
         if (slot === 'opener') {
-          await expect.poll(() => field(page, 'text').evaluate(e => Math.round(e.getBoundingClientRect().top - document.querySelector('.atlas-world-home')!.getBoundingClientRect().top)), `the text at ${height}`).toBe(8);
+          await expect.poll(() => field(page, 'text').evaluate(e => Math.round((e as HTMLTextAreaElement).labels[0].getBoundingClientRect().top - document.querySelector('.atlas-world-home')!.getBoundingClientRect().top)), `the question at ${height}`).toBe(8);
           continue;
         }
         expect(at.row, `${slot} at ${height}: the row in sight`).toBeGreaterThanOrEqual(0);

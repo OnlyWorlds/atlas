@@ -50,6 +50,17 @@ it('at the focus, and once more when the keyboard has come', async () => {
   expect(home.scrollTop).toBe(100);
 });
 
+it('the question over the text stays in sight', async () => {
+  const label = document.createElement('label');
+  text.id = 'story';
+  label.htmlFor = 'story';
+  text.before(label);
+  label.getBoundingClientRect = () => ({ top: BAR + under() - 32 }) as DOMRect;
+  text.focus();
+  await frame();
+  expect(under()).toBe(40);
+});
+
 it('where the phone has moved its window over the page, under the top of what is seen', async () => {
   text.focus();
   await frame();
