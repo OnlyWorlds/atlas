@@ -33,6 +33,7 @@
  */
 
 import { escapeOwned } from '../core/escape-mark';
+import { getState } from '../core/state';
 import { afterPress } from '../ui/press';
 
 export const NARROW_RIGHT_MAX = 1100;
@@ -127,8 +128,13 @@ export function showRightPane(): void {
   shownAt = window.location.hash;
 }
 
-/** Is the right pane in sight, so that what is shown in it is seen? Not as a shut drawer, nor while a story is read or written alone. */
-export function rightPaneInSight(): boolean {
+/**
+ * Is the Web in sight, so that somebody shown in it is seen? Not under the map list or a map, nor in a shut drawer, nor
+ * while a story is read or written alone.
+ */
+export function webInSight(): boolean {
+  const { rightTabs, rightActiveIndex } = getState().ui;
+  if (rightTabs[rightActiveIndex]?.kind !== 'context') return false;
   if (isNarrow()) return isDrawerOpen('right');
   return !document.querySelector('.atlas-writing-workspace:is(.is-reading-mode, .is-focus-mode)');
 }

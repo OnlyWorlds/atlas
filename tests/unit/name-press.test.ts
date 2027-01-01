@@ -59,7 +59,10 @@ const ANDERS = el(A, 'character', 'Anders', { description: 'He keeps the **light
 const ODA = el(O, 'character', 'Oda');
 const QUAY = el(Q, 'location', 'The quay');
 
-beforeEach(() => { asked = []; wide(1440); document.addEventListener('atlas:context-select-element', onContext); });
+/** What stands on the right. */
+const right = (kind: string) => patchSlice('ui', { ...getState().ui, rightTabs: [{ kind }] as never, rightActiveIndex: 0 });
+
+beforeEach(() => { asked = []; wide(1440); right('context'); document.addEventListener('atlas:context-select-element', onContext); });
 afterEach(() => {
   document.removeEventListener('atlas:context-select-element', onContext);
   handle.destroy();
@@ -123,6 +126,24 @@ describe('a linked name', () => {
     expect(asked).toEqual([]);
     press(linked('Anders'), 'mouse');
     expect([card(), asked]).toEqual([null, [A]]);
+  });
+  it('under a mouse where the map list or a map stands on the right: the card, since nothing else would answer', async () => {
+    for (const kind of ['map-index', 'map', 'family']) {
+      await open(text, [ANDERS]);
+      right(kind);
+      press(linked('Anders'), 'mouse');
+      expect([card() !== null, asked], kind).toEqual([true, []]);
+      handle.destroy(); preview.destroy(); document.body.innerHTML = '';
+    }
+    await open(text, [ANDERS]);
+  });
+  it('the card goes with a name that is not there any more, and stays while it is', async () => {
+    await open('Then Anders came.', [ANDERS]);
+    press(dotted('Anders'), 'touch');
+    handle.refreshAutolink([ANDERS, ODA]); preview.look();
+    expect(card()).not.toBeNull();
+    handle.refreshAutolink([el(A, 'character', 'Andrea')]); preview.look();
+    expect(card()).toBeNull();
   });
   it('under a mouse where the right pane is not in sight: the card; with its drawer open, the pane', async () => {
     wide(900);

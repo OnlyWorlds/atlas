@@ -257,6 +257,7 @@ export function mountShareEditor(opts: ShareEditorOptions): ShareEditorHandle {
       const lore = currentLore();
       if (lore !== lastSeenElementsRef) {
         editorHandle.refreshAutolink(lore);
+        chipPreview.look();
         lastSeenElementsRef = lore;
       }
     },

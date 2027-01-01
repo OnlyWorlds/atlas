@@ -75,13 +75,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'a-white-page',
         title: 'A new story begins with a white page',
-        body: 'A story made with the + on Home, or with Write it as a book, opens with the caret in its empty text. Nothing is said about chapters before you have a second story.',
+        body: 'A story made with the + on Home, or with Write it as a book, opens with the caret in its empty text. The line about books, chapters and scenes no longer stands over it.',
         tags: ['writing', 'onboarding'],
       },
       {
         id: 'who-is-that-name',
         title: 'On a touch screen, tap a name in your text to see who that is',
-        body: 'A small card shows the name and the first words about them, with Open, and on a name that is not linked yet, Link the name here. Where nothing is written about them, it shows the sentence of your text they first stand in. A tap used to link the name without a word. With a mouse a click still links it. In a narrow window a click on a linked name shows the card too.',
+        body: 'A small card shows the name and the first words about them, with Open, and on a name that is not linked yet, Link the name here. Where nothing is written about them, it shows the sentence of your text they first stand in. A tap used to link the name without a word. With a mouse a click still links it. A click on a linked name shows the card too where the Web is not open on the right.',
         tags: ['writing', 'fix'],
       },
       {

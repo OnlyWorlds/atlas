@@ -101,6 +101,27 @@ describe('"a story" from the plain +', () => {
     await settle();
     expect([made().supertype, window.location.hash]).toEqual(['Book', `#/w/${W}/timeline`]);
   });
+  it('whoever types the next name while it was made keeps that, and stays', async () => {
+    const real = store.updateElementWith.bind(store);
+    let on = (): void => {};
+    const gate = new Promise<void>(r => { on = r; });
+    vi.spyOn(store, 'updateElementWith').mockImplementation(async (id, m) => { await gate; return real(id, m); });
+    await make('narrative', 'The ferry');
+    await settle();
+    // Home draws itself again as the story lands.
+    document.querySelector('[data-role="home-grow-picture"]')!.remove();
+    const again = buildHomeGrid(W, () => {})!;
+    undo.push(() => again.destroy());
+    document.body.appendChild(again.section);
+    again.mount();
+    again.section.querySelector<HTMLElement>('[data-grid-plus]')!.click();
+    again.section.querySelector<HTMLElement>('[data-kind="character"]')!.click();
+    const box = document.querySelector<HTMLInputElement>('.atlas-home-grid-make input')!;
+    box.value = 'Ann';
+    on();
+    await settle();
+    expect([made().supertype, window.location.hash, box.isConnected, box.value]).toEqual(['Book', homeHash(W), true, 'Ann']);
+  });
 });
 
 describe('"Write it as a book"', () => {

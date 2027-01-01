@@ -44,7 +44,7 @@ import { justNowIn, placeIn, promiseFor, undoJustNow, writeBetween } from '../ui
 import { buildGridPicture, gridInput, type GridPicture } from './home-grid-picture';
 import { latestArrivalOf, type GridPins } from '../core/home-grid';
 import { plusWord, type PlusSquare } from './home-grid-view';
-import { selectedIn, wireGridActs } from './home-grid-acts';
+import { openedFromPicture, selectedIn, wireGridActs } from './home-grid-acts';
 import { GRID_OPEN_ATTR, afterPress, gridClosed, openKindList, watchLeave } from './home-grid-kinds';
 import { bringInWays } from './home-guide';
 import { homeCentre } from './home-picture';
@@ -544,6 +544,7 @@ function paintOpen(section: HTMLElement, worldId: string, id: string | null, el?
   a.className = 'atlas-btn-link';
   a.setAttribute('data-action', 'grow-open');
   a.textContent = `Open ${nameOf(target)}`;
+  a.addEventListener('click', openedFromPicture);
   line.appendChild(a);
 }
 
@@ -637,6 +638,8 @@ function wirePlus(host: HTMLElement, worldId: string, plus: PlusSquare | null): 
           void labelStoryFromCard(worldId, made.id, getWritingLabels(worldId).l1).finally(() => {
             focusAfter = null;
             if (!toWrite || getState().active?.worldId !== worldId || window.location.hash !== at) return;
+            // Somebody types the next name, or stands in a dialog: the story waits in the picture.
+            if (document.querySelector(`[${GRID_OPEN_ATTR}], .atlas-modal-overlay`)) return;
             const story = getState().data.elements.find(e => e.id === made.id);
             if (story && isWritingNarrative(story, worldId)) openStoryToWrite(worldId, story.id);
           });

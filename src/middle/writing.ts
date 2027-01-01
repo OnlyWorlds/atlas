@@ -397,7 +397,14 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
   }
 
   const unsubState = subscribe(render);
-  const unsubHash = onHashChange(() => { arrived = true; render(); });
+  // From a story of this world the room is come back to (Back, or the story was deleted), not come to: its list stands.
+  let at = parseHash(window.location.hash);
+  const unsubHash = onHashChange(() => {
+    const was = at;
+    at = parseHash(window.location.hash);
+    arrived = !was.narrativeId || was.worldId !== at.worldId;
+    render();
+  });
   render();
 
   return () => {

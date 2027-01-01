@@ -601,6 +601,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       const lore = currentLore();
       if (lore !== lastSeenElementsRef) {
         editorHandle.refreshAutolink(lore);
+        chipPreview.look();
         lastSeenElementsRef = lore;
       }
     }
@@ -782,7 +783,9 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     // Opened by a press on its words: the caret after the last one, once everything above it stands.
     const s = getState();
     const toWrite = takeStoryCaret(s.active?.worldId ?? '', el.id);
-    if (toWrite && editorHandle && !noWrite() && !anyModalOpen() && mayChange(s.registry.worlds.find(w => w.id === s.active?.worldId), el)) {
+    // Who has begun to type elsewhere while it loaded keeps the caret there.
+    const typing = document.activeElement?.matches('input, textarea, select, [contenteditable="true"]');
+    if (toWrite && editorHandle && !typing && !noWrite() && !anyModalOpen() && mayChange(s.registry.worlds.find(w => w.id === s.active?.worldId), el)) {
       caretAfterLastLetter(editorHandle.editor);
     }
 

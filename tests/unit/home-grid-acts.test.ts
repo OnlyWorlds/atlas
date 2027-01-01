@@ -8,7 +8,7 @@
  * each lit target carries its promise.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { resetGridActsForTests, wireGridActs, type ActsOptions } from '../../src/middle/home-grid-acts';
+import { openedFromPicture, resetGridActsForTests, wireGridActs, type ActsOptions } from '../../src/middle/home-grid-acts';
 
 interface Sq { id: string; line: number; pos: number; row?: number }
 
@@ -138,6 +138,31 @@ describe('presses', () => {
     expect(opened).toEqual([]);
     go();
     expect([opened, a.drops, cell(host, 'Mira').classList.contains('is-selected')]).toEqual([['Mira'], [], true]);
+  });
+  it('whoever comes back to the picture finds nobody lit: the next press looks at somebody, and places nobody', () => {
+    for (const way of ['a second press', 'the line under the picture']) {
+      const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Harbour', line: 0, pos: 1 }]);
+      acts(host);
+      cell(host, 'Mira').click();
+      if (way === 'a second press') cell(host, 'Mira').click(); else openedFromPicture();
+      host.remove();
+      const again = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Harbour', line: 0, pos: 1 }]);
+      const a = acts(again);
+      expect(again.querySelector('.is-selected'), way).toBeNull();
+      cell(again, 'Harbour').click();
+      expect([a.drops, cell(again, 'Harbour').classList.contains('is-selected')], way).toEqual([[], true]);
+      cell(again, 'Harbour').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      again.remove();
+    }
+  });
+  it('a quick pair on the lit one while a promise stands takes it back, and opens nothing', () => {
+    const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Founding', line: 0, pos: 1 }]);
+    const opened: string[] = [];
+    acts(host, { open: id => { opened.push(id); } });
+    cell(host, 'Mira').click();
+    cell(host, 'Founding').click();
+    for (const detail of [1, 2]) cell(host, 'Mira').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+    expect([opened, cell(host, 'Mira').classList.contains('is-selected')]).toEqual([[], true]);
   });
   it('a key held down is one press', () => {
     const host = grid([{ id: 'Mira', line: 0, pos: 0 }]);

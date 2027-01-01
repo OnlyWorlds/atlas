@@ -154,6 +154,14 @@ describe('the words on a box', () => {
       await settle();
     }
   });
+  it('bring none to whoever has begun to type in a field beside it meanwhile', async () => {
+    await put('narrative', S, 'The ferry', { supertype: 'Book', story: 'The ferry left.' }); await open();
+    const field = document.body.appendChild(document.createElement('input'));
+    openStoryToWrite(W, S); await settle();
+    room(); field.focus();
+    await opened();
+    expect(document.activeElement).toBe(field);
+  });
   it('bring none once the address went elsewhere meanwhile', async () => {
     await three();
     words('narrative')!.click();
@@ -320,6 +328,23 @@ describe('a world\'s only story', () => {
     // No step of its own: Back leads to where one was.
     expect(history.length).toBe(steps + 1);
     expect(caret().focused).toBe(false);
+  });
+  it('is not led into again by Back, nor once the other of two has been deleted', async () => {
+    await put('character', C, 'Tove'); await open(); const t = room();
+    navigate(writingHash(W)); await settle();
+    await put('narrative', S, 'The ferry', { supertype: 'Book' }); await refresh();
+    navigate(writingHash(W, S)); await opened();
+    navigate(writingHash(W)); await settle();
+    expect([window.location.hash, rows(t).length]).toEqual([writingHash(W), 1]);
+    await put('narrative', S2, 'The quay', { supertype: 'Book' }); await refresh();
+    navigate(writingHash(W, S)); await opened();
+    await store.deleteElement(S2); await refresh(); await settle();
+    navigate(writingHash(W)); await settle();
+    expect([window.location.hash, rows(t).length]).toEqual([writingHash(W), 1]);
+    // Come to from elsewhere it opens again.
+    navigate(homeHash(W)); await settle();
+    navigate(writingHash(W)); await opened();
+    expect(window.location.hash).toBe(writingHash(W, S));
   });
   it('waits for the world to be read, and then opens', async () => {
     await one();

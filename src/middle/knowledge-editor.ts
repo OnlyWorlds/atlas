@@ -323,6 +323,7 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
       const lore = currentLore();
       if (lore !== lastSeenElementsRef) {
         editorHandle.refreshAutolink(lore);
+        chipPreview.look();
         lastSeenElementsRef = lore;
       }
       applySpellcheck(editorHandle);

@@ -48,6 +48,8 @@ export interface ChipPreviewController {
   scheduleHoverHide: () => void;
   /** A press on a name: the card stays. */
   showSticky: (name: HTMLElement, elementId: string, elementType: string, opts?: StickyOptions) => void;
+  /** The text was drawn again: the card goes with a name that is not there any more. */
+  look: () => void;
   /** Hide immediately (called on editor teardown). */
   hideNow: () => void;
   /** Remove the card from the DOM and detach all listeners. */
@@ -217,7 +219,9 @@ export function createChipPreview(_workspaceRoot: HTMLElement): ChipPreviewContr
   document.addEventListener('beforeinput', onTyped, true);
 
   const onScroll = (e: Event): void => {
-    if (!sticky || !currentChip || !(e.target as Node).contains(currentChip)) return;
+    if (!sticky || !currentChip) return;
+    if (!currentChip.isConnected) { hide(); return; }
+    if (!(e.target as Node).contains(currentChip)) return;
     if (Date.now() < calmUntil) place(); else hide();
   };
   document.addEventListener('scroll', onScroll, true);
@@ -247,6 +251,7 @@ export function createChipPreview(_workspaceRoot: HTMLElement): ChipPreviewContr
     scheduleHoverShow,
     scheduleHoverHide,
     showSticky,
+    look: () => { if (currentChip && !currentChip.isConnected) hide(); },
     hideNow: hide,
     destroy: () => {
       clearTimers();

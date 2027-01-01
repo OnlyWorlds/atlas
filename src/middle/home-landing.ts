@@ -50,8 +50,10 @@ export function buildLandingLine(entry: WorldRegistryEntry | undefined, room: La
   const off = landing.onProgress(p => {
     if (!line.isConnected && line.dataset.shown) { off(); return; } // a redrawn home has its own
     line.dataset.shown = '1';
+    const said = line.textContent?.length;
     line.textContent = words(p);
-    measure();
+    // Each look at its height lays Home out: only where the words grew or shrank.
+    if (line.textContent.length !== said) measure();
   });
   const done = () => { measure(); off(); emptied(); };
   landing.landed.then(done, done);

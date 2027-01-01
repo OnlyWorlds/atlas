@@ -55,8 +55,15 @@ let selected: { worldId: string; id: string } | null = null;
 /** A line target's first press: its promise said, the write waiting for a second press or Place. */
 let pending: { worldId: string; from: string; to: string } | null = null;
 let focusId: string | null = null;
-/** The press before opened a page: the rest of a quick pair, landing on the grid still on screen, opens nothing more. */
+/**
+ * A page was opened from the picture: the rest of a quick pair, landing on the grid still on screen, opens nothing more,
+ * and whoever comes back finds nobody lit, or a press to look at somebody would place the one lit before.
+ */
 let opened = false;
+/** The press before took a promise back: the rest of its quick pair opens nothing. */
+let tookBack = false;
+/** The line under the picture opened the one lit. */
+export function openedFromPicture(): void { opened = true; }
 /** On no account a press on empty space: what answers a press by itself. */
 const CONTROLS = 'a, button, input, select, textarea, label, summary, [role="button"], [role="link"], [tabindex]:not([tabindex="-1"]), [contenteditable="true"], .is-press';
 let describedSeq = 0;
@@ -100,7 +107,7 @@ function step(cells: CellPos[], from: CellPos, key: string): CellPos | null {
 
 /** Wire a freshly drawn grid. Returns its unwire. */
 export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
-  if (selected && selected.worldId !== opts.worldId) selected = null;
+  if (opened || (selected && selected.worldId !== opts.worldId)) { selected = null; opened = false; }
   const cells = cellsOf(host);
   if (selected && !cells.some(c => c.id === selected!.id)) selected = null;
   const byId = new Map(cells.map(c => [c.id, c] as const));
@@ -212,7 +219,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     const sel = selectedIn(opts.worldId);
     if (sel === id) {
       // A promise stands: this press takes it back, and the square keeps the light.
-      if (pending) { hush(); paint(); } else { opened = true; opts.open(id); }
+      if (pending) { hush(); paint(); tookBack = true; } else { opened = true; opts.open(id); }
       return;
     }
     const waiting = pending && pending.worldId === opts.worldId && pending.from === sel ? pending : null;
@@ -302,7 +309,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     if (!el || !host.contains(el)) { if (selectedIn(opts.worldId)) select(null); return; }
     const id = el.getAttribute('data-grid-id')!;
     focusId = id;
-    if (e.detail <= 1) opened = false; else if (opened) return;
+    if (e.detail <= 1) opened = tookBack = false; else if (opened || tookBack) return;
     if (e.ctrlKey || e.metaKey) { opts.open(id); return; }
     press(id);
   };
@@ -403,5 +410,5 @@ export function resetGridActsForTests(): void {
   selected = null;
   pending = null;
   focusId = null;
-  opened = false;
+  opened = tookBack = false;
 }

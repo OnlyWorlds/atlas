@@ -3,15 +3,15 @@
  *
  *   Under a finger or a pen a press on a name, dotted or linked, shows its card (`writing-workspace-chip-preview.ts`):
  *   who that is, Open, and on a dotted one Link the name here. Nothing is linked by the press alone.
- *   Under a mouse a click links a dotted name and shows a linked one in the right pane, as it always did; where that
- *   pane is not in sight the card answers for it.
+ *   Under a mouse a click links a dotted name and shows a linked one in the Web on the right, as it always did; where
+ *   the Web is not in sight the card answers for it, since nothing else would.
  *   A text that can't be written (a view-only world) links nothing, by either hand.
  *   Under the guided tour both hands do what its steps say: a press links.
  */
 import type { EditorView } from '@tiptap/pm/view';
 import { firstSentence, type NamedBlock } from '../core/first-sentence';
 import { isPicture } from '../core/kept-as-typed';
-import { rightPaneInSight } from '../layout/narrow-layout';
+import { webInSight } from '../layout/narrow-layout';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { AUTOLINK_PLUGIN_KEY } from './writing-workspace-autolink';
 import type { ChipPreviewController } from './writing-workspace-chip-preview';
@@ -50,7 +50,7 @@ export function namePresses(preview: ChipPreviewController): Pick<WorkspaceEdito
     onChipHover: (chip, id, type, sentence) => preview.scheduleHoverShow(chip, id, type, sentence),
     onChipUnhover: () => preview.scheduleHoverHide(),
     onChipClick: (chip, id, type, press) => {
-      if (!isTourFlagActive() && (press.finger || !rightPaneInSight())) {
+      if (!isTourFlagActive() && (press.finger || !webInSight())) {
         preview.showSticky(chip, id, type, { finger: press.finger, sentence: press.sentence });
         return;
       }

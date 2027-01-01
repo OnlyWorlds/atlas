@@ -94,7 +94,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       'rename the tiers to fit your project',
       'type @ to mention an element and link it',
       {
-        mouse: 'click a name with dots under it to link it, and a linked name to see it in the pane on the right, or on a card where that pane is shut',
+        mouse: 'click a name with dots under it to link it, and a linked name to see it in the Web on the right, or on a card where the Web is not open there',
         touch: 'tap a name in your text to see who that is, then open their page, or link the name there when it has dots under it',
       },
       'with nothing picked, find your stories by name and begin another under them',
