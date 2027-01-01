@@ -176,6 +176,21 @@ function roundOf(points: readonly { x: number; y: number }[]): Box {
   }
   return out;
 }
+/** Two places this near to equally far are equally far. */
+const SAME_PX = 1;
+/** How far a name stands from an area's outline: nothing where it touches it or lies within. */
+function gapToRing(b: Box, ring: readonly Point[]): number {
+  const mid = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
+  if (pointInPolygon(mid, ring as Point[])) return 0;
+  let least = Infinity;
+  for (let i = 1; i < ring.length; i++) {
+    const p = ring[i - 1], dx = ring[i].x - p.x, dy = ring[i].y - p.y;
+    const t = Math.min(1, Math.max(0, ((mid.x - p.x) * dx + (mid.y - p.y) * dy) / (dx * dx + dy * dy || 1)));
+    const x = p.x + dx * t, y = p.y + dy * t;
+    least = Math.min(least, Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - y, 0, y - b.y1)));
+  }
+  return least;
+}
 const near = (round: Box, b: Box): boolean => round.x0 <= b.x1 && round.x1 >= b.x0 && round.y0 <= b.y1 && round.y1 >= b.y0;
 
 /** Whether a line passes through a box. */
@@ -224,17 +239,19 @@ export function moveOffLines(
   const drawn = [...lines].map(([id, line]) => ({ id, line, round: roundOf(line) }));
   const onALine = (b: Box, own: string | undefined): boolean => drawn.some(l => l.id !== own && near(l.round, b) && runsThrough(l.line, b));
   let rings: Array<{ id: string; ring: Point[]; round: Box; size: number; mid: Point }> | undefined;
-  /** Whether a name there would seem another area's than `id`'s. */
-  const anothers = (id: string | undefined): ((b: Box) => boolean) => {
-    if (id === undefined || lines.has(id)) return () => false;
+  const ringOf = (id: string | undefined): NonNullable<typeof rings>[number] | undefined => {
+    if (id === undefined || lines.has(id)) return undefined;
     rings ??= [...areas()].map(([at, r]) => ({
       id: at, ring: [...r, r[0]], round: roundOf(r), size: polygonArea(r as Point[]),
       mid: { x: r.reduce((n, p) => n + p.x, 0) / r.length, y: r.reduce((n, p) => n + p.y, 0) / r.length },
     }));
-    const me = rings.find(r => r.id === id);
+    return rings.find(r => r.id === id);
+  };
+  /** Whether a name there would seem another area's than this one's. */
+  const anothers = (me: ReturnType<typeof ringOf>): ((b: Box) => boolean) => {
     if (!me) return () => false;
-    const smaller = rings.filter(r => r.id !== id && r.size < me.size);
-    const beside = rings.filter(r => r.id !== id && r.size >= me.size && !pointInPolygon(me.mid, r.ring));
+    const smaller = rings!.filter(r => r.id !== me.id && r.size < me.size);
+    const beside = rings!.filter(r => r.id !== me.id && r.size >= me.size && !pointInPolygon(me.mid, r.ring));
     return b => {
       const mid = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
       return smaller.some(r => near(r.round, b) && (runsThrough(r.ring, b) || pointInPolygon(mid, r.ring)))
@@ -251,12 +268,17 @@ export function moveOffLines(
       for (const [id, boxes] of stands) if (id !== c.id && boxes.some(o => overlaps(pb, o))) return false;
       return !obstacles.some(o => o.id !== c.owner && overlaps(pb, o.box));
     };
-    const seemsAnothers = anothers(c.zone);
+    const me = ringOf(c.zone);
+    const seemsAnothers = anothers(me);
     const now = stands.get(c.id)![0];
-    const far = (b: Box): number => Math.hypot((b.x0 + b.x1 - now.x0 - now.x1) / 2, (b.y0 + b.y1 - now.y0 - now.y1) / 2);
-    const to = [...c.further!(), ...(c.aside?.() ?? [])].sort((a, b) => far(a) - far(b))
-      .find(b => inside(b, screen) && !onALine(b, c.zone) && free(b) && !seemsAnothers(b));
-    if (!to) continue;
+    // How far from what it names: an area's name from its outline, a line's from where it stood on it.
+    const far = (b: Box): number => (me ? gapToRing(b, me.ring) : Math.hypot((b.x0 + b.x1 - now.x0 - now.x1) / 2, (b.y0 + b.y1 - now.y0 - now.y1) / 2));
+    const clear = [...c.further!(), ...(c.aside?.() ?? [])].filter(b => inside(b, screen) && !onALine(b, c.zone) && free(b) && !seemsAnothers(b))
+      .map(box => ({ box, far: far(box) }));
+    if (clear.length === 0) continue;
+    // Two as good as equally far go by the list: by a hair's difference a name would change sides as the map is dragged.
+    const least = Math.min(...clear.map(p => p.far));
+    const to = clear.find(p => p.far <= least + SAME_PX)!.box;
     stands.set(c.id, [to]);
     moved.set(c.id, to);
     chosen.delete(c.id);
