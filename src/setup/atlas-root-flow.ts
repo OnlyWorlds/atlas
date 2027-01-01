@@ -1051,7 +1051,7 @@ export interface LinkExistingApiWorldOpts {
 /** A write link with no PIN, refused for a key keel cannot read without one (`pinLater` beside a ten-digit key). */
 export class PinNeededError extends PlainError {
   constructor() {
-    super('This world\'s key needs your World PIN to open. Add your World PIN in Settings, under OnlyWorlds, then open the world again.');
+    super('This world\'s key needs your account PIN to open. Add your account PIN in Settings, under OnlyWorlds, then open the world again.');
   }
 }
 
@@ -1063,7 +1063,7 @@ export function linkPinRefusal(apiKey: string, apiPin: string, readOnly: boolean
   if (apiPin || readOnly) return null;
   if (pinLater) return readsWithoutPin(apiKey) ? null : new PinNeededError();
   // The key alone does not say whether it is a seat's: the field's own two names.
-  return new PlainError('Enter your World PIN or seat secret first.');
+  return new PlainError('Enter your account PIN or seat secret first.');
 }
 
 export interface LinkExistingApiWorldResult {

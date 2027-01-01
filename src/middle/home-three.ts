@@ -135,7 +135,6 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
   say.className = 'atlas-home-strand-say';
   say.setAttribute('data-role', 'strand-say');
   say.setAttribute('role', 'status');
-  say.textContent = memory.said && memory.said.worldId === worldId ? memory.said.text : '';
   section.appendChild(say);
   if (strandWhole(c.strand)) section.appendChild(buildThreeWhole(c, opts, mayAdd(c.entry)));
   if (flying(worldId)) holdActs(section);

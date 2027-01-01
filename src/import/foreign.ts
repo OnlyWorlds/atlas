@@ -29,6 +29,8 @@ export const NOTES_LINE = 'These are notes, not a world yet. You can paste them 
 export function exportLine(f: Exclude<Foreign, { kind: 'notes' }>): { line: string; press: string } {
   const app = APPS[f.app]?.name ?? 'another app';
   if (f.kind === 'export') return { line: `This looks like a ${app} export. Atlas can't open it yet`, press: "here's how it becomes a world" };
+  // One page of it, in whatever format: the file in hand may be the very kind its export has.
+  if (f.found === 'page' || f.found === 'mhtml') return { line: `This looks like one page saved from ${app}. Only its export of a whole world becomes a world`, press: "here's how" };
   const found = FOUND[f.found] ? `${app}'s ${FOUND[f.found]} export` : `a page saved from ${app}`;
   const choose = CHOOSE[f.choose];
   return { line: `This looks like ${found}. ${choose ? `Its ${choose} is the one that becomes a world` : 'It is not the kind that becomes a world'}`, press: "here's how" };
@@ -47,7 +49,21 @@ export function foreignJson(text: string): Foreign | null {
   return f?.kind === 'notes' ? null : f;
 }
 
+/** UTF-16, which Windows' Notepad calls Unicode, by the mark it begins with; null for anything else. */
+function utf16(bytes: Uint8Array): string | null {
+  const mark = (bytes[0] << 8) | bytes[1];
+  return mark === 0xfffe || mark === 0xfeff ? new TextDecoder(mark === 0xfffe ? 'utf-16le' : 'utf-16be').decode(bytes) : null;
+}
+
+/** A file's text as what it is, JSON or notes: `File.text()` reads every file as UTF-8. */
+export async function fileText(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return utf16(bytes) ?? new TextDecoder().decode(bytes);
+}
+
 /** The same of a file, by its bytes; a document only its name tells is notes too. */
 export async function foreignFile(file: File): Promise<Foreign | null> {
-  return foreign(recogniseExport(new Uint8Array(await file.arrayBuffer()))) ?? (/\.(?:docx?|odt|pages|rtf|pdf)$/i.test(file.name) ? { kind: 'notes' } : null);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const text = utf16(bytes);
+  return (text !== null ? foreignText(text) : foreign(recogniseExport(bytes))) ?? (/\.(?:docx?|odt|pages|rtf|pdf)$/i.test(file.name) ? { kind: 'notes' } : null);
 }

@@ -61,12 +61,12 @@ describe('SyncEngine push auth_reason', () => {
     const pin = await again.pushOnce();
     expect(pin.auth_reason).toBe('pin');
     state = again.getState();
-    expect(state.kind === 'error' && state.message).toMatch(/did not accept this World PIN/);
+    expect(state.kind === 'error' && state.message).toMatch(/did not accept this account PIN/);
     expect(state.kind === 'error' && state.message).not.toMatch(/Unlink/);
   });
 
-  // A seat sends its seat's secret, never the World PIN (R1): its pill says the secret (1.125.3).
-  it('a seat\'s refused secret is said as the seat\'s, never the World PIN', async () => {
+  // A seat sends its seat's secret, never the account PIN (R1): its pill says the secret (1.125.3).
+  it('a seat\'s refused secret is said as the seat\'s, never the account PIN', async () => {
     await folder.createElement('character', { name: 'Dora' });
     const seat = new SyncEngine({ folder, client, seat: true });
     client.__inject_auth_failure(true, 'invalid_credentials', 'API-Pin');
@@ -89,7 +89,7 @@ describe('SyncEngine push auth_reason', () => {
     expect(state.kind).toBe('error');
     if (state.kind === 'error') {
       // Default guidance, not the revoked-key copy.
-      expect(state.message).toMatch(/Check the World PIN in Settings/);
+      expect(state.message).toMatch(/Check the account PIN in Settings/);
     }
   });
 });

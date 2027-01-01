@@ -3,7 +3,8 @@
  * so nothing here walks a long text more than once.
  *
  * The first line that holds a letter or a digit, as somebody reads it: without the marks Markdown puts before a line
- * (`#`, `>`, `-`, `1.`, a tick) or round the whole of one (`**`, `_`, quotation marks), a link as its label. One of
+ * (`#`, `>`, `-`, a list's first `1.`, a tick) or round the whole of one (`**`, `_`, quotation marks), a link as its
+ * label. Front matter at the very top and the line that opens a code fence are no lines of a story. One of
  * more than sixty characters ends at its first sentence, where that is short enough, else at its last whole word, or
  * at the sixtieth character where there is none; a name cut like that says so with "…". One full stop at the end goes. The text itself is the caller's, and never changed.
  *
@@ -20,7 +21,7 @@ const READ_MOST = 4096;
 const WORD = /[\p{L}\p{N}]/u;
 /** Anything that can be seen: no white space, and no character that only steers the ones beside it. */
 const SEEN = /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
-const LEADING = /^(?:(#{1,6})(?:\s+|$)|>\s*|[-+*](?:\s+|$)|\d{1,3}[.)](?:\s+|$)|\[[ xX]\](?:\s+|$))/;
+const LEADING = /^(?:(#{1,6})(?:\s+|$)|>\s*|[-+*](?:\s+|$)|1[.)](?:\s+|$)|\[[ xX]\](?:\s+|$))/;
 const AROUND: ReadonlyArray<readonly [string, string]> = [
   ['**', '**'], ['__', '__'], ['*', '*'], ['_', '_'],
   ['"', '"'], ["'", "'"], ['“', '”'], ['„', '“'], ['„', '”'], ['‘', '’'], ['‚', '‘'], ['«', '»'], ['»', '«'], ['‹', '›'], ['「', '」'], ['『', '』'],
@@ -32,7 +33,7 @@ const ENDS = `${STOPS}!?…！？؟`;
 const ENDS_ALONE = '。．！？';
 const CLOSERS = '"\'”’“»›)]」』*_';
 /** What a name that is cut does not end with, before its "…". */
-const LOOSE = ' .,;:-–—([{"\'“‘„«‹¡¿/';
+const LOOSE = ' .,;:-–\u2014([{"\'“‘„«‹¡¿/';
 /** A full stop after one of these, or after a single letter, ends no sentence. */
 const SHORT = new Set(['mr', 'mrs', 'ms', 'mx', 'dr', 'st', 'sr', 'jr', 'prof', 'rev', 'hon', 'fr', 'capt', 'lt', 'col', 'gen', 'sgt', 'cmdr', 'mt', 'ft', 'vs', 'etc']);
 
@@ -120,6 +121,8 @@ function sentenceEnd(s: string, limit: number): number {
     if (single) {
       let start = from;
       while (start > 0 && /\p{L}/u.test(s[start - 1])) start--;
+      // "12. March", "1912. It rained": a day of one or two digits, or a number that nothing stands before.
+      if (start === from && (/(?:^|\D)\d{1,2}$/.test(s.slice(Math.max(0, from - 3), from)) || !/\p{L}/u.test(s.slice(0, from)))) continue;
       if (from - start === 1 || SHORT.has(s.slice(start, from).toLowerCase())) continue;
     }
     return end;
@@ -146,8 +149,26 @@ function unstopped(s: string): string {
   return s.length > 1 && STOPS.includes(last) && !`${STOPS}…`.includes(before) ? s.slice(0, -1).trimEnd() : s;
 }
 
+/** Past the front matter a text begins with (`---`, a first line `key: value`, and on to the next `---` or `...`), or 0. */
+function afterFrontMatter(text: string): number {
+  const open = /^\uFEFF?---[ \t]*\r?\n(?=[^\s:#-][^:\n]{0,80}:(?:\s|$))/.exec(text);
+  if (!open) return 0;
+  const close = /^(?:---|\.\.\.)[ \t]*\r?$/gm;
+  close.lastIndex = open[0].length;
+  return close.exec(text) ? close.lastIndex : 0;
+}
+
+/** "```markdown" opens a fence; a line of code that opens and closes on itself is text. */
+const opensFence = (line: string): boolean => line.startsWith('~~~') || (line.startsWith('```') && !line.replace(/^`+/, '').includes('`'));
+
 /** The name `text` gives itself, or '' for a text that shows nothing. */
 export function nameFromText(text: string): string {
+  const from = afterFrontMatter(text);
+  // With nothing under it the front matter is all there is to read.
+  return (from > 0 ? nameIn(text.slice(from)) : '') || nameIn(text);
+}
+
+function nameIn(text: string): string {
   let seen = '';
   for (let at = 0; at < text.length;) {
     const nl = text.indexOf('\n', at);
@@ -155,7 +176,7 @@ export function nameFromText(text: string): string {
     const line = text.slice(at, end).trim();
     const start = startOf(line, READ_MOST);
     at = end + 1;
-    if (WORD.test(line)) {
+    if (WORD.test(line) && !opensFence(line)) {
       const read = lineRead(start);
       if (WORD.test(read)) return bare(unstopped(bare(cut(read, start !== line))));
     }

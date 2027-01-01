@@ -138,7 +138,7 @@ for (const size of SIZES) {
       await expect(page.locator('[data-role="home-tabs"]')).toHaveCount(0);
       await expectDoorsShut(page);
       await openDoor(page, 'opener');
-      await expect(title(page)).toHaveText('Start with a story, or something that happened.');
+      await expect(title(page)).toHaveText('What happened?');
       await expect(card(page).locator('[data-act="skip"]')).toHaveCount(0);
       const story = await answer(page, 'opener', 'narrative', 'The salt winter');
       expect(await markOnDisk(page)).toEqual({ narrative: story, character: null, location: null });
@@ -584,7 +584,7 @@ test.describe('on a phone', () => {
     expect(new Set(left).size).toBe(1);
   });
 
-  test('a door pressed: its card\'s title and the field with the caret stand in the upper half, above where the keyboard comes', async ({ page }) => {
+  test('a door pressed: its card\'s title and Name stand in the upper half, above where the keyboard comes, and a story\'s text right under the room bar', async ({ page }) => {
     const wid = await setupWorld(page);
     for (const height of [844, 460]) {
       await page.setViewportSize({ width: 390, height });
@@ -599,10 +599,13 @@ test.describe('on a phone', () => {
           const home = document.querySelector('.atlas-world-home')!.getBoundingClientRect();
           const rect = (s: string) => document.querySelector(s)!.getBoundingClientRect();
           const box = rect(`[data-role="strand-card"] [data-field="${caret}"]`);
-          // A story's text is tall: its first three rows are what has to be seen.
-          const seen = caret === 'text' ? box.top + 80 : box.bottom;
-          return { row: rect('.atlas-home-doors-list').top - home.top, title: rect('.atlas-home-strand-card-title').top - home.top, field: seen - home.top, half: home.height / 2 };
+          return { row: rect('.atlas-home-doors-list').top - home.top, title: rect('.atlas-home-strand-card-title').top - home.top, top: box.top - home.top, field: box.bottom - home.top, half: home.height / 2 };
         }, caret);
+        // A story is written: its question and its text stand right under the room bar, and the doors may leave the screen for it.
+        if (slot === 'opener') {
+          await expect.poll(() => field(page, 'text').evaluate(e => Math.round((e as HTMLTextAreaElement).labels[0].getBoundingClientRect().top - document.querySelector('.atlas-world-home')!.getBoundingClientRect().top)), `the question at ${height}`).toBe(8);
+          continue;
+        }
         expect(at.row, `${slot} at ${height}: the row in sight`).toBeGreaterThanOrEqual(0);
         expect(at.title, `${slot} at ${height}: the title in sight`).toBeGreaterThan(0);
         // On a low screen, the keyboard up already, the row is as high as it goes.

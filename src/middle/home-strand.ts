@@ -28,7 +28,7 @@ import { anySlotWritable, isStrandKeeper, maySetSlot, strandBegun, STRAND_SLOTS,
 import { askedSlot, countedOutsideStrand, fiveAsks, strandWhole, JOIN_NOW, JOIN_PLACE, SLOT_WORD } from '../core/strand-journey';
 import { worldEmptyForPath } from '../core/guide-path';
 import {
-  askSlot, caretKey, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, resetStrandMemoryForTests, strandContext,
+  askSlot, caretKey, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, giveStoryBack, holdsStory, isSkipped, memory, resetStrandMemoryForTests, strandContext,
   type AnySlot, type HomeTab, type StrandContext,
 } from './home-strand-model';
 import { act, holdActs, stampOf as stampNow, type StrandPanelOptions } from './home-strand-acts';
@@ -36,6 +36,8 @@ import { buildEditCard, buildMakeCard } from './home-strand-card';
 import { buildFilledBox, buildSameLine, buildWholeLine } from './home-strand-box';
 import { buildStrandLine, holdStrandLines, resetLineHold } from './home-strand-room';
 import { buildThreePanel } from './home-three';
+import { buildThreeCard } from './home-three-card';
+import { GO_ON_KEY, sayWhatWaits } from './home-story-waits';
 import { resetMapQuestion } from './home-map-question';
 import { holdsOnlyFirst } from './home-three-acts';
 import { scrollAfterMake, scrollForStart } from './home-scroll';
@@ -120,7 +122,9 @@ export function chosenTab(worldId: string, c: StrandContext | null = strandConte
     const begun = !!c && strandBegun(c.strand);
     if (!begun && worldEmptyForPath()) return 'strand';
     // A small world offered all it holds opens where the offer stands (1.144.0); one that holds more, on its Picture.
-    t = begun || (c && holdsOnlyFirst(c)) ? 'strand' : 'picture';
+    // And a story that was being written when the page was left is on its Strand.
+    giveStoryBack(worldId);
+    t = begun || (c && holdsOnlyFirst(c)) || (holdsStory(worldId, 'opener') && strandTabShows(worldId, c)) ? 'strand' : 'picture';
     memory.tabs.set(worldId, t);
   }
   return t;
@@ -211,11 +215,13 @@ export function settleStrandFocus(root: HTMLElement, kept: string | null): void 
   if (menu?.hidden) target = menu.parentElement?.querySelector<HTMLElement>('[data-act="more"]') ?? null;
   // An asked control not drawn (no head for "tab-strand", a slot not asked): the panel's first control.
   if (!target && ask && (key.startsWith('tab-') || key.startsWith('card:'))) target = panelFirst(root);
+  // A refused press whose card is gone with somebody else's story in its place: what was written is one press away.
+  if (key === caretKey('opener') && target?.getAttribute('data-strand-key') !== key) target = root.querySelector<HTMLElement>(`[data-strand-key="${GO_ON_KEY}"]`) ?? target;
   if (!target) return;
   target.focus({ preventScroll: true });
   if (!ask) return;
   const made = madeBox(root, ask, target);
-  const row = isCoarsePointer() && target.matches('[data-field="name"], [data-field="text"]') ? root.querySelector<HTMLElement>('[data-role="strand-doors"] .is-row') : null;
+  const row = isCoarsePointer() && target.getAttribute('data-field') === 'name' ? root.querySelector<HTMLElement>('[data-role="strand-doors"] .is-row') : null;
   if (row) root.scrollTop += scrollForStart(root.getBoundingClientRect(), row.getBoundingClientRect(), target.getBoundingClientRect());
   else if (made) root.scrollTop += scrollAfterMake(root.getBoundingClientRect(), made.getBoundingClientRect(), target.getBoundingClientRect());
   else target.scrollIntoView?.({ block: 'nearest' });
@@ -316,8 +322,11 @@ export function buildStrandPanel(worldId: string, opts: StrandPanelOptions): HTM
     p.textContent = READ_ONLY_LINE;
     section.appendChild(p);
   }
+  giveStoryBack(worldId);
   if (c.form === 'three') {
     buildThreePanel(section, c, opts, level);
+    sayWhatWaits(section, c, opts);
+    memory.storyBack.delete(worldId);
     return section;
   }
   // A part asked of a five (`askSlot`) is no start: cleared, its world asks afresh.
@@ -325,6 +334,10 @@ export function buildStrandPanel(worldId: string, opts: StrandPanelOptions): HTM
   // An open change lets go once its slot moved (a pull, another tab, a write elsewhere).
   const o = memory.opened;
   if (o && (o.worldId !== worldId || !writable.includes(o.slot) || o.stamp !== stampNow(o.slot, c))) memory.opened = null;
+  // So does the story's card over the story, drawn here only for a text that waited (`home-story-waits.ts`).
+  const an = memory.another;
+  if (an && (an.worldId !== worldId || !isStrandKeeper(c.entry, c.meta) || c.strand.narrative?.id !== an.id)) memory.another = null;
+  if (memory.ask && (memory.ask.worldId !== worldId || memory.ask.mark !== c.mark)) memory.ask = null;
   // An Edit lets go once its box holds another element, or none.
   const ed = memory.editing;
   if (ed && (ed.worldId !== worldId || c.strand[ed.slot]?.id !== ed.id || !c.byId.get(ed.id))) memory.editing = null;
@@ -340,8 +353,9 @@ export function buildStrandPanel(worldId: string, opts: StrandPanelOptions): HTM
   sayLine.className = 'atlas-home-strand-say';
   sayLine.setAttribute('data-role', 'strand-say');
   sayLine.setAttribute('role', 'status');
-  sayLine.textContent = memory.said && memory.said.worldId === worldId ? memory.said.text : '';
   section.append(grid, sayLine);
+  sayWhatWaits(section, c, opts);
+  memory.storyBack.delete(worldId);
   if (strandWhole(c.strand)) section.appendChild(buildWholeLine(c, opts));
   // A write in flight anywhere in the panel: every act waits (C1, D1), so no other press races it.
   if (flying(worldId)) holdActs(section);
@@ -367,7 +381,8 @@ function cell(slot: StrandSlot, c: StrandContext, opts: StrandPanelOptions, aske
     if (line) li.appendChild(line);
     if (joinWords) li.appendChild(join(joinWords));
     const ed = memory.editing;
-    if (ed && ed.worldId === c.worldId && ed.slot === slot && el) li.appendChild(buildEditCard(slot, c, el, opts, level));
+    if (slot === 'narrative' && memory.another) li.appendChild(buildThreeCard('opener', c, 'opener', opts, level));
+    else if (ed && ed.worldId === c.worldId && ed.slot === slot && el) li.appendChild(buildEditCard(slot, c, el, opts, level));
     else li.appendChild(buildFilledBox(slot, c, opts));
     return li;
   }

@@ -101,7 +101,7 @@ const WORDS: Record<string, Entry> = {
 
   // Settings, Storage
   'storage.startOver': 'Start over',
-  'storage.startOverHint': 'Removes everything the app keeps: the worlds kept inside the app, your World PIN and sign-in, the folders it remembers and every setting. Folders on your drive and worlds on onlyworlds.com stay.',
+  'storage.startOverHint': 'Removes everything the app keeps: the worlds kept inside the app, your account PIN and sign-in, the folders it remembers and every setting. Folders on your drive and worlds on onlyworlds.com stay.',
   'storage.forgetAll': 'Forget everything',
   'storage.olderCopies': (p) => one(p)
     ? 'An older copy of a world that now lives in a folder is still kept inside the app. Atlas does not open it.'

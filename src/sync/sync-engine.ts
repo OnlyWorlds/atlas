@@ -1077,7 +1077,7 @@ export class SyncEngine {
   private refusedState(): SyncEngineState {
     return {
       kind: 'error',
-      // A seat sends its seat's secret, never the World PIN (R1): its own words.
+      // A seat sends its seat's secret, never the account PIN (R1): its own words.
       message: this.seat ? seatRefusalPill(this.lastAuthReason) : keyRefusalPill(this.lastAuthReason),
       recoverable: true,
       ...(this.lastAuthReason ? { auth_reason: this.lastAuthReason } : {}),

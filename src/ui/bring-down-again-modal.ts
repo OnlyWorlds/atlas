@@ -125,7 +125,7 @@ export class BringDownAgainModal extends BaseModal {
           this.dismissLocked = false;
           this.hide();
           const missing = out.failures > 0 ? ` ${out.failures} element${out.failures === 1 ? '' : 's'} did not download. Refresh from OnlyWorlds brings ${out.failures === 1 ? 'it' : 'them'}.` : '';
-          const waits = out.syncWaits === 'pin' ? ' Its changes stay here until you add your World PIN: press Add PIN at the bottom.'
+          const waits = out.syncWaits === 'pin' ? ' Its changes stay here until you add your account PIN: press Add PIN at the bottom.'
             : out.syncWaits === 'seat' ? ` ${SEAT_SECRET_MISSING_LINE}` : '';
           await liveLanding(out.entry.folder.folder_name)?.landed.catch(() => {});
           // A world whose files would not read back at first is opened once more behind this (conv. 205): the move needs it open.
@@ -168,7 +168,7 @@ export class BringDownAgainModal extends BaseModal {
         const missing = out.failures > 0 ? ` ${out.failures} element${out.failures === 1 ? '' : 's'} did not download. Refresh from OnlyWorlds brings ${out.failures === 1 ? 'it' : 'them'}.` : '';
         // Back without the PIN (a v2 key reads without it, #200): say what sync waits on.
         // The PIN is asked in the world (1.125.0): the pill's Add PIN.
-        const waits = out.syncWaits === 'pin' ? ' Its changes stay here until you add your World PIN: press Add PIN at the bottom.'
+        const waits = out.syncWaits === 'pin' ? ' Its changes stay here until you add your account PIN: press Add PIN at the bottom.'
           : out.syncWaits === 'seat' ? ` ${SEAT_SECRET_MISSING_LINE}` : '';
         if (missing) this.toasts.error(import.meta.env.VITE_ATLAS_SHELL ? appWords('back.done', { name: w.name, more: `${missing}${waits}` }) : `"${w.name}" is back in this browser.${missing}${waits}`);
         else if (waits) this.toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords('back.done', { name: w.name, more: waits }) : `"${w.name}" is back in this browser.${waits}`, 10_000);

@@ -1,6 +1,6 @@
 /**
  * keel's PIN wall (a 429 whose `param` is the PIN header) counts different wrong values of `API-Pin` on
- * one world key. For an account world those are World PINs, for a seat its seat secrets, and where Atlas
+ * one world key. For an account world those are account PINs, for a seat its seat secrets, and where Atlas
  * cannot tell, either. Every place the wall's sentence is built says which, and no sentence a person
  * reads says "PINs" alone. A seat's lost credential is its seat secret, by that name.
  */
@@ -18,8 +18,8 @@ import { addRefusal } from '../../src/sync/element-files';
 import { SharingApiError, sharingErrorMessage } from '../../src/sync/sharing-client';
 import { SEAT_SECRET_MISSING_LINE } from '../../src/core/seat';
 
-const ACCOUNT_WALL = "OnlyWorlds refused too many different World PINs for this world's key, so it takes none for a while";
-const EITHER_WALL = "OnlyWorlds refused too many different World PINs or seat secrets for this world's key, so it takes none for a while";
+const ACCOUNT_WALL = "OnlyWorlds refused too many different account PINs for this world's key, so it takes none for a while";
+const EITHER_WALL = "OnlyWorlds refused too many different account PINs or seat secrets for this world's key, so it takes none for a while";
 
 const OWN = {
   id: 'local-own', name: 'Owned', state: 'api-linked',
@@ -36,39 +36,39 @@ describe('the PIN wall names what it counts', () => {
 
   it('a problem\'s sentence (problems.ts)', () => {
     expect(problemFor(wall(), { doing: 'saving', worldId: OWN.id }).sentence)
-      .toBe(`${ACCOUNT_WALL}, and Atlas could not finish saving. Check the World PIN in Settings; try again in 10 minutes.`);
+      .toBe(`${ACCOUNT_WALL}, and Atlas could not finish saving. Check the account PIN in Settings; try again in 10 minutes.`);
     expect(problemFor(wall(), { doing: 'saving' }).sentence)
-      .toBe(`${EITHER_WALL}, and Atlas could not finish saving. Check the World PIN or seat secret in Settings; try again in 10 minutes.`);
+      .toBe(`${EITHER_WALL}, and Atlas could not finish saving. Check the account PIN or seat secret in Settings; try again in 10 minutes.`);
   });
 
   it('the sync\'s wait (rate-wait.ts)', () => {
     expect(rateWaitLine(true, 60_000, 'in this browser', 'account'))
-      .toBe(`${ACCOUNT_WALL}. Check the World PIN in Settings; Atlas tries again in 60 seconds.`);
+      .toBe(`${ACCOUNT_WALL}. Check the account PIN in Settings; Atlas tries again in 60 seconds.`);
     expect(rateWaitLine(true, 60_000, 'in this browser'))
-      .toBe(`${EITHER_WALL}. Check the World PIN or seat secret in Settings; Atlas tries again in 60 seconds.`);
+      .toBe(`${EITHER_WALL}. Check the account PIN or seat secret in Settings; Atlas tries again in 60 seconds.`);
   });
 
-  // Settings' PIN check and the World PIN dialog ask about the account's World PIN only.
-  it('the World PIN\'s own checks inside the wall (rate-wait.ts)', () => {
+  // Settings' PIN check and the account PIN dialog ask about the account's account PIN only.
+  it('the account PIN\'s own checks inside the wall (rate-wait.ts)', () => {
     expect(pinCheckWaitLine(true, 60_000))
-      .toBe(`${ACCOUNT_WALL}. This World PIN is not checked by OnlyWorlds yet; OnlyWorlds takes World PINs again in 60 seconds.`);
+      .toBe(`${ACCOUNT_WALL}. This account PIN is not checked by OnlyWorlds yet; OnlyWorlds takes account PINs again in 60 seconds.`);
     expect(pinAskWaitLine(true, 60_000)).toBe(`${ACCOUNT_WALL}. Try again in 60 seconds.`);
   });
 
   it('a file\'s add (element-files.ts)', () => {
     const wallErr = new OwApiError(429, 'rate_limited', 'm', null, {}, null, 'API-Pin', 600);
     expect(addRefusal(wallErr, { size: 1 }, 'account'))
-      .toBe(`${ACCOUNT_WALL}. Nothing was added. Check the World PIN in Settings; try again in 10 minutes.`);
+      .toBe(`${ACCOUNT_WALL}. Nothing was added. Check the account PIN in Settings; try again in 10 minutes.`);
     expect(addRefusal(wallErr, { size: 1 }, 'unknown'))
-      .toBe(`${EITHER_WALL}. Nothing was added. Check the World PIN or seat secret in Settings; try again in 10 minutes.`);
+      .toBe(`${EITHER_WALL}. Nothing was added. Check the account PIN or seat secret in Settings; try again in 10 minutes.`);
   });
 
   it('a page\'s publish (sharing-client.ts)', () => {
     const wallErr = new SharingApiError('rate_limited', 429, undefined, 'API-Pin');
     expect(sharingErrorMessage(wallErr, 'account'))
-      .toBe(`${ACCOUNT_WALL}. Nothing changed. Check the World PIN in Settings, then try again later.`);
+      .toBe(`${ACCOUNT_WALL}. Nothing changed. Check the account PIN in Settings, then try again later.`);
     expect(sharingErrorMessage(wallErr))
-      .toBe(`${EITHER_WALL}. Nothing changed. Check the World PIN or seat secret in Settings, then try again later.`);
+      .toBe(`${EITHER_WALL}. Nothing changed. Check the account PIN or seat secret in Settings, then try again later.`);
   });
 });
 
@@ -115,8 +115,8 @@ function literals(): Array<{ at: string; lit: string }> {
   return out;
 }
 
-/** A sentence that says "PINs" with no "World" before it, or a seat's credential as a bare secret. */
-const OLD_WORDS = /different PINs|(?<!World )\bPINs\b|\bits secret,|\bthe secret of\b/;
+/** A sentence that says "PINs" with no "account" before it, or a seat's credential as a bare secret. */
+const OLD_WORDS = /different PINs|(?<![Aa]ccount )\bPINs\b|\bits secret,|\bthe secret of\b/;
 
 describe('the census of the words', () => {
   it('no sentence a person reads says "different PINs", "PINs" alone, or a seat\'s bare secret', () => {

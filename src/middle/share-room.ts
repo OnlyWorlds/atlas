@@ -149,10 +149,10 @@ const BUSY_MS = 400;
 const wordsOf = (b: PageBlock | undefined): string =>
   (b?.kind === 'heading' ? `${b.level === 2 ? '##' : '#'} ${b.text}` : b?.kind === 'prose' ? b.markdown.trim() : '');
 
-/** What a world without a sharing client lacks beside its key: a seat secret, the World PIN, or (no world) either. */
+/** What a world without a sharing client lacks beside its key: a seat secret, the account PIN, or (no world) either. */
 export function missingCredentialWords(worldId: string | null): string {
   const who = pinWhoOf(worldId ? getState().registry.worlds.find(w => w.id === worldId) : undefined);
-  return who === 'seat' ? 'seat secret' : who === 'account' ? 'World PIN' : 'World PIN or seat secret';
+  return who === 'seat' ? 'seat secret' : who === 'account' ? 'account PIN' : 'account PIN or seat secret';
 }
 
 export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () => void {
@@ -2347,7 +2347,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
         return section;
       }
       hint.className = 'atlas-share-section-hint atlas-share-publish-hint';
-      hint.append('Set your World PIN in ');
+      hint.append('Set your account PIN in ');
       hint.appendChild(settingsLink(worldId, 'onlyworlds', 'Settings → OnlyWorlds'));
       hint.append(' to publish.');
       section.appendChild(hint);

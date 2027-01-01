@@ -217,7 +217,7 @@ test('an Open link waiting for the sign-in: the card, the round trip, its writin
   const where = page.locator('[data-modal="where-ask"]');
   await expect(where.locator('.atlas-modal-title')).toHaveText('Open "Wren Hollow", from your worlds on OnlyWorlds');
   expect(keel.mints).toBe(0);
-  await where.locator('input[name="where"][value="browser"]').check();
+  await expect(where.locator('[data-role="where-short"]')).toContainText('The world stays on onlyworlds.com.');
   await where.locator('[data-action="go"]').click();
   await expect.poll(() => page.evaluate((id) => (window as any).__atlasTestApi.getState().registry.worlds.some((w: any) => w.api?.world_id === id), OPEN_WORLD)).toBe(true);
   expect(keel.mints).toBe(1);

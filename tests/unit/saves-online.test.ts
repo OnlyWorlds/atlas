@@ -83,15 +83,15 @@ describe('the sidebar\'s row', () => {
   });
 });
 
-describe('a seat that lost its secret waits on its secret, never the World PIN (1.125.0 round 2)', () => {
+describe('a seat that lost its secret waits on its secret, never the account PIN (1.125.0 round 2)', () => {
   const seat = () => linked({ api: { world_id: 'srv-1', api_key: 'ow_w_seatkey', seat: { role: 'narrator' } } });
 
-  it('the chip says not syncing in a seat\'s words, and offers no World PIN', () => {
+  it('the chip says not syncing in a seat\'s words, and offers no account PIN', () => {
     patchSlice('registry', { ...defaultRegistry(), pin: '1234', worlds: [seat()] });
     const row = renderRow(seat(), false, false, false);
     expect(row).toContain('>not syncing<');
     expect(row).not.toContain('>no PIN<');
-    expect(row).not.toContain('World PIN');
+    expect(row).not.toContain('Account PIN');
     expect(row).toContain(SEAT_SECRET_MISSING_LINE.slice(0, 30));
   });
 
