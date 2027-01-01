@@ -21,23 +21,30 @@ export const TOLD_HEADING = 'Told already';
 export const TOLD_PRESS = 'Go on with this';
 /**
  * Beside a story made of an Event, in the folder alone: the Event, and how much of its text was taken over, by its
- * length and a print of it (ATLAS_FIELDS.md). Never the text: a world file carries an element's file as it lies, and the
- * words somebody has taken out of both would go with it.
+ * length and a print of it (ATLAS_FIELDS.md), so that what the Event gains later can be told apart (`told-since.ts`).
+ * Never the text: a world file carries an element's file as it lies, and the words somebody has taken out of both would
+ * go with it.
  */
 export const TOLD_FIELD = 'atlas_told';
 const NOBODY = '00000000-0000-0000-0000-000000000000';
-/** Of the words alone: the address in a link changes when a world goes online. */
-export function takenOver(text: string): { length: number; print: string } {
-  const words = rewriteOwLinks(text, () => ({ id: NOBODY, lens: null }));
+/** The words alone: the address in a link changes when a world goes online. */
+export const wordsAlone = (text: string): string => rewriteOwLinks(text, () => ({ id: NOBODY, lens: null }));
+/** A print of the first `length` letters of such words. */
+export function printOf(words: string, length = words.length): string {
   let h = 5381;
-  for (let i = 0; i < words.length; i++) h = ((h << 5) + h + words.charCodeAt(i)) | 0;
-  return { length: words.length, print: (h >>> 0).toString(36) };
+  for (let i = 0; i < length; i++) h = ((h << 5) + h + words.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+export function takenOver(text: string): { length: number; print: string } {
+  const words = wordsAlone(text);
+  return { length: words.length, print: printOf(words) };
 }
 
 const field = (el: Element, f: string): unknown => (el as unknown as Record<string, unknown>)[f];
 const textOf = (el: Element): string => { const d = field(el, 'description'); return typeof d === 'string' ? d : ''; };
 
-const hasTold = (el: Element, kept: (id: string) => boolean): boolean =>
+/** May the text of this Event be seen and passed on, and is there any? */
+export const hasTold = (el: Element, kept: (id: string) => boolean): boolean =>
   offerable(el, 'event') && textOf(el).trim() !== '' && !isHiddenMark(el) && !kept(el.id) && playKindOf(el) === null;
 const names = (story: Element, eventId: string): boolean => linkIdsOf(field(story, 'events')).includes(eventId);
 
