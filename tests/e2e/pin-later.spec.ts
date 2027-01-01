@@ -155,8 +155,8 @@ async function opensWithNoPinAndAsksInTheWorld(page: Page, folderPicker: boolean
   // Home says what of it is here alone, and how it goes up.
   const made = await page.evaluate(() => window.location.hash);
   await page.evaluate(() => { window.location.hash = window.location.hash.replace(/\/element\/.*$/, ''); });
-  await expect(card.locator('h2')).toHaveText('What you change here stays in this browser for now');
-  await expect(card).toContainText('The world itself is on onlyworlds.com. Add your account PIN, and the elements you change go there too. A download holds everything.');
+  await expect(card.locator('h2')).toHaveText('This world is on onlyworlds.com');
+  await expect(card).toContainText('What you change here stays in this browser for now. Add your account PIN, and the elements you change go there too. A download holds everything.');
   await expect(card.locator('.atlas-btn-primary')).toHaveText('Add PIN');
   await page.evaluate(h => { window.location.hash = h; }, made);
   // The element's own sync dot agrees: kept here, never "will push".

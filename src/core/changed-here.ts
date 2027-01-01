@@ -13,9 +13,13 @@ import { editedSinceBaseline } from '../store/sync-stamp';
 export const changedHere = (elements: readonly Element[]): boolean =>
   elements.some(el => !(el as { server_updated_at?: unknown }).server_updated_at || editedSinceBaseline(el));
 
+/** What of those fields a person puts there. The others are sync's own notes, and a download writes them by itself. */
+const SYNC_NOTES: ReadonlySet<string> = new Set(['atlas_baseline_unknown', 'atlas_hidden_shown_online', 'atlas_page_pub']);
+const OWN_FIELDS = ATLAS_LOCAL_ONLY_FIELDS.filter(f => !SYNC_NOTES.has(f));
+
 /** Is anything kept beside the elements that no sync takes along: the world's notes, aliases, a page, a picture? */
 export const keptBeside = (entry: WorldRegistryEntry, elements: readonly Element[]): boolean =>
-  !!entry.notes?.trim() || elements.some(el => ATLAS_LOCAL_ONLY_FIELDS.some(f => isFilled((el as unknown as Record<string, unknown>)[f])));
+  !!entry.notes?.trim() || elements.some(el => OWN_FIELDS.some(f => isFilled((el as unknown as Record<string, unknown>)[f])));
 
 /** The guide's line on the step that asks for a copy. `pinWaits`: only what was changed is here alone. */
 export function keptOnlyHereLine(world: string, pinWaits: boolean): string {

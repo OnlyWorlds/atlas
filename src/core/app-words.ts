@@ -96,7 +96,7 @@ const WORDS: Record<string, Entry> = {
   'keep.lossFile': 'If the app\'s data is deleted, or its storage is cleared when the disk runs low, the world goes with it. Download a copy you can open again anywhere.',
   'keep.titlePart': 'Part of this world lives only inside the app',
   'keep.title': 'This world lives only inside the app',
-  'keep.titlePin': 'What you change here stays inside the app for now',
+  'keep.changesInside': 'What you change here stays inside the app for now.',
   // ---- end A ----
 
   // ---- B: Settings (storage, this world, account, general), the keepsafe card, the home ----

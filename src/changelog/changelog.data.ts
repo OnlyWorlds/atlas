@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'from-account-not-only-here',
         title: 'A world you opened from your account no longer reads as living only in this browser',
-        body: 'Open a world from onlyworlds.com without giving your account PIN, and Home said that it lives only in this browser. It does not: it is on onlyworlds.com as you opened it. Now Home says nothing of the kind. Once you make or edit an element, it says that what you change here stays in this browser for now, and Add PIN is the first press.',
+        body: 'Open a world from onlyworlds.com without giving your account PIN, and Home said that it lives only in this browser. It does not: it is on onlyworlds.com as you opened it. Now Home says nothing of the kind. Once you make or edit an element, it says that the world is on onlyworlds.com and that what you change here stays in this browser for now, and Add PIN is the first press. With the PIN given, the card on a larger world begins the same way, and then names what only Atlas keeps: pages, aliases, notes, charts.',
         tags: ['sync', 'fix'],
       },
     ],
