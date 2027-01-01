@@ -72,9 +72,13 @@ for (const size of [{ n: 'desk', width: 1366, height: 768 }, { n: 'phone', width
     await page.reload();
     await worldOpen(page);
     await home(page, wid);
-    await openDoor(page, 'opener');
+    // Nobody pressed anything: the card stands open with the text, and has neither the caret nor the page.
+    await expect(card(page)).toBeVisible();
+    await expect(text(page)).not.toBeFocused();
+    expect(await page.locator('.atlas-world-home').evaluate(h => h.scrollTop)).toBe(0);
     await expect(text(page)).toHaveValue(`${LINES[0]}\n${LINES[1]}`);
     await expect(name(page)).toHaveAttribute('placeholder', 'The ferry did not come back');
+    await text(page).focus();
     await page.keyboard.press('Control+End');
     await page.keyboard.press('Enter');
     await page.keyboard.type(LINES[2]);

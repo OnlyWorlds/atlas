@@ -4,7 +4,7 @@
  * when Home opens and kept for that visit, so no press moves a filled box (`topFor`). The one slot asked for
  * is drawn as its card (`home-three-card.ts`), a filled one as its box (`home-three-box.ts`), a skipped one
  * as "Add ...". While the strand is empty the three starts stand as doors, none of them open until one is
- * pressed (`home-three-doors.ts`), and under them a small world with no mark is offered what it already holds.
+ * pressed (`home-three-doors.ts`; but a story being written when the page was left stands open again), and under them a small world with no mark is offered what it already holds.
  *
  * A world with no mark, or one Atlas cannot draw, draws the empty three: no strand of five is begun again.
  */
@@ -19,7 +19,7 @@ import { act, holdActs, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard } from './home-strand-card';
 import { buildStrandLine } from './home-strand-room';
 import {
-  askSlot, caretKey, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, holdsDraft, isSkipped, memory, putSecondAway, startOf, topFor, type StrandContext,
+  askSlot, caretKey, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, holdsDraft, isSkipped, memory, putSecondAway, reopenStory, startOf, topFor, type StrandContext,
 } from './home-strand-model';
 import { firstIds, heldFirst, isKeeper, runThree } from './home-three-acts';
 import { buildThreeCard } from './home-three-card';
@@ -66,7 +66,10 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
   const top = topFor(c);
   // While the card for another Character stands, the one the strand asks for waits, with what was typed in it.
   // Cleared by another hand or from a page, the strand lets the card go as its own Clear does.
-  if (!begun) putSecondAway(worldId);
+  if (!begun) {
+    putSecondAway(worldId);
+    reopenStory(worldId);
+  }
   // A strand that holds something has no start to choose: emptied again, it asks as if for the first time. But a card
   // whose Create was refused still holds what was typed, and this may be a draw of the strand as it was before.
   else {

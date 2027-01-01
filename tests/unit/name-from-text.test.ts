@@ -67,9 +67,10 @@ const CASES: Array<[what: string, text: string, name: string]> = [
   ['its last whole word', LONG, 'On the night the ferry did not come back the whole of the…'],
   ['no comma before the cut', 'On the night the ferry did not come back to the quay, nobody, not one, slept', 'On the night the ferry did not come back to the quay, nobody…'],
   ['a sentence that ends too late', `${LONG}. It snowed.`, 'On the night the ferry did not come back the whole of the…'],
-  ['no space at all', 'x'.repeat(75), 'x'.repeat(60)],
+  ['no space at all', 'x'.repeat(75), `${'x'.repeat(60)}…`],
   // Nothing to read, and still somebody's story.
   ['no letter anywhere', '\n🔥🔥\n!!', '🔥🔥'],
+  ['many of them', '🔥'.repeat(61), `${'🔥'.repeat(60)}…`],
   ['dots alone', '...', '...'],
   ['nothing', '', ''],
   ['white space', ' \n\t\n ', ''],
@@ -78,6 +79,11 @@ const CASES: Array<[what: string, text: string, name: string]> = [
 
 describe('the name a text gives itself', () => {
   for (const [what, text, name] of CASES) it(what, () => expect(nameFromText(text)).toBe(name));
+
+  it('a line longer than is read of it says so, and white space after it is no line', () => {
+    expect(nameFromText(`The thaw${' '.repeat(5000)}came`)).toBe('The thaw…');
+    expect(nameFromText(`The thaw.${' '.repeat(5000)}\nIt came.`)).toBe('The thaw');
+  });
 
   it('exactly sixty is whole, sixty-one is cut', () => {
     const sixty = `${'a'.repeat(29)} ${'b'.repeat(30)}`;
@@ -92,13 +98,12 @@ describe('characters as a person counts them', () => {
   const family = '👩‍👩‍👧‍👦';
   const accented = 'e\u0301';
   it('no emoji and no accent is cut in two, and each is one of the sixty', () => {
-    expect(nameFromText(`a${family.repeat(70)}`)).toBe(`a${family.repeat(NAME_MOST - 1)}`);
-    expect(nameFromText(accented.repeat(70))).toBe(accented.repeat(NAME_MOST));
-    expect(nameFromText('🔥'.repeat(70))).toBe('🔥'.repeat(NAME_MOST));
+    expect(nameFromText(`a${family.repeat(70)}`)).toBe(`a${family.repeat(NAME_MOST - 1)}…`);
+    expect(nameFromText(accented.repeat(70))).toBe(`${accented.repeat(NAME_MOST)}…`);
   });
   it('where the browser cannot count them, no character is halved', () => {
     vi.stubGlobal('Intl', {});
-    expect(nameFromText(`a${'🔥'.repeat(70)}`)).toBe(`a${'🔥'.repeat(NAME_MOST - 1)}`);
+    expect(nameFromText(`a${'🔥'.repeat(70)}`)).toBe(`a${'🔥'.repeat(NAME_MOST - 1)}…`);
   });
 });
 

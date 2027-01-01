@@ -273,6 +273,17 @@ export function giveStoryBack(worldId: string): void {
   if (kept) memory.threeDrafts.set(key, { ...EMPTY_DRAFT, values: { ...EMPTY_VALUES, ...kept } });
 }
 
+/**
+ * An empty strand is drawn for the first time since the page opened: a text that was being written stands open again,
+ * or whoever wrote it would see three shut doors and take it for lost. Nobody pressed anything, so it asks for no focus
+ * and no scroll. Once per page (`giveStoryBack`): closed, it is opened by its door alone.
+ */
+export function reopenStory(worldId: string): void {
+  if (memory.storyAsked.has(worldId)) return;
+  giveStoryBack(worldId);
+  if (holdsStory(worldId, 'opener') && !memory.threeStart.has(worldId)) openStart(worldId, 'opener');
+}
+
 /** Has somebody written a text on the story's card? It is thrown away by Create and by Clear, and by nothing else. */
 export const holdsStory = (worldId: string, slot: ThreeSlot): boolean => slot === 'opener' && threeDraftOf(worldId, slot).values.text.trim() !== '';
 

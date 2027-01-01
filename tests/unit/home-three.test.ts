@@ -787,14 +787,12 @@ describe('a story is written first', () => {
     expect((await disk(E)).type).toBe('event');
   });
 
-  it('a reload gives back the text and the name, once the card is opened; Create and Clear leave nothing behind', async () => {
+  it('a reload gives back the text and the name; Create and Clear leave nothing behind', async () => {
     await start();
     typeIn('text', ' It snowed.\n');
     typeIn('name', 'The thaw');
     leavePage();
     await reload();
-    expect(doorsShut()).toBe(true);
-    press('start:opener');
     expect([value('text'), value('name')]).toEqual([' It snowed.\n', 'The thaw']);
     card().requestSubmit();
     await settle();
@@ -814,6 +812,57 @@ describe('a story is written first', () => {
     await reload();
     press('start:opener');
     expect(value('text')).toBe('');
+  });
+
+  it('an empty strand with a kept text stands with its card open, and takes neither the caret nor the page; closed, it stays closed', async () => {
+    await start();
+    typeIn('text', 'It snowed.');
+    leavePage();
+    const scrolled = vi.fn();
+    (globalThis.Element.prototype as { scrollIntoView?: unknown }).scrollIntoView = scrolled;
+    try {
+      await reload();
+      expect([asked(), value('text')]).toEqual(['opener', 'It snowed.']);
+      expect(doors().map(b => b.getAttribute('aria-expanded'))).toEqual(['false', 'true', 'false']);
+      expect(document.activeElement).toBe(document.body);
+      expect(scrolled).not.toHaveBeenCalled();
+    } finally { delete (globalThis.Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; }
+    // Another start chosen on this page stays the one chosen.
+    press('start:location');
+    draw();
+    expect(asked()).toBe('location');
+    press('start:opener');
+    clear().click();
+    escape();
+    expect(doorsShut()).toBe(true);
+    draw();
+    expect(doorsShut()).toBe(true);
+    leavePage();
+    await reload();
+    expect(doorsShut()).toBe(true);
+  });
+
+  it('a kept name alone opens nothing, nor does a text where no strand may be begun, or where one has', async () => {
+    await start();
+    typeIn('name', 'The thaw');
+    leavePage();
+    await reload();
+    expect(doorsShut()).toBe(true);
+    press('start:opener');
+    expect(value('name')).toBe('The thaw');
+    typeIn('text', 'It snowed.');
+    leavePage();
+    resetStrandTabForTests();
+    await open(undefined, { state: 'api-linked', api: { world_id: 'a', api_key: 'k', member_role: 'contributor', membership: 'm-1' } } as never);
+    expect(card()).toBeNull();
+    resetStrandTabForTests();
+    await put('character', C, { name: 'Mara' });
+    await open({ character: C, location: null });
+    expect([asked(), value('text')]).toEqual(['opener', 'It snowed.']);
+    press('character:clear');
+    press('character:confirm');
+    await settle();
+    expect(doorsShut()).toBe(true);
   });
 
   it('it is kept a moment after the change, without the page being left, and by world', async () => {

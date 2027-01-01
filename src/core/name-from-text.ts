@@ -4,8 +4,8 @@
  *
  * The first line that holds a letter or a digit, as somebody reads it: without the marks Markdown puts before a line
  * (`#`, `>`, `-`, `1.`, a tick) or round the whole of one (`**`, `_`, quotation marks), a link as its label. One of
- * more than sixty characters ends at its first sentence, where that is short enough, else at its last whole word with
- * "…" after it. One full stop at the end goes. The text itself is the caller's, and never changed.
+ * more than sixty characters ends at its first sentence, where that is short enough, else at its last whole word, or
+ * at the sixtieth character where there is none; a name cut like that says so with "…". One full stop at the end goes. The text itself is the caller's, and never changed.
  *
  * Any text that shows something has a name: one without a letter ("🔥🔥") is called by its first line as it stands.
  * Only a text of nothing but white space has none.
@@ -127,17 +127,17 @@ function sentenceEnd(s: string, limit: number): number {
   return -1;
 }
 
-/** At most `NAME_MOST` characters of it. */
-function cut(s: string): string {
+/** At most `NAME_MOST` characters of it. `more`: the line went on past what was read of it. */
+function cut(s: string, more: boolean): string {
   const ends = characterEnds(s, NAME_MOST + 1);
-  if (ends.length <= NAME_MOST) return s;
+  if (ends.length <= NAME_MOST) return more ? `${s}…` : s;
   const limit = ends[NAME_MOST - 1];
   const sentence = sentenceEnd(s, limit);
   if (sentence !== -1) return s.slice(0, sentence);
   // A word that ends right there, with a comma after it, is whole too.
   let end = s[limit + 1] === ' ' && !WORD.test(s[limit]) ? limit : s.lastIndexOf(' ', limit);
   while (end > 0 && LOOSE.includes(s[end - 1])) end--;
-  return end > 0 ? `${s.slice(0, end)}…` : s.slice(0, limit);
+  return `${s.slice(0, end > 0 ? end : limit)}…`;
 }
 
 /** Without one full stop at its end; the three dots of somebody trailing off stay. */
@@ -152,13 +152,14 @@ export function nameFromText(text: string): string {
   for (let at = 0; at < text.length;) {
     const nl = text.indexOf('\n', at);
     const end = nl === -1 ? text.length : nl;
-    const line = text.slice(at, end);
+    const line = text.slice(at, end).trim();
+    const start = startOf(line, READ_MOST);
     at = end + 1;
     if (WORD.test(line)) {
-      const read = lineRead(startOf(line.trimStart(), READ_MOST));
-      if (WORD.test(read)) return bare(unstopped(bare(cut(read))));
+      const read = lineRead(start);
+      if (WORD.test(read)) return bare(unstopped(bare(cut(read, start !== line))));
     }
-    if (!seen && SEEN.test(line)) seen = startOf(line.trim(), READ_MOST).replace(/\s+/g, ' ');
+    if (!seen && SEEN.test(line)) seen = cut(start.replace(/\s+/g, ' '), start !== line);
   }
-  return seen && seen.slice(0, characterEnds(seen, NAME_MOST).pop());
+  return seen;
 }
