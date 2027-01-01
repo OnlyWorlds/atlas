@@ -69,9 +69,32 @@ describe('a name of one word', () => {
     expect(said('Will', 'Will you come? I asked Will.')).toBe('I asked Will.');
   });
 
+  it('is the one shown, and not the word spelled the same beside it', () => {
+    const shown = (name: string, text: string): string => {
+      const them = el('character', name), w = writtenOf(them, [them, el('character', 'Marit', { description: text })], nobody)[0];
+      return `${w.words.slice(0, w.name.start)}[${w.words.slice(w.name.start, w.name.end)}]${w.words.slice(w.name.end)}`;
+    };
+    expect(shown('Will', 'I will ask Will.')).toBe('I will ask [Will].');
+    expect(shown('Will', 'Will you ask Will?')).toBe('Will you ask [Will]?');
+    const far = shown('Rose', `He cut a rose ${'and another one '.repeat(10)}to give it to Rose.`);
+    expect(far).toMatch(/^….*to give it to \[Rose\]\.$/);
+  });
+
+  it('stands behind a title, an initial or an elision', () => {
+    for (const [name, text] of [['Moreau', 'They sent for Dr. Moreau.'], ['Moreau', 'Dr. Moreau came.'], ['Mary', 'She prays to St. Mary.'], ['Tolley', 'Signed by J. Tolley.'], ['Anna', "La casa d'Anna."], ['Anna', 'La casa d’Anna.']]) {
+      expect(said(name, text), text).toContain(name);
+    }
+  });
+
+  it('is not taken behind a dash that begins a line, a bracket, a turned mark or a bar', () => {
+    for (const text of ['— Will you come?', '– Will you come?', 'So (Will it rain?)', '[Will it rain?]', '¿Will it rain?', '| Will it rain |']) expect(said('Will', text), text).toBeNull();
+    expect(said('Will', 'The wind — Will felt it — had turned.')).not.toBeNull();
+  });
+
   it('with no capital in it is not looked for; in a script without capitals the word counts', () => {
     expect(said('moss', 'There is moss on the wall.')).toBeNull();
     expect(said('محمد', 'رأيت محمد في السوق.')).toBe('رأيت محمد في السوق.');
+    expect(said('ნინო', 'დილით ნინო მოვიდა.')).toBe('დილით ნინო მოვიდა.');
   });
 
   it('inside a longer name somebody else bears is theirs', () => {
@@ -97,6 +120,14 @@ describe('who says nothing', () => {
     expect(lines(marit, el('relation', 'Marit and Bram', { actor: marit.id, characters: [bram.id] }))).toEqual([]);
   });
 
+  it('but the area drawn for a Location bears its name with it, and a proposal nobody has taken takes none away', () => {
+    const area = el('zone', 'Crow Wood'), wood = el('location', 'Crow Wood', { zone: area.id });
+    const odo = el('character', 'Odo', { description: 'Sleeps in Crow Wood.' });
+    expect(writtenOf(wood, [wood, area, odo], nobody).map(w => w.id)).toEqual([odo.id]);
+    const again = el('character', 'Bram Tolley', { [PROPOSED_MARK]: { by: 'somebody', at: '2027-01-01' } });
+    expect(lines(again, el('character', 'Marit', text))).toHaveLength(1);
+  });
+
   it('nor one of two who bear the name', () => expect(lines(el('character', 'Bram Tolley'), el('character', 'Marit', text))).toEqual([]));
 
   it('nor a proposal nobody has taken, a message, a Map or an area', () => {
@@ -116,7 +147,8 @@ it('is quick on a large world, a text with no full stop, and one of a word a lin
   const big = Array.from({ length: 3000 }, (_, i) => el('location', `Hamlet ${i}`, { description: `A hamlet of ${i} houses on the river.` }));
   const flat = el('character', 'Flat', { description: `${'word '.repeat(8000)}Bram Tolley ${'word '.repeat(8000)}` });
   const lines = el('character', 'Lines', { description: `${'word\n'.repeat(8000)}Bram Tolley` });
-  const all = [bram, flat, lines, ...big], from = performance.now();
+  const empty = Array.from({ length: 3000 }, (_, i) => el('narrative', `Chapter ${i}`, { description: 'Not written yet.' }));
+  const all = [bram, flat, lines, ...big, ...empty], from = performance.now();
   const got = writtenOf(bram, all, nobody);
   expect(got).toHaveLength(2);
   for (const w of got) expect(w.words.length).toBeLessThanOrEqual(WRITTEN_WORDS);

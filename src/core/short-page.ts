@@ -67,11 +67,11 @@ export const hasLittle = (el: Element, but?: ReadonlySet<string>): boolean => fi
 
 /**
  * An element of the world itself. A message, a charter, a guide or a domain, a knowledge entry, a page and what a
- * game recorded each have a page that is read their own way, and open whole.
+ * game recorded each have a page that is read their own way, and open whole. `played`: what a game recorded, asked of many.
  */
-export function isOrdinary(el: Element, all: readonly Element[]): boolean {
+export function isOrdinary(el: Element, all: readonly Element[], played?: ReadonlySet<string>): boolean {
   if (OWN_SECTIONS.has(el.type) || isMessage(el) || aidKind(el) !== null || playKindOf(el) !== null) return false;
-  return el.type !== 'narrative' || (isStoryNarrative(el) && !playNarrativeIds(all).has(el.id));
+  return el.type !== 'narrative' || (isStoryNarrative(el) && !(played ?? playNarrativeIds(all)).has(el.id));
 }
 
 /**

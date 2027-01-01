@@ -12,10 +12,13 @@ import { excerpt } from './excerpt';
 import { around, sentenceAt } from './first-sentence';
 import { newestEditFirst } from './guide';
 import { buildAutolinkIndex, elementSpans, MARKDOWN_TEXT } from './prose-autolink';
+import { playNarrativeIds } from './records';
+import { isProposed } from './review-mark';
 import { isOrdinary } from './short-page';
 import { countedElements } from './strand-journey';
 import { incomingOf, linksOf } from './world-links';
 import { scalarKindsFor } from '../editor/field-schema';
+import { isKnownOf } from '../sync/known-of';
 
 /** At most this many lines before "and 4 more". */
 export const WRITTEN_SHOWN = 3;
@@ -28,11 +31,19 @@ const ROUND = 600;
 
 export interface WrittenOf { id: string; words: string; /** Where in the words the name stands. */ name: { start: number; end: number } }
 
-/** Just before a sentence's first word, marks and spaces passed over: the text's start, a line's, an opening quote, an end. */
-const BEGINS = /(?:^|[\n\r.!?\u2026:"'\u201c\u201d\u201e\u2018\u2019\u00ab\u00bb]|(?:^|\n)[ \t]*(?:[-+*\u2022]|\d{1,9}[.)]))[\s*_~>#]*$/;
+/** What a first word may stand behind: marks and spaces. */
+const PASSED = '[\\s*_~>#|]*$';
+/**
+ * Just before a sentence's first word: the text's start, a line's (with its list sign or a speaker's dash), an end, a
+ * bracket, or an opening quote, which no letter stands before: the sign in "d'Anna" opens nothing.
+ */
+const BEGINS = new RegExp(`(?:^|[\\n\\r!?\\u2026:([\\u00bf\\u00a1|]|[.]|(?:^|[^\\p{L}\\p{N}])["'\\u201c\\u201d\\u201e\\u2018\\u2019\\u00ab\\u00bb]|(?:^|\\n)[ \\t]*(?:[-+*\\u2022\\u2013\\u2014]|\\d{1,9}[.)]))${PASSED}`, 'u');
+/** A point that ends no sentence: after an initial, or a title before a name. */
+const TITLE = new RegExp(`(?:^|[^\\p{L}])(?:\\p{Lu}|Dr|Mr|Mrs|Ms|Mx|St|Ste|Sr|Jr|Prof|Capt|Sgt|Lt|Col|Gen|Maj|Rev|Hon|Fr|Mme|Mlle|Hr|Sra|Dra)[.]\\s+$`, 'u');
 
 const oneWord = (name: string): boolean => !/\s/.test(name.trim());
-const hasCase = (s: string): boolean => s.toLowerCase() !== s.toUpperCase();
+/** Georgian has capitals in a computer and none in anybody's text. */
+const hasCase = (s: string): boolean => s.toLowerCase() !== s.toUpperCase() && !/\p{Script=Georgian}/u.test(s);
 const hasCapital = (s: string): boolean => s !== s.toLowerCase();
 
 /** Whether what stands there is this name, and no common word that is spelled the same. */
@@ -40,7 +51,10 @@ function isThem(el: Element, text: string, start: number, end: number): boolean 
   const found = text.slice(start, end);
   if (!oneWord(found) || !hasCase(found)) return true;
   const names = [el.name, ...(Array.isArray(el.atlas_aliases) ? el.atlas_aliases : [])].filter((n): n is string => typeof n === 'string').map(n => n.trim());
-  return names.includes(found) && hasCapital(found) && !BEGINS.test(text.slice(Math.max(0, start - 40), start).replace(/^/, start > 40 ? 'x' : ''));
+  if (!names.includes(found) || !hasCapital(found)) return false;
+  // Where the text is cut for this look, no line begins: a letter stands for what is before it.
+  const before = `${start > 40 ? 'x' : ''}${text.slice(Math.max(0, start - 40), start)}`;
+  return TITLE.test(before) || !BEGINS.test(before);
 }
 
 /** Everything that links with this one already, either way, or through a Relation. */
@@ -62,6 +76,17 @@ function textsOf(el: Element): string[] {
 }
 const NOT_PROSE: ReadonlySet<string> = new Set(['name', 'supertype', 'subtype', 'image_url', 'description', 'atlas_aliases']);
 
+/**
+ * The world as names are told apart in it, one for each list of elements: without the areas, since a Location and the
+ * Zone drawn for it bear one name, and without what nobody has taken or one only knows of.
+ */
+const bearers = new WeakMap<readonly Element[], readonly Element[]>();
+function bearersOf(all: readonly Element[]): readonly Element[] {
+  let some = bearers.get(all);
+  if (!some) { some = all.filter(e => e.type !== 'zone' && !isProposed(e) && !isKnownOf(e)); bearers.set(all, some); }
+  return some;
+}
+
 /** The first place in a text where it is them, in its sentence; null for none. */
 function lineIn(el: Element, text: string, all: readonly Element[]): { words: string; name: { start: number; end: number } } | null {
   const spans = elementSpans(el)!;
@@ -70,15 +95,18 @@ function lineIn(el: Element, text: string, all: readonly Element[]): { words: st
     const from = Math.max(0, start - ROUND);
     const piece = text.slice(from, end + ROUND);
     // A longer name holds it ("Bram Tolley" for a Bram), or two bear it: then it is not theirs to say.
-    if (!buildAutolinkIndex(all).find(piece, MARKDOWN_TEXT).some(f => f.candidate.id === el.id && f.start === start - from)) continue;
+    if (!buildAutolinkIndex(bearersOf(all)).find(piece, MARKDOWN_TEXT).some(f => f.candidate.id === el.id && f.start === start - from)) continue;
     const [a, b] = sentenceAt(piece, start - from);
     // As somebody reads it, a link its words and a mark none; the name is looked for again in that.
     const words = excerpt(piece.slice(a, b), ROUND * 3);
-    const at = spans(words).find(([s, e]) => words.slice(s, e).toLowerCase() === excerpt(text.slice(start, end), 300).toLowerCase());
+    const found = excerpt(text.slice(start, end), 300);
+    const same = spans(words).filter(([s, e]) => words.slice(s, e) === found);
+    // "Will you ask Will?": the one that is them. Behind a title it may begin what is shown.
+    const at = same.find(([s, e]) => isThem(el, words, s, e)) ?? same[same.length - 1];
     if (!at) continue;
     const cut = around(words, at[0], at[1], WRITTEN_WORDS);
-    const there = spans(cut).find(([s, e]) => cut.slice(s, e) === words.slice(at[0], at[1]));
-    return there ? { words: cut, name: { start: there[0], end: there[1] } } : null;
+    const ends = cut.at + at[1] - at[0];
+    return ends <= cut.text.length ? { words: cut.text, name: { start: cut.at, end: ends } } : null;
   }
   return null;
 }
@@ -89,8 +117,9 @@ export function writtenOf(el: Element, all: readonly Element[], kept: (id: strin
   const out: WrittenOf[] = [];
   let left = MOST_READ;
   let linked: Set<string> | null = null;
+  const played = playNarrativeIds(all);
   for (const e of countedElements(all, kept).sort(newestEditFirst)) {
-    if (e.id === el.id || !isOrdinary(e, all)) continue;
+    if (e.id === el.id || !isOrdinary(e, all, played)) continue;
     for (const text of textsOf(e)) {
       if (left <= 0) return out;
       const line = lineIn(el, text.slice(0, left), all);

@@ -12,7 +12,7 @@ import type { Pin2D } from './types';
 /** The foot of what a finger carries is this far above the middle of the finger: a fingertip covers some 22 px around it. */
 const ABOVE_FINGER_PX = 24;
 
-/** Who goes no further than this has trembled, or slipped as they pressed: a Pin drawn off its spot would be put down there by it. */
+/** Who lets go no further than this from where they began has trembled, or slipped as they pressed: a Pin drawn off its spot would be put down there by it. */
 const TREMBLES_PX = 10;
 /** Between a sign and its name over it. */
 const NAME_AIR_PX = 2;
@@ -29,7 +29,7 @@ const pointOf = (e: L.LeafletEvent): { clientX: number; clientY: number } | unde
 export class Carry {
   private held = new Map<Pin2D, Held>();
   private line: HTMLElement | null = null;
-  /** The Pin on its way that was drawn off its spot, and how far the hand has been from where it began. */
+  /** The Pin on its way that was drawn off its spot, and how far the hand is from where it began: carried back there, it is put back. */
   private way: { pin: Pin2D; far: number } | null = null;
 
   constructor(private map: L.Map, private roundUnder: (pin: Pin2D) => HTMLElement | undefined) {}
@@ -93,7 +93,7 @@ export class Carry {
       const from = drag._startPoint;
       const going = (e: L.LeafletEvent): void => {
         const at = pointOf(e);
-        if (at) way.far = Math.max(way.far, Math.hypot(at.clientX - from.x, at.clientY - from.y));
+        if (at) way.far = Math.hypot(at.clientX - from.x, at.clientY - from.y);
         if (!held) return;
         if (at) held.rising = riseAt(held, at.clientY);
         drag._newPos = drag._newPos.subtract([0, held.rising]);

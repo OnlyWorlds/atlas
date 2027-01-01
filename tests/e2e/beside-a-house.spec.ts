@@ -265,6 +265,15 @@ for (const tag of ['', ' @firefox']) test.describe(`a mouse${tag}`, () => {
     expect(await pins(page)).toEqual(were);
   });
 
+  test(`somebody a step aside carried off and set back where they were drawn is back on their own spot${tag}`, async ({ page }) => {
+    await harbour(page);
+    const were = await pins(page), at = await boxOf(page, 'character');
+    await page.mouse.move(at.x, at.y); await page.mouse.down(); await page.mouse.move(at.x + 90, at.y - 60, { steps: 5 }); await page.mouse.move(at.x + 2, at.y + 1, { steps: 5 }); await page.mouse.up();
+    await settled(page);
+    expect(await pins(page)).toEqual(were);
+    expect(near(await boxOf(page, 'character'), at, 1)).toBe(true);
+  });
+
   for (const [part, spot] of [['corner', [1200, 1200]], ['middle', [1000, 1000]]] as const) test(`the ${part} of an area is its own while it is shaped, whoever stands on it${tag}`, async ({ page }) => {
     const ids = await world(page, [{ name: 'Crow Wood', at: [[800, 800], [1200, 800], [1200, 1200], [800, 1200]], color: '#3b5740' }], false, [[1200, 1200, 'character'], [1000, 1000, 'creature']]);
     await openMap(page, ids);
