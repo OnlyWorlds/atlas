@@ -235,6 +235,20 @@ export function belongNames(l: BelongLine, id: string, byId: ReadonlyMap<string,
 /** "How does Joren Oske belong? Tick all that fit." */
 export const belongTitle = (el: Element): string => belongQuestion(nameIn(el));
 
+/**
+ * The Locations this page offers for where somebody or something is now, where there are several: one can only be at one
+ * of them, so they are one choice and no ticks. One alone stays a tick among the others; empty then.
+ */
+export function whereLines(lines: readonly BelongLine[]): BelongLine[] {
+  const at = lines.filter(l => l.holds === 'location' && (l.tie === 'here' || l.tie === 'at'));
+  return at.length > 1 ? at : [];
+}
+
+/** "Where is Bram Tolley now?" */
+export const whereQuestion = (el: Element): string => `Where is ${nameIn(el)} now?`;
+/** The last of that choice: none of the Locations over it. */
+export const ELSEWHERE = 'Somewhere else';
+
 /** The same over a page with no ticks, where a word is all there is to give. */
 export const belongAsk = (el: Element): string => `How does ${nameIn(el)} belong?`;
 

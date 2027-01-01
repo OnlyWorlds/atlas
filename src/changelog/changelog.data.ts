@@ -73,6 +73,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['elements', 'writing'],
       },
       {
+        id: 'where-are-they-now',
+        title: 'Where somebody is now is one choice',
+        body: 'With several Locations in a small world, the page of a new Character, Creature or Object put each of them under "Tick all that fit", though nobody can be in two at once. Now it asks "Where is Bram Tolley now?" and lists them by name, with "Somewhere else" under them.',
+        tags: ['elements'],
+      },
+      {
         id: 'page-of-an-area',
         title: 'The page of an area you drew begins with its name and a box for what it is',
         body: 'It used to begin with "Supertype: polygon", a word Atlas writes for other tools, and a line of empty fields. Those wait under Show all fields now. A color you gave an area can be taken off there too.',
