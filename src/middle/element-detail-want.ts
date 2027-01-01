@@ -160,6 +160,7 @@ export function buildWant(w: WantVisit, done: () => void): HTMLElement {
   const root = document.createElement('div');
   root.className = 'atlas-want';
   root.dataset.role = 'want';
+  root.hidden = true;
   const head = document.createElement('div');
   head.className = 'atlas-want-head';
   const label = document.createElement('label');
@@ -186,7 +187,6 @@ export function buildWant(w: WantVisit, done: () => void): HTMLElement {
   under.className = 'atlas-short-under';
   under.dataset.role = 'want-theirs';
   under.setAttribute('role', 'status');
-  root.append(head, box, said, under);
 
   /** As tall as what is typed, up to the lines its style lets it take. */
   const fit = (): void => {
@@ -217,7 +217,9 @@ export function buildWant(w: WantVisit, done: () => void): HTMLElement {
     const typed = w.text.trim() !== (w.base ?? '');
     // Changed by another way since, with nothing typed here: what this line wrote is its own no longer.
     if (w.base !== null && !typed && !here && w.writing === null && now !== w.base && now !== w.behind) { w.base = null; putBack(w); }
-    root.hidden = !(here || w.text !== '' || w.base !== null || w.theirs !== null || w.writing !== null || (w.asked && now === null));
+    const stands = here || w.text !== '' || w.base !== null || w.theirs !== null || w.writing !== null || (w.asked && now === null);
+    // Its parts are on the page only while it stands: a question nobody is asked is nowhere in it.
+    if (stands === root.hidden) { root.hidden = !stands; root.replaceChildren(...(stands ? [head, box, said, under] : [])); }
     if (box.value !== w.text) box.value = w.text;
     fit();
     box.readOnly = w.writing !== null;
