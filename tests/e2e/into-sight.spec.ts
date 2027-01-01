@@ -239,14 +239,14 @@ for (const hand of HANDS) for (const tag of ['', ' @firefox']) test.describe(`${
     const arrow = oda.locator('.atlas-home-grid-more');
     await expect(arrow).toBeVisible();
     await expect(page.locator('.atlas-home-grid-more')).toHaveCount(1);
-    // Beside the name, inside its own column and off its letters.
+    // On the square's corner, inside its own column; and the square lit at full strength, though nothing is linked to it yet.
+    expect(await oda.locator('.atlas-home-grid-square').evaluate(s => getComputedStyle(s).opacity)).toBe('1');
     const at = await oda.evaluate(c => {
       const a = c.querySelector('.atlas-home-grid-more')!.getBoundingClientRect();
-      const r = document.createRange(); r.selectNodeContents(c.querySelector('.atlas-home-grid-name')!);
-      const own = c.getBoundingClientRect();
-      return { inside: a.left >= own.left && a.right <= own.right + 1, off: [...r.getClientRects()].every(l => a.left >= l.right - 1 || a.top >= l.bottom - 2 || a.bottom <= l.top + 2) };
+      const s = c.querySelector('.atlas-home-grid-square')!.getBoundingClientRect(), own = c.getBoundingClientRect();
+      return { inside: a.left >= own.left && a.right <= own.right + 1, corner: a.left < s.right && a.right > s.right && a.top < s.top && a.bottom > s.top };
     });
-    expect(at).toEqual({ inside: true, off: true });
+    expect(at).toEqual({ inside: true, corner: true });
     if (!tag) await page.screenshot({ path: test.info().outputPath(`lit-${hand.width}.png`) });
     await press(page.locator('.atlas-home-identity-edit').locator('..').or(page.locator('.atlas-home-world-name')).first());
     await expect(oda).not.toHaveClass(/is-selected/);

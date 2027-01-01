@@ -87,7 +87,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'press-again-to-open',
         title: 'Press somebody in the picture twice to open their page',
-        body: 'The first press lights them up and shows where they can go, and a small arrow beside the name says there is more. The second opens their page, where it used to put the light out. Press anywhere else on Home, or Escape, to let go. What opens at the + is now always whole on the screen, and the picture no longer moves up when a new world has finished saving.',
+        body: 'The first press lights them up and shows where they can go, and an arrow on the corner says there is more. The second opens their page, where it used to put the light out. Press anywhere else on Home, or Escape, to let go. What opens at the + is now always whole on the screen, and the picture no longer moves up when a new world has finished saving.',
         tags: ['home', 'fix'],
       },
       {

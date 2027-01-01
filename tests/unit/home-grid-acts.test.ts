@@ -21,6 +21,7 @@ function grid(squares: Sq[]): HTMLElement {
     cell.setAttribute('data-line', String(s.line));
     cell.setAttribute('data-pos', String(s.pos));
     cell.setAttribute('data-row', String(s.row ?? 0));
+    cell.appendChild(document.createElement('span')).className = 'atlas-home-grid-square';
     const name = document.createElement('span');
     name.className = 'atlas-home-grid-name';
     name.textContent = s.id;
@@ -161,7 +162,7 @@ describe('presses', () => {
   it('the selected square alone wears the arrow, and says that Enter opens it', () => {
     const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Founding', line: 0, pos: 1 }]);
     acts(host);
-    const arrows = () => [...host.querySelectorAll('.atlas-home-grid-more')].map(m => [m.parentElement!.getAttribute('data-grid-id'), m.getAttribute('aria-hidden')]);
+    const arrows = () => [...host.querySelectorAll('.atlas-home-grid-more')].map(m => [m.closest('[data-grid-id]')!.getAttribute('data-grid-id'), m.getAttribute('aria-hidden')]);
     const says = () => document.getElementById(cell(host, 'Mira').getAttribute('aria-describedby') ?? '')?.textContent;
     expect(arrows()).toEqual([]);
     cell(host, 'Mira').click();

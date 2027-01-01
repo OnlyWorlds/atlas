@@ -9,7 +9,7 @@
  *   a browse by presses on a phone never writes a line. A press on any other
  *   square changes the selection and writes nothing; a pair the table offers
  *   nothing for says so. A second press on the selected square opens its page
- *   (1.172.0), and a small arrow beside its name says so; while a promise
+ *   (1.172.0), and an arrow on its corner says so; while a promise
  *   stands it takes the promise back and the square stays selected. Escape, a
  *   press on empty space or anywhere on Home that is no control lets go.
  *
@@ -66,8 +66,6 @@ export function selectedIn(worldId: string): string | null {
 }
 
 const DRAG_PX = 4;
-/** The arrow's side (`atlas.css`, `.atlas-home-grid-more`). */
-const MORE_PX = 14;
 const ENTER_OPENS = 'Enter opens its page';
 
 interface CellPos { id: string; line: number; pos: number; row: number; el: HTMLElement }
@@ -114,31 +112,11 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   host.appendChild(notes);
   const prefix = `atlas-grid-promise-${++describedSeq}`;
 
-  // The selected square has more to show: a small arrow beside its name, over what is there, so nothing moves.
+  // The selected square has more to show: an arrow on its corner, over what is there, so nothing moves.
   const more = document.createElement('span');
   more.className = 'material-symbols-outlined atlas-home-grid-more';
   more.setAttribute('aria-hidden', 'true');
   more.textContent = 'chevron_right';
-  const placeMore = (): void => {
-    const cell = more.parentElement;
-    const name = cell?.querySelector('.atlas-home-grid-name');
-    if (!cell || !name) return;
-    const own = cell.getBoundingClientRect();
-    const box = name.getBoundingClientRect();
-    const range = document.createRange();
-    range.selectNodeContents(name);
-    // The last line of the name that is drawn, where it leaves room in the column; else beside the square's foot.
-    const row = [...range.getClientRects()].filter(r => r.width > 0 && r.bottom <= box.bottom + 2).pop();
-    const square = cell.querySelector('.atlas-home-grid-square')?.getBoundingClientRect();
-    // A name cut short ends in "…", which its row leaves out.
-    const gap = name.scrollHeight > name.clientHeight + 1 ? 8 : 1;
-    const beside = row && row.right - own.left + gap + MORE_PX <= own.width ? row : null;
-    const left = beside ? beside.right - own.left + gap : Math.min((square?.right ?? own.right) - own.left + 4, own.width - MORE_PX);
-    const middle = beside ? (beside.top + beside.bottom) / 2 : (square?.bottom ?? own.top) - MORE_PX / 2;
-    more.style.left = `${left}px`;
-    more.style.top = `${middle - own.top - MORE_PX / 2}px`;
-  };
-  host.addEventListener(GRID_WORDS, placeMore);
 
   const paint = (): void => {
     const sel = selectedIn(opts.worldId);
@@ -166,8 +144,8 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
         c.el.setAttribute('aria-describedby', note.id);
       } else c.el.removeAttribute('aria-describedby');
     });
-    const at = sel ? byId.get(sel)?.el : undefined;
-    if (at) { at.appendChild(more); placeMore(); } else more.remove();
+    const at = sel ? byId.get(sel)?.el.querySelector('.atlas-home-grid-square') : null;
+    if (at) at.appendChild(more); else more.remove();
     // Its own lines stand out, so the lit squares do not read as the linked ones.
     for (const line of host.querySelectorAll('[data-ends]')) {
       const ends = line.getAttribute('data-ends')!.split(' ');
@@ -411,7 +389,6 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     host.removeEventListener('pointercancel', endDrag);
     host.removeEventListener('click', onClick);
     home?.removeEventListener('click', onBeside);
-    host.removeEventListener(GRID_WORDS, placeMore);
     more.remove();
     host.removeEventListener('keydown', onKey);
     host.removeEventListener(GRID_WORDS, wordsAgain);
