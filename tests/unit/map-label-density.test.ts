@@ -5,9 +5,11 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+  areaNameAside,
   areaNamePlaces,
   chooseVisibleLabels,
   lineNamePlaces,
+  moveOffLines,
   pinLabelPlacements,
   medianNearestNeighbour,
   pinScaleForSpacing,
@@ -230,5 +232,153 @@ describe('labelNameKey', () => {
     expect(labelNameKey('  Snack Nebula ')).toBe('snack nebula');
     expect(labelNameKey('')).toBeUndefined();
     expect(labelNameKey(null)).toBeUndefined();
+  });
+});
+
+describe('moveOffLines: a name leaves the spot where another line runs', () => {
+  type P = { x: number; y: number };
+  const road: P[] = [{ x: 100, y: 400 }, { x: 900, y: 400 }];
+  const path: P[] = [{ x: 500, y: 100 }, { x: 500, y: 700 }];
+  const lines = (...l: Array<[string, P[]]>) => new Map(l);
+  // A name on its line, and the places a line's name may take.
+  const named = (id: string, at: P, along: P[], extra: Partial<LabelCandidate> = {}): LabelCandidate => {
+    const own = box(at.x - 30, at.y - 8);
+    return cand(`zone:${id}`, own, { zone: id, pri: 3, further: () => lineNamePlaces(own, at, along, VIEW.w, 16), ...extra });
+  };
+  const run = (cands: LabelCandidate[], l: Map<string, P[]>, obstacles: Parameters<typeof moveOffLines>[5] = [], areas = new Map<string, P[]>()) => {
+    const moved = new Map<string, Box>();
+    const chosen = chooseVisibleLabels(cands, VIEW, obstacles, moved);
+    const before = new Set([...chosen.keys(), ...moved.keys()]);
+    moveOffLines(cands, chosen, moved, l, VIEW, obstacles, () => areas);
+    expect(new Set([...chosen.keys(), ...moved.keys()])).toEqual(before);
+    return { chosen, moved };
+  };
+
+  it('slides along its own line until the crossing is free', () => {
+    const { chosen, moved } = run([named('road', { x: 500, y: 400 }, road)], lines(['road', road], ['path', path]));
+    expect(chosen.has('zone:road')).toBe(false);
+    const to = moved.get('zone:road')!;
+    expect(to.x1 < 498 || to.x0 > 502).toBe(true);
+    expect([to.y0, to.y1]).toEqual([392, 408]); // still on the road
+  });
+
+  it('its own line is no other line, and a name that lies on none stays', () => {
+    const alone = run([named('road', { x: 500, y: 400 }, road)], lines(['road', road]));
+    expect([...alone.chosen]).toEqual([['zone:road', 0]]);
+    const beside = run([named('road', { x: 300, y: 400 }, road)], lines(['road', road], ['path', path]));
+    expect([...beside.chosen]).toEqual([['zone:road', 0]]);
+    expect(beside.moved.size).toBe(0);
+  });
+
+  it('a line that passes a corner without touching the box is not under it; one that cuts the corner is', () => {
+    const at = { x: 500, y: 400 }; // the box: 470 to 530, 392 to 408
+    const slant = (d: number): P[] => [{ x: 530 + d - 100, y: 408 + d + 100 }, { x: 530 + d + 100, y: 408 + d - 100 }];
+    expect(run([named('road', at, road)], lines(['road', road], ['path', slant(6)])).moved.size).toBe(0);
+    expect(run([named('road', at, road)], lines(['road', road], ['path', slant(-3)])).moved.size).toBe(1);
+  });
+
+  it('never onto another name or a Pin, and with no free place it stays on the crossing', () => {
+    const rails = Array.from({ length: 41 }, (_, i): [string, P[]] => [`p${i}`, [{ x: 100 + i * 20, y: 0 }, { x: 100 + i * 20, y: 800 }]]);
+    const full = run([named('road', { x: 500, y: 400 }, road)], lines(['road', road], ...rails));
+    expect([...full.chosen]).toEqual([['zone:road', 0]]);
+
+    const other = cand('pin:a', box(350, 392), { pri: 1 });
+    const icon = { id: 'b', box: box(630, 384, 32, 32) };
+    const { moved } = run([named('road', { x: 500, y: 400 }, road), other], lines(['road', road], ['path', path]), [icon]);
+    const to = moved.get('zone:road')!;
+    for (const b of [other.boxes[0], icon.box]) expect(to.x0 < b.x1 && to.x1 > b.x0 && to.y0 < b.y1 && to.y1 > b.y0).toBe(false);
+  });
+
+  it("a line's own name moves before an area's, and lettering with no further place is left alone", () => {
+    const at = { x: 500, y: 400 };
+    const spot = box(340, 392);
+    const area = cand('zone:wood', box(470, 380, 60, 10), { zone: 'wood', pri: 0, further: () => [spot, box(700, 600)] });
+    const line = named('road', at, road, { further: () => [spot] });
+    const { moved } = run([area, line], lines(['road', road], ['path', path]));
+    expect(moved.get('zone:road')).toEqual(spot);
+    expect(moved.get('zone:wood')).toEqual(box(700, 600));
+    expect(run([cand('zone:sea', box(470, 380), { zone: 'sea' })], lines(['path', path])).moved.size).toBe(0);
+  });
+
+  it("an area's name keeps by its area: under or over it to one side, or beside it", () => {
+    const ring = [{ x: 400, y: 300 }, { x: 600, y: 300 }, { x: 600, y: 500 }, { x: 400, y: 500 }];
+    const own = box(470, 504), at = { x: 500, y: 500 };
+    const brook: P[] = [{ x: 500, y: 100 }, { x: 500, y: 700 }];
+    const wood = cand('zone:wood', own, { zone: 'wood', pri: 2, further: () => [own], aside: () => areaNameAside(own, at, ring) });
+    expect(run([wood], lines(['brook', brook])).moved.get('zone:wood')).toEqual(box(520, 504));
+    for (const b of areaNameAside(own, at, ring)) {
+      expect([b.x1 - b.x0, b.y1 - b.y0]).toEqual([60, 16]);
+      expect(b.x0 <= 604 && b.x1 >= 396 && b.y0 <= 504 && b.y1 >= 296).toBe(true);
+    }
+    expect(areaNameAside(own, at, ring.slice(0, 2))).toEqual([]);
+    // Only to leave a line: a name with no room keeps to its further places.
+    const first = cand('pin:a', own, { pri: 1 });
+    expect(chooseVisibleLabels([first, wood], VIEW, [], new Map()).has('zone:wood')).toBe(false);
+  });
+
+  it("an area's name never goes onto a smaller area, whose name it would seem; the smaller one's may go onto the larger", () => {
+    const square = (x: number, y: number, r: number): P[] => [{ x: x - r, y: y - r }, { x: x + r, y: y - r }, { x: x + r, y: y + r }, { x: x - r, y: y + r }];
+    const areas = new Map([['wood', square(500, 300, 200)], ['trees', square(600, 300, 60)]]);
+    const brook: P[] = [{ x: 500, y: 0 }, { x: 500, y: 800 }];
+    // Within the trees, across their edge, and the trees' middle under a name as wide as they are.
+    const on = [box(570, 292), box(510, 292), box(530, 232, 140, 136)];
+    const wood = cand('zone:wood', box(470, 504), { zone: 'wood', pri: 2, further: () => [...on, box(520, 504)] });
+    expect(run([wood], lines(['brook', brook]), [], areas).moved.get('zone:wood')).toEqual(box(520, 504));
+    const trees = cand('zone:trees', box(470, 364), { zone: 'trees', pri: 2, further: () => [box(560, 364)] });
+    expect(run([trees], lines(['brook', brook]), [], areas).moved.get('zone:trees')).toEqual(box(560, 364));
+  });
+
+  it("nor into a larger area it does not lie in; into the one it lies in it may", () => {
+    const square = (x: number, y: number, r: number): P[] => [{ x: x - r, y: y - r }, { x: x + r, y: y - r }, { x: x + r, y: y + r }, { x: x - r, y: y + r }];
+    const wood: P[] = square(300, 300, 50), brook: P[] = [{ x: 300, y: 0 }, { x: 300, y: 800 }];
+    const c = cand('zone:wood', box(270, 354), { zone: 'wood', pri: 2, further: () => [box(330, 354), box(200, 354)] });
+    const beside = new Map([['wood', wood], ['moor', square(480, 300, 120)]]);
+    expect(run([c], lines(['brook', brook]), [], beside).moved.get('zone:wood')).toEqual(box(200, 354));
+    const round = new Map([['wood', wood], ['moor', square(300, 300, 290)]]);
+    expect(run([c], lines(['brook', brook]), [], round).moved.get('zone:wood')).toEqual(box(330, 354));
+  });
+
+  it('to the nearest clear place, wherever in the list it stands', () => {
+    const c = named('road', { x: 500, y: 400 }, road, { further: () => [box(700, 392), box(300, 200)], aside: () => [box(520, 392), box(400, 392)] });
+    expect(run([c], lines(['road', road], ['path', path])).moved.get('zone:road')).toEqual(box(520, 392));
+  });
+
+  it('keeps its side while the map is dragged, though two places are equally far', () => {
+    const ring = (x: number, y: number): P[] => Array.from({ length: 16 }, (_, i) => ({ x: x + 80 * Math.cos(i * Math.PI / 8), y: y + 80 * Math.sin(i * Math.PI / 8) }));
+    const sides = new Set<string>();
+    for (let i = 0; i < 200; i++) {
+      const x = 400 + i * 0.37, y = 300 + i * 0.61;
+      const line: P[] = [{ x: x - 200, y: y - 90 }, { x: x + 200, y: y + 90 }], cross: P[] = [{ x: x - 30, y: y - 250 }, { x: x + 30, y: y + 250 }];
+      const r = ring(x, y), own = box(x - 30, y + 84), at = { x, y: y + 80 };
+      const wood = cand('zone:wood', own, { zone: 'wood', pri: 2, further: () => [], aside: () => areaNameAside(own, at, r) });
+      const road = run([named('road', { x, y }, line)], lines(['road', line], ['path', cross])).moved.get('zone:road')!;
+      const area = run([wood], lines(['path', cross]), [], new Map([['wood', r]])).moved.get('zone:wood')!;
+      sides.add([road.x0 - x, road.y0 - y, area.x0 - x, area.y0 - y].map(Math.round).join(' '));
+    }
+    expect([...sides].length).toBe(1);
+  });
+
+  it("an area's name stays by the area, where the corner of its box is far from it", () => {
+    // A slanted strip from the lower left to the upper right: over its left end there is nothing.
+    const strip: P[] = [{ x: 200, y: 560 }, { x: 560, y: 200 }, { x: 600, y: 240 }, { x: 240, y: 600 }];
+    const own = box(370, 412), at = { x: 400, y: 410 }, cross: P[] = [{ x: 300, y: 300 }, { x: 500, y: 500 }];
+    const c = cand('zone:range', own, { zone: 'range', pri: 2, further: () => [], aside: () => [box(200, 200), box(470, 330)] });
+    expect(run([c], lines(['path', cross]), [], new Map([['range', strip]])).moved.get('zone:range')).toEqual(box(470, 330));
+  });
+
+  it('a name that had moved already for want of room moves on from a line too', () => {
+    const at = { x: 300, y: 400 };
+    const first = cand('pin:a', box(270, 392), { pri: 1 });
+    const c = named('road', at, road, { further: () => [box(470, 392), box(700, 392)] });
+    expect(run([first, c], lines(['road', road])).moved.get('zone:road')).toEqual(box(470, 392));
+    expect(run([first, c], lines(['road', road], ['path', path])).moved.get('zone:road')).toEqual(box(700, 392));
+  });
+
+  it('a large map is read in a few milliseconds', () => {
+    const many = lines(...Array.from({ length: 300 }, (_, i): [string, P[]] => [`l${i}`, Array.from({ length: 60 }, (_, k) => ({ x: (i * 37 + k * 16) % 1000, y: (i * 53 + k * 9) % 800 }))]));
+    const cands = Array.from({ length: 100 }, (_, i) => named(`l${i}`, { x: 50 + (i % 10) * 95, y: 40 + Math.floor(i / 10) * 75 }, many.get(`l${i}`)!));
+    const t = performance.now();
+    run(cands, many);
+    expect(performance.now() - t).toBeLessThan(1000);
   });
 });

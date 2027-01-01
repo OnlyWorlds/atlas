@@ -218,7 +218,8 @@ class CommandPalette extends BaseModal {
   private list!: HTMLElement;
   private worldId!: string;
 
-  open(): void {
+  /** With `typed`, what was typed before the box stood (`open-search.ts`), as if typed into it. */
+  open(typed = ''): void {
     const active = getState().active;
     if (!active) return;
     this.worldId = active.worldId;
@@ -239,12 +240,13 @@ class CommandPalette extends BaseModal {
     this.list.className = 'atlas-cmdk-list';
     body.appendChild(this.list);
 
-    input.addEventListener('input', () => {
+    const search = (): void => {
       this.query = input.value;
       this.results = paletteRows(this.query, currentLore());
       this.activeIndex = 0;
       this.renderList();
-    });
+    };
+    input.addEventListener('input', search);
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -264,7 +266,9 @@ class CommandPalette extends BaseModal {
     this.modal = overlay;
     this.show();
     openInstance = this;
-    this.renderList();
+    input.value = typed;
+    if (typed) search();
+    else this.renderList();
     queueMicrotask(() => input.focus());
   }
 
@@ -447,9 +451,9 @@ export async function openPastedLink(link: { hash: string } | { refused: string 
 }
 
 /** Open the palette (no-op without an active world, or when already open). */
-export function openCommandPalette(): void {
+export function openCommandPalette(typed = ''): void {
   if (openInstance) return;
-  new CommandPalette().open();
+  new CommandPalette().open(typed);
 }
 
 /**
