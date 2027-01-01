@@ -33,7 +33,7 @@ const ENDS = `${STOPS}!?…！？؟`;
 const ENDS_ALONE = '。．！？';
 const CLOSERS = '"\'”’“»›)]」』*_';
 /** What a name that is cut does not end with, before its "…". */
-const LOOSE = ' .,;:-–—([{"\'“‘„«‹¡¿/';
+const LOOSE = ' .,;:-–\u2014([{"\'“‘„«‹¡¿/';
 /** A full stop after one of these, or after a single letter, ends no sentence. */
 const SHORT = new Set(['mr', 'mrs', 'ms', 'mx', 'dr', 'st', 'sr', 'jr', 'prof', 'rev', 'hon', 'fr', 'capt', 'lt', 'col', 'gen', 'sgt', 'cmdr', 'mt', 'ft', 'vs', 'etc']);
 
