@@ -21,7 +21,7 @@ import L from 'leaflet';
 import type { Element, Pin, Zone } from '../../core/types';
 import { ELEMENT_ICONS } from '../../core/constants';
 import { getEffectiveMapPrefs } from '../../core/map-view-prefs';
-import { isSmallWorld, MOST_STANDING, newlyPut, placesOf, standsAt, whoStands } from '../../core/standing';
+import { handPut, isSmallWorld, MOST_STANDING, newlyPut, placesOf, standsAt, whoStands } from '../../core/standing';
 import { proposedMarkOf, proposedTitle, proposedWord } from '../../core/review-mark';
 import { zoneOf } from '../../core/on-map';
 import { getState } from '../../core/state';
@@ -126,17 +126,19 @@ export function refreshStanding(entry: MapTabCacheEntry): void {
   const elements = s.data.elements;
   dropStaleGhosts(entry.mapId, elements, id => { const spot = drawnOn.get(entry)?.get(id)?.spot; return spot?.zone ? spot : undefined; });
   const small = smallNow(entry.worldId, elements);
-  const here = putOn.get(entry.mapId);
+  // Put where they are now, while this map was open or by a name typed on the Location's page.
+  const watched = putOn.get(entry.mapId), typed = handPut(entry.worldId);
+  const wasPut = (el: Element): boolean => { const at = standsAt(el); return at !== null && (watched?.get(el.id) === at || typed?.get(el.id) === at); };
   const opening = !drawnOn.has(entry);
   const groups = drawnOn.get(entry) ?? new Map<string, Group>();
   drawnOn.set(entry, groups);
   entry.afterLabels = () => placeStanding(entry);
   // A full map where nobody was put anywhere costs nothing more.
-  if (!small && !here?.size && groups.size === 0) { setStanding(entry, []); return; }
+  if (!small && !watched?.size && !typed?.size && groups.size === 0) { setStanding(entry, []); return; }
 
   const byId = new Map(elements.map(e => [e.id, e] as const));
   const pins = elements.filter((e): e is Pin => e.type === 'pin' && (e as Pin).map_id === entry.mapId);
-  const people = small ? elements.filter(el => !proposedMarkOf(el) || here?.get(el.id) === standsAt(el)) : [...(here ?? [])].flatMap(([id, at]) => { const el = byId.get(id); return el && standsAt(el) === at ? [el] : []; });
+  const people = small ? elements.filter(el => !proposedMarkOf(el) || wasPut(el)) : [...new Set([...(watched?.keys() ?? []), ...(typed?.keys() ?? [])])].flatMap(id => { const el = byId.get(id); return el && wasPut(el) ? [el] : []; });
   const spots: Spot[] = [...pins, ...spotsByZone(entry.mapId, pins, people, elements, byId)];
   const all = whoStands(spots, people, byId);
   // A world that grows past small while its map is open takes nobody away who stood there.

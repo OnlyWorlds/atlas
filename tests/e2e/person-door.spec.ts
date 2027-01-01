@@ -88,7 +88,7 @@ async function seedSignIn(page: Page) {
 async function answerWhere(page: Page) {
   const where = page.locator('[data-modal="where-ask"]');
   await expect(where).toBeVisible();
-  await where.locator('input[name="where"][value="browser"]').check();
+  await expect(where.locator('[data-role="where-short"]')).toContainText('The world stays on onlyworlds.com.');
   await where.locator('[data-action="go"]').click();
 }
 

@@ -86,8 +86,11 @@ interface RefGroup {
   chips?: HTMLElement[];
 }
 
-/** The split sections of a page, and what is left of its sources for Linked from. `most`: names a group shows before it counts. */
-function splitSections(el: Element, others: Element[], world: readonly Element[], most?: number): {
+/**
+ * The split sections of a page, and what is left of its sources for Linked from. `most`: names a group shows before
+ * it counts; `said`: who stands on the page already, and a section with nobody else is left out.
+ */
+function splitSections(el: Element, others: Element[], world: readonly Element[], most?: number, said?: ReadonlySet<string>): {
   sections: HTMLElement[]; remaining: Element[]; shownAbove: Map<string, readonly string[]>;
 } {
   const sections: HTMLElement[] = [];
@@ -110,7 +113,7 @@ function splitSections(el: Element, others: Element[], world: readonly Element[]
         groups.push({ label: typeNameStart(type, { many: true }), sources });
       }
     }
-    sections.push(buildSection({
+    if (!said || qualified.some(src => !said.has(src.id))) sections.push(buildSection({
       headerLabel: split.headerLabel,
       count: qualified.length,
       groups,
@@ -181,11 +184,14 @@ function tieSection(el: Element, world: readonly Element[]): HTMLElement | null 
   });
 }
 
-/** Who and what is at a Location, and the ties to one, for the top of a page: null when there are none. */
-export function renderLocatedHere(el: Element): HTMLElement | null {
+/**
+ * Who and what is at a Location, and the ties to one, for the top of a page: null when there are none. `said`: whom
+ * the row under "Who is here?" shows (`element-detail-who.ts`); where that is everybody here, Located here is left out.
+ */
+export function renderLocatedHere(el: Element, said?: ReadonlySet<string>): HTMLElement | null {
   const world = pageLore(el);
   const sections = REF_SECTION_SPLITS.some(s => s.targetTypes.includes(el.type))
-    ? splitSections(el, findIncomingReferences(el.id).filter(src => src.type !== 'narrative'), world, HERE_SHOWN).sections
+    ? splitSections(el, findIncomingReferences(el.id).filter(src => src.type !== 'narrative'), world, HERE_SHOWN, said).sections
     : [];
   const ties = tieSection(el, world);
   if (ties) sections.push(ties);
@@ -200,7 +206,7 @@ export function renderLocatedHere(el: Element): HTMLElement | null {
  * Render the incoming-references panel for an element. Returns null when
  * nothing references it.
  */
-export function renderReferencedBy(el: Element, opts: { /** The split sections stand at the top of the page already (`renderLocatedHere`). */ above?: boolean } = {}): HTMLElement | null {
+export function renderReferencedBy(el: Element, opts: { /** Who the split sections show stands at the top of the page already (`renderLocatedHere`, or the row over it). */ above?: boolean } = {}): HTMLElement | null {
   const world = pageLore(el);
   const incoming = findIncomingReferences(el.id);
   if (incoming.length === 0) return null;
@@ -449,7 +455,8 @@ function buildSection(opts: SectionOpts): HTMLElement {
   return section;
 }
 
-function buildRefChip(src: Element, navigateTo: NavTarget): HTMLElement {
+/** One element as a chip whose name opens it. */
+export function buildRefChip(src: Element, navigateTo: NavTarget): HTMLElement {
   const chip = document.createElement('span');
   chip.className = 'atlas-link-chip';
   chip.title = `${typeName(src.type, { supertype: src.supertype })} · id ${src.id}`;

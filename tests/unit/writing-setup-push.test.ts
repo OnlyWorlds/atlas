@@ -2,7 +2,7 @@
  * Writing setup asks for a push only when it wrote into elements (1.125.0): the label renames and the
  * promotes both count, so a re-setup that renames labels and promotes nothing still sends its renamed
  * narratives; a setup that wrote nothing asks for nothing (and says no first change of a world waiting on
- * the World PIN).
+ * the account PIN).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

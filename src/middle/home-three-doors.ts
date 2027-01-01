@@ -1,7 +1,7 @@
 /**
  * Three doors, and nothing open yet (Atlas 1.153.0): what an empty strand asks first. Whoever made this world has one
  * thing in mind, and nobody can say which, so none of the three starts is chosen for them, no card is open and
- * nothing takes the focus. A press opens that start's card with the caret in its Name, and the doors become one row
+ * nothing takes the focus. A press opens that start's card with the caret in its first field, and the doors become one row
  * of small buttons above it, in the doors' own columns, the open one lit; another button swaps the card, and each
  * keeps what was typed on it. Escape on a card that holds nothing closes it (`home-three-card.ts`).
  *
@@ -13,13 +13,13 @@ import { START_QUESTION, STARTS, type ThreeSlot } from '../core/strand-ties';
 import { openCreateDoor } from '../ui/create-element-door';
 import { toastManager } from '../ui/toast-manager';
 import { act, type StrandPanelOptions } from './home-strand-acts';
-import { memory, openStart, type StrandContext } from './home-strand-model';
+import { caretKey, memory, openStart, type StrandContext } from './home-strand-model';
 
 /** How soon after a door was pressed a second click in the same spot is that press again. */
 const TWICE_MS = 400;
 let doorPressedAt = -Infinity;
 
-/** The second press of a double click on a door may land anywhere in the panel drawn since: it takes no caret from the Name. */
+/** The second press of a double click on a door may land anywhere in the panel drawn since: it takes no caret from the field it is in. */
 export function keepCaretFromSecondPress(panel: HTMLElement): void {
   panel.addEventListener('mousedown', e => { if (performance.now() - doorPressedAt < TWICE_MS) e.preventDefault(); });
 }
@@ -51,7 +51,7 @@ export function buildDoors(open: ThreeSlot | null, c: StrandContext, opts: Stran
       memory.said = null;
       memory.ask = null;
       openStart(c.worldId, slot);
-      memory.askFocus = { worldId: c.worldId, key: `card:${slot}:name` };
+      memory.askFocus = { worldId: c.worldId, key: caretKey(slot) };
       opts.redraw();
     }, 'atlas-home-door');
     b.style.setProperty('--type-color', ELEMENT_TYPE_COLORS[type]);

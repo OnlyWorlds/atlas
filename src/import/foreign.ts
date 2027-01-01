@@ -1,63 +1,69 @@
 /**
  * What somebody brought in that Atlas cannot open: their notes, or what another worldbuilding app saved. Told apart by
- * what is in it, so that nobody who has a page of notes is told of a missing comma. A file it does not know keeps the
- * answer it had. The marks were read on real exports of each app.
+ * what is in it, by the SDK's `recogniseExport`, which every OnlyWorlds tool that takes a file asks, so that nobody who
+ * has a page of notes is told of a missing comma. Here are Atlas's words for its answers. What the SDK does not know,
+ * a world among it, keeps the answer it had: null.
  */
-import { unzipSync } from 'fflate';
+import { recogniseExport, recogniseExportText, type OwExportApp, type OwExportReading } from '@onlyworlds/sdk/convert';
 import { BRING_URL } from '../core/constants';
 
-export type Foreign = { kind: 'notes' } | { kind: 'export'; app: string };
-const NOTES: Foreign = { kind: 'notes' };
-const from = (app: string): Foreign => ({ kind: 'export', app });
+export type Foreign = { kind: 'notes' } | Extract<OwExportReading, { kind: 'export' | 'wrong-format' }>;
+
+const APPS: Record<OwExportApp, { name: string; at: string }> = {
+  kanka: { name: 'Kanka', at: 'kanka' },
+  worldanvil: { name: 'World Anvil', at: 'world-anvil' },
+  legendkeeper: { name: 'LegendKeeper', at: 'legendkeeper' },
+  campfire: { name: 'Campfire', at: 'campfire' },
+  notion: { name: 'Notion', at: 'notion' },
+  cartovox: { name: 'CartoVox', at: 'cartovox' },
+};
+/** A format as a person reads it: the one a file is in, and the one that becomes a world. One not named here is left out of the line. */
+const FOUND: Record<string, string> = { html: 'HTML', docx: 'Word', markdown: 'Markdown' };
+const CHOOSE: Record<string, string> = { html: '.html file', lk: '.lk file', 'markdown-csv': 'Markdown and CSV export' };
 
 /** Where an app's export becomes a world: Bring, at that app's own line. */
-export const bringUrl = (app: string): string => `${BRING_URL}/${app.toLowerCase().replace(/ /g, '-')}`;
+export const bringUrl = (f: { app: OwExportApp }): string => `${BRING_URL}/${APPS[f.app]?.at ?? ''}`;
 export const NOTES_LINE = 'These are notes, not a world yet. You can paste them into a new world as a story, or copy our prompt and give both to an AI.';
-export const exportLine = (app: string): string => `This looks like a ${app} export. Atlas can't open it yet; here's how it becomes a world.`;
 
-/** A title or a generator stands in a page's head; a page saved from a browser has scripts before it. */
-const HEAD = 20_000;
-
-/** A text that is no JSON Atlas can read, or JSON it finds no world in (`raw`). */
-export function foreignText(text: string, raw?: unknown): Foreign | null {
-  if (raw !== undefined) {
-    const r = raw as { exportId?: unknown; resources?: unknown } | null;
-    return typeof r === 'object' && r !== null && typeof r.exportId === 'string' && Array.isArray(r.resources) ? from('LegendKeeper') : null;
-  }
-  const t = text.replace(/^\uFEFF/, '').trimStart();
-  if (t.startsWith('<')) {
-    const head = t.slice(0, HEAD);
-    if (/<meta[^>]{0,200}content="Campfire\b/i.test(head)) return from('Campfire');
-    if (/<title>[^<]{0,300}\|\s*World Anvil\s*</i.test(head)) return from('World Anvil');
-  }
-  if (t.startsWith('{\\rtf') || t.startsWith('%PDF')) return NOTES;
-  // Somebody's JSON with a fault in it: it opens as an object, or holds a key with its colon; a chat's reply may hold a block of it.
-  if (t === '' || t.startsWith('{') || /"\s{0,20}:/.test(t) || t.includes('```') || t.includes('~~~')) return null;
-  return NOTES;
+/** What an app's export is, and in `press`, its last words, the way on. */
+export function exportLine(f: Exclude<Foreign, { kind: 'notes' }>): { line: string; press: string } {
+  const app = APPS[f.app]?.name ?? 'another app';
+  if (f.kind === 'export') return { line: `This looks like a ${app} export. Atlas can't open it yet`, press: "here's how it becomes a world" };
+  // One page of it, in whatever format: the file in hand may be the very kind its export has.
+  if (f.found === 'page' || f.found === 'mhtml') return { line: `This looks like one page saved from ${app}. Only its export of a whole world becomes a world`, press: "here's how" };
+  const found = FOUND[f.found] ? `${app}'s ${FOUND[f.found]} export` : `a page saved from ${app}`;
+  const choose = CHOOSE[f.choose];
+  return { line: `This looks like ${found}. ${choose ? `Its ${choose} is the one that becomes a world` : 'It is not the kind that becomes a world'}`, press: "here's how" };
 }
 
-/** The names in a zip: no world, but what another app saves, or documents. */
-export function foreignZip(names: readonly string[]): Foreign | null {
-  const files = names.filter(n => !n.endsWith('/'));
-  const last = (n: string): string => n.slice(n.lastIndexOf('/') + 1).toLowerCase();
-  if (files.length === 0 || files.some(n => last(n) === 'world.json')) return null;
-  if (files.includes('campaign.json') && files.some(n => n.startsWith('settings/') || n === 'info.json')) return from('Kanka');
-  // Notion ends each page's name with its id; a large one is zips in a zip.
-  if (files.some(n => / [0-9a-f]{32}(?:_all)?\.(?:md|csv|html)$/i.test(n) || /^ExportBlock-.*\.zip$/i.test(last(n)))) return from('Notion');
-  // A Word or an OpenDocument text is a zip too.
-  if (files.includes('word/document.xml') || (files.includes('mimetype') && files.includes('content.xml'))) return NOTES;
-  return files.some(n => /\.(?:md|markdown|txt|docx|odt|rtf)$/i.test(n)) ? NOTES : null;
+function foreign(r: OwExportReading): Foreign | null {
+  return r.kind === 'notes' ? { kind: 'notes' } : r.kind === 'export' || r.kind === 'wrong-format' ? r : null;
 }
 
-/** The same of a file by its bytes: a zip by the names in it, LegendKeeper's own format by its name. Nothing is unpacked. */
+/** A text that is no JSON Atlas can read. */
+export const foreignText = (text: string): Foreign | null => foreign(recogniseExportText(text));
+
+/** JSON that reads and holds no world: an app's, or nobody's. A bare number is no page of notes. */
+export function foreignJson(text: string): Foreign | null {
+  const f = foreignText(text);
+  return f?.kind === 'notes' ? null : f;
+}
+
+/** UTF-16, which Windows' Notepad calls Unicode, by the mark it begins with; null for anything else. */
+function utf16(bytes: Uint8Array): string | null {
+  const mark = (bytes[0] << 8) | bytes[1];
+  return mark === 0xfffe || mark === 0xfeff ? new TextDecoder(mark === 0xfffe ? 'utf-16le' : 'utf-16be').decode(bytes) : null;
+}
+
+/** A file's text as what it is, JSON or notes: `File.text()` reads every file as UTF-8. */
+export async function fileText(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  return utf16(bytes) ?? new TextDecoder().decode(bytes);
+}
+
+/** The same of a file, by its bytes; a document only its name tells is notes too. */
 export async function foreignFile(file: File): Promise<Foreign | null> {
-  if (/\.lk$/i.test(file.name)) return from('LegendKeeper');
-  if (/\.(?:docx?|odt|pages|rtf|pdf)$/i.test(file.name)) return NOTES;
-  try {
-    const names: string[] = [];
-    unzipSync(new Uint8Array(await file.arrayBuffer()), { filter: f => { names.push(f.name); return false; } });
-    return foreignZip(names);
-  } catch {
-    return null; // no zip, or a broken one: the world file's own reader says what is wrong
-  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const text = utf16(bytes);
+  return (text !== null ? foreignText(text) : foreign(recogniseExport(bytes))) ?? (/\.(?:docx?|odt|pages|rtf|pdf)$/i.test(file.name) ? { kind: 'notes' } : null);
 }

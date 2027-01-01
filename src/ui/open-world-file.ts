@@ -134,8 +134,8 @@ export async function openWorldFileFrom(file: File, toasts: ToastManager): Promi
     const other = await foreignFile(file);
     if (other?.kind === 'notes') { toasts.info(NOTES_LINE, 15_000); return; }
     if (other) {
-      const run = (): void => { window.open(bringUrl(other.app), '_blank', 'noopener'); };
-      toasts.show(exportLine(other.app).replace(/; here's.*$/, '.'), 'info', 20_000, { actions: [{ label: 'How it becomes a world', run }] });
+      const run = (): void => { window.open(bringUrl(other), '_blank', 'noopener'); };
+      toasts.show(`${exportLine(other).line}.`, 'info', 20_000, { actions: [{ label: 'How it becomes a world', run }] });
       return;
     }
   }

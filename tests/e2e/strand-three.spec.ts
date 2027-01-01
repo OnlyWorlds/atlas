@@ -138,7 +138,7 @@ for (const size of SIZES) {
       await expect(page.locator('[data-role="home-tabs"]')).toHaveCount(0);
       await expectDoorsShut(page);
       await openDoor(page, 'opener');
-      await expect(title(page)).toHaveText('Start with a story, or something that happened.');
+      await expect(title(page)).toHaveText('What happened?');
       await expect(card(page).locator('[data-act="skip"]')).toHaveCount(0);
       const story = await answer(page, 'opener', 'narrative', 'The salt winter');
       expect(await markOnDisk(page)).toEqual({ narrative: story, character: null, location: null });
@@ -183,7 +183,7 @@ for (const size of SIZES) {
       expect(await at(harbour)).toEqual(['0', '1', '1']);
     });
 
-    test(`begun with a Character, then something that happened, ${size.name}: each card keeps what was typed on it, no filled box moves${tag}`, async ({ page }) => {
+    test(`begun with a Character, then an Event from the world, ${size.name}: each card keeps what was typed on it, no filled box moves${tag}`, async ({ page }) => {
       await page.setViewportSize({ width: size.width, height: size.height });
       const wid = await setupWorld(page);
       await openDoor(page, 'character');
@@ -197,6 +197,7 @@ for (const size of SIZES) {
       await expect(field(page, 'name')).toHaveValue('Mara');
       await expect(field(page, 'text')).toHaveValue('Keeps the light.');
       await expect(field(page, 'name')).toBeFocused();
+      await put(page, 'event', E, 'The Founding', { start_date: 12 });
       await card(page).locator('[data-act="make"]').click();
       await expect(boxName(page, 'character')).toHaveText('Mara');
       const mara = await idByName(page, 'Mara');
@@ -204,14 +205,16 @@ for (const size of SIZES) {
       expect((await onDisk(page, mara)).description).toBe('Keeps the light.');
 
       await expect(title(page)).toHaveText('Create a story, or something that happened with Mara.');
-      await card(page).locator('[data-kind-choice="event"]').click();
+      await expect(card(page)).toHaveAttribute('data-kind', 'narrative');
+      await expect(card(page).locator('input[type="radio"]')).toHaveCount(0);
+      await expect(lines(page)).toHaveText(['Mara takes the lead.', 'Mara plays a part.']);
+      await card(page).locator('[data-role="strand-have"]').getByRole('button', { name: 'The Founding' }).click();
       await expect(card(page)).toHaveAttribute('data-kind', 'event');
-      await expect(card(page).locator('[data-kind-choice="event"]')).toBeFocused();
       await expect(lines(page)).toHaveText(['Mara was involved.']);
-      await field(page, 'when').fill('12');
-      const founding = await answer(page, 'opener', 'event', 'The Founding');
-      expect(await onDisk(page, founding)).toMatchObject({ type: 'event', start_date: 12, characters: [mara] });
-      expect(await markOnDisk(page)).toEqual({ event: founding, character: mara, location: null });
+      await card(page).locator('[data-act="use"]').click();
+      await expect(boxName(page, 'event')).toHaveText('The Founding');
+      expect(await onDisk(page, E)).toMatchObject({ type: 'event', start_date: 12, characters: [mara] });
+      expect(await markOnDisk(page)).toEqual({ event: E, character: mara, location: null });
       expect(await slots(page)).toEqual(['character', 'opener', 'location']);
       await expect(title(page)).toHaveText('Create a Location for Mara.');
       await answer(page, 'location', 'location', 'Grey Harbour');
@@ -266,15 +269,14 @@ test('whoever was just made stays in sight with the box that asks next, on a low
   await openDoor(page, 'character');
   await field(page, 'text').fill('Keeps the light, and has not spoken of the winter since.');
   await answer(page, 'character', 'character', 'Mara');
-  await expect(field(page, 'name')).toBeFocused();
+  await expect(field(page, 'text')).toBeFocused();
   expect(await inSight('Mara')).toEqual({ head: true, focus: true });
   await panel(page).locator('[data-strand-key="second:begin"]').click();
   await page.locator('[data-strand-key="second:name"]').fill('Joren');
   await page.locator('[data-act="second-make"]').click();
   await expect(panel(page).locator('[data-strand-key^="second:open:"]')).toBeFocused();
   expect(await inSight('Joren')).toEqual({ head: true, focus: true });
-  await card(page).locator('[data-kind-choice="event"]').click();
-  await answer(page, 'opener', 'event', 'The Founding');
+  await answer(page, 'opener', 'narrative', 'The Founding');
   await expect(card(page)).toHaveAttribute('data-card-slot', 'location');
   await expect(field(page, 'name')).toBeFocused();
   expect(await inSight('The Founding')).toEqual({ head: true, focus: true });
@@ -327,20 +329,16 @@ for (const tag of ['', ' @firefox']) {
     const mara = await idByName(page, 'Mara');
     expect((await onDisk(page, mara)).location ?? null).toBeNull();
 
-    // The kind by the arrows, its focus kept across the redraw.
+    // A story is written: Enter is a new line in it, and Ctrl+Enter creates it under its first line.
     await expect(title(page)).toHaveText('Create a story, or something that happened at Grey Harbour.');
-    await expect(field(page, 'name')).toBeFocused();
+    await expect(field(page, 'text')).toBeFocused();
     await page.keyboard.type('The Founding');
-    await tabTo(page, '[data-kind-choice="narrative"]');
-    await page.keyboard.press('ArrowDown');
-    await expect(card(page).locator('[data-kind-choice="event"]')).toBeFocused();
-    await expect(field(page, 'name')).toHaveValue('The Founding');
-    await tabTo(page, '[data-strand-key="card:opener:make"]');
     await page.keyboard.press('Enter');
-    await expect(boxName(page, 'event')).toHaveText('The Founding');
+    await page.keyboard.type('Nobody wrote it down.');
+    await page.keyboard.press('Control+Enter');
+    await expect(boxName(page, 'narrative')).toHaveText('The Founding');
     const founding = await idByName(page, 'The Founding');
-    expect((await onDisk(page, founding)).locations).toEqual([harbour]);
-    expect((await onDisk(page, founding)).characters).toEqual([mara]);
+    expect(await onDisk(page, founding)).toMatchObject({ story: 'The Founding\nNobody wrote it down.', locations: [harbour], protagonist: mara });
 
     // The box's own ticks: the press, a tick, the focus still on it, Escape back to the press.
     await tabTo(page, '[data-strand-key="ties:character"]', 'Shift+Tab');
@@ -586,25 +584,32 @@ test.describe('on a phone', () => {
     expect(new Set(left).size).toBe(1);
   });
 
-  test('a door pressed: its card\'s title and Name stand in the upper half, above where the keyboard comes', async ({ page }) => {
+  test('a door pressed: its card\'s title and Name stand in the upper half, above where the keyboard comes, and a story\'s text right under the room bar', async ({ page }) => {
     const wid = await setupWorld(page);
     for (const height of [844, 460]) {
       await page.setViewportSize({ width: 390, height });
       for (const slot of ['character', 'opener', 'location'] as const) {
         await reopenHome(page, wid);
         await page.locator('.atlas-world-home').evaluate(h => { h.scrollTop = 0; });
+        await page.waitForTimeout(450); // a tap on the same spot sooner is the last door's double tap
         await page.locator(`[data-strand-key="start:${slot}"]`).tap();
-        await expect(field(page, 'name')).toBeFocused();
-        const at = await page.evaluate(() => {
+        const caret = slot === 'opener' ? 'text' : 'name';
+        await expect(field(page, caret)).toBeFocused();
+        const at = await page.evaluate(caret => {
           const home = document.querySelector('.atlas-world-home')!.getBoundingClientRect();
           const rect = (s: string) => document.querySelector(s)!.getBoundingClientRect();
-          const name = rect('[data-role="strand-card"] [data-field="name"]');
-          return { row: rect('.atlas-home-doors-list').top - home.top, title: rect('.atlas-home-strand-card-title').top - home.top, name: name.bottom - home.top, half: home.height / 2 };
-        });
+          const box = rect(`[data-role="strand-card"] [data-field="${caret}"]`);
+          return { row: rect('.atlas-home-doors-list').top - home.top, title: rect('.atlas-home-strand-card-title').top - home.top, top: box.top - home.top, field: box.bottom - home.top, half: home.height / 2 };
+        }, caret);
+        // A story is written: its question and its text stand right under the room bar, and the doors may leave the screen for it.
+        if (slot === 'opener') {
+          await expect.poll(() => field(page, 'text').evaluate(e => Math.round((e as HTMLTextAreaElement).labels[0].getBoundingClientRect().top - document.querySelector('.atlas-world-home')!.getBoundingClientRect().top)), `the question at ${height}`).toBe(8);
+          continue;
+        }
         expect(at.row, `${slot} at ${height}: the row in sight`).toBeGreaterThanOrEqual(0);
         expect(at.title, `${slot} at ${height}: the title in sight`).toBeGreaterThan(0);
         // On a low screen, the keyboard up already, the row is as high as it goes.
-        if (height === 844) expect(at.name, `${slot}: the Name in the upper half`).toBeLessThanOrEqual(at.half);
+        if (height === 844) expect(at.field, `${slot}: the field in the upper half`).toBeLessThanOrEqual(at.half);
         else expect(at.row, `${slot}: the row at the top`).toBeLessThanOrEqual(13);
       }
     }

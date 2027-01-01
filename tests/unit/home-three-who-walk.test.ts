@@ -1,8 +1,8 @@
 /**
- * Who was in it over a random walk (1.155.0), from fixed seeds: ticks, kinds, picks and Cancel, redraws, another world,
+ * Who was in it over a random walk (1.155.0), from fixed seeds: ticks, lines written, picks and Cancel, redraws, another world,
  * while a colleague writes, somebody is deleted, the world grows past twelve and the strand's Character changes. At
  * each press: everybody somebody ticked who is still there is in it, nobody is who was neither ticked nor there, and
- * nobody is gone who was not taken out.
+ * nobody is gone who was not taken out. And the story made holds what was written, whatever happened on the way, Escape too.
  */
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { patchSlice } from '../../src/core/state';
@@ -44,6 +44,7 @@ async function down(): Promise<void> {
   resetStrandTabForTests();
   setActiveStore(null);
   document.body.innerHTML = '';
+  sessionStorage.clear();
   patchSlice('active', null);
   patchSlice('registry', defaultRegistry());
   patchSlice('data', { elements: [] } as never);
@@ -67,7 +68,7 @@ type Meant = Map<string, { was: boolean; on: boolean; line?: string }>;
 
 it('nobody ticked is missing, nobody is in it unasked, and nobody is lost', async () => {
   const bad = new Map<string, string>();
-  const seen = { made: 0, used: 0, large: 0, moved: 0 };
+  const seen = { made: 0, used: 0, large: 0, moved: 0, told: 0 };
   for (let seed = 1; seed <= SEEDS; seed++) {
     await down();
     up();
@@ -86,6 +87,7 @@ it('nobody ticked is missing, nobody is in it unasked, and nobody is lost', asyn
     let made: Meant = new Map();
     let used: Meant = new Map();
     let grown = false;
+    let told = '';
     const picked = (): boolean => !!q('[data-role="strand-picked"]');
     const side = (): Meant => (picked() ? used : made);
     for (let step = 0; step < 24; step++) {
@@ -107,7 +109,14 @@ it('nobody ticked is missing, nobody is in it unasked, and nobody is lost', asyn
         side().set(me, { was: shown, on: !shown, line: 'part' });
         log.push(`${shown ? 'untick' : 'tick'} own ${me.slice(-1)}`);
       } else if (op === 5) { await again(); log.push('redraw'); }
-      else if (op === 6 && !picked()) { q<HTMLInputElement>('[data-kind-choice]:not(:checked)')?.click(); if (made.get(me)?.line && !made.get(me)!.on) made.delete(me); log.push('kind'); }
+      else if (op === 6 && !picked()) {
+        const text = q<HTMLTextAreaElement>('[data-field="text"]')!;
+        if (text.value !== told) wrong('a line lost');
+        text.value = told += `Line ${step}.\n`;
+        text.dispatchEvent(new Event('input', { bubbles: true }));
+        if (r() < 0.5) text.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        log.push('write');
+      }
       else if (op === 7) {
         if (picked()) { q('[data-strand-key="card:opener:unpick"]')!.click(); log.push('cancel'); }
         else if (q('[data-role="strand-have"] button')) { q('[data-role="strand-have"] button')!.click(); used = new Map(); log.push('pick'); }
@@ -141,6 +150,8 @@ it('nobody ticked is missing, nobody is in it unasked, and nobody is lost', asyn
         if (!now) { wrong('nothing written'); break; }
         seen[using ? 'used' : 'made']++;
         if (grown) seen.large++;
+        if (!using && (now.story ?? '') !== told) wrong('another story than was written');
+        if (!using && told) seen.told++;
         const here = new Set(all.map(e => e.id));
         const list = linkIdsOf(now.characters);
         const inIt = new Set([...list, ...linkIdsOf(now.protagonist), ...linkIdsOf(now.narrator)]);

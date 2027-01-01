@@ -11,6 +11,9 @@
  *   What was refused stays in the box; a write that failed is tried once more as the page is left, and then said.
  *
  *   The box is the same node for as long as its page stands, so what is typed next is never under a redraw.
+ *
+ *   A Location's page asks it once of somebody just made there (`element-detail-who.ts`, 1.170.0). That page is not
+ *   theirs, so the line and its rows begin with their name, and with a word written the box goes (`named`).
  */
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
@@ -18,7 +21,8 @@ import { markEscapeOwned } from '../core/escape-mark';
 import { onLeaveWorld } from '../core/leave-flush';
 import { elementHash, navigate } from '../core/router';
 import { nameIn } from '../core/strand-ties';
-import { tiePeople, tieReads, tiesOfPerson, tieOf, waitingTie, wordSentence } from '../core/tie-line';
+import { tieAround, tiePeople, tieReads, tiesOfPerson, tieOf, waitingTie, wordSentence } from '../core/tie-line';
+import type { PlainTie } from '../core/plain-tie';
 import { isSentence, tidyWord } from '../core/tie-word';
 import { isKeptHere } from '../sync/sync-attach';
 import { afterPress } from '../ui/press';
@@ -50,15 +54,21 @@ export interface TieVisit {
   hand: string | null;
   /** Of those, the ones being taken away. */
   taking: Set<string>;
+  /** The line stands on a page that is not this Character's, and is asked once; `done` takes the focus as its box goes. */
+  named: { done: () => void } | null;
   repaint: () => void;
 }
 
 /** The line of this opening; null where it has nobody to offer. */
 export function openTie(worldId: string, el: Element): TieVisit | null {
   const s = getState();
-  const people = tiePeople(el, s.data.elements, s.registry.worlds.find(w => w.id === worldId), id => isKeptHere(worldId, id));
+  return tieFor(worldId, el.id, tiePeople(el, s.data.elements, s.registry.worlds.find(w => w.id === worldId), id => isKeptHere(worldId, id)), null);
+}
+
+/** The line about `id` and these others; null with nobody to offer. */
+export function tieFor(worldId: string, id: string, people: readonly string[], named: TieVisit['named']): TieVisit | null {
   return people.length === 0 ? null
-    : { worldId, id: el.id, people, other: people[0], text: '', writing: false, said: '', refused: '', failed: false, gone: false, made: new Map(), hand: null, taking: new Set(), repaint: () => {} };
+    : { worldId, id, people, other: people[0], text: '', writing: false, said: '', refused: '', failed: false, gone: false, made: new Map(), hand: null, taking: new Set(), named, repaint: () => {} };
 }
 
 /** Writes under way, and the line on the page now: both finished before a world is left. */
@@ -212,6 +222,15 @@ export function buildTie(t: TieVisit): HTMLElement {
   said.className = 'atlas-home-strand-card-note';
   said.setAttribute('role', 'status');
   root.append(held, line, said, full);
+  const lead = document.createElement('strong');
+  lead.className = 'atlas-tie-me';
+  if (t.named) line.prepend(lead);
+  /** A tie as its row says it: on a page that is not this Character's, the whole sentence. */
+  const reads = (tie: PlainTie, byId: ReadonlyMap<string, Element>): string => {
+    if (!t.named) return tieReads(tie, t.id, byId);
+    const around = tieAround(tie, t.id, byId);
+    return `${around.before}${nameIn(byId.get(t.id)!, around.before === '')}${around.after}`;
+  };
 
   let heldDrawn = '';
   const drawHeld = (byId: ReadonlyMap<string, Element>): void => {
@@ -220,7 +239,7 @@ export function buildTie(t: TieVisit): HTMLElement {
     const waiting = [...t.made.keys()].flatMap(id => waitingTie(byId.get(id), byId) ?? []);
     const ties = [...said, ...waiting];
     // Only when a line changed: leaving the box to press one of these begins a write, and the press must land.
-    const now = JSON.stringify(ties.map(tie => [tie.id, tieReads(tie, t.id, byId), nameIn(byId.get(tie.id)!), t.made.has(tie.id), t.taking.has(tie.id), waiting.includes(tie), t.hand === tie.id]));
+    const now = JSON.stringify(ties.map(tie => [tie.id, reads(tie, byId), nameIn(byId.get(tie.id)!), t.made.has(tie.id), t.taking.has(tie.id), waiting.includes(tie), t.hand === tie.id]));
     if (now === heldDrawn) return;
     heldDrawn = now;
     const had = held.contains(document.activeElement) ? document.activeElement!.getAttribute(KEY) : null;
@@ -233,7 +252,7 @@ export function buildTie(t: TieVisit): HTMLElement {
       // What this page wrote can be put right: a press on the words has them back in the box.
       const words = document.createElement(made ? 'button' : 'span');
       words.className = 'atlas-tie-said';
-      words.textContent = tieReads(tie, t.id, byId);
+      words.textContent = reads(tie, byId);
       if (words instanceof HTMLButtonElement) {
         words.type = 'button';
         words.title = 'Change it';
@@ -259,7 +278,7 @@ export function buildTie(t: TieVisit): HTMLElement {
         take.disabled = t.taking.has(tie.id);
         take.addEventListener('click', e => {
           // The press goes with its line: a keyboard goes on in the box the next word goes in.
-          if (e.detail === 0) box.focus({ preventScroll: true });
+          if (e.detail === 0) { if (t.named && line.hidden) t.named.done(); else box.focus({ preventScroll: true }); }
           void takeAway(t, tie.id);
         });
         take.setAttribute('aria-label', `Take away ${nameIn(rel)}`);
@@ -306,8 +325,13 @@ export function buildTie(t: TieVisit): HTMLElement {
       t.hand = null;
       if (t.text) { t.refused = asked(t); t.said = 'Not saved: that Character is not in this world any more.'; }
     }
-    line.hidden = people.length === 0;
+    // Asked once: written, it stands as its row, and the box comes back only for that row's words.
+    const over = people.length === 0 || (t.named !== null && t.made.size > 0 && t.hand === null && t.text === '' && !t.writing);
+    if (over && t.named && line.contains(document.activeElement)) t.named.done();
+    line.hidden = over;
     if (people.length > 0) {
+      // The space is for whoever hears the line, or copies it: the eye has the gap between the two.
+      lead.textContent = `${nameIn(me, true)} `;
       drawWho(nameIn(me), people, byId.get(t.other)!);
     }
     drawHeld(byId);

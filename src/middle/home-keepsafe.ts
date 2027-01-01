@@ -9,7 +9,7 @@
  * world changed since AND a week has passed; × hides it for a week. A world
  * that is online, or exported as JSON, still gets it, reduced: the account or
  * the file holds the elements but not what Atlas keeps beside them. A linked
- * world waiting on the World PIN is not online here: it saves nothing there yet.
+ * world waiting on the account PIN is not online here: it saves nothing there yet.
  *
  * Named limit: "changed" is the newest `local_updated_at` of the elements the
  * home holds; notes, charts, styles and the world's name do not move it.
@@ -77,7 +77,7 @@ export function keepSafeCard(input: {
   /** The world's strand (`keepSafeStrand`); null or absent when the world is not the open one. */
   strand?: KeepSafeStrand | null;
   /**
-   * Linked and waiting on the World PIN (`waitsOnPin`, 1.125.0): nothing made here has reached
+   * Linked and waiting on the account PIN (`waitsOnPin`, 1.125.0): nothing made here has reached
    * onlyworlds.com yet, so the card is the full one, never "Your OnlyWorlds account holds".
    */
   waitsOnPin?: boolean;

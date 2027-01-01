@@ -81,7 +81,7 @@ export function isFilled(value: unknown): boolean {
 export function guideDots(
   all: readonly Element[],
   entry: WorldRegistryEntry | undefined,
-  /** `pinWaits`: linked but waiting on the World PIN, so not a copy online (default: read from the registry). */
+  /** `pinWaits`: linked but waiting on the account PIN, so not a copy online (default: read from the registry). */
   opts: { keepSafeShowing?: boolean; pinWaits?: boolean } = {},
 ): Dots {
   const locations = new Set<string>();
@@ -111,7 +111,7 @@ export function guideDots(
     }
   }
   const placed = places.some(p => locations.has(p));
-  // A linked world waiting on the World PIN has nothing online yet (1.125.0): only a download or an export is its copy.
+  // A linked world waiting on the account PIN has nothing online yet (1.125.0): only a download or an export is its copy.
   const pinWaits = opts.pinWaits ?? (!!entry && waitsOnPin(entry, getState().registry));
   const copy = !!entry && !opts.keepSafeShowing && (!isBrowserWorld(entry) || (entry.state === 'api-linked' && !pinWaits)
     || !!entry.kept_download_at || !!entry.kept_export_at);

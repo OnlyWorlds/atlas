@@ -113,8 +113,8 @@ for (const size of SIZES) {
       // What the line said is what the Location's page shows.
       await act(page, 'Open Low Mill').click();
       await expect(heading(page)).toHaveText('Low Mill');
-      const here = page.locator('.atlas-detail-here');
-      await expect(here).toContainText('Located here');
+      const here = page.locator('.atlas-who-row');
+      await expect(page.locator('[data-section="Located here"]')).toHaveCount(0); // the row says all of it
       for (const who of ['Bram Tolley', 'Cora Tolley', 'Dov Tolley']) await expect(here).toContainText(who);
       // Before its fields, in the window as it opens: nobody turns a wheel to see who is in.
       await expect(here).toBeInViewport({ ratio: 1 });

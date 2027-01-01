@@ -9,7 +9,7 @@ import type { WorldRegistryEntry, AccountWorldRow } from './types';
 
 export const OW_SIGNUP_URL = 'https://www.onlyworlds.com/accounts/signup/';
 export const OW_PIN_URL = 'https://www.onlyworlds.com/account/settings/pin';
-/** The website's Account settings page: World PIN and Account tokens live there (keel portal/urls.py). */
+/** The website's Account settings page: the account PIN and Account tokens live there (keel portal/urls.py). */
 export const OW_SETTINGS_URL = 'https://www.onlyworlds.com/account/settings';
 /** Its part for account tokens: the page shows one part at a time. */
 export const OW_ACCOUNT_TOKENS_URL = `${OW_SETTINGS_URL}#account-tokens`;
@@ -68,7 +68,20 @@ export function canOfferInvite(world: WorldRegistryEntry, accountRows: readonly 
   return !row || row.role === 'owner';
 }
 
+/**
+ * Under every field that asks for the account PIN: nobody is told of a PIN when they make an account, and the field
+ * alone is a wall to whoever never chose one or has forgotten it. Nothing can show an old one, so the way on is a new
+ * one. Where the form makes a world online (`makes`), an account without a PIN takes the digits typed there as its own
+ * (`sync/make-online.ts`), and needs no way elsewhere.
+ */
+export function pinHelpHtml(opts: { makes?: boolean } = {}): string {
+  const choose = (words: string): string => `<a class="atlas-settings-link atlas-link-inline" data-link="set-pin" href="${OW_PIN_URL}" target="_blank" rel="noopener">${words}</a>`;
+  return `<p class="atlas-modal-hint" data-role="pin-help">${opts.makes
+    ? `No account PIN yet? The four digits you type here become it, for your whole account. Forgotten it? ${choose('Choose a new one on onlyworlds.com')}.`
+    : `No account PIN yet, or forgotten it? ${choose('Choose four digits on onlyworlds.com')}, then type them here. It is one for your whole account.`}</p>`;
+}
+
 /** The "no account yet" line under a sign-in or PIN form. */
 export function noAccountYetHtml(): string {
-  return `No account yet? <a class="atlas-settings-link atlas-link-inline" data-link="signup" href="${OW_SIGNUP_URL}" target="_blank" rel="noopener">Make a free one on onlyworlds.com</a>, then <a class="atlas-settings-link atlas-link-inline" data-link="set-pin" href="${OW_PIN_URL}" target="_blank" rel="noopener">set its World PIN</a>.`;
+  return `No account yet? <a class="atlas-settings-link atlas-link-inline" data-link="signup" href="${OW_SIGNUP_URL}" target="_blank" rel="noopener">Make a free one on onlyworlds.com</a>, then <a class="atlas-settings-link atlas-link-inline" data-link="set-pin" href="${OW_PIN_URL}" target="_blank" rel="noopener">set its account PIN</a>.`;
 }

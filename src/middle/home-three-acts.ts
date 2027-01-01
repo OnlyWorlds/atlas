@@ -15,10 +15,10 @@ import {
 import { nameOrUnnamed, ownName, typeNameStart } from '../core/type-words';
 import { inText } from '../core/bidi';
 import { pressThree, type ThreePress, type TieChange } from '../ui/strand-three-write';
-import { STRAND_MOVED, STRAND_MOVED_UNSAVED, TYPED_KEPT } from '../ui/strand-write';
+import { STRAND_MOVED, STRAND_MOVED_UNSAVED } from '../ui/strand-write';
 import { worldWasRead } from '../sync/sync-attach';
 import {
-  clearThreeDraft, closeStart, flightKey, flying, keepThreeDraft, memory, openStart, threeDraftOf, type StrandContext, type ThreeAsk,
+  clearThreeDraft, closeStart, flightKey, flying, holdsStory, keepThreeDraft, memory, openStart, threeDraftOf, type StrandContext, type ThreeAsk,
 } from './home-strand-model';
 import { act, quietPanel, redrawAfter, type PickOffer, type StrandPanelOptions } from './home-strand-acts';
 import { countedBeside, EMPTY_VALUES } from '../core/strand-journey';
@@ -191,18 +191,21 @@ export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how:
   }
   const { result, made, missed } = out;
   const lines: string[] = [];
-  if (result === 'refused' && missed.length === 0) lines.push(...(made ? [STRAND_MOVED] : press.make ? [STRAND_MOVED_UNSAVED, TYPED_KEPT] : [STRAND_MOVED_UNSAVED]));
+  if (result === 'refused' && missed.length === 0) lines.push(made ? STRAND_MOVED : STRAND_MOVED_UNSAVED);
   if (made && result !== 'wrote') lines.push(`${nameIn(made, true)} was made and stays in the world.`);
   // A tick that did not land and an untick that did not are two things: the second still stands in the world.
   const words = (set: boolean): string => missed.filter(m => m.set === set).map(m => tieLine(m.key, m.who ? { character: how.who?.get(m.who) } : how.names)).join(' ');
   if (words(true)) lines.push(`Not saved: ${words(true)}`);
   if (words(false)) lines.push(`Not taken away: ${words(false)}`);
-  memory.said = lines.length > 0 ? { worldId: c.worldId, text: lines.join(' ') } : null;
+  memory.said = lines.length > 0 ? { worldId: c.worldId, text: lines.join(' '), ...(press.make && !made ? { typed: how.slot } : {}) } : null;
   if (how.card) {
     if (result === 'wrote') {
       const opener = made?.id ?? press.pick;
       if (how.who && opener) memory.whoAsked.add(opener);
+      const written = press.pick !== undefined && holdsStory(c.worldId, how.slot) ? threeDraftOf(c.worldId, how.slot).values : null;
       clearThreeDraft(c.worldId, how.slot);
+      // One taken from the world is no use made of what was written on the card: that waits, and the panel says so.
+      if (written) keepThreeDraft(c.worldId, how.slot, { values: written });
       closeStart(c.worldId);
       if (memory.forced?.worldId === c.worldId && memory.forced.slot === how.slot) memory.forced = null;
       if (memory.another?.worldId === c.worldId) memory.another = null;

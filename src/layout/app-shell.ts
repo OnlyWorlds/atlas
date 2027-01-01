@@ -106,7 +106,7 @@ export function middleCapFor(shellWidthPx: number, sidebarFraction: number, frac
  * only while Home holds one of these (CSS `:has`, so it never outlives them); unseen until focused.
  */
 export const STRAND_SKIP_TARGETS = [
-  '[data-role="strand-card"][data-mode="make"] [data-field="name"]',
+  '[data-role="strand-card"][data-mode="make"] :is([data-field="name"], [data-field="text"])',
   '[data-role="strand-card"][data-mode="make"] input:not([type="hidden"]), [data-role="strand-card"][data-mode="make"] textarea',
   '[data-role="strand-doors"] button:not([disabled])',
   '[data-role="home-bring-in"] button:not([disabled])',

@@ -85,7 +85,7 @@ function renderForgetSection(): string {
   return `
     <section class="atlas-settings-section" data-role="forget-browser">
       <h3>${import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.startOver') : 'Start over in this browser'}</h3>
-      <p class="atlas-settings-hint">${import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.startOverHint') : 'Removes everything Atlas keeps in this browser: the worlds kept here, your World PIN and sign-in, the folders it remembers and every setting. Folders on your drive and worlds on onlyworlds.com stay.'}</p>
+      <p class="atlas-settings-hint">${import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.startOverHint') : 'Removes everything Atlas keeps in this browser: the worlds kept here, your account PIN and sign-in, the folders it remembers and every setting. Folders on your drive and worlds on onlyworlds.com stay.'}</p>
       <button class="atlas-btn-ghost atlas-btn-danger" data-action="forget-browser">${import.meta.env.VITE_ATLAS_SHELL ? appWords('storage.forgetAll') : 'Forget everything in this browser'}</button>
     </section>
   `;

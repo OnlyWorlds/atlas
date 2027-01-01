@@ -57,7 +57,7 @@ import { forPointer } from '../core/pointer';
 import { appWords } from '../core/app-words';
 import { buildNamesIndex } from '../import/names-index';
 import { WORLD_FILE_MAX_BYTES } from '../store/world-tree';
-import { bringUrl, exportLine, foreignFile, foreignText, NOTES_LINE, type Foreign } from '../import/foreign';
+import { bringUrl, exportLine, fileText, foreignFile, foreignJson, foreignText, NOTES_LINE, type Foreign } from '../import/foreign';
 import { mountImportNames, namesById, nothingOpen, type NamesOpen } from './import-names';
 import { mountPairs, noPairsOpen, type PairsOpen, type PairsView } from './import-pairs';
 import { addToHtml, worldsToAddTo } from './import-into';
@@ -523,10 +523,11 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       return;
     }
     const a = document.createElement('a');
-    a.href = bringUrl(f.app);
+    a.href = bringUrl(f);
     a.target = '_blank';
     a.rel = 'noopener';
-    put(exportLine(f.app), "here's how it becomes a world", a);
+    const { line, press } = exportLine(f);
+    put(`${line}; ${press}.`, press, a);
   }
 
   function showError(msg: string): void {
@@ -560,7 +561,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     }
     const result = parsePayload(raw);
     if (!result.ok) {
-      const other = foreignText(text, raw);
+      const other = foreignJson(text);
       if (other) { showForeign(other); return; }
       showError(result.error ?? 'Unrecognized format.');
       return;
@@ -640,7 +641,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       raw = JSON.parse(text);
     } catch (err) {
       const other = foreignText(typed);
-      if (other) { setLive('note', other.kind === 'notes' ? NOTES_LINE : exportLine(other.app).replace(/; here's.*$/, '.')); return; }
+      if (other) { setLive('note', other.kind === 'notes' ? NOTES_LINE : `${exportLine(other).line}.`); return; }
       pasteEl.classList.add('is-invalid');
       setLive('invalid', jsonFaultLine('Not valid JSON', text, err, typed));
       return;
@@ -1190,7 +1191,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     if (other) showForeign(other); else await openFileWorld(file);
   };
   const takeFile = (file: File, label: string, doing: string): void => {
-    const readJson = (): void => { void file.text().then(t => ingest(t, label), err => { console.error('[import] file read failed', err); showProblem(err, { doing, folder: 'picked', toasts }); }); };
+    const readJson = (): void => { void fileText(file).then(t => ingest(t, label), err => { console.error('[import] file read failed', err); showProblem(err, { doing, folder: 'picked', toasts }); }); };
     if (isWorldFile(file)) { requestPersistOnFirstBrowserWorld(line => toasts.info(line, 10_000)); void openZip(file); return; }
     if (/\.json$/i.test(file.name) || file.type === 'application/json') { readJson(); return; }
     requestPersistOnFirstBrowserWorld(line => toasts.info(line, 10_000));

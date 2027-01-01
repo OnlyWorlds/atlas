@@ -1,7 +1,7 @@
 /**
  * A save elsewhere on Settings' OnlyWorlds tab redraws the whole tab once focus has left the typing. The sign-in's
  * login, password and token are what a person typed and has not sent: the redraw keeps them (a person who typed
- * their login and password, then the World PIN, found both sign-in fields empty).
+ * their login and password, then the account PIN, found both sign-in fields empty).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 
 describe('the sign-in fields through a redraw of the tab', () => {
-  it('keep what was typed when the World PIN is saved after them', () => {
+  it('keep what was typed when the account PIN is saved after them', () => {
     const target = document.createElement('div');
     document.body.appendChild(target);
     const unmount = mountSettingsPanel({ target, toasts: toasts as never });

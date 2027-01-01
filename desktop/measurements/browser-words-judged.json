@@ -189,7 +189,7 @@
     },
     {
       "id": "B.B-pin-tab",
-      "text": "Set your World PIN on the OnlyWorlds tab first.",
+      "text": "Set your account PIN on the OnlyWorlds tab first.",
       "as": "other-sense",
       "why": "the OnlyWorlds tab of Atlas's own Settings, src/middle/settings-world.ts:833"
     },
@@ -261,19 +261,19 @@
     },
     {
       "id": "C.C-pin-tab-1",
-      "text": "OnlyWorlds did not accept this World PIN. Check it on the OnlyWorlds tab.",
+      "text": "OnlyWorlds did not accept this account PIN. Check it on the OnlyWorlds tab.",
       "as": "other-sense",
       "why": "Settings' own OnlyWorlds tab, sync/world-key-lines.ts:99"
     },
     {
       "id": "C.C-pin-tab-2",
-      "text": "OnlyWorlds did not accept this world's key or the World PIN. Check the World PIN on the OnlyWorlds tab, or put in a new key below.",
+      "text": "OnlyWorlds did not accept this world's key or the account PIN. Check the account PIN on the OnlyWorlds tab, or put in a new key below.",
       "as": "other-sense",
       "why": "Settings' own OnlyWorlds tab, sync/world-key-lines.ts:100"
     },
     {
       "id": "C.C-pin-tab-3",
-      "text": "OnlyWorlds did not accept this World PIN with that key. Check that the key is from your own account, then the World PIN on the OnlyWorlds tab.",
+      "text": "OnlyWorlds did not accept this account PIN with that key. Check that the key is from your own account, then the account PIN on the OnlyWorlds tab.",
       "as": "other-sense",
       "why": "Settings' own OnlyWorlds tab, sync/world-key.ts:83"
     },

@@ -5,7 +5,8 @@
  *   Everybody whose `location` is a Location with a Pin on the map, and who has no Pin of their own there:
  *   Characters and Creatures. What else can be somewhere stays with the right-click (`ghost-pins.ts`).
  *   In a small world (the short page's count) that is all of them. In a larger one it is only who came there
- *   in this session while the map stood open (`newlyPut`), so a full map stays as quiet as it is.
+ *   in this session while the map stood open (`newlyPut`), or by a name typed on the Location's own page, map or no
+ *   map (`putByHand`), so a full map stays as quiet as it is.
  */
 import type { Element, Pin } from './types';
 import { linkIdOf, newestEditFirst } from './guide';
@@ -60,6 +61,15 @@ export function whoStands(pins: ReadonlyArray<Pick<Pin, 'id' | 'element_id' | 'x
   for (const there of out.values()) there.sort(lastTouchedFirst);
   return out;
 }
+
+/** By world, for the session: who was put at which Location on its own page (`ui/who-here-write.ts`). */
+const byHand = new Map<string, Map<string, string>>();
+export function putByHand(worldId: string, id: string, at: string): void {
+  let on = byHand.get(worldId);
+  if (!on) { on = new Map(); byHand.set(worldId, on); }
+  on.set(id, at);
+}
+export const handPut = (worldId: string): ReadonlyMap<string, string> | undefined => byHand.get(worldId);
 
 /** Where everybody is, for the next look (`newlyPut`). */
 export function placesOf(all: readonly Element[]): Map<string, string | null> {

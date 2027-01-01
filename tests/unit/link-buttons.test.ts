@@ -42,6 +42,7 @@ const CENSUS: Record<string, Entry> = {
   'src/middle/home-strand.ts': { acts: ["'atlas-btn-link atlas-home-strand-quiet'"] },
   'src/middle/home-three-box.ts': { link: ['`${type}:open`'], acts: ["'who:more'"] },
   'src/middle/home-three-card.ts': { acts: ["'Or pick one from your world'", "'card:opener:who-more'", "'atlas-btn-link atlas-home-strand-quiet'"] },
+  'src/middle/home-story-waits.ts': { acts: ['act(STORY_GO_ON', 'act(STORY_COPY'] },
   'src/middle/home-three-second.ts': { link: ['`second:open:${p.id}`'], acts: ["'atlas-btn-link atlas-home-strand-quiet'"] },
   'src/middle/home-three-doors.ts': { acts: ["'start:else'"], native: ['bring.className'] },
   'src/middle/home-three.ts': { acts: ["'atlas-btn-link atlas-home-strand-quiet'"] },
@@ -52,7 +53,7 @@ const CENSUS: Record<string, Entry> = {
   'src/middle/import-room.ts': {
     // The answer to notes and to another app's export draws both by one line (`act`): a button for the prompt, an anchor to the docs.
     acts: ["createElement('button')", '"convert-prompt"', '"ask-whats-new"', '"ask-names-alone"', '"example-copy"', '"example-download"', '"bring-in-first"'],
-    native: ['"back-to-start"', 'More ways to convert', 'a.href = bringUrl(f.app)'],
+    native: ['"back-to-start"', 'More ways to convert', 'a.href = bringUrl(f)'],
   },
   'src/middle/landing-account-worlds.ts': { link: ['"landing-worlds-settings"'], acts: ['"landing-worlds-retry"'] },
   'src/middle/settings-storage.ts': { acts: ['class="atlas-btn-link" data-action="change-atlas-root"'] },
@@ -81,6 +82,7 @@ const COUNTS: Record<string, number> = {
   'src/middle/home-strand.ts': 1,
   'src/middle/home-three-box.ts': 2,
   'src/middle/home-three-card.ts': 3,
+  'src/middle/home-story-waits.ts': 2,
   'src/middle/home-three-second.ts': 2,
   'src/middle/home-three-doors.ts': 2,
   'src/middle/home-three.ts': 1,

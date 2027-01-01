@@ -11,6 +11,7 @@
 
 import { BaseModal } from './modal-base';
 import { isSeatSecret } from '../core/seat';
+import { pinHelpHtml } from '../core/ow-site';
 
 export class PinPromptModal extends BaseModal {
   private resolve: ((pin: string | null) => void) | null = null;
@@ -20,18 +21,19 @@ export class PinPromptModal extends BaseModal {
     return new Promise((resolve) => {
       this.resolve = resolve;
       const { overlay, body } = this.buildModalShell({
-        title: 'World PIN',
+        title: 'Account PIN',
         dataModal: 'pin-prompt',
       });
       body.innerHTML = `
         <form data-form="pin-prompt">
           <p class="atlas-modal-hint" data-role="context"></p>
           <label class="atlas-modal-field">
-            <span>World PIN</span>
+            <span>Account PIN</span>
             <input class="atlas-input" type="password" name="pin"
                    placeholder="Four digits"
                    autocomplete="off" maxlength="64" />
           </label>
+          ${pinHelpHtml()}
           <div class="atlas-modal-error" data-role="error" hidden></div>
           <div class="atlas-modal-actions">
             <button type="button" class="atlas-btn-ghost" data-action="cancel">Cancel</button>
@@ -54,12 +56,12 @@ export class PinPromptModal extends BaseModal {
         // A seat secret (ow_s_) opens one world and never becomes the account
         // PIN (conv. 132, R1).
         if (isSeatSecret(pin)) {
-          errorEl.textContent = 'That is a seat secret, which opens one world. Here Atlas needs your World PIN: four digits.';
+          errorEl.textContent = 'That is a seat secret, which opens one world. Here Atlas needs your account PIN: four digits.';
           errorEl.hidden = false;
           return;
         }
         if (!/^\d{4}$/.test(pin)) {
-          errorEl.textContent = 'The World PIN is four digits.';
+          errorEl.textContent = 'The account PIN is four digits.';
           errorEl.hidden = false;
           return;
         }

@@ -56,6 +56,92 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.170.0',
+    date: '2027-01-01',
+    theme: 'Who is here?',
+    entries: [
+      {
+        id: 'who-is-here',
+        title: 'Say who is at a Location by typing a name',
+        body: "A Location's page now begins with Who is here? Type a name, press Enter, and that Character is made and is there, ready for the next name. On a map where the Location has a Pin, they stand at it (in a larger world, until you next open Atlas). Whoever is there already is shown by name, and a press on a name opens their page.",
+        tags: ['editor', 'onboarding'],
+      },
+      {
+        id: 'who-is-here-from-elsewhere',
+        title: 'Bring somebody to a Location from its own page',
+        body: 'While you type a name under Who is here?, Atlas shows up to three Characters of your world whose name begins that way. A press brings one of them here, and says from where. Enter always makes somebody new, unless a Character of that very name is there already.',
+        tags: ['editor'],
+      },
+      {
+        id: 'who-is-here-to-each-other',
+        title: 'And who they are to each other',
+        body: 'In a small world, once a second Character is at a Location, its page asks who the new one is to the other, in a word of your own: brother, debtor, old friend. Leave it and type the next name, and it is gone.',
+        tags: ['editor', 'onboarding'],
+      },
+    ],
+  },
+  {
+    version: '1.169.0',
+    date: '2027-01-01',
+    theme: 'Write first',
+    entries: [
+      {
+        id: 'write-first',
+        title: 'A story on Home begins with writing it',
+        body: 'Press A story, or something that happened, and there is a large empty box under "What happened?". Write, and press Create. Nothing asks any more whether it is a story or an Event: what you write is kept as a story, word for word. An Event you have already can still be picked from your world.',
+        tags: ['onboarding', 'home'],
+      },
+      {
+        id: 'story-named-by-its-first-line',
+        title: 'A story takes its first line as its name',
+        body: 'Leave Name empty and the story is called by its first line, which the field shows in grey as you write. A name you type yourself is used instead.',
+        tags: ['home'],
+      },
+      {
+        id: 'story-stays-while-you-write',
+        title: 'What you are writing on Home stays',
+        body: "Escape no longer empties a story you have begun there, and a reload of the page in the same tab keeps it. Where something else stands in its place, such as a story somebody else put there, Home says that yours isn't created yet, and Go on writing brings it back. Ctrl+Enter, or Cmd+Enter on a Mac, creates it.",
+        tags: ['home'],
+      },
+      {
+        id: 'room-to-write-on-a-phone',
+        title: 'Room to write on a phone',
+        body: 'With the keyboard up, the box for your story on Home stands at the top of the screen instead of under the doors and the title. Its letters are larger, and it grows as you write.',
+        tags: ['home'],
+      },
+      {
+        id: 'account-pin',
+        title: 'The PIN is called your account PIN, and Atlas says where to get one',
+        body: 'The four digits that let Atlas save to OnlyWorlds were called World PIN here and account PIN on onlyworlds.com. They are your account PIN everywhere now. Under every field that asks for them a line says how to get one. When you put a world online and your account has none yet, the digits you type there become it.',
+        tags: ['onboarding', 'sync'],
+      },
+      {
+        id: 'your-world-stays-online',
+        title: 'Opening a world from your account says that it stays there',
+        body: 'Atlas asked where the world should live, in a folder or in this browser, and both sounded like taking it out of your account. Now it says first that the world stays on onlyworlds.com, and asks only about the copy Atlas keeps.',
+        tags: ['onboarding', 'sync'],
+      },
+      {
+        id: 'the-wrong-kind-of-export',
+        title: 'Atlas says which file of another app becomes a world',
+        body: "Bring in a file from LegendKeeper as Markdown, from Notion as HTML, from Campfire as a Word document, and the line under the box names the file that does become a world. Of a single page saved from World Anvil it says that only the export of a whole world becomes one. An export from CartoVox is known by name too.",
+        tags: ['import'],
+      },
+      {
+        id: 'files-in-utf-16',
+        title: 'A file Notepad saved as Unicode can be read',
+        body: 'JSON or notes saved in UTF-16, which Notepad on Windows calls Unicode, used to be called broken JSON when you brought the file in. It is read for what it says now.',
+        tags: ['import', 'fix'],
+      },
+      {
+        id: 'lists-keep-what-is-under-them',
+        title: 'What is indented under a point stays under it',
+        body: 'On a card and on a published page, code, a quote or a second paragraph under a point of a list used to fall out of the list, and the points after it began a new one.',
+        tags: ['editor', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.168.0',
     date: '2027-01-01',
     theme: 'Names off the crossings',

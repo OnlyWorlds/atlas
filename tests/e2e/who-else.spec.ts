@@ -1,6 +1,6 @@
 /**
  * Two people in one night, from Home (1.155.0): the card for a story or an Event asks who else was in it, the box says
- * it, and a scene written before the strand asked for one stands over the card's Name by its own.
+ * it, and a scene written before the strand asked for one stands over the card's text by its name.
  */
 import { test, expect, type Locator, type Page } from './engine';
 
@@ -76,8 +76,8 @@ for (const tag of ['', ' @firefox']) {
     await who(page, B).focus();
     await page.keyboard.press('Space');
     await expect(who(page, B)).toBeChecked();
-    // Something that happened, and then another room: the tick is still there.
-    await card(page).locator('[data-kind-choice="event"]').check();
+    // A line of it, and then another room: the tick is still there.
+    await card(page).locator('[data-field="text"]').fill('Nobody slept.');
     await expect(who(page, B)).toBeChecked();
     await go(page, `#/w/${wid}/settings`);
     await expect(page.locator('.atlas-world-home')).toHaveCount(0);
@@ -88,8 +88,8 @@ for (const tag of ['', ' @firefox']) {
     await expect(line(page)).toHaveText('With Bram Tolley');
     const { mark, all } = await onDisk(page);
     const night = all.find(e => e.name === 'The long night');
-    expect(night).toMatchObject({ type: 'event', characters: [M, B] });
-    expect(mark).toEqual({ event: night.id, character: M, location: null });
+    expect(night).toMatchObject({ type: 'narrative', story: 'Nobody slept.', protagonist: M, characters: [B] });
+    expect(mark).toEqual({ narrative: night.id, character: M, location: null });
     await line(page).getByRole('link', { name: 'Bram Tolley' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('.atlas-middle [data-role="element-name"]')).toHaveText('Bram Tolley');
@@ -115,7 +115,7 @@ for (const size of [{ n: 'desk', width: 1366, height: 650, touch: false }, { n: 
     await press(card(page).locator('[data-act="unpick"]'));
     await expect(name(page)).toHaveValue('The long night');
     if (size.touch) {
-      const low = await card(page).locator('.atlas-home-strand-act, .atlas-home-strand-way').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().height)).filter(h => h < 44));
+      const low = await card(page).locator('.atlas-home-strand-act, .atlas-home-strand-way').evaluateAll(els => els.filter(e => e.checkVisibility()).map(e => Math.round(e.getBoundingClientRect().height)).filter(h => h < 44));
       expect(low).toEqual([]);
     }
 

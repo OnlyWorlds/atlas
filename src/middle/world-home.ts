@@ -1041,7 +1041,7 @@ function persistDismiss(worldId: string, cardId: string): void {
 export function buildKeepSafe(worldId: string, elements: Element[], toasts: ToastManager): HTMLElement | null {
   const s = getState();
   const entry = s.registry.worlds.find(w => w.id === worldId);
-  // A linked world waiting on the World PIN saves nothing to onlyworlds.com yet: the full card, with Add PIN (1.125.0).
+  // A linked world waiting on the account PIN saves nothing to onlyworlds.com yet: the full card, with Add PIN (1.125.0).
   const pinWaits = waitsOnPin(entry, s.registry);
   const card = keepSafeCard({ entry, elements, loading: !!s.data.loading, now: Date.now(), strand: keepSafeStrand(worldId), waitsOnPin: pinWaits });
   if (!card || !entry) return null;

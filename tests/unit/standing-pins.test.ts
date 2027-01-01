@@ -21,6 +21,7 @@ import { buildDateBar, clearRevealed, mapZoneDate, pinShownOnMap, updateDateBar,
 import { disposeGhostsForMap } from '../../src/tabs/right/ghost-pins';
 import { mapTabCache, type MapTabCacheEntry } from '../../src/tabs/right/map-tab-cache';
 import { buildLayerSwitch, setLayerHidden } from '../../src/tabs/right/map-layer-switches';
+import { putByHand } from '../../src/core/standing';
 import { refreshStanding, showWhoIsThere, standWithZones, watchWhoIsPut } from '../../src/tabs/right/standing-pins';
 
 const SIDE = 400;
@@ -172,6 +173,16 @@ describe('who stands there', () => {
     world([gela, pin('p', 'gela'), who('gelon')]);
     world([gela, pin('p', 'gela'), who('gelon'), ...things(20), who('late', { server_updated_at: at(0) })]);
     expect(standing()).toEqual(['gelon']);
+  });
+  it('in a larger world, somebody a hand put there on the Location\'s own page before the map was opened, and only while they are there', () => {
+    const gelon = (location: string | null): Element[] => [gela, pin('p', 'gela'), who('gelon', { location }), who('tomas'), ...things(20)];
+    world(gelon('gela'), false);
+    expect(standing()).toEqual([]);
+    putByHand(W, 'gelon', 'gela');
+    draw();
+    expect(standing()).toEqual(['gelon']);
+    world(gelon(null), false);
+    expect(standing()).toEqual([]);
   });
   it('nobody proposed, unasked; a right-click shows them with the word', () => {
     world([gela, pin('p', 'gela'), who('gelon'), who('draft', proposed)]);

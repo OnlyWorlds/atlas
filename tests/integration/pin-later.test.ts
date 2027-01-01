@@ -1,7 +1,7 @@
 /**
  * An owner's world opened with no PIN asked (1.125.0, 2026-11-22, R3), through the real attach, the real engine
- * and the real adapter on the played keel (`played-keel-pin.ts`): the world waits on the World PIN with no
- * engine; its first change says so once; the World PIN dialog asks keel before it keeps anything; Settings'
+ * and the real adapter on the played keel (`played-keel-pin.ts`): the world waits on the account PIN with no
+ * engine; its first change says so once; the account PIN dialog asks keel before it keeps anything; Settings'
  * field asks first and then attaches on every answer; a PIN removed detaches; a PIN that arrives from
  * another tab attaches the world after one question.
  */
@@ -124,7 +124,7 @@ async function giveInDialog(pin: string): Promise<void> {
   await settle(200);
 }
 
-describe('the world waits on the World PIN', () => {
+describe('the world waits on the account PIN', () => {
   it('no engine, the reason pin-missing, and the first change says so once a session per world', async () => {
     const folder = await openWithNoPin();
     expect(attachSyncEngine(entry('w1'), folder)).toBeNull();
@@ -133,7 +133,7 @@ describe('the world waits on the World PIN', () => {
     requestPushIfLinked();
     requestPushIfLinked();
     expect(shown).toEqual([{ msg: firstChangeLine('Tangle ground'), actions: ['Add PIN'] }]);
-    expect(firstChangeLine('Tangle ground')).toBe('Your change to "Tangle ground" is kept here. Add your World PIN to save it to OnlyWorlds.');
+    expect(firstChangeLine('Tangle ground')).toBe('Your change to "Tangle ground" is kept here. Add your account PIN to save it to OnlyWorlds.');
     expect(keel.seen).toEqual([]);
   });
 
@@ -163,7 +163,7 @@ describe('the world waits on the World PIN', () => {
   });
 });
 
-describe('the World PIN dialog', () => {
+describe('the account PIN dialog', () => {
   it('one at a time, named; proved: kept with its state, the dialog closes, the engine attaches and pushes what waited', async () => {
     const folder = await openWithNoPin(undefined, ['Waited here']);
     attachSyncEngine(entry('w1'), folder);
@@ -171,12 +171,12 @@ describe('the World PIN dialog', () => {
     surfaceSyncUnavailable(toastManager); // the pill's press, with the dialog up
     await settle();
     expect(document.querySelectorAll('[data-modal="world-pin"]')).toHaveLength(1);
-    expect(dialog()!.querySelector('.atlas-modal-title')?.textContent).toBe('World PIN');
+    expect(dialog()!.querySelector('.atlas-modal-title')?.textContent).toBe('Account PIN');
     expect(dialog()!.textContent).toContain(worldPinLine('Tangle ground'));
     await giveInDialog(RIGHT);
     expect(dialog()).toBeNull();
     // The dialog attached it itself, before it said so; the first change's line is taken down.
-    expect(said).toContainEqual({ msg: 'World PIN saved. Your changes save to OnlyWorlds now.', engine: true });
+    expect(said).toContainEqual({ msg: 'Account PIN saved. Your changes save to OnlyWorlds now.', engine: true });
     expect(dismissed).toContain('pin-waits:w1');
     expect(getState().registry).toMatchObject({ pin: RIGHT, pin_state: 'proved' });
     expect(getCurrentSyncEngine()).not.toBeNull();
@@ -284,7 +284,7 @@ describe('Settings\' field asks first, then attaches on every answer', () => {
     await settings()(WRONG);
     await settle(200);
     // Settings attached it itself, before it said the refusal.
-    expect(said).toContainEqual({ msg: 'OnlyWorlds did not accept this World PIN. Check it and save it again.', engine: true });
+    expect(said).toContainEqual({ msg: 'OnlyWorlds did not accept this account PIN. Check it and save it again.', engine: true });
     const engine = getCurrentSyncEngine();
     expect(engine).not.toBeNull();
     expect(engine!.authRefusal()).toBe('pin');

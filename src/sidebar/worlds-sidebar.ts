@@ -556,8 +556,8 @@ function addIconButton(
         </button>`;
 }
 
-/** The chip's words for a linked world waiting on the World PIN (1.125.0). */
-export const PIN_WAITS_CHIP_TITLE = 'Does not save to OnlyWorlds yet. Add your World PIN to save it there.';
+/** The chip's words for a linked world waiting on the account PIN (1.125.0). */
+export const PIN_WAITS_CHIP_TITLE = 'Does not save to OnlyWorlds yet. Add your account PIN to save it there.';
 
 /** One world's row (exported for the not-online readers' unit, 1.125.0). */
 export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsActive: boolean, globalPaused: boolean, copyWithDay = false, opening = false): string {
@@ -575,7 +575,7 @@ export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsA
   // A view-only copy (conv. 177): the eye, and a chip, so two rows of one name say which is the world
   // and which the copy; the chip says its day only where two copies share a name (`copyNamesShared`).
   const copy = world.copy_of;
-  // Linked, and waiting on the World PIN (1.125.0): nothing saves to OnlyWorlds yet, so the row shows where
+  // Linked, and waiting on the account PIN (1.125.0): nothing saves to OnlyWorlds yet, so the row shows where
   // its changes are kept and a chip that says so; its sync controls stay (they are keyed to the link).
   const pinWaits = waitsOnPin(world, getState().registry);
   // A seat that lost its secret waits on that secret, never the account PIN: a seat's words, no Add PIN.

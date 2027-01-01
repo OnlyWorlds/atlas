@@ -11,7 +11,9 @@ import {
   buildStrandPanel, chosenTab, openHeadLatch, openStrandTab, resetStrandTabForTests, settleStrandFocus, strandTabShows, READ_ONLY_LINE,
 } from '../../src/middle/home-strand';
 import { buildBarStrandOffer, buildPageStrandOffer, resetStrandOfferForTests, strandOfferFor } from '../../src/middle/strand-offer';
-import { strandContext } from '../../src/middle/home-strand-model';
+import { escapeOwned } from '../../src/core/escape-mark';
+import { keepThreeDraft, strandContext } from '../../src/middle/home-strand-model';
+import { keepStory, keptStory } from '../../src/middle/home-story-kept';
 import * as acts from '../../src/middle/home-three-acts';
 import { runThree } from '../../src/middle/home-three-acts';
 import * as attach from '../../src/sync/sync-attach';
@@ -98,6 +100,7 @@ afterEach(() => {
   patchSlice('registry', defaultRegistry());
   patchSlice('data', { elements: [] } as never);
   document.body.innerHTML = '';
+  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -139,15 +142,15 @@ describe('the start', () => {
     expect(line()).toBeNull();
   });
 
-  it('a press opens that card with the caret in its Name, and the doors are a row over it, the open one lit', async () => {
+  it('a press opens that card with the caret in its first field, and the doors are a row over it, the open one lit', async () => {
     await open();
     for (const [slot, words] of [
-      ['opener', 'Start with a story, or something that happened.'], ['character', 'Name someone in your world: a Character.'],
+      ['opener', 'What happened?'], ['character', 'Name someone in your world: a Character.'],
       ['location', 'Define a physical space in your world: a Location.'],
     ]) {
       press(`start:${slot}`);
       expect([asked(), title()]).toEqual([slot, words]);
-      expect(document.activeElement).toBe(card().querySelector('[data-field="name"]'));
+      expect(document.activeElement).toBe(card().querySelector(`[data-field="${slot === 'opener' ? 'text' : 'name'}"]`));
       expect(doors().map(b => b.querySelector('.atlas-home-door-title')!.textContent)).toEqual(['Character', 'Story', 'Location']);
       const lit = doors().filter(b => b.getAttribute('aria-expanded') === 'true');
       expect(lit.map(b => b.getAttribute('data-strand-key'))).toEqual([`start:${slot}`]);
@@ -155,14 +158,14 @@ describe('the start', () => {
       expect(q('[data-role="strand-doors"]')!.nextElementSibling!.contains(card())).toBe(true);
     }
     press('start:opener');
-    // In order: Name, the kind, the text, Create; nothing to skip and nothing to pick.
-    expect([...card().querySelectorAll('input, textarea, button')].map(x => x.getAttribute('data-strand-key'))).toEqual([
-      'card:opener:name', 'card:opener:kind-narrative', 'card:opener:kind-event', 'card:opener:text', 'card:opener:make',
+    // In order: the text, Name, Create; nothing to skip and nothing to pick.
+    expect([...card().querySelectorAll<HTMLElement>('input, textarea, button')].filter(x => !x.hidden).map(x => x.getAttribute('data-strand-key'))).toEqual([
+      'card:opener:text', 'card:opener:name', 'card:opener:make',
     ]);
-    // Its own button again: the caret goes back into the Name.
+    // Its own button again: the caret goes back into the text.
     (doors()[1] as HTMLElement).focus();
     press('start:opener');
-    expect([asked(), document.activeElement === card().querySelector('[data-field="name"]')]).toEqual(['opener', true]);
+    expect([asked(), document.activeElement === card().querySelector('[data-field="text"]')]).toEqual(['opener', true]);
   });
 
   it('no first card asks for a date; one typed before the strand was cleared is shown there, and written', async () => {
@@ -176,15 +179,15 @@ describe('the start', () => {
     draw();
     for (const slot of ['opener', 'location']) {
       press(`start:${slot}`);
-      if (slot === 'opener') q<HTMLInputElement>('[data-kind-choice="event"]')!.click();
       expect(card().querySelector('[data-field="when"], [data-role="strand-when-hint"]'), slot).toBeNull();
     }
     press('start:character');
     expect(value('when')).toBe('12');
     await create('Mara');
     expect((await named('Mara') as unknown as Record<string, unknown>).birth_date).toBe(12);
-    q<HTMLInputElement>('[data-kind-choice="event"]')!.click();
-    expect(card().querySelector('[data-field="when"]')).not.toBeNull();
+    // Nor does the story's, on a strand that has begun.
+    expect(asked()).toBe('opener');
+    expect(card().querySelector('[data-field="when"]')).toBeNull();
   });
 
   it('a date alone is something held: the first Escape empties the card, the next one closes it', async () => {
@@ -338,16 +341,13 @@ describe('the start', () => {
     expect(value('name')).toBe('The thaw');
   });
 
-  it('something that happened: the choice sets the icon, the date and what is made; a date typed for it is never a story\'s', async () => {
+  it('nobody is asked whether it is a story or an Event: what is written is a Narrative, with no date', async () => {
     await put('character', C, { name: 'Mara' });
     await open({ character: C, location: null });
-    expect(card().querySelector('[data-field="when"]')).toBeNull();
-    q<HTMLInputElement>('[data-kind-choice="event"]')!.click();
-    expect(card().getAttribute('data-kind')).toBe('event');
-    expect(document.activeElement).toBe(q('[data-kind-choice="event"]'));
-    typeIn('when', '12');
-    q<HTMLInputElement>('[data-kind-choice="narrative"]')!.click();
-    expect(card().querySelector('[data-field="when"]')).toBeNull();
+    expect(title()).toBe('Create a story, or something that happened with Mara.');
+    expect(card().getAttribute('data-kind')).toBe('narrative');
+    expect(card().querySelector('input[type="radio"], [data-field="when"]')).toBeNull();
+    expect(card().textContent).not.toMatch(/Narrative|an Event|more like/);
     await create('The salt winter');
     const s = await named('The salt winter');
     expect(s.type).toBe('narrative');
@@ -361,7 +361,7 @@ describe('the start', () => {
     await create('Mara');
     expect(cells()).toEqual(['character', 'opener', 'location']);
     expect(title()).toBe('Create a story, or something that happened with Mara.');
-    expect(document.activeElement).toBe(card().querySelector('[data-field="name"]'));
+    expect(document.activeElement).toBe(card().querySelector('[data-field="text"]'));
     await create('The salt winter');
     // No press moves a filled box: Mara keeps the wide cell for this visit.
     expect(cells()).toEqual(['character', 'opener', 'location']);
@@ -466,7 +466,7 @@ describe('nothing typed, chosen or ticked is lost', () => {
   it('by a world switch, the start chosen too', async () => {
     await open();
     press('start:opener');
-    q<HTMLInputElement>('[data-kind-choice="event"]')!.click();
+    typeIn('text', 'It came late.');
     press('start:character');
     typeIn('name', 'Mara');
     patchSlice('active', { worldId: W2, meta: { id: W2, name: 'W2' } } as never);
@@ -475,7 +475,7 @@ describe('nothing typed, chosen or ticked is lost', () => {
     expect(asked()).toBe('character');
     expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Mara');
     press('start:opener');
-    expect(q<HTMLInputElement>('[data-kind-choice="event"]')!.checked).toBe(true);
+    expect(value('text')).toBe('It came late.');
   });
 
   it('by the way back into a card: Use another after a world switch, and after a pull changed whom the box holds', async () => {
@@ -502,36 +502,33 @@ describe('nothing typed, chosen or ticked is lost', () => {
     expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Ilse');
   });
 
-  it('by Use another on the opener: the kind chosen there before stays, and an untouched card starts on the box\'s own', async () => {
-    await put('event', E);
+  it('by Cancel on Use another: a story written there waits for the next one; a name alone goes, as on every card', async () => {
+    await put('event', E, { name: 'The Founding' });
     await open({ event: E, character: null, location: null });
-    const another = () => q<HTMLButtonElement>('[data-strand-key="event:another"]')!.click();
-    another();
-    expect(q<HTMLInputElement>('[data-kind-choice="event"]')!.checked).toBe(true);
-    q<HTMLInputElement>('[data-kind-choice="narrative"]')!.click();
-    patchSlice('active', { worldId: W2, meta: { id: W2, name: 'W2' } } as never);
-    await refresh();
-    draw();
-    another();
-    expect(q<HTMLInputElement>('[data-kind-choice="narrative"]')!.checked).toBe(true);
+    press('event:another');
+    typeIn('name', 'The thaw');
+    press('card:opener:keep');
+    press('event:another');
+    expect(value('name')).toBe('');
+    typeIn('name', 'The thaw');
+    typeIn('text', 'It came late.');
+    press('card:opener:keep');
+    expect(box('event')).not.toBeNull();
+    press('event:another');
+    expect([value('name'), value('text')]).toEqual(['The thaw', 'It came late.']);
   });
 
-  it('by Use another on an Event, though the opener\'s card was once open before another start', async () => {
-    await open();
-    press('start:opener');
-    press('start:character');
-    typeIn('name', 'Mara');
+  it('by one picked from the world and used instead: what was written waits under Use another', async () => {
+    await put('narrative', S, { name: 'The ferry' });
+    await put('character', C, { name: 'Mara' });
+    await open({ character: C, location: null });
+    typeIn('text', 'It came late.');
+    pick('The ferry');
     card().requestSubmit();
     await settle();
-    const c = await named('Mara');
-    // The opener comes from elsewhere, so its own card was never answered here.
-    await put('event', E, { name: 'The Founding' });
-    await store.writeWorldMeta({ x_strand: { event: E, character: c.id, location: null } } as unknown as Partial<WorldMeta>);
-    await refresh();
-    draw();
-    q<HTMLButtonElement>('[data-strand-key="event:another"]')!.click();
-    expect(q<HTMLInputElement>('[data-kind-choice="event"]')!.checked).toBe(true);
-    expect(card().getAttribute('data-kind')).toBe('event');
+    expect(await mark()).toEqual({ narrative: S, character: C, location: null });
+    press('narrative:another');
+    expect([value('name'), value('text')]).toEqual(['', 'It came late.']);
   });
 
   it('by a strand that was cleared elsewhere: the doors stand, and each card still holds what was typed on it', async () => {
@@ -609,6 +606,549 @@ describe('nothing typed, chosen or ticked is lost', () => {
     await create('Grey Harbour');
     expect(said()).toBe('Not saved: Mara is here now.');
     expect(q('[data-role="strand-whole"]')).not.toBeNull();
+  });
+});
+
+describe('a story is written first', () => {
+  const text = () => card().querySelector<HTMLTextAreaElement>('[data-field="text"]')!;
+  const name = () => card().querySelector<HTMLInputElement>('[data-field="name"]')!;
+  const waits = () => q('[data-role="strand-story-waits"]');
+  const goOn = () => press('story:go-on');
+  const key = (on: globalThis.Element, init: KeyboardEventInit): boolean => on.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+  const leavePage = () => window.dispatchEvent(new Event('pagehide'));
+  /** The page loaded again: nothing in memory, and whatever this tab's storage holds. */
+  const reload = async () => { resetStrandTabForTests(); await refresh(); draw(); };
+  const start = async () => { await open(); press('start:opener'); };
+  const long = 'The ferry did not come back. '.repeat(10);
+
+  it('the text stands over the Name, tall, and "What happened?" is the heading and its name at once; the other two cards are as they were', async () => {
+    await start();
+    const heading = card().querySelector('h3, h4')!;
+    expect(heading.textContent).toContain('What happened?');
+    expect([...card().querySelectorAll('label')].map(l => l.textContent)).toEqual(['What happened?', 'Name, if it has one']);
+    expect([...text().labels!].map(l => l.closest('h3, h4') === heading)).toEqual([true]);
+    expect(host.textContent).not.toContain('Start with a story');
+    expect([text().rows, name().required, name().getAttribute('aria-required'), name().getAttribute('aria-describedby')]).toEqual([7, false, null, null]);
+    for (const [slot, label] of [['character', 'About them'], ['location', 'About it']]) {
+      press(`start:${slot}`);
+      expect([...card().querySelectorAll('label')].map(l => l.textContent)).toEqual(['Name', label]);
+      expect([text().rows, name().required, name().placeholder]).toEqual([3, true, '']);
+    }
+  });
+
+  it('on a first card what the world has already stands over the heading, so the heading is right over its text', async () => {
+    await put('narrative', S, { name: 'The ferry' });
+    await start();
+    expect([...card().children].slice(0, 3).map(x => x.getAttribute('data-role') ?? x.querySelector('[data-field]')?.getAttribute('data-field') ?? x.tagName)).toEqual(['strand-have', expect.stringMatching(/^H[34]$/), 'text']);
+    press(`card:opener:have-${S}`);
+    expect([title(), card().classList.contains('is-headed')]).toEqual(['A story from your world', false]);
+  });
+
+  it('on a later card: one written already, the text, Name, how it belongs, Create', async () => {
+    await put('character', C, { name: 'Mara' });
+    await put('location', L, { name: 'Grey Harbour' });
+    await put('narrative', S, { name: 'The ferry' });
+    await open({ character: C, location: L });
+    expect(title()).toBe('Create a story, or something that happened with Mara.');
+    expect([...card().querySelectorAll('label[for]')].map(l => l.textContent)).toEqual(['What happened?', 'Name, if it has one']);
+    expect([...card().children].map(x => x.getAttribute('data-role') ?? x.getAttribute('data-ties') ?? x.querySelector('[data-field]')?.getAttribute('data-field') ?? x.className.split('card-').pop()))
+      .toEqual(['title', 'strand-have', 'text', 'name', 'do', 'belong', 'strand-card-note', 'acts', 'pick']);
+  });
+
+  it('a text alone is enough: it is the story, to the last space, and its first line the name', async () => {
+    await start();
+    expect(name().placeholder).toBe('');
+    const written = '  # The *winter* the ferry stopped.  \n\n\tNobody came.\n ';
+    typeIn('text', written);
+    expect([name().placeholder, name().value]).toEqual(['The *winter* the ferry stopped', '']);
+    card().requestSubmit();
+    await settle();
+    const s = (await store.listElements())[0] as unknown as Record<string, unknown>;
+    expect([s.type, s.name, s.story]).toEqual(['narrative', 'The *winter* the ferry stopped', written]);
+    expect(await mark()).toEqual({ narrative: s.id, character: null, location: null });
+    expect(box('narrative').textContent).toContain('The *winter* the ferry stopped');
+  });
+
+  it('a name somebody types wins, whole; one without a text makes a story with none', async () => {
+    await put('character', C, { name: 'Mara' });
+    await start();
+    typeIn('text', 'It snowed.');
+    const mine = 'A name of my own that is far longer than any that is taken from a first line.';
+    await create(mine);
+    expect((await named(mine) as unknown as Record<string, unknown>).story).toBe('It snowed.');
+    await open({ character: C, location: null });
+    await create('The thaw');
+    expect('story' in (await named('The thaw'))).toBe(false);
+  });
+
+  it('a text without a letter is somebody\'s story too', async () => {
+    await start();
+    typeIn('text', '...');
+    card().requestSubmit();
+    await settle();
+    expect((await named('...') as unknown as Record<string, unknown>).story).toBe('...');
+  });
+
+  it('neither writes nothing and says what is missing, the caret in the text', async () => {
+    await start();
+    typeIn('text', ' \n ');
+    name().focus();
+    card().requestSubmit();
+    expect(q('[data-role="strand-card-note"]')!.textContent).toBe('Write a line first');
+    expect(document.activeElement).toBe(text());
+    await settle();
+    expect(await store.listElements()).toHaveLength(0);
+  });
+
+  it('the lines under it call it by the name it will have, as it is written', async () => {
+    await put('location', L, { name: 'Grey Harbour' });
+    await put('character', C, { name: 'Mara' });
+    await open({ character: C, location: L });
+    expect(ways()).toContain('x It takes place here.');
+    typeIn('text', 'The thaw\nIt came late.');
+    expect(ways()).toContain('x The thaw takes place here.');
+    typeIn('name', 'Spring');
+    expect(ways()).toContain('x Spring takes place here.');
+    expect(text().value).toBe('The thaw\nIt came late.');
+  });
+
+  it('Enter is a new line, Ctrl+Enter and Cmd+Enter are Create, once however long they are held', async () => {
+    const sent = vi.spyOn(HTMLFormElement.prototype, 'requestSubmit').mockImplementation(() => {});
+    await start();
+    typeIn('text', 'It snowed.');
+    expect(key(text(), { key: 'Enter' })).toBe(true);
+    expect(sent).not.toHaveBeenCalled();
+    expect(key(text(), { key: 'Enter', ctrlKey: true })).toBe(false);
+    expect(key(text(), { key: 'Enter', ctrlKey: true, repeat: true })).toBe(false);
+    expect(sent).toHaveBeenCalledTimes(1);
+    key(text(), { key: 'Enter', metaKey: true });
+    expect(sent).toHaveBeenCalledTimes(2);
+  });
+
+  it('Escape takes nothing away from a card that holds a text: it leaves the field, and again does no more', async () => {
+    await start();
+    typeIn('text', 'It snowed.');
+    typeIn('name', 'The thaw');
+    for (const from of [text, name]) {
+      from().focus();
+      key(from(), { key: 'Escape' });
+      expect(document.activeElement).toBe(card());
+      const again = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      card().dispatchEvent(again);
+      // Nothing behind the card takes it for its own either.
+      expect(escapeOwned(again)).toBe(true);
+      expect([asked(), value('text'), value('name'), document.activeElement === card()]).toEqual(['opener', 'It snowed.', 'The thaw', true]);
+    }
+  });
+
+  it('Escape on a card with a name alone empties it, and on an empty one closes it', async () => {
+    await start();
+    typeIn('name', 'The thaw');
+    escape();
+    expect([asked(), value('name'), document.activeElement === text()]).toEqual(['opener', '', true]);
+    escape();
+    expect(doorsShut()).toBe(true);
+  });
+
+  it('whoever wants the box empty empties it: nothing else is asked, and nothing is kept of it', async () => {
+    await start();
+    typeIn('text', long);
+    leavePage();
+    expect([...card().querySelectorAll('button')].map(b => b.textContent)).toEqual(['Create']);
+    typeIn('text', ' \n');
+    expect([name().placeholder, sessionStorage.length, waits()]).toEqual(['', 0, null]);
+    typeIn('name', 'The thaw');
+    leavePage();
+    expect(sessionStorage).toHaveLength(1);
+    await reload();
+    expect(doorsShut()).toBe(true);
+  });
+
+  it('over an Event, what is written is a Narrative in its place, and the mark never holds both', async () => {
+    await put('event', E, { name: 'The Founding' });
+    await open({ event: E, character: null, location: null });
+    press('event:another');
+    expect(title()).toBe('Use another story or Event in place of The Founding.');
+    expect([card().getAttribute('data-kind'), document.activeElement === text()]).toEqual(['narrative', true]);
+    typeIn('text', 'The thaw\nIt came late.');
+    card().requestSubmit();
+    expect(promise()).toEqual(["The thaw will be the strand's Narrative in place of The Founding."]);
+    press('opener:cancel');
+    expect([value('text'), document.activeElement === text()]).toEqual(['The thaw\nIt came late.', true]);
+    card().requestSubmit();
+    press('opener:confirm');
+    await settle();
+    expect(await mark()).toEqual({ narrative: (await named('The thaw')).id, character: null, location: null });
+    expect((await disk(E)).type).toBe('event');
+  });
+
+  it('a reload gives back the text and the name; Create and an emptied box leave nothing behind', async () => {
+    await start();
+    typeIn('text', ' It snowed.\n');
+    typeIn('name', 'The thaw');
+    leavePage();
+    await reload();
+    expect([value('text'), value('name')]).toEqual([' It snowed.\n', 'The thaw']);
+    card().requestSubmit();
+    await settle();
+    expect(sessionStorage).toHaveLength(0);
+    await store.writeWorldMeta({ x_strand: undefined } as unknown as Partial<WorldMeta>);
+    leavePage();
+    await reload();
+    press('start:opener');
+    expect([value('text'), value('name')]).toEqual(['', '']);
+
+    typeIn('text', 'It rained.');
+    leavePage();
+    expect(sessionStorage).toHaveLength(1);
+    typeIn('text', '');
+    expect(sessionStorage).toHaveLength(0);
+    leavePage();
+    await reload();
+    press('start:opener');
+    expect(value('text')).toBe('');
+  });
+
+  it('an empty strand with a kept text stands with its card open, and takes neither the caret nor the page; closed, it stays closed', async () => {
+    await start();
+    typeIn('text', 'It snowed.');
+    leavePage();
+    const scrolled = vi.fn();
+    (globalThis.Element.prototype as { scrollIntoView?: unknown }).scrollIntoView = scrolled;
+    try {
+      await reload();
+      expect([asked(), value('text')]).toEqual(['opener', 'It snowed.']);
+      expect(doors().map(b => b.getAttribute('aria-expanded'))).toEqual(['false', 'true', 'false']);
+      expect(document.activeElement).toBe(document.body);
+      expect(scrolled).not.toHaveBeenCalled();
+    } finally { delete (globalThis.Element.prototype as { scrollIntoView?: unknown }).scrollIntoView; }
+    // Another start chosen on this page stays the one chosen.
+    press('start:location');
+    draw();
+    expect(asked()).toBe('location');
+    press('start:opener');
+    typeIn('text', '');
+    escape();
+    expect(doorsShut()).toBe(true);
+    draw();
+    expect(doorsShut()).toBe(true);
+    leavePage();
+    await reload();
+    expect(doorsShut()).toBe(true);
+  });
+
+  it('a kept name alone opens nothing, nor does a text where no strand may be begun, or where one has', async () => {
+    await start();
+    typeIn('name', 'The thaw');
+    leavePage();
+    await reload();
+    expect(doorsShut()).toBe(true);
+    press('start:opener');
+    expect(value('name')).toBe('The thaw');
+    typeIn('text', 'It snowed.');
+    leavePage();
+    resetStrandTabForTests();
+    await open(undefined, { state: 'api-linked', api: { world_id: 'a', api_key: 'k', member_role: 'contributor', membership: 'm-1' } } as never);
+    expect(card()).toBeNull();
+    resetStrandTabForTests();
+    await put('character', C, { name: 'Mara' });
+    await open({ character: C, location: null });
+    expect([asked(), value('text')]).toEqual(['opener', 'It snowed.']);
+    press('character:clear');
+    press('character:confirm');
+    await settle();
+    // Cleared, it asks afresh, and says that the story waits.
+    expect(doorsShut()).toBe(true);
+    expect(waits()!.previousElementSibling).toBe(q('[data-role="strand-doors"]'));
+  });
+
+  it('it is kept a moment after the change, without the page being left, and by world', async () => {
+    await start();
+    typeIn('text', 'It snowed.');
+    expect(sessionStorage).toHaveLength(0);
+    await vi.waitFor(() => expect(sessionStorage).toHaveLength(1), { timeout: 2000 });
+    expect(sessionStorage.key(0)).toContain(W);
+    // Emptied by hand, a letter at a time: nothing of it comes back, on this page or after it.
+    typeIn('text', '');
+    draw();
+    expect(value('text')).toBe('');
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('what this page holds wins over what was kept, and a kept value of any other shape is none', async () => {
+    await start();
+    typeIn('text', 'It snowed.');
+    leavePage();
+    typeIn('text', 'It snowed again.');
+    draw();
+    expect(value('text')).toBe('It snowed again.');
+    const at = sessionStorage.key(0)!;
+    resetStrandTabForTests();
+    keepThreeDraft(W, 'opener', { values: { name: '', text: 'Written since.', when: '' } });
+    await open();
+    press('start:opener');
+    expect(value('text')).toBe('Written since.');
+    for (const odd of ['{', 'null', '[]', '7', '{"text":{"a":1},"name":["x"]}']) {
+      sessionStorage.setItem(at, odd);
+      await reload();
+      press('start:opener');
+      expect([value('text'), value('name')], odd).toEqual(['', '']);
+    }
+  });
+
+  it('a storage that refuses stops nobody: the card works as ever', async () => {
+    const no = () => { throw new DOMException('no', 'SecurityError'); };
+    for (const f of ['getItem', 'setItem', 'removeItem'] as const) vi.spyOn(Storage.prototype, f).mockImplementation(no);
+    await start();
+    typeIn('text', 'It snowed.');
+    leavePage();
+    typeIn('text', 'It rained.');
+    card().requestSubmit();
+    await settle();
+    expect((await store.listElements()).map(e => e.name)).toEqual(['It rained']);
+  });
+
+  it('a storage that lets nothing go brings nothing back on this page', async () => {
+    await start();
+    typeIn('text', 'It snowed.');
+    leavePage();
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new DOMException('no', 'SecurityError'); });
+    press('start:character');
+    press('start:opener');
+    typeIn('text', '');
+    escape();
+    press('start:opener');
+    expect(value('text')).toBe('');
+  });
+
+  it('nothing of a world that is only looked at is kept, or given back', () => {
+    patchSlice('registry', { ...defaultRegistry(), worlds: [{ id: W, name: 'W', state: 'local-only', copy_of: { world_id: 'x' } } as unknown as WorldRegistryEntry] });
+    keepStory(W, { name: '', text: 'It snowed.' });
+    leavePage();
+    expect(sessionStorage).toHaveLength(0);
+    sessionStorage.setItem(`atlas_story_${W}`, JSON.stringify({ name: '', text: 'It snowed.' }));
+    expect(keptStory(W)).toBeNull();
+  });
+
+  it('a page that closes after everything was forgotten puts nothing back', async () => {
+    await start();
+    typeIn('text', 'It snowed.');
+    leavePage();
+    sessionStorage.clear();
+    leavePage();
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it('a megabyte of writing is taken whole', async () => {
+    await start();
+    const much = 'The ferry did not come back that night. '.repeat(26_215);
+    typeIn('text', much);
+    expect(name().placeholder).toBe('The ferry did not come back that night');
+    card().requestSubmit();
+    await settle();
+    expect(((await named('The ferry did not come back that night')) as unknown as Record<string, unknown>).story === much).toBe(true);
+  });
+});
+
+describe('a story being written is never out of sight without a word', () => {
+  const waits = () => q('[data-role="strand-story-waits"]');
+  const inField = () => q<HTMLTextAreaElement>('[data-card-slot="opener"] [data-field="text"]')?.value ?? null;
+  const LONG = 'The ferry did not come back that night. '.repeat(20);
+  const KEPT = 'What you typed is still here.';
+  const reload = async () => { window.dispatchEvent(new Event('pagehide')); resetStrandTabForTests(); await refresh(); draw(); };
+  /** Somebody else's story is the strand's now, on disk and in what this page has read. */
+  const theirs = async (character: string | null) => {
+    await put('narrative', S2, { name: 'Theirs' });
+    await store.writeWorldMeta({ x_strand: { narrative: S2, character, location: null } } as unknown as Partial<WorldMeta>);
+    await refresh();
+  };
+  /** It is not on the page, the panel says so, and the one press has it in its field again, the caret in it. */
+  const waitsAndComesBack = () => {
+    expect(inField()).toBeNull();
+    expect(waits()!.textContent).toBe("You were writing a story here that isn't created yet. Go on writing");
+    press('story:go-on');
+    expect([inField(), waits()]).toEqual([LONG, null]);
+    expect(document.activeElement).toBe(q('[data-card-slot="opener"] [data-field="text"]'));
+  };
+
+  it('somebody else fills the opener and the writer leaves the field: the box says it, before and after a reload', async () => {
+    await put('character', C, { name: 'Mara' });
+    await open({ character: C, location: null });
+    typeIn('text', LONG);
+    expect(waits()).toBeNull();
+    await theirs(C);
+    draw();
+    expect(asked()).toBe('location');
+    expect(waits()!.closest('[data-slot]')).toBe(box('narrative').closest('[data-slot]'));
+    await reload();
+    waitsAndComesBack();
+    expect(title()).toBe('Use another story or Event in place of Theirs.');
+  });
+
+  for (const begun of [true, false]) it(`the same, and they press Create, ${begun ? 'on a strand that had begun' : 'on an empty one'}: nothing false is said, and the focus is on the way back`, async () => {
+    if (begun) await put('character', C, { name: 'Mara' });
+    await open(begun ? { character: C, location: null } : undefined);
+    if (!begun) press('start:opener');
+    typeIn('text', LONG);
+    await theirs(begun ? C : null);
+    card().requestSubmit();
+    await settle();
+    expect(said()).toBe('The strand changed meanwhile, so nothing was saved.');
+    expect(document.activeElement).toBe(q('[data-strand-key="story:go-on"]'));
+    waitsAndComesBack();
+    expect(said()).toBe('');
+  });
+
+  it('"still here" is said only while the card holds it, on every card of a three and of a five', async () => {
+    await put('narrative', S, { name: 'The ferry' });
+    const mine = { narrative: S, character: null, location: null };
+    await open(mine);
+    typeIn('name', 'Mara');
+    await store.writeWorldMeta({ x_strand: { ...mine, x_more: 1 } } as unknown as Partial<WorldMeta>);
+    card().requestSubmit();
+    await settle();
+    expect(said()).toContain(KEPT);
+    await put('character', C, { name: 'Odile' });
+    await store.writeWorldMeta({ x_strand: { ...mine, character: C } } as unknown as Partial<WorldMeta>);
+    await refresh();
+    draw();
+    expect([asked(), said()]).toEqual(['location', 'The strand changed meanwhile, so nothing was saved.']);
+
+    resetStrandTabForTests();
+    await open({ narrative: S, event: null, location: null });
+    expect(asked()).toBe('character');
+    typeIn('name', 'Mara');
+    await store.updateElement(S, { protagonist: C } as Partial<Element>);
+    card().requestSubmit();
+    await settle();
+    await refresh();
+    draw();
+    expect([asked() === 'character', said().includes('nothing was saved'), said().includes(KEPT)]).toEqual([false, true, false]);
+  });
+
+  it('begun with a Location, the Character skipped to reach the story: after a reload its cell says it', async () => {
+    await put('location', L, { name: 'Quay' });
+    await open({ location: L, character: null });
+    press('card:character:skip');
+    typeIn('text', LONG);
+    await reload();
+    expect(asked()).toBe('character');
+    const cell = waits()!.closest('[data-slot]')!;
+    expect([cell.getAttribute('data-slot'), cell.getAttribute('aria-hidden'), cell.classList.contains('is-empty')]).toEqual(['opener', null, false]);
+    waitsAndComesBack();
+  });
+
+  it('over an old box: Use another, a page written, a reload, or Cancel', async () => {
+    await put('narrative', S, { name: 'Old' });
+    await open({ narrative: S, character: null, location: null });
+    press('narrative:another');
+    typeIn('text', LONG);
+    press('card:opener:keep');
+    waitsAndComesBack();
+    await reload();
+    waitsAndComesBack();
+  });
+
+  it('set aside with Skip for now, another start opened, another Character begun', async () => {
+    await open();
+    press('start:opener');
+    typeIn('text', LONG);
+    press('start:character');
+    waitsAndComesBack();
+    press('start:character');
+    await create('Mara');
+    expect(inField()).toBe(LONG);
+    press('card:opener:skip');
+    waitsAndComesBack();
+    press('second:begin');
+    waitsAndComesBack();
+  });
+
+  it('a story from the world looked at, and used', async () => {
+    await put('narrative', S2, { name: 'Theirs' });
+    await open();
+    press('start:opener');
+    typeIn('text', LONG);
+    press(`card:opener:have-${S2}`);
+    waitsAndComesBack();
+    press(`card:opener:have-${S2}`);
+    card().requestSubmit();
+    await settle();
+    expect(await mark()).toEqual({ narrative: S2, character: null, location: null });
+    waitsAndComesBack();
+  });
+
+  it('a strand that became a five: the card stands over its story, and what it makes is a three with what it said it keeps', async () => {
+    await put('character', C, { name: 'Mara' });
+    await put('location', L, { name: 'Quay' });
+    await put('event', E, { name: 'The Founding', locations: [L] });
+    await put('narrative', S2, { name: 'Theirs', events: [E], protagonist: C });
+    await open();
+    press('start:opener');
+    typeIn('text', LONG);
+    await store.writeWorldMeta({ x_strand: { narrative: S2, event: E, location: L } } as unknown as Partial<WorldMeta>);
+    await refresh();
+    draw();
+    expect(strandContext(W)!.form).toBe('five');
+    waitsAndComesBack();
+    press('card:opener:keep');
+    expect(box('narrative')).not.toBeNull();
+    waitsAndComesBack();
+    card().requestSubmit();
+    expect(promise()).toEqual([
+      "The ferry did not come back that night will be the strand's Narrative in place of Theirs.",
+      'The strand keeps Mara and Quay.',
+      'The Founding stays in the world, but leaves the strand.',
+    ]);
+    press('opener:confirm');
+    await settle();
+    const made = await named('The ferry did not come back that night');
+    expect(await mark()).toEqual({ narrative: made.id, character: C, location: L });
+    expect((made as unknown as Record<string, unknown>).story).toBe(LONG);
+    expect(waits()).toBeNull();
+  });
+
+  it('a world that holds other things opens its Home on the Strand for it, once; one with nothing kept on its Picture', async () => {
+    for (let i = 0; i < 14; i++) await put('object', `0192a000-0000-7000-8000-0000000010${String(i).padStart(2, '0')}`);
+    await open();
+    expect(chosenTab(W)).toBe('picture');
+    press('start:opener');
+    typeIn('text', LONG);
+    window.dispatchEvent(new Event('pagehide'));
+    resetStrandTabForTests();
+    await refresh();
+    expect(chosenTab(W)).toBe('strand');
+    draw();
+    expect(inField()).toBe(LONG);
+    sessionStorage.clear();
+    resetStrandTabForTests();
+    expect(chosenTab(W)).toBe('picture');
+  });
+
+  it('whoever may no longer choose the strand is told, and copies the whole of it: there is no card to go back to', async () => {
+    await open();
+    press('start:opener');
+    typeIn('text', LONG);
+    await put('narrative', S2, { name: 'Theirs', created_by: null });
+    await open({ narrative: S2, character: null, location: null }, { state: 'api-linked', api: { world_id: 'a', api_key: 'k', member_role: 'contributor', membership: 'm-1' } } as never);
+    expect(waits()!.textContent).toBe("You were writing a story here that isn't created yet. Copy what you wrote");
+    const writeText = vi.fn(async (_: string) => {});
+    vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
+    press('story:copy');
+    vi.unstubAllGlobals();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(LONG);
+  });
+
+  it('nothing of it stands while it is being written into the world, nor after', async () => {
+    await open();
+    press('start:opener');
+    typeIn('text', LONG);
+    const seen: boolean[] = [];
+    const write = store.writeWorldMetaWith.bind(store);
+    store.writeWorldMetaWith = async m => { const r = await write(m); await refresh(); draw(); seen.push(!!waits()); return r; };
+    card().requestSubmit();
+    await settle();
+    expect([seen, waits(), box('narrative') !== null]).toEqual([[false], null, true]);
   });
 });
 

@@ -16,6 +16,7 @@
  * inside the click.
  */
 
+import { pinHelpHtml } from '../core/ow-site';
 import { progressLine } from './download-progress';
 import { BaseModal } from './modal-base';
 import { readyWhere, takeWhereInClick, whereChoiceHtml, wireWhereChoice } from './where-choice';
@@ -61,16 +62,17 @@ export class LinkWorldModal extends BaseModal {
           <input class="atlas-input" type="text" name="api-key" placeholder="From onlyworlds.com" autocomplete="off" spellcheck="false" />
         </label>
         <label class="atlas-modal-field">
-          <span>World PIN, or a seat secret</span>
+          <span>Account PIN, or a seat secret</span>
           <input class="atlas-input" type="password" name="api-pin" value="${escapeAttr(prefilledPin)}" placeholder="Four digits, or ow_s_…" autocomplete="off" maxlength="64" />
         </label>
+        ${pinHelpHtml()}
         <label class="atlas-modal-field">
           <span>Display name (optional)</span>
           <input class="atlas-input" type="text" name="display-name" placeholder="Defaults to the name on onlyworlds.com" autocomplete="off" />
         </label>
         ${whereChoiceHtml({ online: true })}
         <p class="atlas-modal-hint">
-          Atlas downloads every element of this world. You can keep editing while offline; changes sync back the next time you open it. A read key needs no World PIN: the world opens to read.
+          Atlas downloads every element of this world. You can keep editing while offline; changes sync back the next time you open it. A read key needs no account PIN: the world opens to read.
         </p>
         <div class="atlas-modal-error" data-role="error" hidden></div>
         <div class="atlas-modal-progress" data-role="progress" hidden></div>

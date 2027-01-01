@@ -200,3 +200,21 @@ describe('the prompt for notes', () => {
     expect([clip, r.told, r.ask.hidden]).toEqual([[], [], true]);
   });
 });
+
+it('a file saved in UTF-16 is read for what it says: a world is reviewed, notes are notes', async () => {
+  await open('w', 'Oste', []);
+  mount();
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const wide = (text: string): Uint8Array => new Uint8Array(new Uint16Array([0xfeff, ...[...text].map(c => c.charCodeAt(0))]).buffer);
+  const bring = (name: string, text: string): void => {
+    const bytes = wide(text);
+    const file = Object.assign(new File([], name), { arrayBuffer: async () => bytes.slice().buffer });
+    Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+    input.dispatchEvent(new Event('change'));
+  };
+  bring('world.json', JSON.stringify({ World: { name: 'Quay' }, Character: [{ name: 'Marit' }] }));
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Quay'));
+  expect(document.body.textContent).not.toContain("isn't valid JSON");
+  bring('notes.txt', 'Marit keeps the light.');
+  await vi.waitFor(() => expect(document.body.textContent).toContain('These are notes, not a world yet.'));
+});

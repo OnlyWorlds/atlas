@@ -187,7 +187,7 @@ export class JoinWorldModal extends BaseModal {
           <span>${askName ? 'Your name: your Character takes it, and the game master sees it' : 'Your name, as the game master sees it'}</span>
           <input class="atlas-input" type="text" name="player-name" maxlength="80" autocomplete="nickname" placeholder="${askName ? 'Your name' : 'Optional'}" />
         </label>` : ''}
-        ${whereChoiceHtml()}
+        ${whereChoiceHtml({ online: true })}
         <p class="atlas-modal-hint" data-role="downloads">${player
           ? 'Atlas downloads what your Character knows. The world\'s owner can remove your seat on onlyworlds.com.'
           : 'Atlas downloads every element and keeps its own seat in this world. The owner can remove that seat on onlyworlds.com.'}</p>
