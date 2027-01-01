@@ -4,8 +4,9 @@
  * Sidebar takeover: the writing tree moved to the sidebar (see
  * `src/sidebar/writing-sidebar.ts`). The middle pane is now a single-column
  * surface showing the selected narrative's element-detail with a contextual
- * "+ new child" toolbar above it. When no narrative is selected, an empty
- * state directs the user to the sidebar.
+ * "+ new child" toolbar above it. When no narrative is selected, the stories
+ * there are stand there by name (`writing-stories.ts`), and a world's only
+ * story opens by itself, in the address's place.
  *
  * Setup screen (when `isWritingInitialized` is false) still mounts here.
  *
@@ -16,7 +17,7 @@
 
 import { getState, patchSlice, subscribe } from '../core/state';
 import { worldIsViewOnly } from '../core/view-only';
-import { onHashChange, parseHash, navigate, writingHash, settingsHash } from '../core/router';
+import { onHashChange, parseHash, navigate, navigateInPlace, writingHash, settingsHash, type Route } from '../core/router';
 import { ToastManager } from '../ui/toast-manager';
 import { WritingCreateModal } from '../ui/writing-create-modal';
 import { getActiveStore } from '../core/active-store';
@@ -29,7 +30,12 @@ import {
   supertypeForTier,
   buildNarrativeIndex,
   pluralize,
+  type NarrativeNode,
+  type WritingLabels,
 } from './writing-helpers';
+import { buildStoryList, storyRows, STORIES_SHOWN } from './writing-stories';
+import { isTourFlagActive } from '../tour/tour-flag';
+import { afterPress, pressHeld } from '../ui/press';
 import type { Element } from '../core/types';
 import { escapeText } from '../core/dom-utils';
 import { mountGuideRoomBar } from './guide-room-bar';
@@ -164,9 +170,127 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
   // the user has navigated away from the writing room entirely.
   let mountGeneration = 0;
 
+  // The address came to the room itself, and what stands there is not decided yet.
+  let arrived = true;
+  // The stories this room has seen, and whether one of them went: then nothing opens by itself.
+  let seen: { worldId: string; ids: Set<string> } | null = null;
+  let storyGone = false;
+  // What the landing was drawn from: a state tick that changed none of it leaves the press, the focus and the scroll be.
+  let landingKey: string | null = null;
+  let allStories = false;
+  let closed = false;
+  const afterwards = (): void => { if (!closed) render(); };
+
+  function noteLost(worldId: string, now: ReadonlyMap<string, unknown>): void {
+    if (getState().data.loading) return;
+    if (seen?.worldId === worldId && [...seen.ids].some(id => !now.has(id))) storyGone = true;
+    seen = { worldId, ids: new Set(now.keys()) };
+  }
+
+  /**
+   * A world's only story opens by itself, asked once as the room is come to by its own address. Not where a story went
+   * while the room was open (somebody has just said no to one), and never under the guided tour.
+   */
+  function opensByItself(route: Route, worldId: string, count: number): boolean {
+    if (!arrived || getState().data.loading || route.worldId !== worldId || route.mode !== 'writing') return false;
+    arrived = false;
+    return !route.narrativeId && count === 1 && !storyGone && !isTourFlagActive();
+  }
+
+  function createButton(tier: 'l1' | 'l4', label: string, icon: string, look: string, worldId: string): HTMLButtonElement {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = look;
+    btn.innerHTML = `<span class="material-symbols-outlined">${icon}</span><span>New ${escapeText(label.toLowerCase())}</span>`;
+    btn.addEventListener('click', () => {
+      new WritingCreateModal({
+        label,
+        onCreate: async (name) => {
+          const created = await createNarrativeAtRoot(tier, name, worldId, toasts);
+          if (created) {
+            navigate(writingHash(worldId, created.id));
+            toasts.info(`${label} created`);
+          }
+        },
+      }).open();
+    });
+    return btn;
+  }
+
+  /**
+   * The room with nothing picked: the stories there are (`writing-stories.ts`), or, with none, the buttons that make the
+   * first. Under the guided tour the old sentence stands, since its steps point at the tree beside it.
+   */
+  function drawLanding(worldId: string, labels: WritingLabels, roots: readonly NarrativeNode[], viewOnly: boolean): void {
+    const touring = isTourFlagActive();
+    const stories = touring ? null : storyRows(roots, worldId, allStories);
+    const key = JSON.stringify([worldId, labels, viewOnly, roots.length, stories]);
+    if (key === landingKey) return;
+    if (landingKey !== null && pressHeld()) { afterPress(afterwards); return; }
+    landingKey = key;
+    const held = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-story-id]')?.dataset.storyId;
+    const scrolled = detailSlot.querySelector('.atlas-writing-stories')?.scrollTop ?? 0;
+    detailSlot.innerHTML = '';
+
+    // Room landing header — same big-title treatment as every other room.
+    // Only the no-selection state shows it; once a narrative is open the
+    // compact entity band (its name) takes over, like every other room.
+    const roomHeader = document.createElement('header');
+    roomHeader.className = 'atlas-room-header';
+    roomHeader.innerHTML = `
+      <h1>Writing</h1>
+      <p class="atlas-room-subtitle">${viewOnly ? "Read this world's stories." : "Write your world's stories."}</p>
+    `;
+    detailSlot.appendChild(roomHeader);
+    const tiers = document.createElement('p');
+    tiers.className = 'atlas-writing-landing-labels';
+    tiers.innerHTML = `Labels: ${escapeText(labels.l1)} › ${escapeText(labels.l2)} › ${escapeText(labels.l3)}${viewOnly ? '' : ` · <a class="atlas-writing-landing-labels-edit" href="${escapeText(settingsHash(worldId, 'writing'))}">Edit</a>`}`;
+
+    if (stories && roots.length > 0) {
+      const list = buildStoryList(worldId, stories, () => {
+        allStories = true;
+        render();
+        detailSlot.querySelectorAll<HTMLElement>('[data-story-id]')[STORIES_SHOWN]?.focus({ preventScroll: true });
+      });
+      list.appendChild(tiers);
+      detailSlot.appendChild(list);
+      list.scrollTop = scrolled;
+      if (held) [...list.querySelectorAll<HTMLElement>('[data-story-id]')].find(r => r.dataset.storyId === held)?.focus({ preventScroll: true });
+      return;
+    }
+    roomHeader.appendChild(tiers);
+
+    const empty = document.createElement('div');
+    empty.className = 'atlas-writing-editor-empty';
+    if (roots.length > 0) {
+      empty.innerHTML = `
+        <p class="atlas-writing-editor-empty-headline">
+          Pick a ${escapeText(labels.l1.toLowerCase())}, ${escapeText(labels.l2.toLowerCase())},
+          ${escapeText(labels.l3.toLowerCase())}, or ${escapeText(labels.l4.toLowerCase())} from the sidebar to begin.
+        </p>
+      `;
+    } else if (viewOnly) {
+      empty.innerHTML = `
+        <p class="atlas-writing-editor-empty-headline">No ${escapeText(pluralize(labels.l1.toLowerCase()))} in this world.</p>
+      `;
+    } else {
+      empty.innerHTML = `
+        <p class="atlas-writing-editor-empty-headline">No ${escapeText(pluralize(labels.l1.toLowerCase()))} yet.</p>
+        <p class="atlas-writing-editor-empty-hint">Start writing by creating one.</p>
+        <div class="atlas-writing-editor-empty-actions"></div>
+      `;
+      empty.querySelector('.atlas-writing-editor-empty-actions')!.append(
+        createButton('l1', labels.l1, 'add', 'atlas-btn-primary', worldId),
+        createButton('l4', labels.l4, 'edit_note', 'atlas-btn-ghost', worldId),
+      );
+    }
+    detailSlot.appendChild(empty);
+  }
+
   function render(): void {
     const active = getState().active;
     if (!active) {
+      landingKey = null;
       detailSlot.innerHTML = '<div class="atlas-pane-empty">No world open. Pick one from the sidebar.</div>';
       return;
     }
@@ -179,88 +303,22 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
     const activeId = route.narrativeId ?? null;
     const activeNode = activeId ? idx.byId.get(activeId) : null;
 
+    noteLost(active.worldId, idx.byId);
     if (!activeNode) {
-      // No selection — empty state. Two flavors:
-      //   - Tree has narratives (idx.byId non-empty) → pick-from-sidebar copy
-      //   - Tree is empty → primary create buttons inline (no narratives yet,
-      //     point the user straight at the action)
       unmountDetail?.();
       unmountDetail = null;
       mountedDetailForId = null;
-      detailSlot.innerHTML = '';
-
-      // Room landing header — same big-title treatment as every other room.
-      // Only the no-selection state shows it; once a narrative is open the
-      // compact entity band (its name) takes over, like every other room.
-      const roomHeader = document.createElement('header');
-      roomHeader.className = 'atlas-room-header';
-      roomHeader.innerHTML = `
-        <h1>Writing</h1>
-        <p class="atlas-room-subtitle">${viewOnly ? "Read this world's stories." : "Write your world's stories."}</p>
-        <p class="atlas-writing-landing-labels">Labels: ${escapeText(labels.l1)} › ${escapeText(labels.l2)} › ${escapeText(labels.l3)}${viewOnly ? '' : ` · <a class="atlas-writing-landing-labels-edit" href="${escapeText(settingsHash(active.worldId, 'writing'))}">Edit</a>`}</p>
-      `;
-      detailSlot.appendChild(roomHeader);
-
-      const empty = document.createElement('div');
-      empty.className = 'atlas-writing-editor-empty';
-      if (idx.byId.size > 0) {
-        empty.innerHTML = `
-          <p class="atlas-writing-editor-empty-headline">
-            Pick a ${escapeText(labels.l1.toLowerCase())}, ${escapeText(labels.l2.toLowerCase())},
-            ${escapeText(labels.l3.toLowerCase())}, or ${escapeText(labels.l4.toLowerCase())} from the sidebar to begin.
-          </p>
-        `;
-      } else if (viewOnly) {
-        empty.innerHTML = `
-          <p class="atlas-writing-editor-empty-headline">No ${escapeText(pluralize(labels.l1.toLowerCase()))} in this world.</p>
-        `;
-      } else {
-        empty.innerHTML = `
-          <p class="atlas-writing-editor-empty-headline">No ${escapeText(pluralize(labels.l1.toLowerCase()))} yet.</p>
-          <p class="atlas-writing-editor-empty-hint">Start writing by creating one.</p>
-          <div class="atlas-writing-editor-empty-actions"></div>
-        `;
-        const actions = empty.querySelector<HTMLElement>('.atlas-writing-editor-empty-actions')!;
-
-        const newBookBtn = document.createElement('button');
-        newBookBtn.type = 'button';
-        newBookBtn.className = 'atlas-btn-primary';
-        newBookBtn.innerHTML = `<span class="material-symbols-outlined">add</span><span>New ${escapeText(labels.l1.toLowerCase())}</span>`;
-        newBookBtn.addEventListener('click', () => {
-          new WritingCreateModal({
-            label: labels.l1,
-            onCreate: async (name) => {
-              const created = await createNarrativeAtRoot('l1', name, active.worldId, toasts);
-              if (created) {
-                navigate(writingHash(active.worldId, created.id));
-                toasts.info(`${labels.l1} created`);
-              }
-            },
-          }).open();
-        });
-        actions.appendChild(newBookBtn);
-
-        const newDraftBtn = document.createElement('button');
-        newDraftBtn.type = 'button';
-        newDraftBtn.className = 'atlas-btn-ghost';
-        newDraftBtn.innerHTML = `<span class="material-symbols-outlined">edit_note</span><span>New ${escapeText(labels.l4.toLowerCase())}</span>`;
-        newDraftBtn.addEventListener('click', () => {
-          new WritingCreateModal({
-            label: labels.l4,
-            onCreate: async (name) => {
-              const created = await createNarrativeAtRoot('l4', name, active.worldId, toasts);
-              if (created) {
-                navigate(writingHash(active.worldId, created.id));
-                toasts.info(`${labels.l4} created`);
-              }
-            },
-          }).open();
-        });
-        actions.appendChild(newDraftBtn);
+      if (opensByItself(route, active.worldId, idx.byId.size)) {
+        landingKey = null;
+        detailSlot.innerHTML = '';
+        navigateInPlace(writingHash(active.worldId, [...idx.byId.keys()][0]));
+        return;
       }
-      detailSlot.appendChild(empty);
+      drawLanding(active.worldId, labels, idx.roots, viewOnly);
       return;
     }
+    landingKey = null;
+    storyGone = false;
 
     // NOTE (decoupling): we deliberately do NOT mirror the
     // active narrative into state.ui.selectedElementId. element-detail
@@ -328,7 +386,7 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
   }
 
   const unsubState = subscribe(render);
-  const unsubHash = onHashChange(render);
+  const unsubHash = onHashChange(() => { arrived = true; render(); });
   render();
 
   return () => {
@@ -336,6 +394,7 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
     // bails its post-load mount step. unmountDetail handles the case where
     // the workspace already mounted.
     mountGeneration++;
+    closed = true;
     mountedDetailForId = null;
     unsubState();
     unsubHash();

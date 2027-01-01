@@ -14,13 +14,12 @@
 import type { Element } from '../core/types';
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
 import { escapeText, pressOncePerKey } from '../core/dom-utils';
-import { openElementTarget } from '../core/element-room';
 import { elementHash } from '../core/router';
 import { markEscapeOwned } from '../core/escape-mark';
 import { hiddenRowWord } from '../core/hidden-mark';
 import { mayChange } from '../core/may-change';
 import { roleWords, WHO_NAMED, whoWasIn } from '../core/opener-card';
-import { boxTextOf, editOpening } from '../core/strand-journey';
+import { editOpening } from '../core/strand-journey';
 import {
   nameIn, otherWords, otherWordsLine, threeName, threeNameIn, threeSlot, tieViews, tieWords, type ThreeSlot, type TieView,
 } from '../core/strand-ties';
@@ -30,7 +29,7 @@ import { clearStrand, STRAND_MOVED_UNSAVED } from '../ui/strand-write';
 import { openCreateDoor } from '../ui/create-element-door';
 import { openWebOn } from '../ui/open-web';
 import { toastManager } from '../ui/toast-manager';
-import { bornOrFounded, moreMenu, wholeLink } from './home-strand-box';
+import { bornOrFounded, buildBoxText, moreMenu, wholeLink } from './home-strand-box';
 import { buildBoxDoors, type MenuItem } from './home-strand-room';
 import { buildMapQuestion } from './home-map-question';
 import { act, quietPanel, redrawAfter, type StrandPanelOptions } from './home-strand-acts';
@@ -39,6 +38,7 @@ import { askFor, askRow, idsWith, isKeeper, kindOf, linkPromises, mayTie, namesW
 import { tieTicks } from './home-three-card';
 import { buildSecondFoot } from './home-three-second';
 import { openerOf } from '../core/strand';
+import { openFromBox } from './story-caret';
 
 /** How this box belongs to the ones drawn before it: a tie stands on the later of its two boxes. */
 function buildTies(slot: ThreeSlot, c: StrandContext, order: readonly ThreeSlot[], opts: StrandPanelOptions): HTMLElement | null {
@@ -199,7 +199,7 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
   name.title = `Open ${threeNameIn(c.strand, slot)}`;
   // A press beside it brings the focus here: its Enter, still held, doesn't open the page.
   pressOncePerKey(name);
-  name.addEventListener('click', () => { if (el) openElementTarget(el, c.worldId); });
+  name.addEventListener('click', () => { if (el) openFromBox(el, c.worldId); });
   const nameRow = document.createElement('div');
   nameRow.className = 'atlas-home-strand-box-name';
   nameRow.appendChild(name);
@@ -214,7 +214,8 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
     x.textContent = text;
     box.appendChild(x);
   };
-  p('atlas-home-strand-box-text', boxTextOf(el));
+  const text = buildBoxText(el, c.worldId);
+  if (text) box.appendChild(text);
   p('atlas-home-strand-box-date', el ? bornOrFounded(el, c) : null, 'strand-box-date');
   const ties = buildTies(slot, c, order, opts);
   if (ties) box.appendChild(ties);

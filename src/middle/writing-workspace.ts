@@ -52,6 +52,10 @@ import type { JSONContent } from '@tiptap/core';
 import { onLeaveWorld } from '../core/leave-flush';
 import { currentLore } from '../core/parlor-room';
 import { emptyBookLine } from './writing-helpers';
+import { takeStoryCaret } from './story-caret';
+import { caretAfterLastLetter } from './writing-caret-end';
+import { mayChange } from '../core/may-change';
+import { anyModalOpen } from '../ui/modal-base';
 import { capitalise, nameOrUnnamed } from '../core/type-words';
 import { savedWords } from '../core/saved-words';
 import { isShown, sceneRecord } from '../core/scene-record';
@@ -775,6 +779,13 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     // across long narratives without scroll). Click → goal popover.
     root.appendChild(wordCount.renderWidget(el));
     text.ready(el);
+
+    // Opened by a press on its words: the caret after the last one, once everything above it stands.
+    const s = getState();
+    const toWrite = takeStoryCaret(s.active?.worldId ?? '', el.id);
+    if (toWrite && editorHandle && !noWrite() && !anyModalOpen() && mayChange(s.registry.worlds.find(w => w.id === s.active?.worldId), el)) {
+      caretAfterLastLetter(editorHandle.editor);
+    }
 
     // Prime the refresh-cache so the next render() tick is a no-op until
     // either the active narrative or the elements array reference changes.

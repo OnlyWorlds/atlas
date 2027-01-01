@@ -14,7 +14,6 @@
 
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
 import { escapeText } from '../core/dom-utils';
-import { openElementTarget } from '../core/element-room';
 import { hiddenRowWord } from '../core/hidden-mark';
 import { markEscapeOwned } from '../core/escape-mark';
 import { mayChange } from '../core/may-change';
@@ -34,6 +33,8 @@ import { isSkipped, memory, type StrandContext } from './home-strand-model';
 import { actsRow, promiseRow, stampOf, type StrandPanelOptions } from './home-strand-acts';
 import { buildBoxDoors, type MenuItem } from './home-strand-room';
 import { buildMapQuestion } from './home-map-question';
+import { isTourFlagActive } from '../tour/tour-flag';
+import { openFromBox } from './story-caret';
 
 const homeRoot = (): HTMLElement => document.querySelector<HTMLElement>('.atlas-world-home') ?? document.body;
 
@@ -208,6 +209,26 @@ export function bornOrFounded(el: Element, c: StrandContext): string | null {
   return `${w.label} ${reading ?? String(n)}`;
 }
 
+/**
+ * The first lines of a box's text, a press on them where its name opens: the same page. Whoever hears the page has the
+ * name for it, so this is no second link and no Tab stop. A press that ends a selection of words opens nothing.
+ */
+export function buildBoxText(el: Element | undefined, worldId: string): HTMLElement | null {
+  const text = boxTextOf(el);
+  if (!el || !text) return null;
+  const p = document.createElement('p');
+  p.className = 'atlas-home-strand-box-text';
+  p.textContent = text;
+  if (isTourFlagActive()) return p;
+  p.classList.add('is-press');
+  p.addEventListener('click', () => {
+    const chosen = window.getSelection();
+    if (chosen && !chosen.isCollapsed) return;
+    openFromBox(el, worldId);
+  });
+  return p;
+}
+
 /** A filled slot's box. */
 export function buildFilledBox(slot: StrandSlot, c: StrandContext, opts: StrandPanelOptions): HTMLElement {
   const type = SLOT_TYPE[slot];
@@ -230,7 +251,7 @@ export function buildFilledBox(slot: StrandSlot, c: StrandContext, opts: StrandP
   name.setAttribute('role', 'link');
   name.textContent = slotName(slot, c.strand, true);
   name.title = `Open ${slotName(slot, c.strand)}`;
-  name.addEventListener('click', () => { if (el) openElementTarget(el, c.worldId); });
+  name.addEventListener('click', () => { if (el) openFromBox(el, c.worldId); });
   const nameRow = document.createElement('div');
   nameRow.className = 'atlas-home-strand-box-name';
   nameRow.appendChild(name);
@@ -238,13 +259,8 @@ export function buildFilledBox(slot: StrandSlot, c: StrandContext, opts: StrandP
   const hidden = el ? hiddenRowWord(el, c.entry?.state) : '';
   if (hidden) nameRow.insertAdjacentHTML('beforeend', hidden);
   box.appendChild(nameRow);
-  const text = boxTextOf(el);
-  if (text) {
-    const p = document.createElement('p');
-    p.className = 'atlas-home-strand-box-text';
-    p.textContent = text;
-    box.appendChild(p);
-  }
+  const text = buildBoxText(el, c.worldId);
+  if (text) box.appendChild(text);
   const dated = el ? bornOrFounded(el, c) : null;
   if (dated) {
     const p = document.createElement('p');
