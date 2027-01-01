@@ -16,6 +16,7 @@
  * inside the click.
  */
 
+import { pinHelpHtml } from '../core/ow-site';
 import { progressLine } from './download-progress';
 import { BaseModal } from './modal-base';
 import { readyWhere, takeWhereInClick, whereChoiceHtml, wireWhereChoice } from './where-choice';
@@ -64,6 +65,7 @@ export class LinkWorldModal extends BaseModal {
           <span>Account PIN, or a seat secret</span>
           <input class="atlas-input" type="password" name="api-pin" value="${escapeAttr(prefilledPin)}" placeholder="Four digits, or ow_s_…" autocomplete="off" maxlength="64" />
         </label>
+        ${pinHelpHtml()}
         <label class="atlas-modal-field">
           <span>Display name (optional)</span>
           <input class="atlas-input" type="text" name="display-name" placeholder="Defaults to the name on onlyworlds.com" autocomplete="off" />

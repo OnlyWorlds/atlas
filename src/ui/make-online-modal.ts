@@ -212,7 +212,7 @@ export class MakeOnlineModal extends BaseModal {
             <input class="atlas-input" type="password" name="create-pin" value="${escapeAttr(prefilledPin)}" placeholder="Four-digit account PIN" maxlength="64" autocomplete="off" />
             ${PIN_REASON_HTML}
           </label>
-          ${pinHelpHtml()}${mapPicturesFieldHtml(this.askedMaps, 'create')}
+          ${pinHelpHtml({ makes: true })}${mapPicturesFieldHtml(this.askedMaps, 'create')}
           ${accountLine}
           <div class="atlas-modal-error" data-role="create-error" hidden></div>
           <div class="atlas-modal-progress" data-role="create-progress" hidden></div>
@@ -236,6 +236,7 @@ export class MakeOnlineModal extends BaseModal {
             <span>Account PIN, or a seat secret</span>
             <input class="atlas-input" type="password" name="link-pin" value="${escapeAttr(prefilledPin)}" placeholder="Four digits, or ow_s_…" maxlength="64" autocomplete="off" />
           </label>
+          ${pinHelpHtml()}
           <fieldset class="atlas-modal-field atlas-policy-fieldset">
             <legend>On duplicate (same name + type)</legend>
             <label class="atlas-policy-option">

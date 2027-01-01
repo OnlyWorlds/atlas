@@ -58,7 +58,7 @@ export const WHERE_ONLINE_LINE = import.meta.env.VITE_ATLAS_SHELL ? appWords('wh
  * The question's markup: the two rows, or the browser-only line. `online`:
  * the world stays on onlyworlds.com, so a browser answer is said in one line
  * with "Choose a folder instead" opening the rows (`wireWhereChoice`); a
- * folder already preselected shows the rows as before.
+ * folder already preselected shows the rows, under a question that says so too.
  */
 export function whereChoiceHtml(opts: { online?: boolean } = {}): string {
   if (import.meta.env.VITE_ATLAS_SHELL) {
@@ -76,7 +76,7 @@ export function whereChoiceHtml(opts: { online?: boolean } = {}): string {
   return `${short ? `<p class="atlas-modal-hint" data-role="where-short">${WHERE_ONLINE_LINE}
       <button type="button" class="atlas-btn-link" data-action="where-folder">Choose a folder instead</button></p>` : ''}
     <fieldset class="atlas-where-choice" data-role="where"${short ? ' hidden' : ''}>
-      <legend>Where should this world live?</legend>
+      <legend>${opts.online ? 'The world stays on onlyworlds.com. Where should Atlas keep its copy?' : 'Where should this world live?'}</legend>
       <label class="atlas-where-row">
         <input type="radio" name="where" value="folder" ${preselect === 'folder' ? 'checked' : ''} />
         <span><strong>In a folder on your drive</strong>

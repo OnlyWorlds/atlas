@@ -131,6 +131,7 @@ export const STORY_NAME = 'Name, if it has one';
 /** Said wherever a story is being written and its card is not in sight, and the press that brings it back. */
 export const STORY_WAITS = "You were writing a story here that isn't created yet.";
 export const STORY_GO_ON = 'Go on writing';
+export const STORY_COPY = 'Copy what you wrote';
 
 export const START_QUESTION = 'What do you want to start with?';
 /** The three ways to begin, in the order they stand: a door's title and the words under it, and its name once it is one of a row. */

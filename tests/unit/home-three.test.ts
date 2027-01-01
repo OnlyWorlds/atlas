@@ -1125,13 +1125,18 @@ describe('a story being written is never out of sight without a word', () => {
     expect(chosenTab(W)).toBe('picture');
   });
 
-  it('whoever may no longer choose the strand is told, with no press that could not work', async () => {
+  it('whoever may no longer choose the strand is told, and copies the whole of it: there is no card to go back to', async () => {
     await open();
     press('start:opener');
     typeIn('text', LONG);
     await put('narrative', S2, { name: 'Theirs', created_by: null });
     await open({ narrative: S2, character: null, location: null }, { state: 'api-linked', api: { world_id: 'a', api_key: 'k', member_role: 'contributor', membership: 'm-1' } } as never);
-    expect(waits()!.textContent).toBe("You were writing a story here that isn't created yet.");
+    expect(waits()!.textContent).toBe("You were writing a story here that isn't created yet. Copy what you wrote");
+    const writeText = vi.fn(async (_: string) => {});
+    vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
+    press('story:copy');
+    vi.unstubAllGlobals();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(LONG);
   });
 
   it('nothing of it stands while it is being written into the world, nor after', async () => {

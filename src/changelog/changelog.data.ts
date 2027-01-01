@@ -87,13 +87,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'account-pin',
         title: 'The PIN is called your account PIN, and Atlas says where to get one',
-        body: 'The four digits that let Atlas save to OnlyWorlds were called World PIN here and account PIN on onlyworlds.com. They are your account PIN everywhere now. Under every field that asks for them stands a link to choose them, for when you never have or have forgotten them.',
+        body: 'The four digits that let Atlas save to OnlyWorlds were called World PIN here and account PIN on onlyworlds.com. They are your account PIN everywhere now. Under every field that asks for them a line says how to get one. When you put a world online and your account has none yet, the digits you type there become it.',
         tags: ['onboarding', 'sync'],
       },
       {
         id: 'your-world-stays-online',
         title: 'Opening a world from your account says that it stays there',
-        body: 'Atlas asked where the world should live, in a folder or in this browser, and both sounded like taking it out of your account. Now it says that the world stays on onlyworlds.com and that Atlas keeps a copy in this browser, with a folder one press away.',
+        body: 'Atlas asked where the world should live, in a folder or in this browser, and both sounded like taking it out of your account. Now it says first that the world stays on onlyworlds.com, and asks only about the copy Atlas keeps.',
         tags: ['onboarding', 'sync'],
       },
       {

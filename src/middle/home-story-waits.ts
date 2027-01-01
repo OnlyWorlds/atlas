@@ -7,10 +7,11 @@
  *     reload over a filled box), its cell says that it waits, and one press draws the card with it again.
  *   - "What you typed is still here." stands only beside a card that holds it.
  */
-import { STORY_GO_ON, STORY_WAITS, threeSlot } from '../core/strand-ties';
+import { STORY_COPY, STORY_GO_ON, STORY_WAITS, threeSlot } from '../core/strand-ties';
 import { TYPED_KEPT } from '../ui/strand-write';
+import { toastManager } from '../ui/toast-manager';
 import { act, type StrandPanelOptions } from './home-strand-acts';
-import { askSlot, caretKey, flying, holdsStory, keepThreeDraft, memory, putSecondAway, type StrandContext } from './home-strand-model';
+import { askSlot, caretKey, flying, holdsStory, keepThreeDraft, memory, putSecondAway, threeDraftOf, type StrandContext } from './home-strand-model';
 import { isKeeper } from './home-three-acts';
 
 /** The key of its press, where the focus goes when a press was refused and its card is gone. */
@@ -42,8 +43,13 @@ export function sayWhatWaits(section: HTMLElement, c: StrandContext, opts: Stran
   p.className = 'atlas-home-strand-waits';
   p.setAttribute('data-role', 'strand-story-waits');
   p.append(STORY_WAITS);
-  // Who may no longer choose the strand has no card to go back to.
-  if (isKeeper(c)) p.append(' ', act(STORY_GO_ON, GO_ON_KEY, () => goOn(c, opts), 'atlas-btn-link'));
+  // Who may no longer choose the strand has no card to go back to, and takes the text along.
+  p.append(' ', isKeeper(c)
+    ? act(STORY_GO_ON, GO_ON_KEY, () => goOn(c, opts), 'atlas-btn-link')
+    : act(STORY_COPY, 'story:copy', () => {
+      navigator.clipboard.writeText(threeDraftOf(worldId, 'opener').values.text)
+        .then(() => toastManager.info('Copied'), () => toastManager.error('The browser did not let Atlas copy it. Try again.'));
+    }, 'atlas-btn-link'));
   const cell = section.querySelector<HTMLElement>('[data-slot="opener"], [data-slot="narrative"]');
   if (cell) {
     cell.classList.remove('is-empty');

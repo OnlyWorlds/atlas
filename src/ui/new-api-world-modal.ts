@@ -58,7 +58,7 @@ export class NewApiWorldModal extends BaseModal {
         <input class="atlas-input" type="password" name="api-pin" placeholder="Account PIN (4 digits)" value="${escapeAttr(reg.pin ?? '')}" inputmode="numeric" maxlength="4" required />
         ${PIN_REASON_HTML}
       </label>
-      ${pinHelpHtml()}
+      ${pinHelpHtml({ makes: true })}
       ${whereChoiceHtml({ online: true })}
       <p class="atlas-modal-error" data-role="error" hidden></p>
       <div class="atlas-modal-progress" data-role="progress" hidden></div>

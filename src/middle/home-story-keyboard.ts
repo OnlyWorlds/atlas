@@ -42,7 +42,8 @@ export function keepUnderBar(text: HTMLTextAreaElement): void {
   let away = false;
   text.addEventListener('focus', () => {
     if (away) { away = false; return; }
-    if (!isCoarsePointer()) return;
+    // A text that is there already is pressed at the line somebody means, and that line has to stay in sight.
+    if (!isCoarsePointer() || text.value !== '') return;
     stop();
     const vv = window.visualViewport;
     const home = text.closest<HTMLElement>('.atlas-world-home');
