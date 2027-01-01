@@ -37,18 +37,24 @@ export function installOnlyMapFirst(): () => void {
   /** The world looked at last: each opening asks once, and a store patch costs one comparison. */
   let looked: string | null = null;
   let waits = false;
+  /** What stood there as the world was named: another tab since is a press of somebody's. */
+  let began: { worldId: string; tab: RightTabRef | undefined } | null = null;
   const look = (): void => {
     waits = false;
     const { active, data, ui } = getState();
     const worldId = active?.worldId ?? null;
     if (worldId === looked) return;
-    if (worldId === null) { looked = null; return; }
-    if (data.loading || isTourFlagActive()) return;
+    if (worldId === null) { looked = began = null; return; }
+    const tab = ui.rightTabs[ui.rightActiveIndex];
+    if (began?.worldId !== worldId) began = { worldId, tab };
+    if (data.loading) return;
     looked = worldId;
     const list = asked();
     if (list.includes(worldId)) return;
     try { prefStore().setItem(ONLY_MAP_SHOWN_STORAGE_KEY, JSON.stringify([...list, worldId].slice(-KEPT))); } catch { return; /* asked at every opening else */ }
-    const map = onlyMapToShow(data.elements, ui.rightTabs[ui.rightActiveIndex]);
+    // The tour's own world has had its map shown by the tour, and one pressed meanwhile is somebody's choice.
+    if (isTourFlagActive() || began.tab !== tab) return;
+    const map = onlyMapToShow(data.elements, tab);
     if (map) openMapTab(map);
   };
   // After the patches that open a world have all landed: one may name the new world over the old one's elements.

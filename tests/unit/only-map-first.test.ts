@@ -66,9 +66,23 @@ describe('a world with a single Map', () => {
     await settle();
     expect(shown()).toBe('map-index');
   });
-  it('not while the guided tour runs', async () => {
+  it('not while the guided tour runs, nor in its world once it has ended', async () => {
     localStorage.setItem('atlas_tour_v1', JSON.stringify({ active: true }));
     await open('a', [el('map', 'm')]);
+    expect(shown()).toBe('map-index');
+    localStorage.removeItem('atlas_tour_v1');
+    patchSlice('data', { elements: [el('map', 'm')], loading: false } as never);
+    await settle();
+    expect(shown()).toBe('map-index');
+  });
+  it('the list pressed while the world loads stays', async () => {
+    tabs([...FIXED, { kind: 'map', mapId: 'old', label: 'Old', worldId: 'z' }] as RightTabRef[], 3);
+    patchSlice('data', { elements: [], loading: true } as never);
+    patchSlice('active', { worldId: 'a', meta: { id: 'a', name: 'a' } } as never);
+    await settle();
+    tabs(getState().ui.rightTabs, LIST);
+    patchSlice('data', { elements: [el('map', 'm')], loading: false } as never);
+    await settle();
     expect(shown()).toBe('map-index');
   });
 });

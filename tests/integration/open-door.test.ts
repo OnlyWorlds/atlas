@@ -17,7 +17,7 @@ import { WAITS_FOR_SIGN_IN } from '../../src/ui/toast-manager';
 // jsdom has no browser storage; these are ordinary windows (the window that keeps nothing: public-door-memory.test.ts).
 vi.mock('../../src/core/capabilities', async (orig) => ({
   ...(await orig<typeof import('../../src/core/capabilities')>()),
-  opfsStatus: async () => 'ok', browserStorageDoorOpen: () => true,
+  opfsStatus: () => (calls.storage === 'silent' ? new Promise(() => {}) : Promise.resolve(calls.storage)), browserStorageDoorOpen: () => true,
 }));
 
 const calls = vi.hoisted(() => ({
@@ -26,6 +26,7 @@ const calls = vi.hoisted(() => ({
   begin: { fail: false },
   opens: [] as Array<{ id: string; opts: unknown }>,
   offered: { ow: true },
+  storage: 'ok' as 'ok' | 'full' | 'silent',
 }));
 vi.mock('../../src/sync/onlyworlds-sign-in', async (orig) => ({
   ...(await orig<typeof import('../../src/sync/onlyworlds-sign-in')>()),
@@ -81,6 +82,7 @@ beforeEach(() => {
   calls.opens.length = 0;
   calls.begin.fail = false;
   calls.offered.ow = true;
+  calls.storage = 'ok';
   dropHeldOpen();
   document.body.innerHTML = '';
   localStorage.removeItem('atlas_tour_v1');
@@ -466,12 +468,41 @@ describe('the owner\'s press on onlyworlds.com (1.172.0)', () => {
     expect([asked(), calls.opens]).toEqual([true, []]);
   });
 
-  it('with a world open from last time too: the page was loaded for this one', async () => {
+  it('another world picked, or another page, while the list was read: asked, and nobody is moved', async () => {
+    for (const meanwhile of [() => patchSlice('active', { worldId: 'other', meta: { id: 'other', name: 'Other' } } as never), () => { window.location.hash = '#/settings'; }]) {
+      signedIn(); patchSlice('active', null as never); window.location.hash = '#/';
+      document.querySelectorAll('.atlas-modal-overlay').forEach(n => n.remove());
+      mswServer.use(http.get('*/account/worlds', () => { meanwhile(); return HttpResponse.json({ data: [{ id: ID, name: 'Fresh World', role: 'owner', member_role: null, public_read: false, keys: [] }] }); }));
+      const { said, t } = fakeToasts();
+      await runOpenLink(ID, t, true);
+      expect(calls.opens).toEqual([]);
+      expect(asked() || said.some(s => s.msg.startsWith('Open "Fresh World"') && s.actions?.includes('Open'))).toBe(true);
+    }
+  });
+
+  it('storage that says no, or nothing at all: asked', async () => {
+    for (const status of ['full', 'silent'] as const) {
+      signedIn(); calls.storage = status;
+      document.querySelectorAll('.atlas-modal-overlay').forEach(n => n.remove());
+      const { t } = fakeToasts();
+      await runOpenLink(ID, t, true);
+      expect(calls.opens, status).toEqual([]);
+    }
+    expect(asked()).toBe(true);
+  }, 15_000);
+
+  it('a home folder the browser allows already is where it goes', async () => {
     signedIn();
-    patchSlice('active', { worldId: 'other', meta: { id: 'other', name: 'Other' } } as never);
-    const { said, t } = fakeToasts();
-    await runOpenLink(ID, t, true);
-    expect([said, calls.opens.length]).toEqual([[], 1]);
+    (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker = () => {};
+    patchSlice('atlasRoot', { folderName: 'Worlds' } as never);
+    const vault = await import('../../src/store/handle-vault');
+    const handle = vi.spyOn(vault, 'loadHandle').mockResolvedValue({ queryPermission: async () => 'granted' } as never);
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect(calls.opens).toEqual([{ id: ID, opts: { fromLink: true, where: 'folder' } }]);
+    calls.opens.length = 0;
+    handle.mockResolvedValue({ queryPermission: async () => 'prompt' } as never);
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect(calls.opens).toEqual([{ id: ID, opts: { fromLink: true } }]);
   });
 
   it('a world shared with them asks', async () => {

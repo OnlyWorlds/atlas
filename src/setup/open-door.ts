@@ -16,7 +16,7 @@
  * nothing here uploads into the world the link names (contract R7).
  *
  * `pressed` (1.172.0): the owner pressed Open in Atlas on their world's page on onlyworlds.com (`captureSitePress`). They
- * have said so there, and this page was loaded for it, so their own world opens with no second question. Every other
+ * have said so there, so while nothing else has been opened in this page their own world opens with no second question. Every other
  * link keeps it, since opening makes a key on the account. A world shared with them, and a browser where that question
  * does something else too (`whereUnasked`), ask as before.
  */
@@ -29,7 +29,6 @@ import { findLinkedWorld, findWorldByServerId } from '../registry/registry';
 import { accountWorldsWhenFetched, openAccountWorld } from '../sync/account-worlds';
 import { activateWorld } from '../sidebar/worlds-sidebar';
 import { isTourFlagActive } from '../tour/tour-flag';
-import { isBrowserWorld } from '../core/browser-worlds';
 import { whereUnasked } from '../ui/where-choice';
 import type { WorldWhere } from './world-parent';
 import { clearOpenLanding, parkedLandingFor, touchOpenLanding } from '../core/open-landing';
@@ -97,8 +96,9 @@ async function openWorldById(id: string, toasts: ToastManager, pressed = false):
   // The boot reconciliation runs first on the chain and can bring a lost
   // copy back into the registry: look for one after it. A world whose drive
   // does not answer (the app) is waited for two seconds, never for good.
+  const at = window.location.hash;
   await opensSettled(2_000);
-  if (await openHere(id, toasts, pressed)) return;
+  if (await openHere(id, toasts)) return;
   const token = getState().registry.account_token;
   if (!token) {
     // Signed out: a world anyone may read takes the public path (1.123). A sign-in that ended takes it
@@ -132,7 +132,10 @@ async function openWorldById(id: string, toasts: ToastManager, pressed = false):
     else sayNotHere(id, toasts);
   };
   if (!hasFolderMode() && await storageAnswer('ok') !== 'ok') { await unkept(); return; }
-  askToOpen(row, token, toasts, pressed && row.role === 'owner' ? await whereUnasked() : null);
+  const where = pressed && row.role === 'owner' ? await whereUnasked() : null;
+  // Another world picked, or another page, while the list was read: they are in the middle of something, and are asked.
+  const still = !getState().active?.worldId && window.location.hash === at;
+  askToOpen(row, token, toasts, still ? where : null);
   ifStorageSaysNo(() => !!document.querySelector('[data-modal="open-account"]'), () => { void unkept(); });
 }
 
@@ -330,7 +333,7 @@ function askToOpen(row: AccountWorldRow, token: string, toasts: ToastManager, un
  * would leave that world empty. Any open that did not happen
  * asks for a click too.
  */
-async function openHere(id: string, toasts: ToastManager, pressed = false): Promise<boolean> {
+async function openHere(id: string, toasts: ToastManager): Promise<boolean> {
   const reg = getState().registry;
   const linked = findLinkedWorld(reg, id);
   const here = linked ?? findWorldByServerId(reg, id);
@@ -339,7 +342,7 @@ async function openHere(id: string, toasts: ToastManager, pressed = false): Prom
   const said = () => {
     if (!linked) toasts.info(`${here.name} is already here, no longer linked to OnlyWorlds, so Atlas opened it as it is.`, 10_000);
   };
-  return openEntryHere(here, toasts, said, pressed);
+  return openEntryHere(here, toasts, said);
 }
 
 /**
@@ -347,7 +350,7 @@ async function openHere(id: string, toasts: ToastManager, pressed = false): Prom
  * public path's copy): `said` once it opened. False when the registry forgot
  * it (its folder gone), so the caller may find another way.
  */
-async function openEntryHere(here: WorldRegistryEntry, toasts: ToastManager, said: () => void = () => {}, pressed = false): Promise<boolean> {
+async function openEntryHere(here: WorldRegistryEntry, toasts: ToastManager, said: () => void = () => {}): Promise<boolean> {
   const active = getState().active?.worldId ?? null;
   if (active === here.id) {
     // One read from memory keeps its address under a link, so the link may have landed on its element already.
@@ -364,12 +367,6 @@ async function openEntryHere(here: WorldRegistryEntry, toasts: ToastManager, sai
     if (passed) return true; // another world was picked while this one's drive was waited for: that is the answer
     // Taken off the list meanwhile: the account's copy is the way back. A folder that cannot be found keeps its row.
     if (!getState().registry.worlds.some(w => w.id === here.id)) return false;
-  }
-  // The owner's press on the site loaded this page: the world that opened with it was nobody's choice just now. One
-  // kept in this browser needs no permission, so the open one is never left for a world that then doesn't open.
-  if (pressed && active !== null && isBrowserWorld(here) && !here.cleared_at) {
-    if (await activateWorld(here.id, toasts)) said();
-    return true;
   }
   // The click opens it, or says in its own words why it cannot (a cleared
   // copy, a lost folder).
