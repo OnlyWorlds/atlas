@@ -128,14 +128,18 @@ describe('a linked name', () => {
     expect([card(), asked]).toEqual([null, [A]]);
   });
   it('under a mouse where the map list or a map stands on the right: the card, since nothing else would answer', async () => {
-    for (const kind of ['map-index', 'map', 'family']) {
+    for (const kind of ['map-index', 'map']) {
       await open(text, [ANDERS]);
       right(kind);
       press(linked('Anders'), 'mouse');
       expect([card() !== null, asked], kind).toEqual([true, []]);
       handle.destroy(); preview.destroy(); document.body.innerHTML = '';
     }
+    // The Web stands in the family tree's place beside a text.
     await open(text, [ANDERS]);
+    right('family');
+    press(linked('Anders'), 'mouse');
+    expect([card(), asked]).toEqual([null, [A]]);
   });
   it('the card goes with a name that is not there any more, and stays while it is', async () => {
     await open('Then Anders came.', [ANDERS]);

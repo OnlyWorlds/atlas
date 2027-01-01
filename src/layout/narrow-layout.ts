@@ -134,7 +134,8 @@ export function showRightPane(): void {
  */
 export function webInSight(): boolean {
   const { rightTabs, rightActiveIndex } = getState().ui;
-  if (rightTabs[rightActiveIndex]?.kind !== 'context') return false;
+  // The family tab is a Character's page's: beside a text the Web stands in its place (`right-pane.ts`).
+  if (!['context', 'family'].includes(rightTabs[rightActiveIndex]?.kind)) return false;
   if (isNarrow()) return isDrawerOpen('right');
   return !document.querySelector('.atlas-writing-workspace:is(.is-reading-mode, .is-focus-mode)');
 }
