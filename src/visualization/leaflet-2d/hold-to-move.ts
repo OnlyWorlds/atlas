@@ -12,8 +12,14 @@ export const HOLD_MS = 350;
 const STILL_PX = 10;
 
 /** Leaflet's own handles on a drag, which its types leave out. */
-type Dragging = { _onDown(e: Event): void; finishDrag(noInertia?: boolean): void };
+type Dragging = { _onDown(e: Event): void; finishDrag(noInertia?: boolean): void; _startPos?: L.Point };
 const draggableOf = (h: L.Handler | undefined): Dragging | undefined => (h as unknown as { _draggable?: Dragging } | undefined)?._draggable;
+
+/** A Pin taken by a name that stands away from its spot: the spot comes under the name, and goes where the hand lets go. */
+export function takenBy(marker: L.Marker, off: { x: number; y: number }): void {
+  const d = draggableOf(marker.dragging);
+  if (d?._startPos) d._startPos = d._startPos.add([off.x, off.y]);
+}
 
 export function holdToMove(map: L.Map, pins: () => Iterable<L.Marker>): void {
   let letGo: (() => void) | null = null;

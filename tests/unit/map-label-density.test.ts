@@ -10,6 +10,7 @@ import {
   chooseVisibleLabels,
   lineNamePlaces,
   moveOffLines,
+  nameInAreaPlaces,
   pinLabelPlacements,
   medianNearestNeighbour,
   pinScaleForSpacing,
@@ -199,6 +200,19 @@ describe('pinLabelPlacements', () => {
       expect(b.x1 - b.x0).toBe(40);
       expect(b.y1 - b.y0).toBe(14);
     }
+  });
+});
+
+describe('nameInAreaPlaces: a name that stands for its Pin', () => {
+  const ring = (w: number, h: number) => [{ x: 100, y: 100 }, { x: 100 + w, y: 100 }, { x: 100 + w, y: 100 + h }, { x: 100, y: 100 + h }];
+  const SIZE = { w: 60, h: 18 }, SPOT = { x: 120, y: 110 };
+  it('its middle on the spot, and as the second place right under the area, from the area\'s own middle', () => {
+    expect(nameInAreaPlaces(SPOT, SIZE, ring(200, 80))).toEqual([{ x0: 90, x1: 150, y0: 101, y1: 119 }, { x0: 170, x1: 230, y0: 186, y1: 204 }]);
+  });
+  it('an area as wide and as high as the name holds it; one narrower or lower has it under it alone', () => {
+    expect(nameInAreaPlaces(SPOT, SIZE, ring(60, 18))).toHaveLength(2);
+    expect(nameInAreaPlaces(SPOT, SIZE, ring(59, 80))).toEqual([{ x0: 99.5, x1: 159.5, y0: 186, y1: 204 }]);
+    expect(nameInAreaPlaces(SPOT, SIZE, ring(200, 17))).toEqual([{ x0: 170, x1: 230, y0: 123, y1: 141 }]);
   });
 });
 
@@ -408,6 +422,13 @@ describe('a Pin\'s name steps aside for one that has no place', () => {
     expect([...chosen.keys()].sort()).toEqual(['boat', 'harbour', 'marit', 'village']);
     expect(chosen.get('marit')).not.toBe(0);
     expect(meet(at(pins, chosen, 'marit'), at(pins, chosen, 'harbour'))).toBe(false);
+  });
+
+  it('one goes aside for a name with a single place of its own, under its area', () => {
+    const mill = pin('mill', 100, 100, 60, { pri: 0 });
+    const wood = cand('wood', mill.c.boxes[0], { owner: 'wood' });
+    const chosen = run([mill], [wood]);
+    expect([chosen.get('wood'), chosen.get('mill')]).toEqual([0, 1]);
   });
 
   it('one with nowhere else to go stays, and so does the name of a Zone', () => {

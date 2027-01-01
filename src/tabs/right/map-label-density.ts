@@ -17,6 +17,7 @@
  *     each candidate offering its placements in preference order.
  *   - `pinLabelPlacements`: the four boxes a pin label may occupy (below,
  *     right, left, above), derived from its measured ink and its icon.
+ *   - `nameInAreaPlaces`: the two a name takes that stands for its Pin.
  *   - `medianNearestNeighbour` + `pinScaleForSpacing`: the icon-scale rule.
  *   - `refreshLabelDensity(entry)`: the pass map-tab runs on moveend/zoomend
  *     and after every pin/zone sync when a labels pref is 'auto'.
@@ -35,6 +36,7 @@ import type { Element } from '../../core/types';
 import { buildReverseIndex } from './context-pane-graph';
 import { resolveStyle } from '../../core/world-styles';
 import type { MapTabCacheEntry } from './map-tab-cache';
+import { DOT_PX, type NamePin } from '../../visualization/leaflet-2d/name-pin';
 import { pointInPolygon, polygonArea, type Point } from '../../visualization/leaflet-2d/ZoneGeometry';
 
 export const LABEL_CULLED_CLASS = 'atlas-label-culled';
@@ -99,8 +101,8 @@ function inside(b: Box, screen: Box): boolean {
 
 /** So many names without a place are given a second look in one pass, the weightiest first: a full map has hundreds, and no room. */
 const MOST_STEPS_ASIDE = 40;
-/** A Pin's own name: one box, beside its Pin in one of a few places. */
-const isPinName = (c: LabelCandidate): boolean => c.owner !== undefined && !c.parts && c.boxes.length > 1;
+/** A Pin's own name: one box, in one of its few places. */
+const isPinName = (c: LabelCandidate): boolean => c.owner !== undefined && !c.parts;
 
 /**
  * Greedy placement: sort by (pri asc, weight desc, id asc for determinism);
@@ -345,6 +347,24 @@ export function pinLabelPlacements(ink: Box, icon: Box, gap: number): Box[] {
   const left: Box = { x0: icon.x0 - gap - w, x1: icon.x0 - gap, y0: cy - h / 2, y1: cy + h / 2 };
   const above: Box = { x0: cx - w / 2, x1: cx + w / 2, y0: icon.y0 - gap - h, y1: icon.y0 - gap };
   return [ink, right, left, above];
+}
+
+/** How far under an area its name hangs: the style sheet's own number for a Zone's (`atlas-zone-label-below`). */
+const UNDER_AREA_PX = 6;
+
+/**
+ * The two places of a name that stands for its Pin (§3.15): its middle on the Pin's spot, where the area it lies in is
+ * as wide and as high as the name; and right under the area, which is the only one where it is not. `ring`: the area's
+ * outline; all in container px.
+ */
+export function nameInAreaPlaces(spot: { x: number; y: number }, size: { w: number; h: number }, ring: readonly { x: number; y: number }[]): Box[] {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of ring) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+  const { w, h } = size;
+  const mid = (x0 + x1) / 2, top = y1 + UNDER_AREA_PX;
+  const under: Box = { x0: mid - w / 2, x1: mid + w / 2, y0: top, y1: top + h };
+  if (x1 - x0 < w || y1 - y0 < h) return [under];
+  return [{ x0: spot.x - w / 2, x1: spot.x + w / 2, y0: spot.y - h / 2, y1: spot.y + h / 2 }, under];
 }
 
 /** Where along its line a name may sit, as a share of the line's length, in preference order. */
@@ -725,7 +745,17 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
 
   type Anchored = { id: string; el: HTMLElement; anchor: { x: number; y: number } };
   const pinLabelEls: Anchored[] = [];
+  // Pins that are their name alone: measured here, before any write, as they stand.
+  const byName: Array<{ id: string; pin: NamePin; spot: { x: number; y: number }; places: Box[] }> = [];
   for (const p of entry.manager.getAllPins()) {
+    if (p.byName) {
+      const r = p.marker.getElement() ? p.byName.words.getBoundingClientRect() : null;
+      if (!r?.width || !entry.zoneOverlay) continue;
+      const { x, y } = lMap.latLngToContainerPoint(p.marker.getLatLng());
+      const places = nameInAreaPlaces({ x, y }, { w: r.width, h: r.height }, entry.zoneOverlay.getOutline(p.byName.zone));
+      byName.push({ id: p.id, pin: p.byName, spot: { x, y }, places });
+      continue;
+    }
     const el = p.label?.getElement() as HTMLElement | undefined;
     if (!el || !p.marker.getElement()) continue;
     const pt = lMap.latLngToContainerPoint(p.marker.getLatLng());
@@ -820,6 +850,11 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
     el.classList.remove(LABEL_CULLED_CLASS);
     if (parseFloat(el.style.marginLeft) || parseFloat(el.style.marginTop)) { el.style.marginLeft = '0px'; el.style.marginTop = '0px'; }
   }
+  /** A name that stands for its Pin, in this place; in none, its dot. */
+  const standByName = ({ pin, spot }: typeof byName[number], at: Box | null): void =>
+    pin.stand(at && { x: (at.x0 + at.x1) / 2 - spot.x, y: (at.y0 + at.y1) / 2 - spot.y });
+  const showsName = ({ pin }: typeof byName[number]): boolean => pin.named && !!pin.words.textContent?.trim();
+  for (const b of byName) standByName(b, showsName(b) ? b.places[0] : null);
   for (const { id, el } of alongEls) {
     el.classList.remove(LABEL_CULLED_CLASS);
     entry.zoneOverlay?.setAlongLabelShare(id, ALONG_SHARES[0]);
@@ -858,6 +893,26 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
     obstacles.push({ id, box });
   }
 
+  // The dot, whether it shows or not: no other name lies on the spot of a Pin.
+  for (const { id, spot } of byName) obstacles.push({ id, box: { x0: spot.x - DOT_PX / 2, y0: spot.y - DOT_PX / 2, x1: spot.x + DOT_PX / 2, y1: spot.y + DOT_PX / 2 } });
+
+  const isSelected = (pinId: string, target: Element | undefined): boolean => selectedId !== null && (selectedId === pinId || selectedId === target?.id);
+  const byNameById = new Map<string, typeof byName[number]>();
+  if (pinsAuto) {
+    const screen: Box = { x0: 0, y0: 0, x1: viewport.w, y1: viewport.h };
+    for (const b of byName) {
+      if (!showsName(b)) continue;
+      const { id, spot, places } = b;
+      // With the spot in sight and its place below the screen, the name would be where nobody sees it: the dot.
+      const inSight = spot.x > 0 && spot.x < viewport.w && spot.y > 0 && spot.y < viewport.h;
+      const boxes = inSight ? places.filter(p => overlaps(p, screen)) : places;
+      if (boxes.length === 0) { standByName(b, null); continue; }
+      const target = targetOf(id);
+      const key = `pin:${id}`;
+      cands.push({ id: key, pri: isSelected(id, target) ? 0 : 1, weight: pinWeight(target, elements), boxes, owner: id, name: labelNameKey(b.pin.words.textContent) });
+      byNameById.set(key, b);
+    }
+  }
   if (pinsAuto && pinMetrics) {
     for (const { id, el, anchor } of pinLabelEls) {
       if (el.style.display === 'none') continue;
@@ -865,7 +920,7 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
       if (!icon) continue;
       const ink = inkBox(pinMetrics, anchor, el.textContent ?? '');
       const target = targetOf(id);
-      const selected = selectedId !== null && (selectedId === id || selectedId === target?.id);
+      const selected = isSelected(id, target);
       const weight = pinWeight(target, elements);
       const key = `pin:${id}`;
       cands.push({
@@ -888,6 +943,7 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
       const k = el.style.display === 'none' ? undefined : labelNameKey(el.textContent);
       if (k) fixedPinNames.add(k);
     }
+    for (const b of byName) if (showsName(b)) fixedPinNames.add(labelNameKey(b.pin.words.textContent)!);
   }
   const alongById = new Map<string, { zoneId: string; el: SVGTextElement; shares: number[] }>();
   if (zonesAuto && entry.zoneOverlay) {
@@ -959,6 +1015,7 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
     }
     const fixed = pinsAuto || !pinMetrics ? [] : pinLabelEls.filter(p => p.el.style.display !== 'none')
       .map((p): Obstacle => ({ id: `name:${p.id}`, box: inkBox(pinMetrics, p.anchor, p.el.textContent ?? '') }));
+    if (!pinsAuto) for (const b of byName) if (showsName(b)) fixed.push({ id: `name:${b.id}`, box: b.places[0] });
     moveOffLines(cands, chosen, moved, lines, viewport, [...obstacles, ...fixed], () => new Map(overlay.getZoneIds()
       .filter(id => overlay.getZoneMode(id) === 'polygon' && overlay.isZoneVisible(id) && overlay.isOnScreen(id, viewport))
       .map((id): [string, Point[]] => [id, overlay.getOutline(id)]).filter(([, ring]) => ring.length > 2)));
@@ -966,6 +1023,8 @@ function runLabelDensity(entry: MapTabCacheEntry): void {
   performance.measure('atlas:label-density:kernel', { start: tk });
   for (const c of cands) {
     const idx = chosen.get(c.id);
+    const named = byNameById.get(c.id);
+    if (named) { standByName(named, idx === undefined ? null : c.boxes[idx]); continue; }
     const pin = pinById.get(c.id);
     if (pin) {
       if (idx === undefined) { pin.el.classList.add(LABEL_CULLED_CLASS); continue; }

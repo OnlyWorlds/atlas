@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.171.0',
+    date: '2027-01-01',
+    theme: 'A wood needs no sign',
+    entries: [
+      {
+        id: 'a-wood-needs-no-sign',
+        title: 'A wood shows its name alone on the map',
+        body: 'A Location with an area of its own on the map no longer has a sign on the middle of it. Its name stands there instead, or right under the area where that is too small. The name is the Pin: press it to open the page, hold or drag it to move it. Where the names of Pins are off, or there is no room, a small dot stands for it. The sign is back when the area is hidden.',
+        tags: ['maps'],
+      },
+      {
+        id: 'a-name-steps-aside',
+        title: 'A name on a full map steps aside for the one beside it',
+        body: 'Where Pins stand close together, one name could take the only place its neighbour had, and the neighbour showed none. Now it goes to another side of its own Pin where that gives both their room.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'saved-says-where',
+        title: 'Saved says where, and that it is not online yet',
+        body: 'In a world from your onlyworlds.com account, Saved alone could be read as online. While nothing goes up from here, because the PIN is missing, sync has stopped or is paused, or there is no network, it now says where the text is and that it is not on onlyworlds.com yet.',
+        tags: ['editor', 'sync', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.170.0',
     date: '2027-01-01',
     theme: 'Who is here?',

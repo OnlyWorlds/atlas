@@ -22,7 +22,8 @@ import type {
   StoragePoint
 } from './types';
 import { leafletToStorage, storageToLeaflet, generateId } from './CoordinateUtils';
-import { holdToMove } from './hold-to-move';
+import { holdToMove, takenBy } from './hold-to-move';
+import { NamePin } from './name-pin';
 import { PinRounds } from './pin-rounds';
 import { holdTheGlide } from './glide';
 // view-only-ok: its updatePin is the manager's own marker redraw, not a store write (conv. 149).
@@ -518,6 +519,13 @@ export class Leaflet2DManager {
       this.emit('pin-contextmenu', { pin, originalEvent: e });
     });
 
+    marker.on('dragstart', () => {
+      if (!pin.byName) return;
+      const { off } = pin.byName;
+      takenBy(marker, off);
+      if (off.x || off.y) pin.byName.stand({ x: 0, y: 0 });
+    });
+
     // Add to map if visible
     if (pin.visible) {
       marker.addTo(this.pinsLayer);
@@ -541,11 +549,55 @@ export class Leaflet2DManager {
     if (!this.map || on === (this.rounds !== null)) return;
     if (!on) { this.rounds?.clear(); this.rounds = null; return; }
     this.rounds = new PinRounds(this.map);
-    this.pins.forEach(pin => this.rounds!.give(pin.marker, this.iconSizeOf(pin)));
+    this.pins.forEach(pin => { if (!pin.byName) this.rounds!.give(pin.marker, this.iconSizeOf(pin)); });
   }
 
   private iconSizeOf(pin: Pin2D): number {
     return (pin.data.scale || 1) * this.config.defaultIconSize;
+  }
+
+  private signOf(data: PinData): L.Icon {
+    const iconSize = (data.scale || 1) * this.config.defaultIconSize;
+    return L.icon({
+      iconUrl: data.icon || `/icons/${data.type}.png`,
+      iconSize: [iconSize, iconSize],
+      iconAnchor: computeIconAnchor(iconSize, data.anchor ?? 'center'),
+    });
+  }
+
+  /**
+   * A Pin as its name alone (`name-pin.ts`), in the area `zone`; with null it has its sign again, and the name beside it.
+   * Says whether that is another look than it had.
+   */
+  setPinByName(id: string, as: { zone: string; color: string } | null): boolean {
+    const pin = this.pins.get(id);
+    if (!pin) return false;
+    if (as && pin.byName) {
+      pin.byName.zone = as.zone;
+      pin.byName.paint(as.color);
+      return false;
+    }
+    if (!as === !pin.byName) return false;
+    if (as) {
+      pin.byName = new NamePin(as.zone, pin.data.label || pin.data.name, pin.data.hint ?? '', as.color);
+      this.rounds?.take(pin.marker);
+      if (pin.label) this.labelsLayer?.removeLayer(pin.label);
+      pin.marker.setIcon(pin.byName.icon);
+      // Broad, and under a finger taller than its letters: a neighbour's sign keeps its own press.
+      pin.marker.setZIndexOffset(-100000);
+    } else {
+      pin.byName = undefined;
+      pin.marker.setIcon(this.signOf(pin.data));
+      pin.marker.setZIndexOffset(0);
+      this.rounds?.give(pin.marker, this.iconSizeOf(pin));
+      if (pin.visible) this.showLabel(pin);
+    }
+    return true;
+  }
+
+  /** The name beside its sign; a Pin that is its name alone has none. */
+  private showLabel(pin: Pin2D): void {
+    if (pin.label && !pin.byName) this.labelsLayer?.addLayer(pin.label);
   }
 
   /**
@@ -603,6 +655,7 @@ export class Leaflet2DManager {
       const img = pin.marker.getElement();
       if (img instanceof HTMLImageElement) img.title = updates.hint;
     }
+    pin.byName?.say(pin.data.label || pin.data.name, pin.data.hint ?? '');
 
     // Update position if changed
     if (updates.x !== undefined || updates.y !== undefined) {
@@ -621,7 +674,7 @@ export class Leaflet2DManager {
     }
 
     // Update icon if changed
-    if (updates.icon || updates.scale || updates.anchor) {
+    if (!pin.byName && (updates.icon || updates.scale || updates.anchor)) {
       const iconUrl = updates.icon || pin.data.icon || `/icons/${pin.data.type}.png`;
       const iconSize = (updates.scale || pin.data.scale || 1) * this.config.defaultIconSize;
       const anchorChoice = updates.anchor ?? pin.data.anchor ?? 'center';
@@ -661,13 +714,8 @@ export class Leaflet2DManager {
     // Update label if changed
     if ((updates.label || updates.name) && pin.label) {
       const labelText = updates.label || updates.name || pin.data.name;
-      const labelElement = pin.label.getElement();
-      if (labelElement) {
-        const textSpan = labelElement.querySelector('.pin-label-text');
-        if (textSpan) {
-          textSpan.textContent = labelText;
-        }
-      }
+      // The words themselves, which its element is built round: a label that is off the map just now keeps up too.
+      ((pin.label.options.icon as L.DivIcon).options.html as HTMLElement).textContent = labelText;
     }
 
     this.log(`Pin updated: ${id}`);
@@ -733,7 +781,7 @@ export class Leaflet2DManager {
       if (pin && !pin.visible) {
         pin.visible = true;
         if (this.pinsLayer) pin.marker.addTo(this.pinsLayer);
-        if (this.labelsLayer && pin.label) pin.label.addTo(this.labelsLayer);
+        this.showLabel(pin);
       }
     });
     this.updateConnectionVisibility();
@@ -780,7 +828,7 @@ export class Leaflet2DManager {
       if (shouldBeVisible && !pin.visible) {
         pin.visible = true;
         if (this.pinsLayer) pin.marker.addTo(this.pinsLayer);
-        if (this.labelsLayer && pin.label) pin.label.addTo(this.labelsLayer);
+        this.showLabel(pin);
       } else if (!shouldBeVisible && pin.visible) {
         pin.visible = false;
         pin.marker.remove();

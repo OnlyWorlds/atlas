@@ -549,6 +549,22 @@ The answer's last words never break before "it" (a no-break space, 1.161.0).
 
 **Guards**: `tests/unit/map-track.test.ts`, `tests/unit/zone-tracks.test.ts`, `tests/unit/zone-draw-by-hand.test.ts`, `tests/e2e/a-track.spec.ts`.
 
+### 3.15 A wood needs no sign (1.171.0)
+
+**Why**: a wood drawn with its trees had the same green castle on its middle as the villages. The sign only says that here is a Location, and a wood is the one thing on a map that needs none, since one sees the trees. On a paper map its name is written across it.
+
+**Which Pins** (`pinsByName`, `src/core/pins-by-name.ts`, pure): one whose Location has a Zone of its own (`zoneOf`) that is drawn as an area on this very map, in sight (`ZoneOverlay.getArea`), with the Pin inside its outline. Not for a line; not for an area hidden by its switch, its eye or its date; not where the Pin lies outside. Those keep the sign. It is worked out at every sync of the Pins and whenever an area comes, goes, is hidden or shown (`refreshPinsByName`, `src/tabs/right/map-pins-by-name.ts`); nothing is written. The teardrop and a map style keep their own look for Pins.
+
+**The name is the Pin** (`NamePin`, `src/visualization/leaflet-2d/name-pin.ts`): the Pin's marker shows the name in the place of the sign, so a press, a right-click, a hold, a drag, the keyboard, the trash and whoever stands there (§3.8a) find it as they find a sign. Under a finger it is 44 px high whatever its letters are, and it lies under every sign, so a neighbour's sign keeps its own press. The ring of a hold goes round the name.
+
+**Where** (`nameInAreaPlaces`): its middle on the Pin's spot. Where the area is narrower or lower on the screen than the name just now, right under the area, as a Zone's own name hangs; there too where the middle has no room. No other place. It takes part in the density pass as any Pin's name does, and the area's own name, where it is the same, is not written beside it. Taken where it stands under its area, the Pin comes under the name, and goes where the hand lets go.
+
+**The dot**: where the Pins' names are off (never, on hover, over the count), or the name has found no room, a round dot, 10 px across with a light edge, in the colour a Location's sign has on this map, stands on the spot and is held and pressed the same. No other name lies over it.
+
+**Known**: a Location with a Map of its own loses the small map badge with its sign; the hover text still says it. **Not in it**: a sign for each kind, since Atlas doesn't guess from a name what something is; the published page and the page viewer, which draw maps by their own code.
+
+**Guards**: `tests/unit/map-pins-by-name.test.ts`, `tests/unit/map-label-density.test.ts`, `tests/e2e/a-wood-needs-no-sign.spec.ts`.
+
 ---
 
 ## 4. Image source rules
