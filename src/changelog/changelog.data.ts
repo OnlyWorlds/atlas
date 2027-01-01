@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.169.0',
+    date: '2027-01-01',
+    theme: 'Write first',
+    entries: [
+      {
+        id: 'write-first',
+        title: 'A story on Home begins with writing it',
+        body: 'Press A story, or something that happened, and there is a large empty box under "What happened?". Write, and press Create. Nothing asks any more whether it is a story or an Event: what you write is kept as a story, word for word. An Event you have already can still be picked from your world.',
+        tags: ['onboarding', 'home'],
+      },
+      {
+        id: 'story-named-by-its-first-line',
+        title: 'A story takes its first line as its name',
+        body: 'Leave Name empty and the story is called by its first line, which the field shows in grey as you write. A name you type yourself is used instead.',
+        tags: ['home'],
+      },
+      {
+        id: 'story-stays-while-you-write',
+        title: 'What you are writing on Home stays',
+        body: 'Escape no longer empties a story you have begun there, and it is still on its card when you reload the page in the same tab. Clear throws it away, and asks first when there is much of it. Ctrl+Enter, or Cmd+Enter on a Mac, creates it.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.168.0',
     date: '2027-01-01',
     theme: 'Names off the crossings',

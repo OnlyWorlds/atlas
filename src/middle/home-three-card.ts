@@ -1,17 +1,23 @@
 /**
- * A strand of three's Make card (Atlas 1.144.0): the question, Name, for the opener whether it is a story or
- * a moment, how it belongs to what is there (one tick a line, the name in the line as it is typed), the
- * text, the date where the kind has one (never on a world's first card), Create, "Or pick one from your world" and "Skip for now".
+ * A strand of three's Make card (Atlas 1.144.0): the question, Name, how it belongs to what is there (one tick a
+ * line, the name in the line as it is typed), the text, the date where the type has one (never on a world's first
+ * card), Create, "Or pick one from your world" and "Skip for now".
+ *
+ *   The opener's is written first (1.169.0): whoever comes with a story has it in their head, and a form that asks them
+ *   to sort it before they may write it loses them. So its text stands over its Name, large, with the caret in it, and
+ *   nothing else is needed: a Name left empty is the text's first line (`core/name-from-text.ts`), and what is made is
+ *   a Narrative, which nobody is asked about; an Event is picked. No key and no reload takes the text away
+ *   (`home-story-kept.ts`): Create does, and Clear, which asks first where there is much of it.
  *
  *   The opener's asks, in a small world, who else was in it: a tick for each other Character (`core/opener-card.ts`).
- *   Over its Name stand one or two stories or Events the world holds already, by name: a press is the pick its foot has.
+ *   Over its text stand one or two stories or Events the world holds already, by name: a press is the pick its foot has.
  *
  *   A pick writes nothing: the card then shows the picked name, its own lines, "Use <name>" and Cancel, which
  *   gives the card back as it was typed. The same card, opened by a box's Use another, puts another element
  *   in a slot that is filled. A single link that holds something else, an element another takes the place
  *   of and a mark Atlas can't read are said before a second press, all in one promise.
  *
- *   What was typed, chosen and ticked lives in memory by world and slot (`ThreeDraft`), so every redraw, a
+ *   What was typed and ticked lives in memory by world and slot (`ThreeDraft`), so every redraw, a
  *   refusal and a world switch give it back; a tick nobody touched follows the world, a touched one stays.
  */
 
@@ -21,22 +27,23 @@ import { inText } from '../core/bidi';
 import { escapeText } from '../core/dom-utils';
 import { escapeOwned, markEscapeOwned } from '../core/escape-mark';
 import { offerable, storedMark, strandBegun } from '../core/strand';
-import { badWhenWords, parseWhen, whenOf } from '../core/strand-journey';
+import { badWhenWords, EMPTY_VALUES, parseWhen, whenOf, type CardValues } from '../core/strand-journey';
 import {
-  isTicked, KIND_CHOICES, KIND_HELP, KIND_QUESTION, markPromises, pickedTitle, THREE_TEXT, threeNameIn, threeQuestion, threeSlot, threeType,
+  isTicked, markPromises, pickedTitle, STORY_ASK_FROM, STORY_CLEAR, STORY_EMPTY, STORY_NAME_HELP, THREE_TEXT, threeNameIn, threeQuestion, threeSlot, threeType,
   tieChanges, tieGroup, tieLine, tieQuestion, TIE_UNDER, nameIn, type OpenerKind, type ThreeNames, type ThreeSlot, type TieTicks, type TieView,
 } from '../core/strand-ties';
 import {
   haveOne, HAVE_QUESTION, rolesIn, roleWords, ticksOn, touchLine, touchWho, WHO_QUESTION, whoChanges, whoElse, whoOn, whoShown, whoTicked, type OwnedTicks, type WhoElse, type WhoTick, type WhoTicks,
 } from '../core/opener-card';
+import { nameFromText } from '../core/name-from-text';
 import { nextFor } from '../ui/strand-three-write';
 import { act, holdActs, openPickList, type StrandPanelOptions } from './home-strand-acts';
 import { field, holdWhileFocused, textInput, valuesIn, whenField } from './home-strand-card';
 import {
-  clearThreeDraft, closeStart, flightKey, flying, holdsDraft, keepThreeDraft, memory, skip, threeDraftOf, type StrandContext,
+  caretKey, clearThreeDraft, closeStart, flightKey, flying, giveStoryBack, holdsDraft, holdsStory, keepThreeDraft, memory, skip, threeDraftOf, type StrandContext,
 } from './home-strand-model';
 import { START_CARD_ID } from './home-three-doors';
-import { anyPick, askFor, askRow, cardViews, elementNames, linkPromises, namesWith, runThree, sayThenRun, threePicks } from './home-three-acts';
+import { anyPick, askFor, askRow, cardViews, elementNames, linkPromises, namesWith, promiseRow, runThree, sayThenRun, threePicks } from './home-three-acts';
 
 let groupSeq = 0;
 
@@ -98,7 +105,7 @@ export function tieTicks(
   return { groups, reword };
 }
 
-/** One or two the world has already, each a press that picks it. It stays while a name is typed, so the Name never moves. */
+/** One or two the world has already, each a press that picks it. It stays while somebody writes, so nothing moves under the hand. */
 function haveGroup(els: readonly Element[], pick: (id: string) => void): HTMLElement {
   const group = document.createElement('div');
   group.className = 'atlas-home-strand-have';
@@ -143,19 +150,32 @@ function whoGroup(w: WhoElse, kind: OpenerKind, touched: WhoTicks, change: (t: W
   return set;
 }
 
+/** The story's text is as tall as what is in it, between the heights its style sets. A browser whose style can't do it is helped. */
+function fitText(text: HTMLTextAreaElement): void {
+  if (typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content')) return;
+  // The page is shorter for a moment, and must not scroll for that.
+  const home = text.closest<HTMLElement>('.atlas-world-home');
+  const at = home?.scrollTop ?? 0;
+  text.style.height = 'auto';
+  if (text.scrollHeight > 0) text.style.height = `${text.scrollHeight + text.offsetHeight - text.clientHeight}px`;
+  if (home) home.scrollTop = at;
+}
+
 /** The card for `slot`: `another` when it holds an element already. */
 export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot | null, opts: StrandPanelOptions, level: 2 | 3 | 4): HTMLElement {
   const worldId = c.worldId;
   const held = threeSlot(c.strand, slot);
+  /** The opener's card: a story to be written. */
+  const story = slot === 'opener';
+  if (story) giveStoryBack(worldId);
   const draft = threeDraftOf(worldId, slot);
   // A picked element that is gone, or no longer one to pick, gives the card back; the choice is kept with the
   // draft, so a sync round that brings it back loses nothing.
   const pickedEl = draft.pick ? c.byId.get(draft.pick) : undefined;
-  const fits = (e: Element): boolean => (slot === 'opener' ? offerable(e, 'narrative') || offerable(e, 'event') : offerable(e, slot));
+  const fits = (e: Element): boolean => (story ? offerable(e, 'narrative') || offerable(e, 'event') : offerable(e, slot));
   const picked = pickedEl && fits(pickedEl) && !c.kept(pickedEl.id) && pickedEl.id !== held?.id ? pickedEl : null;
-  // The picked element's own, else the one chosen, else the one the box holds.
-  const from = picked ? picked.type : draft.kind ? draft.kind : held?.type;
-  const kind: OpenerKind = slot === 'opener' && from === 'event' ? 'event' : 'narrative';
+  // What is written here is a story, in place of an Event too; an Event comes from the world.
+  const kind: OpenerKind = picked?.type === 'event' ? 'event' : 'narrative';
   const type = threeType(slot, kind);
   /** The very first card of an empty strand, under the doors. */
   const first = !held && !strandBegun(c.strand);
@@ -175,6 +195,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   form.style.setProperty('--type-color', ELEMENT_TYPE_COLORS[type]);
   const h = document.createElement(`h${level}`);
   h.className = 'atlas-home-strand-card-title';
+  h.id = `atlas-strand-title-${++groupSeq}`;
   h.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${escapeText(ELEMENT_ICONS[type] ?? 'category')}</span><span></span>`;
   h.querySelector('span:last-child')!.textContent = held
     ? `Use another ${slot === 'opener' ? 'story or Event' : slot === 'character' ? 'Character' : 'Location'} in place of ${threeNameIn(c.strand, slot)}.`
@@ -190,9 +211,11 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     opts.redraw();
   };
 
+  /** What one with these values is called: the Name as typed, else a story's first line. '' for neither. */
+  const calledBy = (v: CardValues): string => v.name.trim() || (story ? nameFromText(v.text) : '');
   const own = (): { start: string; mid: string } | null => {
     if (picked) return elementNames(picked);
-    const typed = threeDraftOf(worldId, slot).values.name.trim();
+    const typed = calledBy(threeDraftOf(worldId, slot).values);
     return typed ? { start: typed, mid: typed } : null;
   };
   // Who founded a Location is asked where somebody goes to change how it belongs, and on its page: here it read as a
@@ -239,7 +262,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     const changes = [...tieChanges(views, touched()), ...whoChanges(who, whoTouched())];
     const whoNames = who && new Map(who.ticks.map(t => [t.el.id, { start: nameIn(t.el, true), mid: nameIn(t.el) }]));
     const word = picked ? `Use ${inText(own()!.mid)}` : 'Create';
-    const back = picked ? `card:${slot}:use` : `card:${slot}:name`;
+    const back = picked ? `card:${slot}:use` : caretKey(slot);
     const lines = [
       ...markPromises(storedMark(c.meta), c.strand, slot, { name: inText(own()!.start), type, id: picked?.id }, c.byId, false, c.whole),
       ...linkPromises(changes, names, c),
@@ -270,7 +293,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
       use.textContent = `Use ${inText(own()!.mid)}`;
       acts.append(use, act('Cancel', `card:${slot}:unpick`, () => {
         keepThreeDraft(worldId, slot, { pick: null, pickTicks: {}, pickWho: {} });
-        again(`card:${slot}:name`);
+        again(caretKey(slot));
       }));
       form.appendChild(acts);
     }
@@ -284,60 +307,67 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
       e.preventDefault();
       markEscapeOwned(e);
       keepThreeDraft(worldId, slot, { pick: null, pickTicks: {}, pickWho: {} });
-      again(`card:${slot}:name`);
+      again(caretKey(slot));
     });
     if (flying(worldId) || ask) holdCard(form, !!ask);
     return form;
   }
 
+  const text = document.createElement('textarea');
+  text.className = `atlas-input atlas-home-strand-text${story ? ' atlas-home-strand-story' : ''}`;
+  text.rows = story ? 7 : 3;
+  text.value = draft.values.text;
+  text.setAttribute('data-field', 'text');
+  text.setAttribute('data-strand-key', `card:${slot}:text`);
   const remember = (): void => keepThreeDraft(worldId, slot, { values: valuesIn(form, threeDraftOf(worldId, slot).values) });
   const name = textInput(`card:${slot}:name`, 'name', draft.values.name);
-  name.required = true;
-  name.setAttribute('aria-required', 'true');
   name.addEventListener('input', () => { remember(); ties.reword(namesWith(c, slot, own())); });
   const pickIt = (id: string): void => {
     keepThreeDraft(worldId, slot, { pick: id, pickTicks: {}, pickWho: {} });
     again(`card:${slot}:use`);
   };
-  const has = slot === 'opener' ? haveOne([c.strand.narrative?.id, c.strand.event?.id], c.all, c.kept) : [];
+  const has = story ? haveOne([c.strand.narrative?.id, c.strand.event?.id], c.all, c.kept) : [];
   if (has.length > 0) form.appendChild(haveGroup(has, pickIt));
-  form.appendChild(field('Name', name));
-  if (slot === 'opener') {
-    const { set, legend } = wayGroup();
-    set.setAttribute('data-role', 'strand-kind');
-    legend.textContent = KIND_QUESTION;
-    const group = `atlas-strand-kind-${++groupSeq}`;
-    for (const k of KIND_CHOICES) {
-      const r = document.createElement('input');
-      r.type = 'radio';
-      r.name = group;
-      r.value = k.kind;
-      r.checked = k.kind === kind;
-      r.setAttribute('data-kind-choice', k.kind);
-      r.setAttribute('data-strand-key', `card:${slot}:kind-${k.kind}`);
-      // The kind sets the icon, the colour, the lines and the date: the card is drawn again, the focus on the choice.
-      r.addEventListener('change', () => { if (r.checked) { keepThreeDraft(worldId, slot, { kind: k.kind }); again(`card:${slot}:kind-${k.kind}`); } });
-      const { row, words } = wayRow(r, k.under);
-      words.textContent = k.line;
-      set.appendChild(row);
-    }
+  const nameField = field('Name', name);
+  const textField = field(THREE_TEXT[slot], text);
+  /** Clear, and what it asks: only on the story's card, whose text no key takes away. */
+  let clear: HTMLButtonElement | null = null;
+  let clearAsk: HTMLElement | null = null;
+  const drawClear = (): void => { if (clear) clear.hidden = text.value === '' || clearAsk !== null; };
+  if (story) {
     const help = document.createElement('p');
     help.className = 'atlas-home-strand-way-help';
-    help.id = `${group}-help`;
-    help.textContent = KIND_HELP;
-    set.setAttribute('aria-describedby', help.id);
-    set.appendChild(help);
-    form.appendChild(set);
+    help.id = `${name.id}-help`;
+    help.textContent = STORY_NAME_HELP;
+    nameField.appendChild(help);
+    name.setAttribute('aria-describedby', help.id);
+    const readName = (): void => { name.placeholder = nameFromText(text.value); };
+    readName();
+    text.addEventListener('input', () => {
+      remember();
+      readName();
+      ties.reword(namesWith(c, slot, own()));
+      // Somebody who writes on has answered.
+      clearAsk?.remove();
+      clearAsk = null;
+      drawClear();
+      fitText(text);
+    });
+    // Enter is a new line here, so Create has a key of its own.
+    text.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.isComposing) return;
+      e.preventDefault();
+      if (!e.repeat) form.requestSubmit();
+    });
+    // Its height can be read once the card stands on the page, before it is painted.
+    queueMicrotask(() => { if (text.isConnected) fitText(text); });
+    form.append(textField, nameField, ...groups);
+  } else {
+    name.required = true;
+    name.setAttribute('aria-required', 'true');
+    text.addEventListener('input', remember);
+    form.append(nameField, ...groups, textField);
   }
-  form.append(...groups);
-  const text = document.createElement('textarea');
-  text.className = 'atlas-input atlas-home-strand-text';
-  text.rows = 3;
-  text.value = draft.values.text;
-  text.setAttribute('data-field', 'text');
-  text.setAttribute('data-strand-key', `card:${slot}:text`);
-  text.addEventListener('input', remember);
-  form.appendChild(field(THREE_TEXT[slot], text));
   if (dated) form.appendChild(whenField(c, type, `card:${slot}:when`, draft.values.when, remember).wrap);
   form.appendChild(note);
   const pickHost = document.createElement('div');
@@ -357,7 +387,8 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     }
     if (held) {
       acts.appendChild(act('Cancel', `card:${slot}:keep`, () => {
-        clearThreeDraft(worldId, slot);
+        // A story written here waits for the next Use another: Clear is the press that throws it away.
+        if (!holdsStory(worldId, slot)) clearThreeDraft(worldId, slot);
         memory.another = null;
         again(`${held.type}:more`);
       }));
@@ -366,6 +397,23 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
         skip(worldId, slot);
         again(`next:${slot}`);
       }, 'atlas-btn-link atlas-home-strand-quiet'));
+    }
+    if (story) {
+      const clearIt = (): void => { keepThreeDraft(worldId, slot, { values: EMPTY_VALUES }); again(caretKey(slot)); };
+      clear = act(STORY_CLEAR.yes, 'card:opener:empty', () => {
+        if (text.value.length < STORY_ASK_FROM) { clearIt(); return; }
+        clearAsk = promiseRow({
+          lines: [STORY_CLEAR.question], press: STORY_CLEAR.yes, no: STORY_CLEAR.no, key: 'card:opener:empty', go: clearIt,
+          cancel: () => { clearAsk?.remove(); clearAsk = null; drawClear(); clear?.focus(); },
+        });
+        clearAsk.setAttribute('role', 'group');
+        clearAsk.setAttribute('aria-label', STORY_CLEAR.question);
+        acts.after(clearAsk);
+        drawClear();
+        clearAsk.querySelector<HTMLElement>('[data-act="cancel"]')!.focus();
+      }, 'atlas-btn-link atlas-home-strand-quiet');
+      drawClear();
+      acts.appendChild(clear);
     }
     form.appendChild(acts);
   }
@@ -376,24 +424,34 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     if (flying(worldId) || ask) return;
     remember();
     const v = threeDraftOf(worldId, slot).values;
-    if (!v.name.trim()) { note.textContent = 'Type a name first'; name.focus(); return; }
+    const called = calledBy(v);
+    if (!called) { note.textContent = story ? STORY_EMPTY : 'Type a name first'; (story ? text : name).focus(); return; }
     if (dated && parseWhen(v.when) === 'bad') {
       note.textContent = badWhenWords(type);
       form.querySelector<HTMLInputElement>('[data-field="when"]')?.focus();
       return;
     }
     note.textContent = '';
-    press({ ...v, name: v.name.trim() });
+    press({ ...v, name: called });
   });
   form.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || escapeOwned(e) || ask) return;
+    if (e.key !== 'Escape' || escapeOwned(e) || ask || e.isComposing) return;
     e.preventDefault();
     markEscapeOwned(e);
+    // A page of writing is not a line in a field: the key leaves the field it is in, for the card, where Tab goes on
+    // from and a second Escape finds nothing more to do.
+    if (holdsStory(worldId, slot)) {
+      if (e.target !== text && e.target !== name) return;
+      form.tabIndex = -1;
+      form.setAttribute('aria-labelledby', h.id);
+      form.focus({ preventScroll: true });
+      return;
+    }
     // A first card that holds nothing closes, and its door has the focus again; one that holds something is emptied.
     const close = first && !holdsDraft(worldId, slot);
     clearThreeDraft(worldId, slot);
     if (close) closeStart(worldId);
-    again(close ? `start:${slot}` : `card:${slot}:name`);
+    again(close ? `start:${slot}` : caretKey(slot));
   });
   if (flying(worldId) || ask) holdCard(form, !!ask);
   return form;

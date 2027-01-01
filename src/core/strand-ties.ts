@@ -6,7 +6,7 @@
  * surfaces draw and press; `ui/strand-three-write.ts` writes.
  *
  * The opener is one slot, whatever its kind: `opener` in every memory, draft, skip and focus key. Its kind
- * (a Narrative or an Event) is a value, in the draft while it is made and in the mark once it is.
+ * (a Narrative or an Event) is read from the element: one made on a card is a Narrative (1.169.0), an Event is picked.
  */
 import type { Element } from './types';
 import {
@@ -121,15 +121,16 @@ export function pickedTitle(type: OpenerKind | 'character' | 'location'): string
   return { narrative: 'A story from your world', event: 'An Event from your world', character: 'A Character from your world', location: 'A Location from your world' }[type];
 }
 
-/** The text field's label. */
-export const THREE_TEXT: Record<ThreeSlot, string> = { opener: 'About it', character: 'About them', location: 'About it' };
+/** The text field's label. The story's stands first on its card, and asks for the story itself. */
+export const THREE_TEXT: Record<ThreeSlot, string> = { opener: 'What happened?', character: 'About them', location: 'About it' };
 
-export const KIND_QUESTION = 'Is it more like...';
-export const KIND_CHOICES: ReadonlyArray<{ kind: OpenerKind; line: string; under: string }> = [
-  { kind: 'narrative', line: 'A story somebody tells.', under: "as long as you like, such as The winter the ferry didn't come" },
-  { kind: 'event', line: 'Something that happened.', under: 'with a beginning and an end, such as The ferry goes down' },
-];
-export const KIND_HELP = "Did it happen? Then it's an Event. Is it a story somebody tells about it? Then it's a Narrative.";
+/** The story's card is sent with neither a text nor a name. */
+export const STORY_EMPTY = 'Write a line first';
+/** Under its Name, which nobody has to fill. */
+export const STORY_NAME_HELP = 'Leave it empty and it takes your first line.';
+export const STORY_CLEAR = { question: 'Clear what you wrote?', yes: 'Clear', no: 'Keep it' } as const;
+/** A text this long is not cleared before that was asked. */
+export const STORY_ASK_FROM = 200;
 
 export const START_QUESTION = 'What do you want to start with?';
 /** The three ways to begin, in the order they stand: a door's title and the words under it, and its name once it is one of a row. */
@@ -139,7 +140,7 @@ export const STARTS: ReadonlyArray<{ slot: ThreeSlot; title: string; under: stri
   { slot: 'location', title: 'Location', under: 'a city, an island, a house', short: 'Location' },
 ];
 
-/** The type a slot's card makes. */
+/** The type a slot's card makes; the opener's makes a Narrative, and a picked one is what it is (`kind`). */
 export function threeType(slot: ThreeSlot, kind: OpenerKind): OpenerKind | 'character' | 'location' {
   return slot === 'opener' ? kind : slot;
 }

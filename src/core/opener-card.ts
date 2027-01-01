@@ -3,7 +3,7 @@
  * may have been in it, a tick each (`whoElse`, `whoChanges`); who was in it, as its box says it
  * (`whoWasIn`); and a story or an Event written before the strand asked for one, by its name (`haveOne`).
  *
- * A tick writes the opener's `characters`, the same field for a story and an Event, so it outlives a change of kind.
+ * A tick writes the opener's `characters`, the same field for a story and an Event.
  * Somebody the story has another word for (the lead, the antagonist, the narrator) is said in that word, never asked.
  */
 import type { Element, WorldRegistryEntry } from './types';
@@ -92,10 +92,6 @@ export function touchLine(v: TieView, on: boolean, views: readonly TieView[], sl
   const { [about]: before, ...rest } = who;
   const kept = isDo(v.key) && before ? ticksOn(views.filter(x => isDo(x.key)), slot, ticks, who) : {};
   const next: TieTicks = { ...ticks[about], ...kept, [v.key]: on };
-  // "Plays a part" and "was involved" are one field: ticked in a story it is ticked in an Event, and gone with it.
-  const twin = v.key === 'part' ? 'involved' : v.key === 'involved' ? 'part' : null;
-  if (twin && on) next[twin] = true;
-  else if (twin && next[twin]) delete next[twin];
   return { ticks: { ...ticks, [about]: next }, who: isDo(v.key) ? rest : who };
 }
 

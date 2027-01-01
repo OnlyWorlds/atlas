@@ -19921,7 +19921,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 /* What a small world holds already, under the doors and their card. */
 .atlas-home-strand-first { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0 0; padding: 10px 16px; border: 1px solid var(--atlas-divider-strong); border-radius: 8px; }
 .atlas-home-strand-first > p { margin: 0; color: var(--atlas-text); font-size: 0.92rem; overflow-wrap: anywhere; }
-/* How it belongs, and which of the two kinds: each line a row that is all pressable. */
+/* How it belongs, and who else was in it: each line a row that is all pressable. */
 .atlas-home-strand-ways { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 4px; }
 .atlas-home-strand-ways > legend { margin: 0 0 4px; padding: 0; color: var(--atlas-text-soft); font-size: 0.86rem; overflow-wrap: anywhere; }
 .atlas-home-strand-way { display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 7px 10px; border: 1px solid var(--atlas-divider-strong); border-radius: 6px; color: var(--atlas-text); font-size: 0.92rem; cursor: pointer; }
@@ -19988,6 +19988,11 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-field label { color: var(--atlas-text-muted); font-size: 0.8rem; }
 .atlas-home-strand-field .atlas-input { width: 100%; min-height: 34px; font-size: 0.9rem; box-sizing: border-box; }
 .atlas-home-strand-text { min-height: 72px; resize: vertical; font: inherit; line-height: 1.45; }
+/* A story is written first (1.169.0): seven rows, then as tall as what is in it, up to 60% of the window. */
+.atlas-home-strand-card .atlas-home-strand-field .atlas-home-strand-story { field-sizing: content; min-height: calc(7lh + 12px); max-height: max(60vh, calc(7lh + 12px)); overflow-y: auto; }
+/* The name a story takes from its first line may be longer than the field. */
+.atlas-home-strand-field input:placeholder-shown { text-overflow: ellipsis; }
+.atlas-home-strand-card.is-three:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 2px; }
 .atlas-home-strand-when-reading { margin: 0; color: var(--atlas-text-soft); font-size: 0.8rem; }
 .atlas-home-strand-when-reading:empty, .atlas-home-strand-card-note:empty { display: none; }
 .atlas-home-strand-card-note { margin: 0; color: var(--atlas-text); font-size: 0.86rem; }
@@ -20034,6 +20039,8 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   /* Beside a press it lies over nothing of it. */
   .atlas-home-strand .atlas-home-strand-line.is-presses .atlas-home-strand-line-x { margin: 0 -13px 0 0; }
   .atlas-home-strand-make .atlas-input, .atlas-home-strand-pick .atlas-input, .atlas-home-strand-field .atlas-input { min-height: 44px; }
+  /* Under 16 px an iPhone zooms the page to the field it puts the caret in. */
+  .atlas-home-strand-card[data-card-slot="opener"] .atlas-home-strand-field .atlas-input { font-size: 16px; }
 }
 .atlas-strand-offer { margin: 4px 0 10px; max-width: 680px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .atlas-strand-offer-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; line-height: 1.45; color: var(--atlas-text); }

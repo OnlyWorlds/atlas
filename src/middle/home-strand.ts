@@ -17,7 +17,7 @@
  *   is the first of them this reader may write and has not set aside with "Skip for now" (a skipped slot's cell offers "Add <slot>"); the frame's
  *   Pick on Home asks its slot out of order. Every write is `ui/strand-write.ts`, through `run`.
  *
- *   After a write the focus goes to the next card's Name, else the box written, else the whole line,
+ *   After a write the focus goes to the next card's first field (a story's text, any other's Name), else the box written, else the whole line,
  *   scrolled into view; never to the page. Whoever was just made stays in sight with it (`scrollAfterMake`).
  */
 
@@ -28,7 +28,7 @@ import { anySlotWritable, isStrandKeeper, maySetSlot, strandBegun, STRAND_SLOTS,
 import { askedSlot, countedOutsideStrand, fiveAsks, strandWhole, JOIN_NOW, JOIN_PLACE, SLOT_WORD } from '../core/strand-journey';
 import { worldEmptyForPath } from '../core/guide-path';
 import {
-  askSlot, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, resetStrandMemoryForTests, strandContext,
+  askSlot, caretKey, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, isSkipped, memory, resetStrandMemoryForTests, strandContext,
   type AnySlot, type HomeTab, type StrandContext,
 } from './home-strand-model';
 import { act, holdActs, stampOf as stampNow, type StrandPanelOptions } from './home-strand-acts';
@@ -141,12 +141,12 @@ export function notePictureShown(worldId: string): void {
   if (!memory.tabs.has(worldId)) memory.tabs.set(worldId, 'picture');
 }
 
-/** Home on the Strand tab (S7's Open it, S8's Pick on Home): with `slot`, that slot asked, the focus in its Name. */
+/** Home on the Strand tab (S7's Open it, S8's Pick on Home): with `slot`, that slot asked, the caret in its card. */
 export function openStrandTab(worldId: string, slot?: AnySlot): void {
   memory.tabs.set(worldId, 'strand');
   if (slot) {
     askSlot(worldId, slot);
-    memory.askFocus = { worldId, key: `card:${slot}:name` };
+    memory.askFocus = { worldId, key: caretKey(slot) };
   } else memory.askFocus = { worldId, key: 'tab-strand' };
   navigate(worldHash(worldId));
 }
@@ -172,9 +172,9 @@ function slotCell(root: ParentNode, slot: string): HTMLElement | null {
   return at(slot) ?? (slot === 'narrative' || slot === 'event' ? at('opener') : null);
 }
 
-/** The journey's next stop after a write on `slot` (S10): the asked card's Name, else the box, else the whole line. */
+/** The journey's next stop after a write on `slot` (S10): the asked card's first field (a story's text, any other's Name), else the box, else the whole line. */
 function nextStop(root: ParentNode, slot: string): HTMLElement | null {
-  return root.querySelector<HTMLElement>('[data-role="strand-card"][data-mode="make"] [data-field="name"]')
+  return root.querySelector<HTMLElement>('[data-role="strand-card"][data-mode="make"] :is([data-field="name"], [data-field="text"])')
     ?? root.querySelector<HTMLElement>(`[data-strand-key="${cssEscape(slot)}:open"]`)
     ?? slotCell(root, slot)?.querySelector<HTMLElement>('[data-box] [data-strand-key$=":open"]')
     ?? root.querySelector<HTMLElement>('[data-role="strand-whole"]')
@@ -215,7 +215,7 @@ export function settleStrandFocus(root: HTMLElement, kept: string | null): void 
   target.focus({ preventScroll: true });
   if (!ask) return;
   const made = madeBox(root, ask, target);
-  const row = isCoarsePointer() && target.getAttribute('data-field') === 'name' ? root.querySelector<HTMLElement>('[data-role="strand-doors"] .is-row') : null;
+  const row = isCoarsePointer() && target.matches('[data-field="name"], [data-field="text"]') ? root.querySelector<HTMLElement>('[data-role="strand-doors"] .is-row') : null;
   if (row) root.scrollTop += scrollForStart(root.getBoundingClientRect(), row.getBoundingClientRect(), target.getBoundingClientRect());
   else if (made) root.scrollTop += scrollAfterMake(root.getBoundingClientRect(), made.getBoundingClientRect(), target.getBoundingClientRect());
   else target.scrollIntoView?.({ block: 'nearest' });

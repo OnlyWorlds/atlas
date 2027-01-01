@@ -74,6 +74,7 @@ afterEach(async () => {
   resetStrandTabForTests();
   setActiveStore(null);
   document.body.innerHTML = '';
+  sessionStorage.clear();
   patchSlice('active', null);
   patchSlice('registry', defaultRegistry());
   patchSlice('data', { elements: [] } as never);
@@ -86,7 +87,7 @@ describe('the question', () => {
     await put('location', id(2), 'Quay');
     await open({ character: M, location: id(2) });
     expect([...card().querySelectorAll('fieldset > legend')].map(l => l.textContent)).toEqual([
-      'Is it more like...', 'What does Marit Oske do in it?', 'Who else was in it?', 'How does Quay belong? Tick all that fit.',
+      'What does Marit Oske do in it?', 'Who else was in it?', 'How does Quay belong? Tick all that fit.',
     ]);
     expect(asked()).toEqual(['- The unnamed character', '- <b>Ilse</b> Marrow', '- Bram Tolley']);
   });
@@ -127,12 +128,15 @@ describe('the question', () => {
 describe('the ticks are kept', () => {
   beforeEach(async () => { await put('character', I, 'Ilse Marrow'); });
 
-  it('by a redraw, a change of kind and another world and back', async () => {
+  it('by a redraw, a text written and another world and back', async () => {
     await open();
     tick(B);
     draw();
     expect(asked()).toEqual(['- Ilse Marrow', 'x Bram Tolley']);
-    q<HTMLInputElement>('[data-kind-choice="event"]')!.click();
+    const text = q<HTMLTextAreaElement>('[data-field="text"]')!;
+    text.value = 'The bell rang twice.';
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+    draw();
     expect(asked()).toEqual(['- Ilse Marrow', 'x Bram Tolley']);
     await refresh(W2);
     await refresh();
@@ -272,16 +276,16 @@ describe('the box', () => {
   });
 });
 
-describe('one written already, over the Name', () => {
+describe('one written already, over the text', () => {
   const have = () => q('[data-role="strand-have"]');
   const names = () => have() && [...have()!.querySelectorAll('button')].map(b => b.textContent);
-  it('stands between the question and the Name with the caret left in it, and a press is the foot\'s pick, writing nothing', async () => {
+  it('stands between the question and the text with the caret left in it, and a press is the foot\'s pick, writing nothing', async () => {
     await put('narrative', S, '<b>The</b> ticket window', { characters: [B] });
     await open();
     expect(have()!.querySelector('p')!.textContent).toBe('Use one you have?');
     expect(names()).toEqual(['<b>The</b> ticket window']);
     expect(have()!.previousElementSibling!.className).toBe('atlas-home-strand-card-title');
-    expect(have()!.nextElementSibling!.querySelector('[data-field="name"]')).not.toBeNull();
+    expect(have()!.nextElementSibling!.querySelector('[data-field="text"]')).not.toBeNull();
     expect(q('[data-strand-key="card:opener:pick"]')).not.toBeNull();
     const before = JSON.stringify([await all(), await store.readWorldMeta()]);
     have()!.querySelector('button')!.click();

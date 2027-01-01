@@ -160,12 +160,14 @@ describe('a tick belongs to a person, whoever is the strand\'s Character now', (
     expect(whoOn(t.ticks, t.who)).toEqual({ [marit.id]: { was: false, on: true } });
     expect(whoOn(touchLine(lead, false, lines(marit), 'opener', {}, {}).ticks, {})).toEqual({});
   });
-  it('in it is one field in a story and an Event: ticked in one it is in the other, and taken away with it', () => {
-    const [, part] = lines(marit);
-    const on = touchLine(part, true, lines(marit), 'opener', {}, {});
-    expect(ticksOn(lines(marit, 'event'), 'opener', on.ticks, on.who)).toEqual({ involved: true });
-    const off = touchLine(lines(marit, 'event')[0], false, lines(marit, 'event'), 'opener', on.ticks, on.who);
-    expect(whoOn(off.ticks, off.who)[marit.id].on).toBe(false);
+  it('ticked as in it and taken away again on their own line, in a story and in an Event, they are in it no more', () => {
+    for (const kind of ['narrative', 'event'] as const) {
+      const line = lines(marit, kind).find(v => v.field === 'characters')!;
+      const on = touchLine(line, true, lines(marit, kind), 'opener', {}, {});
+      expect(ticksOn(lines(marit, kind), 'opener', on.ticks, on.who)).toEqual({ [line.key]: true });
+      const off = touchLine(line, false, lines(marit, kind), 'opener', on.ticks, on.who);
+      expect(whoOn(off.ticks, off.who)[marit.id].on).toBe(false);
+    }
   });
   it('and what is touched last is what is known of them', () => {
     const [, part] = lines(marit);

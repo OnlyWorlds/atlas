@@ -34,7 +34,7 @@ import { bornOrFounded, moreMenu, wholeLink } from './home-strand-box';
 import { buildBoxDoors, type MenuItem } from './home-strand-room';
 import { buildMapQuestion } from './home-map-question';
 import { act, quietPanel, redrawAfter, type StrandPanelOptions } from './home-strand-acts';
-import { closeStart, flightKey, flying, memory, putSecondAway, type StrandContext } from './home-strand-model';
+import { caretKey, closeStart, flightKey, flying, memory, putSecondAway, type StrandContext } from './home-strand-model';
 import { askFor, askRow, idsWith, isKeeper, kindOf, linkPromises, mayTie, namesWith, runThree, sayThenRun } from './home-three-acts';
 import { tieTicks } from './home-three-card';
 import { buildSecondFoot } from './home-three-second';
@@ -242,7 +242,7 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
       memory.ask = null;
       putSecondAway(c.worldId);
       memory.another = { worldId: c.worldId, slot, id: filled.id };
-      memory.askFocus = { worldId: c.worldId, key: `card:${slot}:name` };
+      memory.askFocus = { worldId: c.worldId, key: caretKey(slot) };
       opts.redraw();
     } }, { label: 'Clear the strand', key: `${type}:clear`, run: () => { putSecondAway(c.worldId); sayThenRun({
       slot, where: 'clear', press: 'Clear the strand', back: `${type}:more`,

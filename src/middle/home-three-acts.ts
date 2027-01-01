@@ -18,7 +18,7 @@ import { pressThree, type ThreePress, type TieChange } from '../ui/strand-three-
 import { STRAND_MOVED, STRAND_MOVED_UNSAVED, TYPED_KEPT } from '../ui/strand-write';
 import { worldWasRead } from '../sync/sync-attach';
 import {
-  clearThreeDraft, closeStart, flightKey, flying, keepThreeDraft, memory, openStart, threeDraftOf, type StrandContext, type ThreeAsk,
+  clearThreeDraft, closeStart, flightKey, flying, holdsStory, keepThreeDraft, memory, openStart, threeDraftOf, type StrandContext, type ThreeAsk,
 } from './home-strand-model';
 import { act, quietPanel, redrawAfter, type PickOffer, type StrandPanelOptions } from './home-strand-acts';
 import { countedBeside, EMPTY_VALUES } from '../core/strand-journey';
@@ -136,7 +136,7 @@ export function askRow(a: ThreeAsk, c: StrandContext, opts: StrandPanelOptions):
 }
 
 /** The row itself, for a promise kept anywhere: `key` begins its two presses' own keys. */
-export function promiseRow(a: { lines: readonly string[]; press: string; key: string; go: () => void; cancel: () => void }): HTMLElement {
+export function promiseRow(a: { lines: readonly string[]; press: string; no?: string; key: string; go: () => void; cancel: () => void }): HTMLElement {
   const row = document.createElement('div');
   row.className = 'atlas-home-strand-promise';
   row.setAttribute('data-role', 'strand-promise');
@@ -151,7 +151,7 @@ export function promiseRow(a: { lines: readonly string[]; press: string; key: st
     go.disabled = true;
     a.go();
   }, 'atlas-btn-primary');
-  row.append(go, act('Cancel', `${a.key}:cancel`, a.cancel));
+  row.append(go, act(a.no ?? 'Cancel', `${a.key}:cancel`, a.cancel));
   row.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     e.preventDefault();
@@ -202,7 +202,10 @@ export async function runThree(press: Omit<ThreePress, 'worldId' | 'mark'>, how:
     if (result === 'wrote') {
       const opener = made?.id ?? press.pick;
       if (how.who && opener) memory.whoAsked.add(opener);
+      const written = press.pick !== undefined && holdsStory(c.worldId, how.slot) ? threeDraftOf(c.worldId, how.slot).values : null;
       clearThreeDraft(c.worldId, how.slot);
+      // One taken from the world is no use made of what was written on the card: that waits there, under Use another.
+      if (written) keepThreeDraft(c.worldId, how.slot, { values: written });
       closeStart(c.worldId);
       if (memory.forced?.worldId === c.worldId && memory.forced.slot === how.slot) memory.forced = null;
       if (memory.another?.worldId === c.worldId) memory.another = null;

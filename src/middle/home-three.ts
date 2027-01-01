@@ -19,7 +19,7 @@ import { act, holdActs, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard } from './home-strand-card';
 import { buildStrandLine } from './home-strand-room';
 import {
-  askSlot, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, holdsDraft, isSkipped, memory, putSecondAway, startOf, topFor, type StrandContext,
+  askSlot, caretKey, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, holdsDraft, isSkipped, memory, putSecondAway, startOf, topFor, type StrandContext,
 } from './home-strand-model';
 import { firstIds, heldFirst, isKeeper, runThree } from './home-three-acts';
 import { buildThreeCard } from './home-three-card';
@@ -113,7 +113,7 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
       li.classList.add('is-add');
       li.appendChild(act(ADD_WORDS[slot], `${slot}:add`, () => {
         askSlot(worldId, slot);
-        memory.askFocus = { worldId, key: `card:${slot}:name` };
+        memory.askFocus = { worldId, key: caretKey(slot) };
         opts.redraw();
       }, 'atlas-btn-link atlas-home-strand-quiet'));
     } else {
