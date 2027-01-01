@@ -2056,6 +2056,8 @@ button.atlas-tie-said:hover { text-decoration: underline; text-decoration-color:
 .atlas-who { display: grid; gap: 8px; max-width: 680px; margin: 2px 0 18px; }
 .atlas-who-label { justify-self: start; font-size: 15px; font-weight: 700; color: var(--atlas-text); }
 .atlas-who-row { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; list-style: none; }
+/* One sentence, read through to the field that ends it: no frame of its own round it. */
+.atlas-who-asked .atlas-tie-line { padding: 0; border: 0; }
 .atlas-who-row:empty, .atlas-who-offers:empty, .atlas-who-asked:empty { display: none; }
 .atlas-who-row li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .atlas-who-row .atlas-link-chip { min-width: 0; box-sizing: border-box; font-size: 13px; color: var(--atlas-text); overflow-wrap: anywhere; }
