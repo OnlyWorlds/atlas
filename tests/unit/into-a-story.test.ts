@@ -246,6 +246,25 @@ describe('the writing room with nothing picked', () => {
     expect([rows(t).length, more()]).toEqual([15, null]);
     expect((document.activeElement as HTMLElement).dataset.storyId).toBe(id(12));
   });
+  it('under the list the two presses of the empty room, in the world\'s own words; what is made there opens to write, last in the tree', async () => {
+    await put('narrative', S, 'The crossing', { supertype: 'Saga', order: 3, story: 'Fog.' });
+    await put('narrative', S2, 'Night', { supertype: 'Saga', order: 4 });
+    await open({ writing_labels: { l1: 'Saga', l2: 'Act', l3: 'Scene', l4: 'Sketch' } } as never);
+    window.location.hash = writingHash(W);
+    const t = room();
+    await settle();
+    const acts = [...t.querySelectorAll<HTMLButtonElement>('.atlas-writing-stories-acts button')];
+    expect(acts.map(b => b.lastElementChild!.textContent)).toEqual(['New saga', 'New sketch']);
+    acts[1].click();
+    const name = document.querySelector<HTMLInputElement>('input[name="narrative-name"]')!;
+    name.value = 'Dawn';
+    document.querySelector<HTMLButtonElement>('[data-action="create"]')!.click();
+    await opened();
+    const made = getState().data.elements.find(e => e.name === 'Dawn') as unknown as Record<string, unknown>;
+    expect([made.supertype, made.order]).toEqual(['Sketch', 5]);
+    expect(window.location.hash).toBe(writingHash(W, made.id as string));
+    expect(caret()).toEqual({ before: '', atEnd: true, empty: true, focused: true });
+  });
   it('a world\'s markup in a name or a text stays words; a view-only world has the list and no Edit', async () => {
     await put('narrative', S, '<img src=x>', { supertype: 'Book', story: '<b>Bold</b>' });
     await put('narrative', S2, 'Two', { supertype: 'Book' });
@@ -255,7 +274,7 @@ describe('the writing room with nothing picked', () => {
     await settle();
     expect(rows(t)[0][0]).toBe('<img src=x>');
     expect(t.querySelector('.atlas-writing-stories img, .atlas-writing-stories b')).toBeNull();
-    expect(t.querySelector('.atlas-writing-landing-labels-edit')).toBeNull();
+    expect(t.querySelector('.atlas-writing-landing-labels-edit, .atlas-writing-stories button')).toBeNull();
   });
   it('a tick that changes nothing of it leaves the row under the finger, one that does keeps the focus', async () => {
     await put('narrative', S, 'One', { supertype: 'Book', order: 0 });

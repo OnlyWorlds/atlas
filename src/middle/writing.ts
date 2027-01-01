@@ -17,7 +17,7 @@
 
 import { getState, patchSlice, subscribe } from '../core/state';
 import { worldIsViewOnly } from '../core/view-only';
-import { onHashChange, parseHash, navigate, navigateInPlace, writingHash, settingsHash, type Route } from '../core/router';
+import { onHashChange, parseHash, navigateInPlace, writingHash, settingsHash, type Route } from '../core/router';
 import { ToastManager } from '../ui/toast-manager';
 import { WritingCreateModal } from '../ui/writing-create-modal';
 import { getActiveStore } from '../core/active-store';
@@ -29,10 +29,12 @@ import {
   isWritingInitialized,
   supertypeForTier,
   buildNarrativeIndex,
+  nextOrder,
   pluralize,
   type NarrativeNode,
   type WritingLabels,
 } from './writing-helpers';
+import { openStoryToWrite } from './story-caret';
 import { buildStoryList, storyRows, STORIES_SHOWN } from './writing-stories';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { afterPress, pressHeld } from '../ui/press';
@@ -136,7 +138,8 @@ async function createNarrativeAtRoot(
   const created = await folder.createElement('narrative', {
     name,
     supertype,
-    order: 0,
+    // After the last one there is, as from the tree beside it.
+    order: nextOrder(buildNarrativeIndex(getState().data.elements, worldId), null),
   } as Partial<Element>);
   // Its world left the screen meanwhile: the caller navigates only on a non-null result.
   if (!(await refreshElementsAfterWrite(folder))) {
@@ -201,14 +204,14 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = look;
-    btn.innerHTML = `<span class="material-symbols-outlined">${icon}</span><span>New ${escapeText(label.toLowerCase())}</span>`;
+    btn.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${icon}</span><span>New ${escapeText(label.toLowerCase())}</span>`;
     btn.addEventListener('click', () => {
       new WritingCreateModal({
         label,
         onCreate: async (name) => {
           const created = await createNarrativeAtRoot(tier, name, worldId, toasts);
           if (created) {
-            navigate(writingHash(worldId, created.id));
+            openStoryToWrite(worldId, created.id);
             toasts.info(`${label} created`);
           }
         },
@@ -218,8 +221,8 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
   }
 
   /**
-   * The room with nothing picked: the stories there are (`writing-stories.ts`), or, with none, the buttons that make the
-   * first. Under the guided tour the old sentence stands, since its steps point at the tree beside it.
+   * The room with nothing picked: the stories there are (`writing-stories.ts`) and under them the buttons that make one
+   * more, or, with none, those that make the first. Under the guided tour the old sentence stands, since its steps point at the tree beside it.
    */
   function drawLanding(worldId: string, labels: WritingLabels, roots: readonly NarrativeNode[], viewOnly: boolean): void {
     const touring = isTourFlagActive();
@@ -246,12 +249,23 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
     tiers.className = 'atlas-writing-landing-labels';
     tiers.innerHTML = `Labels: ${escapeText(labels.l1)} › ${escapeText(labels.l2)} › ${escapeText(labels.l3)}${viewOnly ? '' : ` · <a class="atlas-writing-landing-labels-edit" href="${escapeText(settingsHash(worldId, 'writing'))}">Edit</a>`}`;
 
+    const createButtons = (first: string): HTMLButtonElement[] => [
+      createButton('l1', labels.l1, 'add', first, worldId),
+      createButton('l4', labels.l4, 'edit_note', 'atlas-btn-ghost', worldId),
+    ];
     if (stories && roots.length > 0) {
       const list = buildStoryList(worldId, stories, () => {
         allStories = true;
         render();
         detailSlot.querySelectorAll<HTMLElement>('[data-story-id]')[STORIES_SHOWN]?.focus({ preventScroll: true });
       });
+      if (!viewOnly) {
+        const acts = document.createElement('div');
+        acts.className = 'atlas-writing-stories-acts';
+        // The stories are what this page is for: making one more is as quiet as a draft.
+        acts.append(...createButtons('atlas-btn-ghost'));
+        list.appendChild(acts);
+      }
       list.appendChild(tiers);
       detailSlot.appendChild(list);
       list.scrollTop = scrolled;
@@ -279,10 +293,7 @@ function mountEditor(container: HTMLElement, toasts: ToastManager): () => void {
         <p class="atlas-writing-editor-empty-hint">Start writing by creating one.</p>
         <div class="atlas-writing-editor-empty-actions"></div>
       `;
-      empty.querySelector('.atlas-writing-editor-empty-actions')!.append(
-        createButton('l1', labels.l1, 'add', 'atlas-btn-primary', worldId),
-        createButton('l4', labels.l4, 'edit_note', 'atlas-btn-ghost', worldId),
-      );
+      empty.querySelector('.atlas-writing-editor-empty-actions')!.append(...createButtons('atlas-btn-primary'));
     }
     detailSlot.appendChild(empty);
   }

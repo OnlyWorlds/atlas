@@ -181,10 +181,12 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
   // adds or removes it. The whole line's Picture shows it on a press.
   const headLatch = openHeadLatch(() => { lastInputs = null; render(); });
 
+  // The room a landing's line took, kept for this opening (`home-landing.ts`).
+  const landingRoom: LandingRoom = { worldId: null, height: 0 };
+
   // Every redraw keeps Home's scroll (1.122.1; 1.122.0 kept it for a tab's press only): read before the
   // draw empties Home, put back once all of it is built and the rows are held, then the draw's focus
   // settles (`home-scroll.ts`). Another world, or a first open, lands at the top.
-  const landingRoom: LandingRoom = { worldId: null, height: 0 };
   const keepScroll = homeScrollKeeper(root, () => getState().active?.worldId ?? null);
   // A Home that was left draws nothing, whoever asks: its charts read answering late, a redraw a press held.
   // Its draw would spend the focus the press that left it asked for (`settleStrandFocus`), and Back then

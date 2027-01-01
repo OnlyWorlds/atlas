@@ -1,6 +1,6 @@
 /**
  * The writing room with nothing picked: the stories there are, by name, each with its first words, a whole-width press
- * to its text. The tree's own roots in the tree's order; twelve, then how many more there are.
+ * to its text. The tree's own roots in the tree's order; twelve, then how many more there are. What stands under them is `writing.ts`'s.
  */
 import type { Element } from '../core/types';
 import { excerpt } from '../core/excerpt';

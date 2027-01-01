@@ -129,6 +129,15 @@ for (const hand of HANDS) for (const tag of ['', ' @firefox']) test.describe(`${
     await press(rows.nth(1));
     await expect(editor(page)).toHaveText('Dark, and no wind at all.');
     expect(await hash(page)).toBe(`#/w/${wid}/writing/${ID(2)}`);
+    // One more, made under the list: a white page to type on.
+    await go(page, `#/w/${wid}/writing`);
+    await press(page.locator('.atlas-writing-stories-acts button', { hasText: 'New book' }));
+    await page.locator('input[name="narrative-name"]').fill('Dawn');
+    await page.keyboard.press('Enter');
+    await expect(editor(page)).toBeFocused();
+    await page.keyboard.type('It grew light.');
+    const dawn = (await hash(page)).split('/').pop()!;
+    await expect.poll(() => story(page, dawn)).toBe('It grew light.');
   });
 
   test(`"+ add", a story, a name: a white page to type on${tag}`, async ({ page }) => {

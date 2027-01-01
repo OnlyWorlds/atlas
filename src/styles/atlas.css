@@ -10078,8 +10078,11 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 .atlas-writing-story-name { display: block; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
 .atlas-writing-story-words { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--atlas-text-soft); font-size: 0.9rem; line-height: 1.45; overflow-wrap: anywhere; }
 .atlas-writing-stories-more { margin-top: 8px; }
+.atlas-writing-stories-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.atlas-writing-stories-acts > button { display: inline-flex; align-items: center; gap: 6px; }
+.atlas-writing-stories-acts .material-symbols-outlined { font-size: 18px; }
 .atlas-writing-stories > .atlas-writing-landing-labels { margin-top: 16px; }
-@media (pointer: coarse) { .atlas-writing-story, .atlas-writing-stories > .atlas-writing-stories-more { min-height: 44px; box-sizing: border-box; } }
+@media (pointer: coarse) { .atlas-writing-story, .atlas-writing-stories > .atlas-writing-stories-more, .atlas-writing-stories .atlas-writing-stories-acts > button { min-height: 44px; box-sizing: border-box; } }
 
 /* ============================================================================
    Writing workspace v3.0 (DESIGN_WRITING.md §The writing workspace)
