@@ -19,7 +19,7 @@
  *   1.171.0): part of this line, so it stands, goes and is left with it on either page. A word written by Enter takes
  *   the caret on into that box, so that an answer typed straight away lands where it is meant.
  */
-import { savedWords } from '../core/saved-words';
+import { WHERE, withWhere } from '../core/saved-words';
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
 import { markEscapeOwned } from '../core/escape-mark';
@@ -80,7 +80,7 @@ export function tieFor(worldId: string, id: string, people: readonly string[], n
   if (people.length === 0) return null;
   const t: TieVisit = { worldId, id, people, other: people[0], text: '', writing: false, said: '', refused: '', failed: false, gone: false, made: new Map(), hand: null, taking: new Set(), named, want: openWant(worldId, id), goOn: false, repaint: () => {} };
   // Where a text is stands once, with the newest: what this line said of its word goes, a refusal stays.
-  if (t.want) t.want.landed = () => { if (t.said === savedWords(worldId)) { t.said = ''; afterPress(() => t.repaint()); } t.named?.landed(); };
+  if (t.want) t.want.landed = () => { if (t.said === WHERE) { t.said = ''; afterPress(() => t.repaint()); } t.named?.landed(); };
   return t;
 }
 
@@ -142,7 +142,7 @@ function commit(t: TieVisit, how: 'asked' | 'left' | 'leaving'): void {
     t.writing = false;
     t.refused = '';
     t.failed = false;
-    if (out.result === 'wrote') { t.made.set(out.made.id, out.made); putDown(t); t.said = savedWords(t.worldId); t.goOn = first; t.named?.landed(); }
+    if (out.result === 'wrote') { t.made.set(out.made.id, out.made); putDown(t); t.said = WHERE; t.goOn = first; t.named?.landed(); }
     else if (out.result === 'there') { putDown(t); t.said = out.words; }
     else {
       t.refused = at;
@@ -361,7 +361,7 @@ export function buildTie(t: TieVisit): HTMLElement {
     box.readOnly = t.writing;
     const list = who.querySelector('select');
     if (list) list.disabled = t.writing;
-    said.textContent = t.said;
+    said.textContent = withWhere(t.said, t.worldId);
   }
 
   /** On the way to the list: some browsers give it no focus on a press, so what comes after is watched for once. */

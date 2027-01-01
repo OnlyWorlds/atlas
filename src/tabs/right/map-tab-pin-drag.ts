@@ -67,17 +67,17 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
   });
 
   // Where the hand is. A Pin is thrown away by that alone: its spot may be elsewhere, and a name's place is the map's.
-  let hand: { clientX: number; clientY: number } | null = null;
+  let held: { clientX: number; clientY: number } | null = null;
   marker.on('drag', (e?: { originalEvent?: MouseEvent | TouchEvent }) => {
     const at = e?.originalEvent;
-    if (at) hand = 'touches' in at ? at.touches[0] ?? hand : at;
+    if (at) held = 'touches' in at ? at.touches[0] ?? held : at;
     if (entry.trashZone.getAttribute('data-active') !== 'true') return;
-    entry.trashZone.setAttribute('data-hover', String(overTrash(entry, hand)));
+    entry.trashZone.setAttribute('data-hover', String(overTrash(entry, held)));
   });
 
   // Ended with nobody letting go: the manager has put the Pin back, and nothing is written.
   marker.on('dragcut', () => {
-    hand = null;
+    held = null;
     entry.trashZone.setAttribute('data-active', 'false');
     entry.trashZone.setAttribute('data-hover', 'false');
     scheduleLabelDensity(entry);
@@ -87,8 +87,8 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
 
   marker.on('dragend', async () => {
     const latlng = marker.getLatLng();
-    const droppedOnTrash = overTrash(entry, hand);
-    hand = null;
+    const droppedOnTrash = overTrash(entry, held);
+    held = null;
     // Always hide the zone — drag is over either way. Tooltip stays hidden
     // (the dragstart already cleared it); we keep it down here defensively
     // in case some marker variant skipped dragstart.
@@ -99,7 +99,7 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
     try {
       const store = getActiveStore();
       if (!store) return;
-      const mark = handMarkFor(mapOnScreen(entry.mapId)); // the Map as seen at the press, read before any await
+      const hand = handMarkFor(mapOnScreen(entry.mapId)); // the Map as seen at the press, read before any await
 
       if (droppedOnTrash) {
         await store.deletePin(pinId);
@@ -116,7 +116,7 @@ export function enablePinDrag(entry: MapTabCacheEntry, marker: any, pinId: strin
       await store.updatePin(pinId, {
         x: clampToCanvas(Math.round(point.x), dragCanvasW),
         y: clampToCanvas(Math.round(point.y), dragCanvasH),
-        ...mark,
+        ...hand,
       });
       if (!patchElementsFrom(store, await store.listElements())) return; // the world switched: no push for the screen's world
       // Local write succeeded — schedule autosave. Without this, dragged pins
