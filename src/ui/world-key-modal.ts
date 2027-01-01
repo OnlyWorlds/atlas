@@ -76,7 +76,7 @@ export class NewKeyModal extends BaseModal {
       const { readOnly } = await checkNewKey(entry, raw);
       if (!readOnly && !worldPin(entry, getState().registry)) {
         const pin = await new PinPromptModal().prompt(
-          `A write key saves your edits with your World PIN. It is one for your whole account, set on onlyworlds.com in Account settings under World PIN.`
+          `A write key saves your edits with your account PIN. It is one for your whole account, set on onlyworlds.com in Account settings.`
         );
         if (!pin) return;
         // Kept as the account's only once keel takes it beside this key.

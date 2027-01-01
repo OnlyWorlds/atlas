@@ -149,7 +149,7 @@ export function mountSettingsPanel(mount: SettingsMount): () => void {
     // handlers capture at render.
     if (!gate.changed([html, activeWorld])) return;
     // A field marked `data-draft` (the sign-in's login, password and token) holds what is typed and not yet sent;
-    // the rebuild keeps it, as a save elsewhere on the tab (the World PIN's) redraws the whole tab once focus has
+    // the rebuild keeps it, as a save elsewhere on the tab (the account PIN's) redraws the whole tab once focus has
     // left the typing (a person who typed their login, then the PIN, found both sign-in fields empty).
     const drafts = new Map<string, string>();
     for (const input of root.querySelectorAll<HTMLInputElement>('input[data-draft]')) if (input.value) drafts.set(input.name, input.value);

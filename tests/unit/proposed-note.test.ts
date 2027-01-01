@@ -15,7 +15,7 @@ import { buildProposedMark, proposedNoteFor } from '../../src/middle/element-age
 const proposed = (expires: string) =>
   ({ id: 'e1', type: 'character', name: 'Old ford', x_review_proposed: { by: null, evidence: 'seat', expires } }) as unknown as Element;
 
-/** A linked world keeps a PIN here (since 1.125.0 one with none waits on the World PIN and sends nothing). */
+/** A linked world keeps a PIN here (since 1.125.0 one with none waits on the account PIN and sends nothing). */
 function world(state: 'api-linked' | 'local-only', opts: { pin?: string | null } = {}) {
   const entry = { id: 'w', name: 'Abbey', state, ...(state === 'api-linked' ? { api: { world_id: 's', api_key: 'k' } } : {}) } as unknown as WorldRegistryEntry;
   const pin = opts.pin === undefined ? '1234' : opts.pin;
@@ -40,7 +40,7 @@ describe("the proposed page's sentence", () => {
     expect(proposedNoteFor(proposed('2099-11-22'))).toMatch(/a change made here is sent as any other\.$/);
   });
 
-  it('a linked world waiting on the World PIN saves it, sending nothing yet (1.125.0)', () => {
+  it('a linked world waiting on the account PIN saves it, sending nothing yet (1.125.0)', () => {
     world('api-linked', { pin: null });
     expect(proposedNoteFor(proposed('2099-11-22'))).toMatch(/a change made here is saved as any other\.$/);
   });

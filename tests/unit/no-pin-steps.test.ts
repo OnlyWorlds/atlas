@@ -55,7 +55,7 @@ describe('a refusal of a step that sends no PIN', () => {
   });
 
   it('a step that sends one keeps its words', () => {
-    expect(problemFor(forbidden(), { doing: 'saving', worldId: OWN.id }).sentence).toMatch(/World PIN/);
+    expect(problemFor(forbidden(), { doing: 'saving', worldId: OWN.id }).sentence).toMatch(/account PIN/);
   });
 
   it('offers no Open settings: no PIN there is the step\'s', () => {

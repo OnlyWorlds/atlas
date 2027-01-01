@@ -289,7 +289,7 @@ async function linkLandsInBrowser(page: Page, folderMode: boolean) {
   // The world stays on onlyworlds.com, so the question is one line.
   if (folderMode) {
     const short = modal.locator('[data-role="where-short"]');
-    await expect(short).toContainText('Kept in this browser; the world stays on onlyworlds.com too.');
+    await expect(short).toContainText('The world stays on onlyworlds.com. Atlas keeps a copy of it in this browser.');
     await expect(modal.locator('[data-role="where"]')).toBeHidden();
     // Choose a folder instead opens the rows with the folder picked; the walk goes back to this browser.
     await short.locator('[data-action="where-folder"]').click();
@@ -298,7 +298,7 @@ async function linkLandsInBrowser(page: Page, folderMode: boolean) {
     await modal.locator('input[name="where"][value="browser"]').check();
   } else {
     await expect(modal.locator('.atlas-where-row')).toHaveCount(0);
-    await expect(modal.locator('[data-role="where-browser"]')).toHaveText('Kept in this browser; the world stays on onlyworlds.com too.');
+    await expect(modal.locator('[data-role="where-browser"]')).toHaveText('The world stays on onlyworlds.com. Atlas keeps a copy of it in this browser.');
   }
   await modal.locator('[data-action="link"]').click();
   await expect(modal).toHaveCount(0);

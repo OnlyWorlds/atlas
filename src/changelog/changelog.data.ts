@@ -85,6 +85,18 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['home'],
       },
       {
+        id: 'account-pin',
+        title: 'The PIN is called your account PIN, and Atlas says where to get one',
+        body: 'The four digits that let Atlas save to OnlyWorlds were called World PIN here and account PIN on onlyworlds.com. They are your account PIN everywhere now. Under every field that asks for them stands a link to choose them, for when you never have or have forgotten them.',
+        tags: ['onboarding', 'sync'],
+      },
+      {
+        id: 'your-world-stays-online',
+        title: 'Opening a world from your account says that it stays there',
+        body: 'Atlas asked where the world should live, in a folder or in this browser, and both sounded like taking it out of your account. Now it says that the world stays on onlyworlds.com and that Atlas keeps a copy in this browser, with a folder one press away.',
+        tags: ['onboarding', 'sync'],
+      },
+      {
         id: 'the-wrong-kind-of-export',
         title: 'Atlas says which file of another app becomes a world',
         body: "Bring in a file from LegendKeeper as Markdown, from Notion as HTML, from Campfire as a Word document, and the line under the box names the file that does become a world. Of a single page saved from World Anvil it says that only the export of a whole world becomes one. An export from CartoVox is known by name too.",

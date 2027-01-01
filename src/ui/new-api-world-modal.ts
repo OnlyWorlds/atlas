@@ -22,6 +22,7 @@ import { attachSyncEngine } from '../sync/sync-attach';
 import { getActiveStore } from '../core/active-store';
 import { escapeAttr, escapeText } from '../core/dom-utils';
 import { problemFor } from '../core/problems';
+import { pinHelpHtml } from '../core/ow-site';
 import { signInFieldsHtml, missingSignIn, signInInputs, signInFromFields, PIN_REASON_HTML } from './sign-in-fields';
 import { wireOnlyWorldsSignIn } from './onlyworlds-sign-in-button';
 import { notePinState } from '../registry/pin-proof';
@@ -53,11 +54,12 @@ export class NewApiWorldModal extends BaseModal {
       <p class="atlas-modal-hint atlas-account-create-as">Creating on your OnlyWorlds account${reg.account_username ? ` (${escapeText(reg.account_username)})` : ''}.</p>
       ` : signInFieldsHtml(reg.email ?? '')}
       <label class="atlas-modal-field">
-        <span>World PIN</span>
-        <input class="atlas-input" type="password" name="api-pin" placeholder="World PIN (4 digits)" value="${escapeAttr(reg.pin ?? '')}" inputmode="numeric" maxlength="4" required />
+        <span>Account PIN</span>
+        <input class="atlas-input" type="password" name="api-pin" placeholder="Account PIN (4 digits)" value="${escapeAttr(reg.pin ?? '')}" inputmode="numeric" maxlength="4" required />
         ${PIN_REASON_HTML}
       </label>
-      ${whereChoiceHtml()}
+      ${pinHelpHtml()}
+      ${whereChoiceHtml({ online: true })}
       <p class="atlas-modal-error" data-role="error" hidden></p>
       <div class="atlas-modal-progress" data-role="progress" hidden></div>
       <div class="atlas-modal-actions">
@@ -94,7 +96,7 @@ export class NewApiWorldModal extends BaseModal {
       if (!name) { errorEl.textContent = 'A world needs a name.'; errorEl.hidden = false; return; }
       const signIn = missingSignIn(body);
       if (signIn) { errorEl.textContent = signIn.line; errorEl.hidden = false; signIn.input.focus(); return; }
-      if (!pin) { errorEl.textContent = 'Enter your World PIN.'; errorEl.hidden = false; return; }
+      if (!pin) { errorEl.textContent = 'Enter your account PIN.'; errorEl.hidden = false; return; }
 
       // Taken synchronously, inside the click, before the first await. A retry
       // that reuses the world already made skips the question's step.
@@ -188,7 +190,7 @@ export class NewApiWorldModal extends BaseModal {
       } catch (err) {
         progressEl.hidden = true;
         console.warn('[new-api-world] create failed:', err);
-        // The create sends the World PIN in its body, never as API-Pin (a refused one is worded by
+        // The create sends the account PIN in its body, never as API-Pin (a refused one is worded by
         // createApiWorld), and the world may already be made here: a refusal names no PIN and no claim.
         const sentence = problemFor(err, { inline: true, doing: 'creating the world online', where, oneLine: true, noPin: 'may-have-left', folder: 'home' }).sentence;
         // Once the folder exists, say so: Create now retries only the online

@@ -510,7 +510,7 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
       parts.push(`<button type="button" class="atlas-disk-notice-btn" data-disk-action="show">${n.showOnly ? 'Show all' : 'Show'}</button>`);
     }
     if (n && n.removed.length > 0) {
-      // Only a world that saves to OnlyWorlds has the removed elements there (1.125.0: not one waiting on the World PIN).
+      // Only a world that saves to OnlyWorlds has the removed elements there (1.125.0: not one waiting on the account PIN).
       const reg = getState().registry;
       const linked = savesOnline(reg.worlds.find(w => w.id === n.worldId), reg);
       const tip = removedOnDiskTip(n.removed, linked);

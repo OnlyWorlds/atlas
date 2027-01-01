@@ -46,8 +46,8 @@ export const FILES_KINDS_LINE = 'text, pdf, an image, or a world\'s own bundle';
 const EXTENSIONS = Object.keys(FILE_EXTENSIONS).map(e => `.${e}`);
 export const FILES_ACCEPT = EXTENSIONS.join(',');
 export const FILES_NOT_SYNCED_LINE = 'Files can be added once this element is on OnlyWorlds. It goes up with the next sync.';
-/** The same, in a world waiting on the World PIN (1.125.0): no sync runs until it is given. */
-export const FILES_PIN_WAITS_LINE = 'Files can be added once this element is on OnlyWorlds. It goes up once you add your World PIN.';
+/** The same, in a world waiting on the account PIN (1.125.0): no sync runs until it is given. */
+export const FILES_PIN_WAITS_LINE = 'Files can be added once this element is on OnlyWorlds. It goes up once you add your account PIN.';
 
 // --- Sizes ------------------------------------------------------------------
 
@@ -259,7 +259,7 @@ function writeClient(entry: WorldRegistryEntry, reg: WorldsRegistry, doing: stri
   const pin = worldPin(entry, reg);
   if (!pin) {
     throw new PlainError(isSeatWorld(entry) ? SEAT_SECRET_MISSING_LINE
-      : `Atlas needs your World PIN to ${doing}. Enter it in Settings, under OnlyWorlds.`);
+      : `Atlas needs your account PIN to ${doing}. Enter it in Settings, under OnlyWorlds.`);
   }
   return factory(entry.api.api_key, pin);
 }
@@ -278,28 +278,28 @@ const SIGN_IN_AGAIN = 'OnlyWorlds did not accept this world\'s key. Check it in 
 export function pinRefusedLine(who: PinWho): string {
   if (who === 'seat') return 'OnlyWorlds did not accept this seat secret.';
   return who === 'account'
-    ? 'OnlyWorlds did not accept this World PIN. Check it in Settings, under OnlyWorlds.'
-    : 'OnlyWorlds did not accept the World PIN or seat secret. Check it in Settings, under OnlyWorlds.';
+    ? 'OnlyWorlds did not accept this account PIN. Check it in Settings, under OnlyWorlds.'
+    : 'OnlyWorlds did not accept the account PIN or seat secret. Check it in Settings, under OnlyWorlds.';
 }
 
-/** The PIN wall's first sentence: keel counts different wrong values of `API-Pin`, an account world's its World PINs, a seat's its seat secrets. */
+/** The PIN wall's first sentence: keel counts different wrong values of `API-Pin`, an account world's its account PINs, a seat's its seat secrets. */
 function pinWallLine(who: PinWho): string {
   return who === 'seat'
     ? "OnlyWorlds refused too many different seat secrets for this world's key, so it takes none for a while."
     : who === 'account'
-      ? "OnlyWorlds refused too many different World PINs for this world's key, so it takes none for a while."
-      : "OnlyWorlds refused too many different World PINs or seat secrets for this world's key, so it takes none for a while.";
+      ? "OnlyWorlds refused too many different account PINs for this world's key, so it takes none for a while."
+      : "OnlyWorlds refused too many different account PINs or seat secrets for this world's key, so it takes none for a while.";
 }
 
-/** The PIN wall's next step: check the World PIN (or, not known, either credential) and wait; a seat only waits. */
+/** The PIN wall's next step: check the account PIN (or, not known, either credential) and wait; a seat only waits. */
 function checkThenWait(who: PinWho, when: string): string {
   if (who === 'seat') return `Try again in ${when}.`;
-  return who === 'account' ? `Check the World PIN in Settings; try again in ${when}.` : `Check the World PIN or seat secret in Settings; try again in ${when}.`;
+  return who === 'account' ? `Check the account PIN in Settings; try again in ${when}.` : `Check the account PIN or seat secret in Settings; try again in ${when}.`;
 }
 
 /**
  * keel's and the upload host's refusals of an add, each in its own sentence. `who` names the world's
- * `API-Pin`: the World PIN, a seat secret, or (not known) either.
+ * `API-Pin`: the account PIN, a seat secret, or (not known) either.
  */
 export function addRefusal(err: unknown, file: { size: number }, who: PinWho = 'unknown'): string {
   if (err instanceof TypeError) return `OnlyWorlds takes ${FILES_KINDS_LINE} (${EXTENSIONS.join(' ')}). This file is none of those.`;

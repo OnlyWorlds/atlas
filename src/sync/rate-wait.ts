@@ -75,7 +75,7 @@ export function waitWords(ms: number): string {
  * The sync's words for a 429's wait, by keel's `param`: its PIN wall, or any other throttle. `place` is
  * where the world keeps its changes ("in this browser", "in the folder"). The toast at the 429 and a
  * press made inside the wait say the same sentence. `who` is whose `API-Pin` the world sends: a seat
- * has no World PIN to check, so its wall counts its seat secrets and says the wait alone; not known,
+ * has no account PIN to check, so its wall counts its seat secrets and says the wait alone; not known,
  * the line names both.
  */
 export function rateWaitLine(pin: boolean, ms: number, place: string, who: PinWho = 'unknown'): string {
@@ -83,8 +83,8 @@ export function rateWaitLine(pin: boolean, ms: number, place: string, who: PinWh
   if (!pin) return `OnlyWorlds asked Atlas to wait. Your changes are saved ${place}, and Atlas tries again in ${when}.`;
   if (who === 'seat') return `OnlyWorlds refused too many different seat secrets for this world's key, so it takes none for a while. Your changes are saved ${place}, and Atlas tries again in ${when}.`;
   return who === 'account'
-    ? `OnlyWorlds refused too many different World PINs for this world's key, so it takes none for a while. Check the World PIN in Settings; Atlas tries again in ${when}.`
-    : `OnlyWorlds refused too many different World PINs or seat secrets for this world's key, so it takes none for a while. Check the World PIN or seat secret in Settings; Atlas tries again in ${when}.`;
+    ? `OnlyWorlds refused too many different account PINs for this world's key, so it takes none for a while. Check the account PIN in Settings; Atlas tries again in ${when}.`
+    : `OnlyWorlds refused too many different account PINs or seat secrets for this world's key, so it takes none for a while. Check the account PIN or seat secret in Settings; Atlas tries again in ${when}.`;
 }
 
 /**
@@ -95,18 +95,18 @@ export function rateWaitLine(pin: boolean, ms: number, place: string, who: PinWh
 export function pinCheckWaitLine(pin: boolean, ms: number): string {
   const when = waitWords(ms);
   return pin
-    ? `OnlyWorlds refused too many different World PINs for this world's key, so it takes none for a while. This World PIN is not checked by OnlyWorlds yet; OnlyWorlds takes World PINs again in ${when}.`
-    : `OnlyWorlds asked Atlas to wait. This World PIN is not checked by OnlyWorlds yet; Atlas can ask about it again in ${when}.`;
+    ? `OnlyWorlds refused too many different account PINs for this world's key, so it takes none for a while. This account PIN is not checked by OnlyWorlds yet; OnlyWorlds takes account PINs again in ${when}.`
+    : `OnlyWorlds asked Atlas to wait. This account PIN is not checked by OnlyWorlds yet; Atlas can ask about it again in ${when}.`;
 }
 
 /**
- * The World PIN dialog's question inside a 429's wait (1.125.0): nothing is kept there until OnlyWorlds took
+ * The account PIN dialog's question inside a 429's wait (1.125.0): nothing is kept there until OnlyWorlds took
  * the PIN, so the line says when to press Continue again, never that a PIN is kept.
  */
 export function pinAskWaitLine(pin: boolean, ms: number): string {
   const when = waitWords(ms);
   return pin
-    ? `OnlyWorlds refused too many different World PINs for this world's key, so it takes none for a while. Try again in ${when}.`
+    ? `OnlyWorlds refused too many different account PINs for this world's key, so it takes none for a while. Try again in ${when}.`
     : `OnlyWorlds asked Atlas to wait. Try again in ${when}.`;
 }
 
