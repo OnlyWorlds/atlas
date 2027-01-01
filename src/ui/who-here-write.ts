@@ -3,14 +3,10 @@
  * `location`, in one create, or the `location` of somebody the world has already. Each reads the folder at its turn,
  * not the page. They go one at a time, in the order they were asked for, so two names typed quickly are two people
  * and the same name typed twice is one. A world is left only once they are through.
- *
- *   A create can fail with its file written, where the folder can't be read for a while after. So whoever asks for a
- *   name again has the folder looked at first (`lookOutside`), and somebody found there is here, not made twice.
  */
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
 import { onLeaveWorld } from '../core/leave-flush';
-import { rescanNow } from '../core/live-folder';
 import { mayAdd, mayChange } from '../core/may-change';
 import { belongView } from '../core/short-page';
 import { singleStillDrawn } from '../core/strand';
@@ -45,12 +41,6 @@ const LOCATION_GONE = 'this Location is not in this world any more.';
 
 /** The words when somebody of that name is here. */
 export const thereWords = (el: Element): string => `${nameIn(el, true)} is here already.`;
-
-/**
- * The folder looked at anew, for a file a failed write may have left. Never from inside a write of this file: the
- * look waits for all of them first.
- */
-export const lookOutside = (): Promise<unknown> => rescanNow({ force: true }).catch(() => undefined);
 
 /** A new Character here. `name` is tidied. */
 export const makeHere = (worldId: string, locationId: string, name: string): Promise<WhoOutcome> => inTurn(async () => {

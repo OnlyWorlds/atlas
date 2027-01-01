@@ -1759,11 +1759,16 @@ export class FsFolderStore implements FolderStore {
    * through here so the file's own link spelling is honoured: an existing
    * file keeps the spelling it was read with, a new file takes the folder's.
    * The cache keeps the in-memory spelling; only the bytes on disk differ.
+   *
+   * `fresh`: a file that is made now. One that another program holds as soon as it is there is made all the same
+   * (`held`, `writeJsonAtomic`): called failed, it stood in the folder, and trying again made a second element. It has
+   * no stamp then, so the next look at the folder reads it, and says nothing where it holds what was written.
    */
-  private async writeElementFile(dir: FileSystemDirectoryHandle, filename: string, body: Element): Promise<void> {
+  private async writeElementFile(dir: FileSystemDirectoryHandle, filename: string, body: Element, fresh = false): Promise<void> {
     const spelling = this.fileIndex.get(body.id)?.spelling ?? this.writeSpellingFor(body.type);
-    const stamp = await this.writeJson(dir, filename, denormalizeDiskLinks(body, spelling));
-    this.fileStamps.set(body.id, { filename, ...stamp });
+    let held = false;
+    const stamp = await writeJsonAtomic(dir, filename, denormalizeDiskLinks(body, spelling), { onDisk: this.onDisk, ...(fresh ? { held: () => { held = true; } } : {}) });
+    if (held) this.fileStamps.delete(body.id); else this.fileStamps.set(body.id, { filename, ...stamp });
   }
 
   /**
@@ -2083,7 +2088,7 @@ export class FsFolderStore implements FolderStore {
       const layout = ELEMENTS_DIR;
       const filename = this.createFilename(type, layout, id, elem.name);
       const dir = await getDir(this.requireRoot(), elementDirSegmentsIn(layout, type), { onDisk: this.onDisk });
-      await this.writeElementFile(dir, filename, elem);
+      await this.writeElementFile(dir, filename, elem, true);
       this.setIndex(id, type, layout, filename);
       this.cacheSet(elem);
       return elem;
