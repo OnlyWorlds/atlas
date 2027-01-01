@@ -277,7 +277,7 @@ describe.each(['checked', 'ignored'] as const)('keel reading a PIN beside a read
 
   describe('a PIN is kept as the account\'s only after a write key proves it', () => {
     it('a write key with a wrong PIN: refused, nothing kept; the right one: kept', async () => {
-      await expect(link({ apiPin: WRONG })).rejects.toThrow(/did not accept this World PIN/);
+      await expect(link({ apiPin: WRONG })).rejects.toThrow(/did not accept this account PIN/);
       expect(getState().registry.pin).toBeUndefined();
       expect(getState().registry.worlds).toEqual([]);
       await link({ apiPin: RIGHT });
@@ -286,7 +286,7 @@ describe.each(['checked', 'ignored'] as const)('keel reading a PIN beside a read
 
     it('an account world\'s open (the world known, the key made): the PIN proved before it is kept', async () => {
       const known = { id: 'w-played', name: 'Played world' };
-      await expect(link({ apiPin: WRONG, knownWorld: known })).rejects.toThrow(/did not accept this World PIN/);
+      await expect(link({ apiPin: WRONG, knownWorld: known })).rejects.toThrow(/did not accept this account PIN/);
       expect(getState().registry.pin).toBeUndefined();
       await link({ apiPin: RIGHT, knownWorld: known });
       expect(getState().registry.pin).toBe(RIGHT);
@@ -296,7 +296,7 @@ describe.each(['checked', 'ignored'] as const)('keel reading a PIN beside a read
       await keepPinProvedBy('ow_r_owner', WRONG);
       expect(getState().registry.pin).toBeUndefined();
       expect(pinsBeside('ow_r_owner')).toEqual([]);
-      await expect(keepPinProvedBy('ow_w_owner', WRONG)).rejects.toThrow(/did not accept this World PIN/);
+      await expect(keepPinProvedBy('ow_w_owner', WRONG)).rejects.toThrow(/did not accept this account PIN/);
       expect(getState().registry.pin).toBeUndefined();
       await keepPinProvedBy('ow_w_owner', RIGHT);
       expect(getState().registry.pin).toBe(RIGHT);
@@ -365,9 +365,9 @@ describe.each(['checked', 'ignored'] as const)('the PIN kept here says what Only
     openWorld('ow_w_owner');
     const { said, save, line } = settings();
     await save(RIGHT);
-    expect(said).toEqual([{ kind: 'info', line: 'World PIN saved' }]);
+    expect(said).toEqual([{ kind: 'info', line: 'Account PIN saved' }]);
     expect(getState().registry).toMatchObject({ pin: RIGHT, pin_state: 'proved' });
-    expect(line().textContent).toBe('World PIN saved');
+    expect(line().textContent).toBe('Account PIN saved');
     // One question for the save, with the PIN once.
     expect(withPin('ow_w_owner')).toBe(1);
   });
@@ -376,9 +376,9 @@ describe.each(['checked', 'ignored'] as const)('the PIN kept here says what Only
     openWorld('ow_w_owner');
     const { said, save, line } = settings();
     await save(WRONG);
-    expect(said).toEqual([{ kind: 'error', line: 'OnlyWorlds did not accept this World PIN. Check it and save it again.' }]);
+    expect(said).toEqual([{ kind: 'error', line: 'OnlyWorlds did not accept this account PIN. Check it and save it again.' }]);
     expect(getState().registry).toMatchObject({ pin: WRONG, pin_state: 'refused' });
-    expect(line().textContent).toBe('OnlyWorlds did not accept this World PIN. Check it and save it again.');
+    expect(line().textContent).toBe('OnlyWorlds did not accept this account PIN. Check it and save it again.');
     expect(withPin('ow_w_owner')).toBe(1);
   });
 
@@ -539,7 +539,7 @@ describe.each(['checked', 'ignored'] as const)('the PIN kept here says what Only
 
   it('a new value is not checked yet; the same value keeps what was said of it', () => {
     openWorld('ow_w_owner', RIGHT, 'proved');
-    expect(pinStateLine(getState().registry)).toBe('World PIN saved');
+    expect(pinStateLine(getState().registry)).toBe('Account PIN saved');
     expect(setPin(getState().registry, ` ${RIGHT} `).pin_state).toBe('proved');
     const next = setPin(getState().registry, WRONG);
     expect(next.pin).toBe(WRONG);
@@ -554,13 +554,13 @@ describe.each(['checked', 'ignored'] as const)('the PIN kept here says what Only
     await link({ apiPin: RIGHT });
     expect(getState().registry).toMatchObject({ pin: RIGHT, pin_state: 'proved' });
     patchSlice('registry', { ...defaultRegistry(), pin: WRONG, worlds: [] });
-    await expect(link({ apiPin: WRONG })).rejects.toThrow(/did not accept this World PIN/);
+    await expect(link({ apiPin: WRONG })).rejects.toThrow(/did not accept this account PIN/);
     expect(getState().registry.pin_state).toBe('refused');
     patchSlice('registry', { ...defaultRegistry(), pin: RIGHT, worlds: [] });
     await keepPinProvedBy('ow_w_owner', RIGHT);
     expect(getState().registry.pin_state).toBe('proved');
     patchSlice('registry', { ...defaultRegistry(), pin: WRONG, worlds: [] });
-    await expect(keepPinProvedBy('ow_w_owner', WRONG)).rejects.toThrow(/did not accept this World PIN/);
+    await expect(keepPinProvedBy('ow_w_owner', WRONG)).rejects.toThrow(/did not accept this account PIN/);
     expect(getState().registry.pin_state).toBe('refused');
     // Test connection on a world that writes.
     const entry = openWorld('ow_w_owner', RIGHT);
@@ -717,7 +717,7 @@ describe.each(['checked', 'ignored'] as const)('the PIN kept here says what Only
     const { said, save } = settings();
     // The same PIN, saved again (the field's value differs only in spaces).
     await save(` ${RIGHT} `);
-    expect(said).toEqual([{ kind: 'error', line: 'OnlyWorlds did not accept this World PIN. Check it and save it again.' }]);
+    expect(said).toEqual([{ kind: 'error', line: 'OnlyWorlds did not accept this account PIN. Check it and save it again.' }]);
   });
 
   it('Make online\'s link with no PIN kept: the link keeps the PIN it proved, and says it proved', async () => {
@@ -988,22 +988,22 @@ describe('one phrase for a key that can only read', () => {
 });
 
 describe('a PIN OnlyWorlds refused is said one way', () => {
-  it('every door that names the PIN alone says "OnlyWorlds did not accept this World PIN." and then its own next step', () => {
-    expect(PIN_REFUSED_LINE.startsWith('OnlyWorlds did not accept this World PIN. ')).toBe(true);
-    expect(keyRefusalPill('pin')).toBe('OnlyWorlds did not accept this World PIN. Check it in Settings, OnlyWorlds');
-    expect(keyRefusalLine('pin')).toBe('Sync paused: OnlyWorlds did not accept this World PIN. Check it in Settings, OnlyWorlds.');
-    expect(keyRefusalHere('pin')).toBe('OnlyWorlds did not accept this World PIN. Check it on the OnlyWorlds tab.');
+  it('every door that names the PIN alone says "OnlyWorlds did not accept this account PIN." and then its own next step', () => {
+    expect(PIN_REFUSED_LINE.startsWith('OnlyWorlds did not accept this account PIN. ')).toBe(true);
+    expect(keyRefusalPill('pin')).toBe('OnlyWorlds did not accept this account PIN. Check it in Settings, OnlyWorlds');
+    expect(keyRefusalLine('pin')).toBe('Sync paused: OnlyWorlds did not accept this account PIN. Check it in Settings, OnlyWorlds.');
+    expect(keyRefusalHere('pin')).toBe('OnlyWorlds did not accept this account PIN. Check it on the OnlyWorlds tab.');
     // Where a problem's code knows keel named the PIN, its sentence is the PIN's; where it does not, key or PIN.
     // The world is an account's (a seat's secret is said apart, and a world not known says "the PIN", 1.125.3).
     const before = getState().registry;
     patchSlice('registry', { ...before, worlds: [...before.worlds, { id: 'local-own', name: 'Owned', state: 'api-linked', api: { world_id: 'w-own', api_key: 'ow_w_' + 'o'.repeat(32) } } as unknown as WorldRegistryEntry] });
     const own = { worldId: 'local-own' };
     const pinRefused = Object.assign(new Error('API Error 401: Incorrect PIN.'), { status: 401, code: 'invalid_credentials', param: 'API-Pin' });
-    expect(problemFor(pinRefused, { doing: 'saving', ...own }).sentence).toBe('OnlyWorlds did not accept this World PIN. Atlas could not finish saving. Check the World PIN in Settings, under OnlyWorlds.');
+    expect(problemFor(pinRefused, { doing: 'saving', ...own }).sentence).toBe('OnlyWorlds did not accept this account PIN. Atlas could not finish saving. Check the account PIN in Settings, under OnlyWorlds.');
     // With the changes saved here, the next step still names the PIN, never "it".
-    expect(problemFor(pinRefused, { doing: 'saving', savedLocally: true, where: 'folder', ...own }).sentence).toBe('OnlyWorlds did not accept this World PIN. Atlas could not finish saving. Your changes are saved in the folder. Check the World PIN in Settings, under OnlyWorlds.');
+    expect(problemFor(pinRefused, { doing: 'saving', savedLocally: true, where: 'folder', ...own }).sentence).toBe('OnlyWorlds did not accept this account PIN. Atlas could not finish saving. Your changes are saved in the folder. Check the account PIN in Settings, under OnlyWorlds.');
     const keyRefused = Object.assign(new Error('API Error 401: Invalid API key.'), { status: 401, code: 'invalid_credentials', param: null });
-    expect(problemFor(keyRefused, { doing: 'saving', ...own }).sentence).toMatch(/^OnlyWorlds did not accept this world's key or the World PIN/);
+    expect(problemFor(keyRefused, { doing: 'saving', ...own }).sentence).toMatch(/^OnlyWorlds did not accept this world's key or the account PIN/);
     patchSlice('registry', before);
   });
 
@@ -1035,7 +1035,7 @@ describe('a PIN OnlyWorlds refused is said one way', () => {
     expect(OTHER.test('That PIN does not match your account. Nothing was made.')).toBe(true);
     expect(OTHER.test('A wrong PIN.')).toBe(true);
     expect(OTHER.test('Too many wrong PIN tries.')).toBe(false);
-    expect(OTHER.test('OnlyWorlds did not accept this World PIN with that key.')).toBe(false);
+    expect(OTHER.test('OnlyWorlds did not accept this account PIN with that key.')).toBe(false);
   });
 
   /** Every string a person reads in src (comments, console lines and the changelog left out), with where it is. */
@@ -1061,18 +1061,18 @@ describe('a PIN OnlyWorlds refused is said one way', () => {
   it('the census: keel\'s PIN wall is said one way, and only where keel named the PIN', () => {
     // The old words blamed wrong PIN tries for every 429; the wall's own sentence starts one way everywhere.
     const OLD = /wrong PIN tries|after wrong PINs|Too many (?:wrong )?PINs?\b/i;
-    // keel counts different wrong values of API-Pin: an account world's are World PINs, and where Atlas cannot
-    // tell, World PINs or seat secrets.
+    // keel counts different wrong values of API-Pin: an account world's are account PINs, and where Atlas cannot
+    // tell, account PINs or seat secrets.
     const WALLS_PLAIN = [
-      "OnlyWorlds refused too many different World PINs for this world's key, so it takes none for a while",
-      "OnlyWorlds refused too many different World PINs or seat secrets for this world's key, so it takes none for a while",
+      "OnlyWorlds refused too many different account PINs for this world's key, so it takes none for a while",
+      "OnlyWorlds refused too many different account PINs or seat secrets for this world's key, so it takes none for a while",
     ];
     const WALLS = [...WALLS_PLAIN, ...WALLS_PLAIN.map(w => w.replace("world's", "world\\'s"))];
     const WALL_PLAIN = WALLS_PLAIN[0];
     const all = literals();
     expect(all.filter(({ lit }) => OLD.test(lit)).map(h => h.at)).toEqual([]);
     expect(all.filter(({ lit }) => /different PINs/.test(lit)).map(h => h.at)).toEqual([]);
-    const wall = all.filter(({ lit }) => /different World PINs/.test(lit));
+    const wall = all.filter(({ lit }) => /different account PINs/.test(lit));
     expect(wall.filter(({ lit }) => !WALLS.some(w => lit.slice(1).startsWith(w))).map(h => h.at)).toEqual([]);
     // Each place says both forms.
     for (const w of WALLS_PLAIN) {
@@ -1093,17 +1093,17 @@ describe('a PIN OnlyWorlds refused is said one way', () => {
       'core/problems.ts', 'sync/element-files.ts', 'sync/rate-wait.ts', 'sync/sharing-client.ts',
     ]);
     // The instrument sees the old words and the new.
-    expect(OLD.test('Too many wrong PIN tries. Check your World PIN in Settings.')).toBe(true);
+    expect(OLD.test('Too many wrong PIN tries. Check your account PIN in Settings.')).toBe(true);
     expect(OLD.test('OnlyWorlds is holding writes back after wrong PINs.')).toBe(true);
     expect(OLD.test('Too many publishes or wrong PIN tries.')).toBe(true);
     expect(OLD.test(WALL_PLAIN)).toBe(false);
   });
 
-  // Since 1.125.3 the PIN is the World PIN in every sentence, so "the PIN" here reads "the World PIN"; the
+  // Since 1.125.3 the PIN is the account PIN in every sentence, so "the PIN" here reads "the account PIN"; the
   // sharing door's "the key or PIN" said it that way too, which makes five.
-  it('the census: a refusal that may be the key or the PIN says "the World PIN", never "your World PIN"', () => {
+  it('the census: a refusal that may be the key or the PIN says "the account PIN", never "your account PIN"', () => {
     const hits = literals().filter(({ lit }) => /key or your (?:World )?PIN/.test(lit)).map(h => h.at);
     expect(hits).toEqual([]);
-    expect(literals().filter(({ lit }) => /key or the World PIN/.test(lit)).length).toBe(5);
+    expect(literals().filter(({ lit }) => /key or the account PIN/.test(lit)).length).toBe(5);
   });
 });

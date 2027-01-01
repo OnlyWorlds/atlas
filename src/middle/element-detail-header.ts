@@ -436,8 +436,8 @@ function watchIssueDots(): void {
   });
 }
 
-/** The dot of a change in a world waiting on the World PIN: kept here, never "will push". */
-export const PIN_WAITS_DOT_TITLE = 'Kept here. Add your World PIN to save it to OnlyWorlds.';
+/** The dot of a change in a world waiting on the account PIN: kept here, never "will push". */
+export const PIN_WAITS_DOT_TITLE = 'Kept here. Add your account PIN to save it to OnlyWorlds.';
 
 /** Null in a world that isn't on OnlyWorlds. */
 function buildSyncDot(el: Element): HTMLElement | null {
@@ -485,9 +485,9 @@ function buildSyncDot(el: Element): HTMLElement | null {
     title = 'Kept here: OnlyWorlds no longer shows this to you, so it no longer syncs';
     state = 'local';
   } else if (dirty && waitsOnPin(worldEntry, getState().registry)) {
-    // Linked, and waiting on the World PIN (1.125.0): nothing pushes until it is given.
+    // Linked, and waiting on the account PIN (1.125.0): nothing pushes until it is given.
     icon = 'save';
-    // A seat that lost its secret: kept here, in the seat's own words (no World PIN gives it back).
+    // A seat that lost its secret: kept here, in the seat's own words (no account PIN gives it back).
     title = waitsOnWorldPin(worldEntry, getState().registry) ? PIN_WAITS_DOT_TITLE : `Kept here. ${SEAT_SECRET_MISSING_LINE}`;
     state = 'local';
   } else if (dirty) {

@@ -1,7 +1,7 @@
 /**
  * Pause all turned off in a world that still cannot sync (1.125.0, round 3): through the real sync-attach,
- * where a world waiting on the World PIN has no engine (`getCurrentSyncWorldId()` is null), the line reads
- * the open world: "Sync is no longer paused…" with the World PIN for an owner's world, a seat's own words
+ * where a world waiting on the account PIN has no engine (`getCurrentSyncWorldId()` is null), the line reads
+ * the open world: "Sync is no longer paused…" with the account PIN for an owner's world, a seat's own words
  * for a seat that lost its secret, and "Sync resumed" for a world that syncs.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -44,12 +44,12 @@ afterEach(() => {
 });
 
 describe('Pause all off, with no engine attached', () => {
-  it('an owner\'s world waiting on the World PIN says so, never "Sync resumed"', () => {
+  it('an owner\'s world waiting on the account PIN says so, never "Sync resumed"', () => {
     expect(getCurrentSyncWorldId()).toBeNull();
     expect(pauseAllOff({ ...defaultRegistry(), sync_pause_all: true, worlds: [world()] })).toEqual([PIN_WAITS_RESUME_LINE]);
   });
 
-  it('a seat that lost its secret says the seat\'s words, never the World PIN', () => {
+  it('a seat that lost its secret says the seat\'s words, never the account PIN', () => {
     const said = pauseAllOff({ ...defaultRegistry(), pin: '1234', sync_pause_all: true, worlds: [world({ seat: { role: 'narrator' } })] });
     expect(said).toEqual([`Sync is no longer paused. ${SEAT_SECRET_MISSING_LINE}`]);
   });

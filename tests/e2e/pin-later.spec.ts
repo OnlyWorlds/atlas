@@ -2,7 +2,7 @@
  * The owner's world from onlyworlds.com's Open in Atlas, with no PIN asked at opening (1.125.0, 2026-11-22, R2
  * and R3), through the real page: one named question, no PIN prompt, the world linked with no PIN kept,
  * Home's keep-safe card and the sidebar's chip saying it does not save to OnlyWorlds yet, the pill's Add
- * PIN, the first change said once, the World PIN dialog refusing a wrong PIN with nothing sent, and the
+ * PIN, the first change said once, the account PIN dialog refusing a wrong PIN with nothing sent, and the
  * right one saving what waited. keel is played as it answers today: a keyless 404 for a private world,
  * `/me` proving a PIN with write scope, a 401 naming `API-Pin` for a wrong one.
  */
@@ -133,7 +133,7 @@ async function opensWithNoPinAndAsksInTheWorld(page: Page, folderPicker: boolean
   const pill = page.locator('.atlas-sync-pill');
   await expect(pill).toContainText('Add PIN');
   await expect(pill).toHaveAttribute('data-state', 'add-pin');
-  await expect(pill).toHaveAttribute('title', 'Changes are kept here. Add your World PIN to save them to OnlyWorlds.');
+  await expect(pill).toHaveAttribute('title', 'Changes are kept here. Add your account PIN to save them to OnlyWorlds.');
   const card = page.locator('[data-role="keepsafe"]');
   await expect(card).toContainText('This world lives only in this browser');
   await expect(card).not.toContainText('Your OnlyWorlds account holds');
@@ -142,7 +142,7 @@ async function opensWithNoPinAndAsksInTheWorld(page: Page, folderPicker: boolean
   await expect(page.locator('.atlas-world-state-chip.api-linked')).toHaveCount(0);
 
   // The first change says so, once.
-  const line = `Your change to "${NAME}" is kept here. Add your World PIN to save it to OnlyWorlds.`;
+  const line = `Your change to "${NAME}" is kept here. Add your account PIN to save it to OnlyWorlds.`;
   for (const name of ['Made here', 'Made again']) {
     await page.click('.atlas-mode-btn[data-action="mode-elements"]');
     await page.click('[data-action="create-element"]');
@@ -154,19 +154,19 @@ async function opensWithNoPinAndAsksInTheWorld(page: Page, folderPicker: boolean
   expect(keel.writes).toEqual([]);
   // The element's own sync dot agrees: kept here, never "will push".
   const dot = page.locator('[data-role="element-sync-dot"]').first();
-  await expect(dot).toHaveAttribute('title', 'Kept here. Add your World PIN to save it to OnlyWorlds.');
+  await expect(dot).toHaveAttribute('title', 'Kept here. Add your account PIN to save it to OnlyWorlds.');
   // Its files section says when it can carry files, and the pill's button names what it does.
-  await expect(page.getByText('It goes up once you add your World PIN.')).toBeVisible();
-  await expect(pill.locator('[data-role="refresh"]')).toHaveAttribute('aria-label', 'Add your World PIN');
+  await expect(page.getByText('It goes up once you add your account PIN.')).toBeVisible();
+  await expect(pill.locator('[data-role="refresh"]')).toHaveAttribute('aria-label', 'Add your account PIN');
 
-  // The World PIN dialog: a wrong PIN is said in place, nothing kept, nothing sent.
+  // The account PIN dialog: a wrong PIN is said in place, nothing kept, nothing sent.
   await pill.click();
   const dialog = page.locator('[data-modal="world-pin"]');
-  await expect(dialog.locator('.atlas-modal-title')).toHaveText('World PIN');
-  await expect(dialog).toContainText(`Your World PIN for "${NAME}": the four digits you chose on onlyworlds.com.`);
+  await expect(dialog.locator('.atlas-modal-title')).toHaveText('Account PIN');
+  await expect(dialog).toContainText(`Your account PIN for "${NAME}": the four digits you chose on onlyworlds.com.`);
   await dialog.locator('input[name="pin"]').fill('1111');
   await dialog.locator('[data-action="confirm"]').click();
-  await expect(dialog.locator('[data-role="error"]')).toHaveText('OnlyWorlds did not accept this World PIN. Check it and try again.');
+  await expect(dialog.locator('[data-role="error"]')).toHaveText('OnlyWorlds did not accept this account PIN. Check it and try again.');
   await expect(dialog.locator('input[name="pin"]')).toHaveValue('');
   expect((await entry(page)).pin).toBeNull();
   expect(keel.writes).toEqual([]);

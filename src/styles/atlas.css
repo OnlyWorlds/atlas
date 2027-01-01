@@ -3739,7 +3739,7 @@ button.atlas-element-sync-dot {
   color: var(--atlas-text-soft); /* F-55: muted read 4.32:1 on the active row's tint */
 }
 
-/* Linked, and waiting on the World PIN (1.125.0): neutral like view-only, never the online cyan. */
+/* Linked, and waiting on the account PIN (1.125.0): neutral like view-only, never the online cyan. */
 .atlas-world-state-chip.pin-waits {
   white-space: nowrap;
   background: rgba(var(--atlas-ink-rgb), 0.06);
@@ -6788,7 +6788,7 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   background: var(--atlas-cyan);
 }
 
-/* A linked world waiting on the World PIN (1.125.0): a state a person chose, in plain colour, never an error. */
+/* A linked world waiting on the account PIN (1.125.0): a state a person chose, in plain colour, never an error. */
 .atlas-sync-pill[data-state="add-pin"] .atlas-sync-pill-dot {
   background: rgba(var(--atlas-ink-rgb), 0.35);
 }

@@ -221,7 +221,7 @@ export function attachSyncEngine(
   currentEngine = engine;
   currentWorldId = entry.id;
   currentPin = pin;
-  // "Kept here until you add your World PIN" is no longer true once an engine runs on a PIN.
+  // "Kept here until you add your account PIN" is no longer true once an engine runs on a PIN.
   if (!readOnly) takeDownFirstChange(entry.id);
   currentPolicyNow = policyNow;
   watchRefusedPin();
@@ -743,7 +743,7 @@ export function reapplySyncPolicy(): void {
  * or engine startup failed). Used by element-detail.ts after every save.
  *
  * Every caller is a person's write (1.125.0's census): with no engine because the world waits on the
- * World PIN (`pin-missing`), the first change says once a session per world that it is kept here and
+ * Account PIN (`pin-missing`), the first change says once a session per world that it is kept here and
  * how it reaches OnlyWorlds. A toast with an action takes no focus and stays until closed.
  */
 export function requestPushIfLinked(): void {
@@ -781,9 +781,9 @@ function firstChangeKey(worldId: string): string {
   return `pin-waits:${worldId}`;
 }
 
-/** What the first change in a world waiting on the World PIN says (once a session per world). */
+/** What the first change in a world waiting on the account PIN says (once a session per world). */
 export function firstChangeLine(name: string): string {
-  return `Your change to "${name}" is kept here. Add your World PIN to save it to OnlyWorlds.`;
+  return `Your change to "${name}" is kept here. Add your account PIN to save it to OnlyWorlds.`;
 }
 
 /** The worlds whose first change waiting on the PIN was said in this session. */
@@ -863,7 +863,7 @@ function savedPlaceOfSyncWorld(): string {
   return filesWhereOf(getState().registry.worlds.find(w => w.id === id)) === 'browser' ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('kept.inside.frag') : 'in this browser') : 'in the folder';
 }
 
-/** Whose `API-Pin` the attached engine's world sends: the World PIN, or a seat's secret. */
+/** Whose `API-Pin` the attached engine's world sends: the account PIN, or a seat's secret. */
 function pinWhoOfSyncWorld(): ReturnType<typeof pinWhoOf> {
   const id = getCurrentSyncWorldId();
   return pinWhoOf(getState().registry.worlds.find(w => w.id === id));

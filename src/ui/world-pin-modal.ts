@@ -1,8 +1,8 @@
 /**
- * The World PIN, asked in the world (1.125.0, 2026-11-22, R3). An owner's world
+ * The account PIN, asked in the world (1.125.0, 2026-11-22, R3). An owner's world
  * opened from onlyworlds.com comes down with no PIN asked: keel reads its key
  * without one, and the site tells the person "When you first change the
- * world, it asks for your World PIN once". The pill's Add PIN, the first
+ * world, it asks for your account PIN once". The pill's Add PIN, the first
  * change's toast and Refresh open this dialog, one at a time (a second press
  * brings the one already up).
  *
@@ -13,6 +13,7 @@
  * a wait or no answer is said under the field, nothing kept. Cancel changes
  * nothing.
  */
+import { pinHelpHtml } from '../core/ow-site';
 import { BaseModal } from './modal-base';
 import type { ToastManager } from './toast-manager';
 import { getState, patchSlice } from '../core/state';
@@ -24,15 +25,15 @@ import { attachOnPinAnswer } from '../sync/sync-attach';
 import { pinAskWaitLine, rateWaitOf } from '../sync/rate-wait';
 import { CANNOT_REACH_LINE } from '../setup/key-check-errors';
 
-export const WORLD_PIN_TITLE = 'World PIN';
-export const WORLD_PIN_REFUSED_LINE = 'OnlyWorlds did not accept this World PIN. Check it and try again.';
-export const WORLD_PIN_UNASKED_LINE = 'This world cannot be asked about a World PIN just now. Open it again, then add your World PIN.';
+export const WORLD_PIN_TITLE = 'Account PIN';
+export const WORLD_PIN_REFUSED_LINE = 'OnlyWorlds did not accept this account PIN. Check it and try again.';
+export const WORLD_PIN_UNASKED_LINE = 'This world cannot be asked about an account PIN just now. Open it again, then add your account PIN.';
 const CONTINUE = 'Continue';
 const ASKING = 'Checking with OnlyWorlds…';
 
 /** The line under the title: what the PIN is, and what it does. */
 export function worldPinLine(name: string): string {
-  return `Your World PIN for "${name}": the four digits you chose on onlyworlds.com. Atlas saves your changes there with it.`;
+  return `Your account PIN for "${name}": the four digits you chose on onlyworlds.com. Atlas saves your changes there with it.`;
 }
 
 /** The dialog on screen, so a second press brings it rather than stacking another. */
@@ -68,10 +69,11 @@ class WorldPinModal extends BaseModal {
       <form data-form="world-pin">
         <p class="atlas-modal-hint" data-role="line"></p>
         <label class="atlas-modal-field">
-          <span>World PIN</span>
+          <span>Account PIN</span>
           <input class="atlas-input" type="password" name="pin" inputmode="numeric"
                  placeholder="Four digits" autocomplete="off" maxlength="64" />
         </label>
+        ${pinHelpHtml()}
         <div class="atlas-modal-error" data-role="error" role="alert" hidden></div>
         <div class="atlas-modal-actions">
           <button type="button" class="atlas-btn-ghost" data-action="cancel">Cancel</button>
@@ -90,8 +92,8 @@ class WorldPinModal extends BaseModal {
       e.preventDefault();
       if (this.busy) return;
       const pin = input.value.trim();
-      if (isSeatSecret(pin)) { say('That is a seat secret, which opens one world. Here Atlas needs your World PIN: four digits.'); return; }
-      if (!/^\d{4}$/.test(pin)) { say('The World PIN is four digits.'); return; }
+      if (isSeatSecret(pin)) { say('That is a seat secret, which opens one world. Here Atlas needs your account PIN: four digits.'); return; }
+      if (!/^\d{4}$/.test(pin)) { say('The account PIN is four digits.'); return; }
       say('');
       this.busy = true;
       this.dismissLocked = true;
@@ -140,7 +142,7 @@ class WorldPinModal extends BaseModal {
     patchSlice('registry', next);
     this.hide();
     attachOnPinAnswer(this.worldId, pin);
-    this.toasts.success('World PIN saved. Your changes save to OnlyWorlds now.');
+    this.toasts.success('Account PIN saved. Your changes save to OnlyWorlds now.');
   }
 
   protected override hide(): void {

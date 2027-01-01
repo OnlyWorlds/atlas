@@ -103,7 +103,7 @@ export function buildFilesSection(el: Element, entry: WorldRegistryEntry, toasts
     body.replaceChildren();
     if (!onServer || view.missing) {
       const reg = getState().registry;
-      // A seat that lost its secret says the seat's words, never the World PIN.
+      // A seat that lost its secret says the seat's words, never the account PIN.
       body.appendChild(note(waitsOnWorldPin(filesWorld(), reg) ? FILES_PIN_WAITS_LINE
         : waitsOnPin(filesWorld(), reg) ? `Files can be added once this element is on OnlyWorlds. ${SEAT_SECRET_MISSING_LINE}`
         : FILES_NOT_SYNCED_LINE));

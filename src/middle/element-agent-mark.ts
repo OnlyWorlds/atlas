@@ -94,7 +94,7 @@ export function proposedNoteFor(el: Element): string | null {
   const entry = state.registry.worlds.find(w => w.id === state.active?.worldId);
   const roster = entry?.state === 'api-linked' ? rosterNow(entry) : null;
   // Only a linked world sends a change; a folder world saves it (2026-10-23), and so does one waiting on the
-  // World PIN (1.125.0).
+  // Account PIN (1.125.0).
   const change = savesOnline(entry, state.registry) ? 'sent' : 'saved';
   return `${proposedLine(mark, mark.by, roster, characterNameByKey)} A keeper accepts or declines it on OnlyWorlds; a change made here is ${change} as any other.`;
 }

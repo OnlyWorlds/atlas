@@ -46,8 +46,8 @@ export function isSeatWorld(entry: WorldRegistryEntry | null | undefined): boole
 }
 
 /**
- * Whose credential a line about the `API-Pin` names: the account's World PIN, a seat's own secret
- * (never the World PIN, R1), or, where the line cannot know the world, neither (it says "the PIN").
+ * Whose credential a line about the `API-Pin` names: the account's account PIN, a seat's own secret
+ * (never the account PIN, R1), or, where the line cannot know the world, neither (it says "the PIN").
  */
 export type PinWho = 'account' | 'seat' | 'unknown';
 

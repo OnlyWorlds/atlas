@@ -1,7 +1,7 @@
 /**
  * Every step that sends a world's `API-Pin` and words its refusal through `problemFor` or `showProblem`
  * says which world it was for (`worldId`) or whose credential it sent (`who`), so the line names the
- * World PIN or the seat secret. Only a step that cannot know it (an unhandled rejection) is left to the
+ * Account PIN or the seat secret. Only a step that cannot know it (an unhandled rejection) is left to the
  * line that names both; a step that sends no PIN names none (tests/unit/no-pin-steps.test.ts).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';

@@ -24,7 +24,7 @@ function el(extra: Record<string, unknown> = {}): Element {
     local_updated_at: '2026-11-17T10:00:00.000Z', server_updated_at: '2026-11-17T09:00:00.000Z', ...extra,
   } as unknown as Element;
 }
-/** A linked world syncs on a PIN kept here (since 1.125.0 a linked world with none waits on the World PIN). */
+/** A linked world syncs on a PIN kept here (since 1.125.0 a linked world with none waits on the account PIN). */
 function openWorld(state: 'api-linked' | 'local-only', elements: Element[], opts: { pin?: string | null } = {}): void {
   const entry = {
     id: WORLD, name: 'Linked', state,
@@ -84,22 +84,22 @@ describe('the sync dot and a failed element', () => {
     expect(dot().title).toMatch(/^Pending sync/);
   });
 
-  it('a change in a world waiting on the World PIN is kept here, never "will push" (1.125.0)', () => {
+  it('a change in a world waiting on the account PIN is kept here, never "will push" (1.125.0)', () => {
     const e = el();
     openWorld('api-linked', [e], { pin: null });
     mount(e);
     expect(dot().dataset.state).toBe('local');
-    expect(dot().title).toBe('Kept here. Add your World PIN to save it to OnlyWorlds.');
+    expect(dot().title).toBe('Kept here. Add your account PIN to save it to OnlyWorlds.');
     expect(dot().textContent).toContain('save');
     // What came down from OnlyWorlds and is unchanged is there: Synced.
     document.body.innerHTML = '';
-    // A seat that lost its secret is kept here too, in a seat's words: no World PIN gives a seat its secret.
+    // A seat that lost its secret is kept here too, in a seat's words: no account PIN gives a seat its secret.
     document.body.innerHTML = '';
     patchSlice('registry', { ...defaultRegistry(), pin: '1234', worlds: [{ id: WORLD, name: 'Linked', state: 'api-linked', api: { world_id: 's1', api_key: 'k', seat: { role: 'narrator' } } } as unknown as WorldRegistryEntry] });
     mount(e);
     expect(dot().dataset.state).toBe('local');
     expect(dot().title).toBe('Kept here. This world was opened on a seat, and this browser no longer has its seat secret, so it cannot sync.');
-    expect(dot().title).not.toContain('World PIN');
+    expect(dot().title).not.toContain('Account PIN');
     document.body.innerHTML = '';
     const same = el({ local_updated_at: '2026-11-17T09:00:00.000Z' });
     openWorld('api-linked', [same], { pin: null });

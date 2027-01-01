@@ -1,6 +1,6 @@
 /**
  * The one question about the account PIN (moved out of Settings' Account tab
- * in 1.125.0, so the World PIN dialog in a world, Settings' field and the
+ * in 1.125.0, so the account PIN dialog in a world, Settings' field and the
  * watch in `sync-attach.ts` all ask the same way): one `GET /me` beside the
  * open world's key that writes, its time limit, keel's 429 kept as the key's
  * wait, and one question per PIN at a time, so a wrong PIN reaches keel's PIN

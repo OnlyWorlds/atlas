@@ -215,19 +215,19 @@ function sentenceFor(kind: ProblemKind, err: unknown, doing: string, opts: Probl
         return `OnlyWorlds did not allow ${doing}.${opts.noPin === 'may-have-left' ? '' : ' Nothing changed.'} ${next}`;
       }
       // keel named the PIN (401 `invalid_credentials`, param `API-Pin`): the PIN's own sentence. A seat
-      // world sends its seat secret there, never the World PIN (R1), and has no PIN to put in again; not
+      // world sends its seat secret there, never the account PIN (R1), and has no PIN to put in again; not
       // known whose, the line names both.
       if (keyRefusalOf(err) === 'pin') {
         const who = pinWhoFor(opts);
         return who === 'seat' ? `OnlyWorlds did not accept this seat secret, so Atlas could not finish ${doing}.${saved}`
-          : who === 'account' ? `OnlyWorlds did not accept this World PIN. Atlas could not finish ${doing}.${saved} Check the World PIN in Settings, under OnlyWorlds.`
-          : `OnlyWorlds did not accept the World PIN or seat secret. Atlas could not finish ${doing}.${saved} Check it in Settings, under OnlyWorlds.`;
+          : who === 'account' ? `OnlyWorlds did not accept this account PIN. Atlas could not finish ${doing}.${saved} Check the account PIN in Settings, under OnlyWorlds.`
+          : `OnlyWorlds did not accept the account PIN or seat secret. Atlas could not finish ${doing}.${saved} Check it in Settings, under OnlyWorlds.`;
       }
       {
         const who = pinWhoFor(opts);
         return who === 'seat' ? `OnlyWorlds did not accept this world's key or its seat secret, so Atlas could not finish ${doing}.`
-          : who === 'account' ? `OnlyWorlds did not accept this world's key or the World PIN, so Atlas could not finish ${doing}. Check the World PIN in Settings, under OnlyWorlds.`
-          : `OnlyWorlds did not accept this world's key, or its World PIN or seat secret, so Atlas could not finish ${doing}. Check them in Settings, under OnlyWorlds.`;
+          : who === 'account' ? `OnlyWorlds did not accept this world's key or the account PIN, so Atlas could not finish ${doing}. Check the account PIN in Settings, under OnlyWorlds.`
+          : `OnlyWorlds did not accept this world's key, or its account PIN or seat secret, so Atlas could not finish ${doing}. Check them in Settings, under OnlyWorlds.`;
       }
     case 'offline':
       return `OnlyWorlds could not be reached while Atlas was ${doing}.${saved} Check your connection, then try again.`;
@@ -245,12 +245,12 @@ function sentenceFor(kind: ProblemKind, err: unknown, doing: string, opts: Probl
         const lead = who === 'seat'
           ? "OnlyWorlds refused too many different seat secrets for this world's key, so it takes none for a while"
           : who === 'account'
-            ? "OnlyWorlds refused too many different World PINs for this world's key, so it takes none for a while"
-            : "OnlyWorlds refused too many different World PINs or seat secrets for this world's key, so it takes none for a while";
+            ? "OnlyWorlds refused too many different account PINs for this world's key, so it takes none for a while"
+            : "OnlyWorlds refused too many different account PINs or seat secrets for this world's key, so it takes none for a while";
         const wall = `${lead}, and Atlas could not finish ${doing}.${saved}`;
         return who === 'seat' ? `${wall} Try again in ${when}.`
-          : who === 'account' ? `${wall} Check the World PIN in Settings; try again in ${when}.`
-          : `${wall} Check the World PIN or seat secret in Settings; try again in ${when}.`;
+          : who === 'account' ? `${wall} Check the account PIN in Settings; try again in ${when}.`
+          : `${wall} Check the account PIN or seat secret in Settings; try again in ${when}.`;
       }
       return `OnlyWorlds is busy, so Atlas could not finish ${doing}.${saved} Try again in a minute.`;
     }
@@ -310,7 +310,7 @@ export interface ProblemOpts {
   /** What the person typed for this step is a one-line name: the host's cause offers no code block. */
   oneLine?: boolean;
   /**
-   * Whose credential the step sent as `API-Pin`, so a line about it names the World PIN or a seat's
+   * Whose credential the step sent as `API-Pin`, so a line about it names the account PIN or a seat's
    * secret (1.125.3): said by a caller that knows it (a seat's join, a link form's typed secret, a new
    * world on the account), or read from `worldId`'s entry. Neither given, the line names both (the World
    * PIN or seat secret): the
@@ -321,7 +321,7 @@ export interface ProblemOpts {
   worldId?: string;
   /**
    * The step sends no `API-Pin` at all (an invite's preview or redeem, an account call, a download by a key
-   * that only reads, the demo's): a refusal names no World PIN or seat secret. `true` where nothing the
+   * that only reads, the demo's): a refusal names no account PIN or seat secret. `true` where nothing the
    * step made stays behind when it fails, so its line says nothing changed; `may-have-left` where
    * something can (a key just made, a seat held, a world made here first). A download keeps nothing
    * when it fails, in a folder as in this browser, unless its folder could not be removed (`downloadNoPin`).

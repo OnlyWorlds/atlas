@@ -386,7 +386,7 @@ describe('mintOwnKey — a shared world takes a key made for the member (#199, k
     expect(sharedOpenLine({ ...contributor, member_role: 'co_builder' }, undefined)).toBeNull();
     expect(sharedOpenLine(contributor, undefined)).toContain('As a contributor in Collab World');
     expect(sharedOpenLine(guest, 'guest')).toContain('you are a guest in it');
-    expect(sharedOpenLine(contributor, 'no-pin')).toContain('under World PIN');
+    expect(sharedOpenLine(contributor, 'no-pin')).toContain('in Account settings');
   });
 });
 
@@ -425,8 +425,8 @@ describe('createApiWorld — the signed-in v2 lane; signed out it refuses', () =
     const state = mount({ accountHasPin: true });
     patchSlice('registry', setAccountToken(defaultRegistry(), TOKEN, 'titus'));
 
-    await expect(createApiWorld({ name: 'Typo World', pin: '1111' })).rejects.toThrow('OnlyWorlds did not accept this World PIN. Nothing was made. Check it, then try again.');
-    await expect(createApiWorld({ name: 'Typo World', pin: '42420' })).rejects.toThrow('OnlyWorlds did not accept this World PIN. Nothing was made. Check it, then try again.');
+    await expect(createApiWorld({ name: 'Typo World', pin: '1111' })).rejects.toThrow('OnlyWorlds did not accept this account PIN. Nothing was made. Check it, then try again.');
+    await expect(createApiWorld({ name: 'Typo World', pin: '42420' })).rejects.toThrow('OnlyWorlds did not accept this account PIN. Nothing was made. Check it, then try again.');
     expect(state.pinRefused).toBe(2);
     expect(state.created).toHaveLength(0);
   });
@@ -445,7 +445,7 @@ describe('createApiWorld — the signed-in v2 lane; signed out it refuses', () =
     const state = mount({ accountHasPin: false });
     patchSlice('registry', setAccountToken(defaultRegistry(), TOKEN, 'titus'));
 
-    await expect(createApiWorld({ name: 'Zero World', pin: '0123' })).rejects.toThrow('A new account sets its World PIN here: four digits, from 1000 to 9999.');
+    await expect(createApiWorld({ name: 'Zero World', pin: '0123' })).rejects.toThrow('A new account sets its account PIN here: four digits, from 1000 to 9999.');
     expect(state.created).toHaveLength(0);
   });
 
@@ -609,7 +609,7 @@ describe('openAccountWorld: the owner\'s open asks no PIN; the world asks for it
     });
   });
 
-  it('elements that did not download are said plainly: they come with a refresh once the World PIN is in', async () => {
+  it('elements that did not download are said plainly: they come with a refresh once the account PIN is in', async () => {
     await withBrowserStorage(async () => {
       mount();
       patchSlice('registry', setAccountToken(defaultRegistry(), TOKEN, 'titus'));
@@ -621,7 +621,7 @@ describe('openAccountWorld: the owner\'s open asks no PIN; the world asks for it
         linked.failures = [];
       }
       expect(toasts.calls.filter(c => c.level === 'error').map(c => c.msg)).toEqual([
-        'Opened Owned World. 2 elements did not download: once your World PIN is in, a refresh from OnlyWorlds brings them.',
+        'Opened Owned World. 2 elements did not download: once your account PIN is in, a refresh from OnlyWorlds brings them.',
       ]);
     });
   });

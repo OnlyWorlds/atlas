@@ -79,6 +79,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['home'],
       },
       {
+        id: 'account-pin',
+        title: 'The PIN is called your account PIN, and Atlas says where to get one',
+        body: 'The four digits that let Atlas save to OnlyWorlds were called World PIN here and account PIN on onlyworlds.com. They are your account PIN everywhere now. Under every field that asks for them stands a link to choose them, for when you never have or have forgotten them.',
+        tags: ['onboarding', 'sync'],
+      },
+      {
         id: 'the-wrong-kind-of-export',
         title: 'Atlas says which file of another app becomes a world',
         body: "Bring in a file from LegendKeeper as Markdown, from Notion as HTML, from Campfire as a Word document or a single page saved from World Anvil, and the line under the box names the file that does become a world. An export from CartoVox is known by name too.",

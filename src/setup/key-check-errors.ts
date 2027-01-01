@@ -42,10 +42,10 @@ export function keyCheckError(err: unknown, opts: { readOnly?: boolean; seat?: b
   // has none (#417's live walk: a wrong PIN was told as a wrong key).
   const param = (err as { param?: unknown } | null)?.param;
   if (status === 401 && !opts.readOnly && typeof param === 'string' && param.toLowerCase() === 'api-pin') {
-    // A seat's secret typed in the field is no World PIN (R1): the refusal names what was sent.
+    // A seat's secret typed in the field is no account PIN (R1): the refusal names what was sent.
     return new PinRefusedError(opts.seat
       ? 'OnlyWorlds did not accept this seat secret. Check it, then try again.'
-      : 'OnlyWorlds did not accept this World PIN. Check it, then try again.');
+      : 'OnlyWorlds did not accept this account PIN. Check it, then try again.');
   }
   if (status === 401 || status === 403) {
     return new PlainError(opts.readOnly
