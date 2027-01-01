@@ -33,6 +33,9 @@ const waits = () => q('[data-role="strand-story-waits"]');
 
 afterEach(async () => {
   await settle();
+  // A press that opened a map waits for it while its address stands, 40 ms a turn: the window would be gone before it looks.
+  window.location.hash = '';
+  await new Promise(r => setTimeout(r, 60));
   resetStrandTabForTests();
   setActiveStore(null);
   document.body.innerHTML = '';
