@@ -56,6 +56,49 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.172.0',
+    date: '2027-01-01',
+    theme: 'Whoever is in sight can be gone to',
+    entries: [
+      {
+        id: 'into-your-story',
+        title: 'Press the words of your story on Home and write on',
+        body: 'On the Strand tab the first words of a story open it, as its name does, and the caret stands after the last letter. The words on a Character, a Location or an Event open their page the same way.',
+        tags: ['home', 'writing'],
+      },
+      {
+        id: 'stories-by-name',
+        title: 'The writing room shows your stories by name',
+        body: 'With nothing picked it used to ask you to pick one from the sidebar, which a phone keeps out of sight. Now your stories stand there, each with its first words, and under them New book and New draft. A world with one story opens it.',
+        tags: ['writing'],
+      },
+      {
+        id: 'a-white-page',
+        title: 'A new story begins with a white page',
+        body: 'A story made with the + on Home, or with Write it as a book, opens with the caret in its empty text. Nothing is said about chapters before you have a second story.',
+        tags: ['writing', 'onboarding'],
+      },
+      {
+        id: 'who-is-that-name',
+        title: 'On a touch screen, tap a name in your text to see who that is',
+        body: 'A small card shows the name and the first words about them, with Open, and on a name that is not linked yet, Link the name here. Where nothing is written about them, it shows the sentence of your text they first stand in. A tap used to link the name without a word. With a mouse a click still links it. In a narrow window a click on a linked name shows the card too.',
+        tags: ['writing', 'fix'],
+      },
+      {
+        id: 'press-again-to-open',
+        title: 'Press somebody in the picture twice to open their page',
+        body: 'The first press lights them up and shows where they can go, and a small arrow beside the name says there is more. The second opens their page, where it used to put the light out. Press anywhere else on Home, or Escape, to let go. What opens at the + is now always whole on the screen, and the picture no longer moves up when a new world has finished saving.',
+        tags: ['home', 'fix'],
+      },
+      {
+        id: 'second-character-words',
+        title: 'What you wrote about a second Character stays on Home',
+        body: 'Under the name of each other Character in the box stand the first words about them. Press the words to open their page.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.171.0',
     date: '2027-01-01',
     theme: 'A page begins with what you came to say',
