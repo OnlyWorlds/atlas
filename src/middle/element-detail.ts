@@ -46,7 +46,7 @@ import { buildWritten } from './element-detail-written';
 import { buildTieWhole, leaveTie } from './element-detail-tie';
 import { leaveWant, wantSays } from './element-detail-want';
 import { buildWho, leaveWho, openWho, whoAsked, type WhoVisit } from './element-detail-who';
-import { emptyAway, mayOpenShort, splitSections } from '../core/short-page';
+import { emptyAway, mayOpenShort, splitSections, stillAsked } from '../core/short-page';
 import { WANT_FIELD } from '../core/want-line';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack, shortenTitle } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
@@ -556,7 +556,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     if (here) detail.appendChild(here);
     if (hideEmpty) {
       const baseFull = touring && document.body.classList.contains('atlas-tour-basefull');
-      const filled = filledSections(sections, el, { keepFirstWhole: baseFull, keep: held.fields });
+      const filled = filledSections(sections, el, { keepFirstWhole: baseFull, keep: unchosen(el) && !touring ? new Set([...held.fields, ...stillAsked(el)]) : held.fields });
       sections = filled.sections;
       hiddenCount = filled.hidden;
     }
@@ -584,7 +584,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
 
   /** Nobody has chosen what empty fields do, and this page keeps them away by itself: a press here is for this opening. */
   const unchosen = (el: Element): boolean =>
-    getState().registry.editor_settings?.hide_empty_fields === undefined && emptyAway(el, getState().data.elements, getState().registry, false);
+    getState().registry.editor_settings?.hide_empty_fields == null && emptyAway(el, getState().data.elements, getState().registry, false);
 
   const emptyIn = (sections: readonly SectionLayout[], el: Element): number =>
     sections.reduce((n, s) => n + s.fields.filter(f => !isFieldFilled(el, f.name)).length, 0);
@@ -627,7 +627,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     detail.append(...offers);
     if (v.lead) {
       const empty = emptyIn(all, el);
-      if (empty > 0) detail.appendChild(standInForShowAll(buildEmptyFieldsToggle(false, empty)));
+      if (empty > 0) detail.appendChild(standInForShowAll(buildEmptyFieldsToggle(false, empty, v)));
       for (const section of rest) {
         const sectionEl = renderSection(section, el, false);
         if (sectionEl) detail.appendChild(sectionEl);
@@ -668,12 +668,21 @@ export function mountElementDetail(target: HTMLElement): () => void {
     btn.addEventListener('click', e => {
       if (!v) { choose(!hiding); return; }
       v.empties = hiding;
+      // On a page that opened short the rest goes as it came.
+      if (!hiding) v.lead = null;
       rememberWhole(v.id, hiding);
       redrawVisit();
       // The press stands where it stood: by keys the focus stays on it.
       if (e.detail === 0) target.querySelector<HTMLElement>('.atlas-empty-fields-toggle button')?.focus({ preventScroll: true });
     });
     line.appendChild(btn);
+    // The press beside it comes where this one stood: the second of a double press, or a key held down, was never meant
+    // for it. And a field left by this very press saves first: the page waits for the press to land.
+    if (v) {
+      line.setAttribute(LIVE, '');
+      pressOncePerKey(line);
+      line.addEventListener('click', e => { if (e.detail > 1) e.stopPropagation(); }, true);
+    }
     if (v && !hiding) {
       const every = document.createElement('button');
       every.type = 'button';

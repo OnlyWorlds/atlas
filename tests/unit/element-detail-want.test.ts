@@ -677,12 +677,17 @@ describe('nothing typed is lost', () => {
     const show = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
     const told = () => show.mock.calls.filter(c => c[0].startsWith('Not saved')).map(c => [c[0], c[3]?.actions?.map(a => a.label)]);
     const press = (action: string) => q<HTMLButtonElement>(`[data-action="${action}"]`)!.click();
+    /** Empty fields hidden on every page, as Settings does it: then no page is a short one. */
+    const choose = () => patchSlice('registry', { ...getState().registry, editor_settings: { hide_empty_fields: true } });
     typeIn('To go home');
     await other({ motivations: 'To stay.' });
     box().blur(); await settle();
     press('show-all-fields'); await settle();
     expect(told()).toEqual([]);
+    // Back to the short page: the text stands in its box as before.
     press('hide-empty-fields'); await settle();
+    expect([box().value, told()]).toEqual(['To go home', []]);
+    choose(); await settle();
     expect(line()).toBeNull();
     expect(told()).toEqual([['Not saved, what Marit Vey wants: To go home', ['Copy the text']]]);
     await go(Q);
@@ -691,7 +696,8 @@ describe('nothing typed is lost', () => {
     await open(M); await tie('uncle');
     failing();
     typeIn('To rest'); box().blur(); await settle();
-    press('show-all-fields'); press('hide-empty-fields'); await settle();
+    patchSlice('registry', { ...getState().registry, editor_settings: {} }); await settle();
+    choose(); await settle();
     expect([(await disk(M)).motivations, told()]).toEqual(['To rest', []]);
   });
 

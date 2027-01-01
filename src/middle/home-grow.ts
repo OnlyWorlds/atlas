@@ -327,9 +327,9 @@ export function buildGrowBlock(dots: Dots, worldId: string, toasts: ToastManager
   };
   let picture: GridPicture | null = null;
   if (input) {
-    picture = buildGridPicture(input, plus, handOver, host => {
+    picture = buildGridPicture(input, plus, handOver, (host, drawn) => {
       wirePlus(host, worldId, plus);
-      return wireActs(host, worldId, input, section, say);
+      return wireActs(host, worldId, drawn, section, say);
     });
     section.appendChild(picture.section);
   }
@@ -404,6 +404,7 @@ function appendOpenAndJustNow(section: HTMLElement, worldId: string, input: Inpu
   const tied = document.createElement('p');
   tied.className = 'atlas-home-grid-tied';
   tied.setAttribute('data-role', 'grid-tied');
+  tied.setAttribute('aria-live', 'polite');
   (talk ?? section).appendChild(tied);
   paintTied(section, worldId, selectedIn(worldId), input);
   const j = justNowIn(worldId);
@@ -483,9 +484,16 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
   sayLine.setAttribute('data-role', 'grid-say');
   sayLine.setAttribute('aria-live', 'polite');
   const say = sayer(sayLine, () => '');
-  const picture = buildGridPicture(input, plus, () => { section.hidden = true; onHandOver(); }, host => {
+  const away = document.createElement('p');
+  away.className = 'atlas-home-grow-recap';
+  away.setAttribute('data-role', 'grow-hidden-away');
+  const picture = buildGridPicture(input, plus, () => { section.hidden = true; onHandOver(); }, (host, drawn) => {
     wirePlus(host, worldId, plus);
-    return wireActs(host, worldId, input, section, say);
+    away.textContent = drawn.notDrawn === 0 ? '' : drawn.notDrawn === 1 ? "1 hidden element isn't drawn here." : `${drawn.notDrawn} hidden elements aren't drawn here.`;
+    away.hidden = drawn.notDrawn === 0;
+    const unwire = wireActs(host, worldId, drawn, section, say);
+    paintTied(section, worldId, selectedIn(worldId), drawn);
+    return unwire;
   });
   // What a press says stands over the squares, where one looks after it: on a phone what is under them is off the
   // screen. Its room is kept, so nothing moves as it speaks.
@@ -493,7 +501,7 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
   talk.className = 'atlas-home-grid-talk';
   talk.setAttribute('data-role', 'grid-talk');
   talk.appendChild(sayLine);
-  section.append(talk, picture.section);
+  section.append(talk, picture.section, away);
   if (input.onlyOnMap) {
     const p = document.createElement('p');
     p.className = 'atlas-home-grow-recap';

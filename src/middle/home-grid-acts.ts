@@ -24,7 +24,7 @@
  *
  *   The grid is one Tab stop: arrows move by the grid as drawn, skipping an
  *   empty column to the next square that way; once a square is selected
- *   they move among it and its lit squares only, and Tab and Shift+Tab walk
+ *   they move among it, whom it is tied to and its lit squares only, and Tab and Shift+Tab walk
  *   the same squares in grid order. Tab past the last, or Shift+Tab before
  *   the selected square, leaves the grid and lets go. Each lit square
  *   carries what a drop on it would write as its description.
@@ -79,6 +79,8 @@ const ENTER_OPENS = 'Enter opens its page';
 /** Whom the pressed one is tied to, for whoever hears the picture. */
 const tiedLine = (names: readonly string[]): string => (names.length === 0 ? '' : `Tied to ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`}. `);
 const nameIn = (cell: HTMLElement): string => cell.querySelector('.atlas-home-grid-name')?.textContent ?? '';
+/** As it is heard: the eye on its corner in a word. */
+const heard = (cell: HTMLElement): string => (cell.hasAttribute('data-hidden') ? `${nameIn(cell)}, hidden` : nameIn(cell));
 
 interface CellPos { id: string; line: number; pos: number; row: number; el: HTMLElement }
 
@@ -165,7 +167,13 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
       } else if (c.id === sel && !pending) {
         const note = document.createElement('span');
         note.id = `${prefix}-${i}`;
-        note.textContent = tiedLine([...linked].map(id => nameIn(byId.get(id)!.el))) + ENTER_OPENS;
+        note.textContent = tiedLine([...linked].map(id => heard(byId.get(id)!.el))) + ENTER_OPENS;
+        notes.appendChild(note);
+        c.el.setAttribute('aria-describedby', note.id);
+      } else if (sel && linked.has(c.id)) {
+        const note = document.createElement('span');
+        note.id = `${prefix}-${i}`;
+        note.textContent = `Tied to ${nameIn(byId.get(sel)!.el)}`;
         notes.appendChild(note);
         c.el.setAttribute('aria-describedby', note.id);
       } else c.el.removeAttribute('aria-describedby');
@@ -258,7 +266,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
 
   for (const c of cells) {
     c.el.setAttribute('role', 'button');
-    c.el.setAttribute('aria-label', c.el.hasAttribute('data-hidden') ? `${nameIn(c.el)}, hidden` : nameIn(c.el));
+    c.el.setAttribute('aria-label', heard(c.el));
   }
   // A promise said before a redraw is said again, while it is still true.
   if (pending) {
@@ -363,7 +371,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     const sel = selectedIn(opts.worldId);
     if (e.key === 'Tab' && sel && !e.altKey && !e.ctrlKey && !e.metaKey) {
       // The selected square, then its lit squares in grid order: the DOM's order is arrival, never this.
-      const lit = new Set(offersOf(sel));
+      const lit = new Set([...offersOf(sel), ...opts.linkedTo(sel)]);
       const walk = [byId.get(sel)!, ...cells.filter(c => lit.has(c.id)).sort(gridOrder)].filter(Boolean);
       const at = walk.findIndex(c => c.id === id);
       if (at < 0) return;
@@ -383,7 +391,8 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     }
     if (!e.key.startsWith('Arrow')) return;
     e.preventDefault();
-    const pool = sel ? cells.filter(c => c.id === sel || offersOf(sel).includes(c.id)) : cells;
+    const near = sel ? new Set([sel, ...offersOf(sel), ...opts.linkedTo(sel)]) : null;
+    const pool = near ? cells.filter(c => near.has(c.id)) : cells;
     const from = cells.find(c => c.id === id)!;
     const next = step(pool, from, e.key);
     if (!next) return;

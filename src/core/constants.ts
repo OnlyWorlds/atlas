@@ -440,7 +440,10 @@ export function isCustomEditableField(name: string): boolean {
  * What a converter writes beside an entry for its own use, by name: nobody filled it in, so a page with nothing else in
  * it is still one with little in it. Never by the prefix: `x_kanka_age` is what somebody wrote, with no field of its own.
  */
-const CONVERTER_NOTES: ReadonlySet<string> = new Set(['x_kanka_id', 'x_kanka_entity_id', 'x_kanka_module', 'x_kanka_status_id', 'x_kanka_mentions']);
+const CONVERTER_NOTES: ReadonlySet<string> = new Set([
+  'x_kanka_id', 'x_kanka_entity_id', 'x_kanka_module', 'x_kanka_status_id', 'x_kanka_mentions', 'x_kanka_parent', 'x_kanka_image',
+  'x_kanka_visibility_id', 'x_kanka_entity_tags', 'x_kanka_source', 'x_kanka_target', 'x_kanka_two_way', 'x_kanka_mirror',
+]);
 export const isConverterNote = (name: string): boolean => CONVERTER_NOTES.has(name);
 
 /**

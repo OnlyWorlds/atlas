@@ -140,6 +140,24 @@ describe('what a short page holds', () => {
     expect(getState().registry.editor_settings?.hide_empty_fields).toBeUndefined();
   });
 
+  it('the second of a double press, and a key held down, never write the setting for every page', async () => {
+    await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e' } as Partial<Element>);
+    await open();
+    q('[data-action="show-empty-fields"]')!.click();
+    for (const act of ['show-empty-everywhere', 'hide-empty-fields']) q(`[data-action="${act}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }));
+    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+    q('[data-action="show-empty-everywhere"]')!.dispatchEvent(held);
+    expect([held.defaultPrevented, getState().registry.editor_settings?.hide_empty_fields, fields().length > 30]).toEqual([true, undefined, true]);
+  });
+
+  it('a full Event with no date keeps its date in sight, and an empty Description stays', async () => {
+    await store.updateElement(N, { description: null, start_date: null, supertype: 'b', subtype: 'c', history: 'd', challenges: 'e', consequences: 'f' } as unknown as Partial<Element>);
+    await open(N);
+    expect(showAll()).toBeNull();
+    expect(fields()).toEqual(expect.arrayContaining(['description', 'start_date', 'history']));
+    expect(fields().length).toBeLessThan(10);
+  });
+
   it('on a full page what an import noted for itself waits with the empty fields; what somebody wrote stands', async () => {
     await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e', x_kanka_id: 9902, x_kanka_age: '34' } as unknown as Partial<Element>);
     await open();

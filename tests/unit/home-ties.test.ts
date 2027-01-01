@@ -94,6 +94,24 @@ describe('the grid', () => {
     expect([...host.querySelectorAll('.is-written')].map(p => p.getAttribute('data-ends'))).toEqual([`${ID(1)} ${ID(3)}`]);
   });
 
+  it('where the hidden ones leave the squares no room, the picture without them is at hand, and says how many', () => {
+    const notes = Array.from({ length: 30 }, (_, i) => mk(200 + i, 'narrative', `Note ${i}`, { hidden: true }));
+    const full = read(...notes);
+    expect([full.count, full.notDrawn, full.bare!()!.count, full.bare!()!.notDrawn]).toEqual([33, 0, 3, 30]);
+    // Too many for any width: only the bare one is left.
+    const crowd = read(...notes, ...notes.map((n, i) => mk(300 + i, 'object', `Thing ${i}`, { hidden: true })));
+    expect([crowd.count, crowd.notDrawn]).toEqual([3, 60]);
+    expect(read().bare).toBeUndefined();
+  });
+
+  it('a proposal, a Relation and an area tie nobody by a text', () => {
+    const says = `About [her](ow://character/${ID(3)}).`;
+    const loose = (...els: Element[]): boolean => read(...els).names.isLoose(ID(3));
+    expect(loose(mk(50, 'character', 'Odo', { description: says }))).toBe(false);
+    expect(loose(mk(50, 'character', 'Odo', { description: says, x_review_proposed: { by: 'an agent' } }))).toBe(true);
+    expect(loose(tie(10, 'brother', { description: says }))).toBe(true);
+  });
+
   it('a text that names nobody here, itself, or somebody left out draws nothing', () => {
     const text = `[a](ow://character/${ID(99)}) [b](ow://character/${ID(1)}) [c](ow://character/${ID(2)}) ow://character/abc`;
     const all = [{ ...joren, description: text, x_note: `ow://character/${ID(3)}` }, { ...marit, x_review_proposed: { by: 'an agent' } }, ebba] as unknown as Element[];

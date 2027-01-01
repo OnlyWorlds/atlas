@@ -93,7 +93,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'v1-175-hidden-in-picture',
         title: 'Somebody hidden stands in your picture, with a crossed-out eye',
-        body: 'They were counted on Home and missing from the picture, without a word. Whoever may not see them still doesn\'t, and a published page leaves them out as before.',
+        body: 'They were counted on Home and missing from the picture, without a word. If there are too many to draw, a line under it says how many. Whoever may not see them still doesn\'t, and a published page leaves them out as before.',
         tags: ['home'],
       },
     ],

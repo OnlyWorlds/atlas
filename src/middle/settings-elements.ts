@@ -81,7 +81,7 @@ export function renderElementsTab(): string {
       </label>
       <label class="atlas-settings-toggle">
         <input type="checkbox" name="hide-empty-fields" ${hideEmpty ? 'checked' : ''} />
-        <span>Hide empty fields on element pages. An element with nothing filled in still shows its first section. Until you change this, a page opens with what it holds, and a press on it brings the rest.</span>
+        <span>Hide empty fields on element pages. An element with nothing filled in still shows its first section. Until you change this, the page of a Character, a Location or most other types opens with what it holds, and a press on it brings the rest; a Map's shows everything.</span>
       </label>
       <fieldset class="atlas-settings-fieldset">
         <legend>Type names in the sidebar</legend>

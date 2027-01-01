@@ -21,7 +21,7 @@
  * element page's references and the preview's Linked from (`element-detail-refs.ts`), Home's loose threads
  * and grid, the writing pane's Cast and Suggested (`context-pane-lists.ts`), the map labels' weight.
  */
-import { worldGraph } from '@onlyworlds/sdk';
+import { isRoomElement, proposedMarkOf, worldGraph } from '@onlyworlds/sdk';
 import type { Element } from './types';
 import { diskRenamesFor, isStraySpelling } from '../store/disk-link-names';
 import { findOwLinks, namedId } from './ow-links';
@@ -162,12 +162,26 @@ export function incomingOf(elements: readonly Element[]): Map<string, Map<string
   return out;
 }
 
+type TextLink = ReturnType<typeof findOwLinks>[number];
+const linksMemo = new WeakMap<Element, Map<string, { text: string; links: readonly TextLink[] }>>();
+function linksIn(el: Element, key: string, text: string): readonly TextLink[] {
+  const had = linksMemo.get(el)?.get(key);
+  if (had?.text === text) return had.links;
+  const links = findOwLinks(text);
+  if (links.length === 0) return links;
+  const of = linksMemo.get(el) ?? new Map<string, { text: string; links: readonly TextLink[] }>();
+  of.set(key, { text, links });
+  linksMemo.set(el, of);
+  return links;
+}
+
 const textMemo = new WeakMap<readonly Element[], Map<string, Set<string>>>();
 
 /**
- * Whom each element's own texts link to (`[the Rose](ow://location/…)`), by its id: what a world brought in from
+ * Whom each element's own texts link to, by its id: what a world brought in from
  * notes often holds and no link field does. Every text the element keeps under a name of the standard, none of
- * Atlas's own or an extension's (a second copy of the same text, or a converter's note). Never the element itself.
+ * Atlas's own or an extension's (a second copy of the same text, or a converter's note). Read once for each element as
+ * it stands, since a long text costs more to read than the rest of the world's links. Never the element itself.
  */
 export function textLinksOf(elements: readonly Element[]): ReadonlyMap<string, ReadonlySet<string>> {
   const memo = textMemo.get(elements);
@@ -177,9 +191,11 @@ export function textLinksOf(elements: readonly Element[]): ReadonlyMap<string, R
   for (const el of elements) {
     if (!isBody(el)) continue;
     for (const [key, text] of Object.entries(el)) {
-      if (typeof text !== 'string' || key.startsWith('atlas_') || key.startsWith('x_') || !text.includes('ow://')) continue;
+      if (typeof text !== 'string' || key.startsWith('atlas_') || key.startsWith('x_') || key.startsWith('shadow_')) continue;
+      const links = linksIn(el, key, text);
+      if (links.length === 0) continue;
       held ??= new Set(elements.filter(isBody).map(e => e.id));
-      for (const link of findOwLinks(text)) {
+      for (const link of links) {
         const target = namedId(link, id => held!.has(id));
         if (target === null || target === el.id) continue;
         const to = out.get(el.id);
@@ -204,9 +220,16 @@ export function looseIds(elements: readonly Element[]): Set<string> {
     linked.add(target);
     for (const source of sources.keys()) linked.add(source);
   }
-  for (const [source, targets] of textLinksOf(elements)) {
+  // A text ties two only where both are somebody or something of the world: not in a message or a proposal, and an area
+  // is its Location's.
+  const alone = elements.filter(e => !linked.has(e.id));
+  if (alone.length === 0) return new Set();
+  const ties = new Set(elements.filter(e => isBody(e) && e.type !== 'relation' && e.type !== 'zone' && !MAP_SPACE_TYPES.has(e.type)
+    && !isRoomElement(e) && proposedMarkOf(e) === null).map(e => e.id));
+  for (const [source, targets] of textLinksOf(elements)) for (const target of targets) {
+    if (!ties.has(source) || !ties.has(target)) continue;
     linked.add(source);
-    for (const target of targets) linked.add(target);
+    linked.add(target);
   }
-  return new Set(elements.filter(e => !linked.has(e.id)).map(e => e.id));
+  return new Set(alone.filter(e => !linked.has(e.id)).map(e => e.id));
 }

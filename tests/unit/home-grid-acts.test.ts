@@ -78,6 +78,10 @@ describe('presses', () => {
     const a = acts(host, { linkedTo: id => (id === 'Mira' ? ['Harbour', 'Ilse'] : []) });
     cell(host, 'Mira').click();
     expect(host.querySelector('[data-grid-promises]')!.textContent).toContain('Tied to Harbour and Ilse. Enter opens its page');
+    const said = (id: string) => document.getElementById(cell(host, id).getAttribute('aria-describedby') ?? '')?.textContent;
+    expect([said('Harbour'), said('Ilse')]).toEqual(['Tied to Mira', 'Tied to Mira']);
+    key(cell(host, 'Mira'), 'ArrowRight');
+    expect(document.activeElement).toBe(cell(host, 'Harbour'));
     expect(host.querySelector('.atlas-home-grid-offer')).toBeNull();
     for (const other of ['Harbour', 'Ilse']) {
       cell(host, other).click();

@@ -79,7 +79,7 @@ export function isOrdinary(el: Element, all: readonly Element[], played?: Readon
  * where this person may write, and for an ordinary element or an area somebody drew. The tour has its own rule.
  */
 export function mayOpenShort(el: Element, all: readonly Element[], reg: WorldsRegistry, entry: WorldRegistryEntry | undefined, touring: boolean): boolean {
-  return reg.editor_settings?.hide_empty_fields === undefined && !touring
+  return reg.editor_settings?.hide_empty_fields == null && !touring
     && !isKnownOf(el) && !entryIsViewOnly(entry) && mayChange(entry, el) && (el.type === 'zone' || isOrdinary(el, all));
 }
 
@@ -89,6 +89,12 @@ export function mayOpenShort(el: Element, all: readonly Element[], reg: WorldsRe
  */
 export const emptyAway = (el: Element, all: readonly Element[], reg: WorldsRegistry, asked: boolean): boolean =>
   reg.editor_settings?.hide_empty_fields ?? (!asked && isOrdinary(el, all));
+
+/**
+ * Empty, and still in sight while empty fields are away by themselves: what somebody comes to write, and the date the
+ * chart and Home send them here for.
+ */
+export const stillAsked = (el: Element): readonly string[] => (el.type === 'event' ? ['description', 'start_date'] : ['description']);
 
 /** The sections with only the fields in `shown`, and the rest of them; a section with none on a side is left out there. */
 export function splitSections<S extends { fields: ReadonlyArray<{ name: string }> }>(sections: readonly S[], shown: ReadonlySet<string>): { lead: S[]; rest: S[] } {

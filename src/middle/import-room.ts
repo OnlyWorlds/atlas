@@ -131,8 +131,9 @@ export function buildSchemaDigest(): string {
  * (1.175.0). Without it no chat that can't open pages could name the place; with it each one did, and none claimed to
  * have read the address. The conversion still needs nothing from either.
  */
+const BRING_IN_AT = `https://atlas.onlyworlds.com/${BRING_IN_HASH}`;
 const whatComesAfter = (sees: string): string => 'What comes after, for when the person asks: they paste your JSON back into Atlas, where this prompt came from '
-  + `(https://atlas.onlyworlds.com/${BRING_IN_HASH}). It is free, runs in the browser without an account, and shows what it found ${sees}. `
+  + '(' + BRING_IN_AT + '). It is free, runs in the browser without an account, and shows what it found ' + sees + '. '
   + 'OnlyWorlds itself is an open standard for worldbuilding data: 22 element types with links between them, and free tools that read it. '
   + 'This prompt holds everything the conversion needs. For anything beyond it, https://www.onlyworlds.com/llms.txt is a short page that leads on to the tools, the docs and the API. '
   + 'If you cannot open web pages, say so and give the person that address.';

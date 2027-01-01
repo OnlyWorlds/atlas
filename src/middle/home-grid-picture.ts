@@ -57,6 +57,10 @@ export interface GridInput {
   /** The lines that stand for plain ties, each with its words. */
   ties: GridTie[];
   count: number;
+  /** The same without whoever is hidden, for a width where all of them find no room. */
+  bare?: () => GridInput | null;
+  /** How many hidden ones it leaves out. */
+  notDrawn: number;
   /** Pairs only a text joins, each as `pairKey`. */
   written: ReadonlySet<string>;
   /** Whom a link joins to this one, either way, a place that holds it and one a text names included. */
@@ -96,6 +100,15 @@ export function forgetOrdersForTests(): void { orders.clear(); }
  * guide card's grid); a slot whose element is not a node of this read leaves its cell empty.
  */
 export function gridInput(lore: readonly Element[], all: readonly Element[], pins: GridPins | null = null, worldId: string | null = null): GridInput | null {
+  const hidden = lore.filter(e => isHiddenMark(e) && !MAP_SPACE.has(e.type)).length;
+  const full = readGrid(lore, all, pins, worldId);
+  if (hidden === 0) return full;
+  // A tool may keep one hidden note for every Character: where they leave the squares no room, they are said and not drawn.
+  const bare = (): GridInput | null => { const r = readGrid(lore.filter(e => !isHiddenMark(e)), all, pins, worldId); return r && { ...r, notDrawn: hidden }; };
+  return full ? { ...full, bare } : bare();
+}
+
+function readGrid(lore: readonly Element[], all: readonly Element[], pins: GridPins | null, worldId: string | null): GridInput | null {
   // No grid of this many fits the height at any width (eight columns, five lines): the graph is not read. Which Zones
   // are left out is known only after it, so they count then.
   const content = lore.filter(e => !MAP_SPACE.has(e.type));
@@ -137,6 +150,7 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
     written.add(pairKey(source, target));
     edges.push({ source, field: '', target, index: 0 });
   }
+  const tied = new Set(edges.flatMap(e => [e.source, e.target]));
   const nodes = graph.nodes.filter(n => !asLine.has(n.id) && !leftOut.has(n.id)).map(n => ({ id: n.id, type: n.type, created_at: (byId.get(n.id) as { created_at?: unknown } | undefined)?.created_at }));
   const loose = looseIds(all);
   const memo = new Map<number, Grid>();
@@ -165,7 +179,7 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
         return n ? nameOrUnnamed(n, { start: true, word: strandWord(n.type) }) : missingWords('element', { start: true });
       },
       typeOf: id => graph.nodes.find(x => x.id === id)?.type ?? '',
-      isLoose: id => loose.has(id),
+      isLoose: id => loose.has(id) && !tied.has(id),
       isHidden: id => isHiddenMark(byId.get(id)),
     },
     ties: [...byPair.values()].map(list => {
@@ -174,6 +188,7 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
       return { a: list[0].a, b: list[0].b, to, whole: list.map(t => tieSaid(t, nameWithin(byId))).join('\n'), words: [...shown.map(t => lineText(t, to, drawnWord)), ...(more > 0 ? [`+${more}`] : [])].join(' · ') };
     }),
     count: nodes.length,
+    notDrawn: 0,
     written,
     linkedTo: id => [...new Set(edges.flatMap(e => (e.source === id ? [e.target] : e.target === id ? [e.source] : [])))].filter(x => x !== id),
     ids: nodes.map(n => n.id),
@@ -194,7 +209,7 @@ export function buildGridPicture(
   input: GridInput,
   plus: PlusSquare | null,
   onHandOver: () => void,
-  afterDraw?: (host: HTMLElement) => (() => void) | void,
+  afterDraw?: (host: HTMLElement, drawn: GridInput) => (() => void) | void,
 ): GridPicture {
   const section = document.createElement('section');
   section.className = 'atlas-home-grid-picture';
@@ -221,10 +236,11 @@ export function buildGridPicture(
     lastKey = key;
     const geo = geometryFor(width, rootPx);
     // The cheap exit (gate 2's H19): the top rows alone past the height, the grid is never laid out.
-    const laid = (): Grid => (plus ? input.grid(geo.perLine) : withoutPlusLine(input.grid(geo.perLine)));
-    const limit = handOverAt(input.blockRows, geo);
-    const tooTall = cheapHeight(input, !!plus, geo) > limit || gridHeight(laid(), geo) > limit;
-    if (tooTall) {
+    const laid = (x: GridInput): Grid => (plus ? x.grid(geo.perLine) : withoutPlusLine(x.grid(geo.perLine)));
+    const fits = (x: GridInput): boolean => { const limit = handOverAt(x.blockRows, geo); return cheapHeight(x, !!plus, geo) <= limit && gridHeight(laid(x), geo) <= limit; };
+    let now: GridInput | null = fits(input) ? input : input.bare?.() ?? null;
+    if (now && now !== input && !fits(now)) now = null;
+    if (!now) {
       unwire?.();
       unwire = undefined;
       host.innerHTML = '';
@@ -237,8 +253,8 @@ export function buildGridPicture(
       ? document.activeElement.getAttribute('data-grid-id') ?? (document.activeElement.closest('[data-grid-plus]') ? 'plus' : null)
       : null;
     unwire?.();
-    drawGrid(host, laid(), geo, input.names, plus, input.ties, input.written);
-    unwire = afterDraw?.(host);
+    drawGrid(host, laid(now), geo, now.names, plus, now.ties, now.written);
+    unwire = afterDraw?.(host, now);
     if (had) {
       const back = had === 'plus' ? host.querySelector<HTMLElement>('[data-grid-plus]') : host.querySelector<HTMLElement>(`[data-grid-id="${CSS.escape(had)}"]`);
       back?.focus({ preventScroll: true });
