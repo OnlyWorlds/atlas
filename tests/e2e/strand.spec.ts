@@ -360,7 +360,7 @@ test.describe('Make this the world\'s strand', () => {
     await page.locator('.atlas-tab[data-tab-kind="context"]').click();
     await expect(page.locator('.atlas-context-pane')).toBeVisible();
     const bar = page.locator('.atlas-writing-workspace-crumb [data-action="strand-make"]');
-    await expect(bar).toHaveText('Put this first instead of The Long Road');
+    await expect(bar).toHaveText('Put this first on Home instead of The Long Road');
     await expect(page.locator('[data-role="strand-frame"]')).toHaveCount(0);
     await bar.click();
     // A five would let go of its Event: a dialog says so, and closing it changes nothing (1.144.0).
@@ -383,7 +383,7 @@ test.describe('Make this the world\'s strand', () => {
     // A pull takes the strand elsewhere: the bar offers again and the frame goes, with no keystroke.
     await setMark(page, { narrative: N1, event: E1, location: GONE_L });
     await expect(frame).toHaveCount(0);
-    await expect(bar).toHaveText('Put this first instead of The Long Road');
+    await expect(bar).toHaveText('Put this first on Home instead of The Long Road');
   });
 
   test('[half-mark] from the bar on a world with no strand: the bar then shows nothing and the frame leads the context', async ({ page }) => {

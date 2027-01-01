@@ -30,7 +30,8 @@ export function madeByOther(
   el: Element, reader: { mine: string | null; owner: boolean }, roster: readonly OwMember[] | null, nameOf: (id: string) => string | undefined,
 ): string | null {
   const by = (el as Record<string, unknown>).created_by;
-  if (by === undefined || by === '' || isKnownOf(el)) return null;
+  // Until one's own membership is known, nobody can say that it was somebody else.
+  if (by === undefined || by === '' || isKnownOf(el) || (!reader.owner && reader.mine === null)) return null;
   if (by === null) return reader.owner ? null : rowNameOf(roster?.find(m => m.role === 'owner'), nameOf);
   return typeof by !== 'string' || by === reader.mine ? null : memberNameOf(by, roster, nameOf);
 }

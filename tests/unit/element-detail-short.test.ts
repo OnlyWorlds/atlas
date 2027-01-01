@@ -570,6 +570,13 @@ describe('the ticks', () => {
     await settle();
     expect((await disk(J)).location).toBe(P);
     expect([elsewhere().checked, tick('here', P).checked]).toEqual([false, true]);
+    // There, back and there again, as the arrow keys go.
+    elsewhere().click();
+    tick('here', Q).click();
+    elsewhere().click();
+    await settle();
+    expect((await disk(J)).location ?? null).toBeNull();
+    expect(elsewhere().checked).toBe(true);
   });
 
   it('two Locations pressed quickly: the second one holds', async () => {

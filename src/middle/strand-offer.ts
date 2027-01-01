@@ -272,7 +272,7 @@ export function buildBarStrandOffer(el: Element, worldId: string): HTMLElement |
   b.className = 'atlas-btn-ghost atlas-writing-workspace-strand';
   b.dataset.action = 'strand-make';
   // Beside a book's text "first" alone would be the order of the books.
-  b.textContent = offer.instead ? makeLabel(offer) : `${makeLabel(offer)} on Home`;
+  b.textContent = makeLabel(offer).replace('Put this first', 'Put this first on Home');
   b.title = `${makeLabel(offer)}. ${whereLine(worldId)}`;
   if (strandPressing(worldId, el)) b.disabled = true;
   b.addEventListener('click', () => {

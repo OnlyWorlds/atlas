@@ -141,6 +141,7 @@ describe('somebody else made it, by name', () => {
     expect(by(null)).toBe('Ada');
     expect(by('m-me')).toBeNull();
     expect(by(undefined)).toBeNull();
+    expect([by('m-bas', { mine: null, owner: false }), by(null, { mine: null, owner: false })]).toEqual([null, null]); // one's own membership isn't known yet
     expect(by(null, { mine: null, owner: true })).toBeNull();
     expect(by('m-bas', { mine: null, owner: true })).toBe('Bas');
     expect([by('m-x'), by('m-gone'), by('m-bas', undefined, null)]).toEqual([null, null, null]);
