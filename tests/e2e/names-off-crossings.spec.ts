@@ -96,7 +96,7 @@ for (const tag of ['', ' @firefox']) test(`letters typed at once after the first
   const held = new Promise<void>(r => { come = r; });
   await page.route('**/src/ui/command-palette.ts*', async route => { await held; await route.continue(); });
   await page.locator('body').click({ position: { x: 2, y: 2 } });
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('ControlOrMeta+k');
   await page.keyboard.type('Edmond n');
   await expect(page.locator('[data-modal]')).toHaveCount(0);
   come();
