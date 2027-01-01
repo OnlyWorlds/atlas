@@ -107,6 +107,14 @@ describe('the first evening', () => {
     expect(foot()!.maxLength).toBe(200);
   });
 
+  it('not for a guest who has made nothing there yet', async () => {
+    const api = { world_id: 's', api_key: 'k', member_role: 'guest', membership: 'me' };
+    await store.createElementVerbatim('location' as never, { id: INN, type: 'location', name: 'The inn', created_by: 'somebody' } as unknown as Element);
+    await world({ state: 'api-linked', api }, []);
+    expect(q('.atlas-home-desk')).not.toBeNull();
+    expect(foot()).toBeNull();
+  });
+
   it('never in a world that is only read, nor in the tour\'s', async () => {
     await world({ copy_of: {} });
     expect(foot()).toBeNull();

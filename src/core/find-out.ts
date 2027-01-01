@@ -76,9 +76,9 @@ export function leftHere(at: string, now: number): string {
 /**
  * Write the line, or with no text put it away. Of two tabs the newest text counts, so one typed before what is stored is
  * left. A world another tab has forgotten meanwhile is not brought back. `wrote`: told the registry before and after,
- * before anybody else hears of it. `back`: an Undo, which puts back an older line.
+ * before anybody else hears of it.
  */
-export function writeFindOut(worldId: string, text: string, at: string, opts: { wrote?: (was: WorldsRegistry, is: WorldsRegistry) => void; back?: boolean } = {}): void {
+export function writeFindOut(worldId: string, text: string, at: string, wrote?: (was: WorldsRegistry, is: WorldsRegistry) => void): void {
   const reg = getState().registry;
   const entry = reg.worlds.find(w => w.id === worldId);
   const stored = storedWorldEntry(worldId);
@@ -87,10 +87,10 @@ export function writeFindOut(worldId: string, text: string, at: string, opts: { 
   const there = findOutOf(stored);
   // A time still to come was written by a clock that was wrong: it is not the newest.
   const when = there ? Date.parse(there.at) : NaN;
-  if (!opts.back && when > Date.parse(at) && when <= Date.now()) return;
+  if (when > Date.parse(at) && when <= Date.now()) return;
   if (line === (there?.text ?? '') && line === (findOutOf(entry)?.text ?? '')) return;
   const next = updateWorldEntry(reg, worldId, { find_out: line === '' ? undefined : { text: line, at } });
   saveRegistry(next);
-  opts.wrote?.(reg, next);
+  wrote?.(reg, next);
   patchSlice('registry', next);
 }

@@ -60,7 +60,7 @@ function writeDown(): void {
   timer = null;
   const t = typed;
   typed = null;
-  if (t) writeFindOut(t.worldId, t.text, t.at, { wrote });
+  if (t) writeFindOut(t.worldId, t.text, t.at, wrote);
 }
 
 if (typeof window !== 'undefined') {
@@ -264,7 +264,7 @@ export function buildFindOutTop(worldId: string, redraw: () => void): { el: HTML
     typed = null;
     places.set(worldId, { visit: visitNumber(), top: true });
     focusNext = 'know';
-    writeFindOut(worldId, was.text, was.at, { back: true });
+    writeFindOut(worldId, was.text, was.at);
   });
   const said = document.createElement('span');
   said.id = 'atlas-find-away-said';
