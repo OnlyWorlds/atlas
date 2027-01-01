@@ -9620,6 +9620,74 @@ svg .atlas-zone-ink.atlas-zone-hovered {
   max-width: 720px;
   white-space: pre-line; /* a description's own paragraphs */
 }
+/* What somebody would like to find out next (1.174.0, home-find-out.ts). Under the name it is their own words, nearly as
+   large as the name and no title; opened for typing it keeps its size and its spot, so nothing under it moves. */
+.atlas-find-top { margin-top: 6px; max-width: 720px; }
+.atlas-find-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.atlas-find-line,
+.atlas-find-box.is-at-top {
+  box-sizing: border-box;
+  margin: 0 0 0 -7px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--atlas-text);
+  overflow-wrap: anywhere;
+}
+.atlas-find-box {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--atlas-divider-strong);
+  border-radius: 3px;
+  background: var(--atlas-input-bg);
+  color: var(--atlas-text);
+  font: inherit;
+  font-size: 16px; /* under which an iPhone zooms the page */
+  line-height: 1.4;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  field-sizing: content;
+}
+.atlas-find-box.is-at-top { width: calc(100% + 7px); border-color: var(--atlas-divider-strong); }
+.atlas-find-box:focus { outline: none; border-color: var(--atlas-cyan); background: var(--atlas-input-bg-focus); }
+.atlas-find-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+/* "I know now" and "Something else", on one line whatever the names take. */
+.atlas-find-acts { display: flex; gap: 20px; }
+/* Its room stays while the line is being typed, or while the world's names are still on their way. */
+.atlas-find-row.is-waiting { visibility: hidden; }
+.atlas-find-press {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--atlas-text);
+  font: inherit;
+  font-size: 15px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.atlas-find-press > * { min-width: 0; padding-bottom: 1px; border-bottom: 2px solid transparent; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atlas-find-press:hover > *, .atlas-find-press:focus-visible > * { border-bottom-color: var(--atlas-text-muted); }
+.atlas-find-name > *, .atlas-find-name:hover > *, .atlas-find-name:focus-visible > * { border-bottom-color: var(--type-color); }
+.atlas-find-name:hover { color: var(--atlas-accent-text); }
+.atlas-find-away { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font-size: 15px; color: var(--atlas-text-muted); }
+.atlas-find-away .atlas-find-press > * { border-bottom-color: var(--atlas-text-muted); }
+/* At the foot, over Recent. */
+.atlas-find-foot { flex: 0 0 auto; display: grid; gap: 8px; max-width: 560px; }
+.atlas-find-foot label { justify-self: start; font-size: 15px; font-weight: 700; color: var(--atlas-text); }
+@media (pointer: coarse), (max-width: 560px) {
+  .atlas-find-press { min-height: 44px; }
+  .atlas-find-foot .atlas-find-box { min-height: 44px; }
+}
 /* A copy that is one Character's view, or the public one (folder spec §4.2). */
 .atlas-home-slice-note {
   margin: 8px 0 0;
@@ -10172,6 +10240,11 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 .atlas-writing-notice-line { margin: 0; }
 .atlas-writing-notice-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
 .atlas-writing-notice-text { margin: 8px 0 0; padding: 0 0 0 10px; border-left: 2px solid var(--atlas-divider-strong); max-height: min(30vh, 260px); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+/* What the Event a story was made of has gained since (1.174.0, told-line.ts), as high as the choice at the most. */
+.atlas-writing-told-since { max-height: max(140px, min(62%, calc(100% - 230px))); overflow-y: auto; }
+.atlas-writing-told-since .atlas-writing-notice-line { font-weight: 700; overflow-wrap: anywhere; }
+.atlas-writing-told-since a { color: var(--atlas-accent-text); text-decoration: underline; text-underline-offset: 2px; }
+.atlas-writing-told-since-words { margin: 4px 0 0; overflow-wrap: anywhere; }
 .atlas-writing-notice-text:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 2px; }
 @media (pointer: coarse) { :is(.atlas-writing-workspace, .atlas-knowledge-room) .atlas-writing-notice .atlas-writing-notice-acts .atlas-btn-ghost { min-height: 44px; box-sizing: border-box; } }
 @media (max-width: 560px) { .atlas-writing-notice { width: calc(100% - 24px); } }
@@ -18012,6 +18085,22 @@ body.atlas-share-fullpreview > .atlas-share-fullpreview-note {
   background: rgba(var(--atlas-ink-rgb), 0.04);
 }
 
+/* Pictures nothing uses any more, each with its press: under a Map's local image, and in Settings. */
+.atlas-unused-pictures { display: grid; gap: 4px; }
+.atlas-map-localimage { row-gap: 4px; }
+.atlas-map-localimage .atlas-unused-pictures { grid-column: -2 / -1; padding-left: 8px; }
+.atlas-unused-picture {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 12px;
+  color: var(--atlas-text-soft);
+}
+.atlas-unused-picture > span { min-width: 0; overflow-wrap: anywhere; }
+.atlas-unused-picture .atlas-map-localimage-btn { text-decoration: underline; text-underline-offset: 2px; }
+@media (pointer: coarse) { .atlas-unused-picture .atlas-map-localimage-btn { min-height: 44px; } }
+
 /* ====== "Upload picture" row (element editor, online worlds — #154) ======
    Sits under the image_url field. Own class family (locator contract). */
 .atlas-picture-upload-value {
@@ -20248,6 +20337,10 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 @media (pointer: coarse) { .atlas-strand-offer .atlas-btn-link, .atlas-strand-offer .atlas-btn-ghost, .atlas-strand-offer .atlas-btn-primary { min-height: 44px; } }
 .atlas-writing-workspace-strand { max-width: 260px; min-height: 26px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 @media (pointer: coarse) { .atlas-writing-workspace-crumb .atlas-writing-workspace-strand { min-height: 44px; } }
+/* On a phone that press leaves the open text's own name one letter here; it stands whole in the line above. */
+@media (max-width: 560px) {
+  .atlas-writing-workspace-crumb:has(.atlas-writing-workspace-strand) :is(.atlas-writing-workspace-crumb-seg.is-current, .atlas-writing-workspace-crumb-sep:has(+ .is-current)) { display: none; }
+}
 .atlas-context-strand { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--atlas-divider-strong); border-radius: 8px; background: var(--atlas-bg-panel); }
 .atlas-context-strand-title { margin: 0 0 8px; font-size: 12px; font-weight: 400; letter-spacing: 0.04em; color: var(--atlas-text-soft); }
 .atlas-context-strand-slots { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

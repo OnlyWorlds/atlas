@@ -32,6 +32,7 @@ import { ToastManager } from '../ui/toast-manager';
 import { surfaceSyncUnavailable, upToDate } from '../ui/sync-toasts';
 import { showProblem } from '../ui/problem-fixes';
 import { elementHash, navigate } from '../core/router';
+import { unusedEntry, unusedHead, unusedRow } from './unused-pictures';
 import { issuesFor, clearSyncIssues, type SyncIssue } from '../sync/sync-issues';
 import { HOST_REFUSAL_CAUSE, isLinkLimit, tooDeepBound, tooDeepFieldWords } from '../sync/sync-failure-copy';
 import { faultFieldWords, faultFix, faultTakes } from '../sync/kind-fault';
@@ -268,6 +269,10 @@ export function renderWorldTab(world: WorldRegistryEntry): string {
         <p class="atlas-settings-hint" data-role="rekey-stale-text"></p>
         <button class="atlas-btn-ghost" data-action="rekey-repair">Update links</button>
       </div>
+      ${worldIsViewOnly(world.id) ? '' : `<div class="atlas-settings-dangling" data-role="unused-pictures" hidden>
+        <p class="atlas-settings-hint" data-role="unused-pictures-text"></p>
+        <div class="atlas-unused-pictures" data-role="unused-pictures-list"></div>
+      </div>`}
       ${dangerActions}
     </section>
   `;
@@ -365,6 +370,7 @@ export function wireWorldTab(world: WorldRegistryEntry, toasts: ToastManager): v
     });
 
   wireDanglingLinks(toasts);
+  void wireUnusedPictures(toasts);
   void wireForeignIds(world, toasts);
   wireSyncIssues(world, toasts);
 
@@ -1079,6 +1085,31 @@ function wireSyncIssues(world: WorldRegistryEntry, toasts: ToastManager): void {
  * elements would never upload. Offered only on a local world, where absent
  * means gone; in a linked world an absent id can simply not be downloaded yet.
  */
+/** The pictures nothing uses any more, those of a deleted Map among them: read from the folder when Settings opens, and hidden while there is none. */
+async function wireUnusedPictures(toasts: ToastManager): Promise<void> {
+  const box = document.querySelector<HTMLElement>('.atlas-settings [data-role="unused-pictures"]');
+  const text = box?.querySelector<HTMLElement>('[data-role="unused-pictures-text"]');
+  const list = box?.querySelector<HTMLElement>('[data-role="unused-pictures-list"]');
+  const store = getActiveStore();
+  if (!box || !text || !list || !store) return;
+  const show = async (): Promise<void> => {
+    const items = await store.listUnusedMedia().catch((err) => { console.error('[settings] unused pictures not read:', err); return []; });
+    if (store !== getActiveStore()) return;
+    const byId = new Map(getState().data.elements.map(e => [e.id, e] as const));
+    text.textContent = unusedHead(items.length);
+    list.replaceChildren(...items.map(item => unusedRow(item, unusedEntry(item, byId), toasts, () => {
+      // The next one's press, or this part of Settings where that was the last.
+      void show().then(() => {
+        const part = box.closest<HTMLElement>('section');
+        if (part) part.tabIndex = -1;
+        (list.querySelector<HTMLElement>('button') ?? part)?.focus({ preventScroll: true });
+      });
+    })));
+    box.hidden = items.length === 0;
+  };
+  await show();
+}
+
 function wireDanglingLinks(toasts: ToastManager): void {
   const box = document.querySelector<HTMLElement>('.atlas-settings [data-role="dangling-links"]');
   const text = box?.querySelector<HTMLElement>('[data-role="dangling-text"]');

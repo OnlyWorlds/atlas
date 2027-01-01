@@ -263,6 +263,8 @@ export function belongWords(l: BelongLine, n: BelongNames): string {
   // A strand's box stands in its strand, which names the story; this page has to name it.
   if (l.page === 'character' && l.tie === 'involved') return `was involved in ${n.opener!.mid}`;
   if (l.page === 'character' && l.tie === 'part') return `plays a part in ${n.opener!.mid}`;
+  // Offered only while it isn't so yet: whoever ticks it says where it happens.
+  if (l.tie === 'placed') return l.page === 'location' ? `${n.opener!.start} takes place here` : `takes place in ${n.location!.mid}`;
   return tieWords(l.tie as TieKey, slotOf(l.page), n);
 }
 

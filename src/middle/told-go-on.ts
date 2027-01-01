@@ -26,7 +26,8 @@ import { buildNarrativeIndex, isWritingNarrative, nextOrder, supertypeForTier } 
 
 const WORDS = 160;
 
-function offeredIn(worldId: string): boolean {
+/** May a story be made here, or go on from what was told? */
+export function offeredIn(worldId: string): boolean {
   const entry = getState().registry.worlds.find(w => w.id === worldId);
   return !worldIsViewOnly(worldId) && mayAdd(entry) && entry?.demo !== true && !isMoppetopiaOpen(worldId) && !isTourFlagActive();
 }

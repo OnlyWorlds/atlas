@@ -18,6 +18,7 @@ import { readImageDimsFromFile, smallMapImageHint, IMAGELESS_MAP_SIZE } from '..
 import { countSpatialOnMap, spatialPhrase, rescaleSketchOntoImage } from './map-attach-scale';
 import { putMapPicturesOnline, picturesLeftLine, pictureUnderway } from '../sync/map-pictures';
 import { PICTURE_PUBLIC_LINE, pictureWorld } from './element-detail-picture';
+import { unusedLine, unusedRow } from './unused-pictures';
 import type { WorldMap } from '../core/types';
 // view-only-ok: the element page builds this row only on a world that can change (element-detail.ts) (conv. 149).
 
@@ -186,6 +187,22 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
       }).catch(() => render('(unreadable)'));
     }
   }
+
+  // What this Map showed before, swapped or cleared: named under it, with a press to delete it.
+  const left = document.createElement('div');
+  left.className = 'atlas-unused-pictures';
+  left.dataset.role = 'map-unused-pictures';
+  left.setAttribute('role', 'group');
+  left.setAttribute('aria-label', 'Pictures no longer used');
+  const store = getActiveStore();
+  const listLeft = async (): Promise<void> => {
+    const items = await store?.listUnusedMedia(m.id).catch(() => []) ?? [];
+    left.replaceChildren(...items.map(item => unusedRow(item, unusedLine(item.filename), toasts, () => {
+      void listLeft().then(() => { wrap.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true }); });
+    })));
+    if (items.length > 0) wrap.appendChild(left); else left.remove();
+  };
+  void listLeft();
 
   return wrap;
 }

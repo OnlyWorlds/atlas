@@ -304,7 +304,7 @@ describe('Bring a picture', () => {
   it('a try whose Map failed goes on with the picture already there', async () => {
     const file = new File(['x'], 'a.png');
     const to: PictureTarget = { mapId: 'm1', exists: false };
-    const fake = { addMedia: vi.fn(async () => ({ id: 'p1' })), createMap: vi.fn().mockRejectedValueOnce(new Error('disk')).mockImplementation(async (m: Partial<WorldMap>) => m), updateMap: vi.fn(async (_: string, m: Partial<WorldMap>) => m) };
+    const fake = { addMedia: vi.fn(async () => ({ id: 'p1' })), getMediaBlob: async () => new Blob(['x']), createMap: vi.fn().mockRejectedValueOnce(new Error('disk')).mockImplementation(async (m: Partial<WorldMap>) => m), updateMap: vi.fn(async (_: string, m: Partial<WorldMap>) => m) };
     await expect(writeMapPicture(fake as never, to, file, { w: 1, h: 1 })).rejects.toThrow();
     await writeMapPicture(fake as never, to, file, { w: 1, h: 1 }, { name: 'A' });
     await writeMapPicture(fake as never, to, file, { w: 1, h: 1 }, { name: 'B' });

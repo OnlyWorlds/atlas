@@ -53,10 +53,11 @@ export interface MapStill {
 
 /** Null is answered, and no Map written, where `may` says no. */
 export async function writeMapPicture(
-  store: Pick<FolderStore, 'addMedia' | 'createMap' | 'updateMap' | 'updateElementWith'>, to: PictureTarget, file: File, dims: ImageDims,
+  store: Pick<FolderStore, 'addMedia' | 'getMediaBlob' | 'createMap' | 'updateMap' | 'updateElementWith'>, to: PictureTarget, file: File, dims: ImageDims,
   patch: Partial<WorldMap> = {}, may?: MapStill,
 ): Promise<WorldMap | null> {
-  if (!to.media || !sameFile(to.media.file, file)) to.media = { file, id: (await store.addMedia(to.mapId, file, 'base-image')).id };
+  // A try that failed left its picture behind, and since then it may have been deleted as one nobody uses.
+  if (!to.media || !sameFile(to.media.file, file) || !await store.getMediaBlob(to.media.id)) to.media = { file, id: (await store.addMedia(to.mapId, file, 'base-image')).id };
   const body: Partial<WorldMap> = { ...patch, image_media_id: to.media.id, width: dims.w, height: dims.h };
   if (to.exists && may) {
     if (!await may.around()) return null;

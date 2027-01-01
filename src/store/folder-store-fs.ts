@@ -68,6 +68,7 @@ import { ALL_ELEMENT_TYPES } from '../core/types';
 import { findDuplicatePin, DuplicatePinError } from '../core/pin-uniqueness';
 import { codePointCompare } from './code-point-order';
 import { FileIndex } from './file-index';
+import { keptBy, namesInNotes, removeUnusedFrom, unusedIn } from './unused-media';
 import { peekFile } from './memory-dir';
 import type {
   Element,
@@ -81,7 +82,7 @@ import type {
   WorldMeta,
   Zone,
 } from '../core/types';
-import type { FolderStore, ListElementsOptions, RekeyJournal, ApplyServerRecordOpts, DiskChange, RescanResult } from './folder-store';
+import type { FolderStore, ListElementsOptions, MediaRemoval, RekeyJournal, ApplyServerRecordOpts, DiskChange, RescanResult } from './folder-store';
 import { FolderAwayError, journalIds, RekeyPendingError } from './folder-store';
 import type { ChartConfig } from '../visualization/timeline/types';
 import { newElementId, newId, nowIso } from './folder-store';
@@ -376,8 +377,11 @@ export class FsFolderStore implements FolderStore {
 
   /** Cache an element body, cloning so the cache owns its entry outright. */
   private cacheSet(body: Element): void {
+    this.mediaUnnamedYet.delete((body as { image_media_id?: unknown }).image_media_id as string);
     this.bodyCache.set(body.id, structuredClone(body));
   }
+  /** Pictures put into `media/` in this session that no element has named yet: a Map about to be written is waiting for them. */
+  private mediaUnnamedYet = new Set<string>();
   /** Per-id serialization for update/delete (convention #79 — lost-update class). */
   private writeChain = new PerIdWriteChain();
   /**
@@ -2468,7 +2472,8 @@ export class FsFolderStore implements FolderStore {
     const id = newId();
     // Use the original filename to keep the folder browsable; collisions get suffixed.
     let filename = file.name;
-    const existingNames = await listFiles(mediaRoot);
+    // A note left without its file holds that name too: a second note of it would say the new file is two people's.
+    const existingNames = [...await listFiles(mediaRoot), ...await namesInNotes(mediaRoot)];
     // One name by `foldName`, as a case-folding disk sees it (conv. 201): `Photo.PNG` beside `photo.png`.
     if (existingNames.some(n => foldName(n) === foldName(filename))) {
       const dot = filename.lastIndexOf('.');
@@ -2492,6 +2497,7 @@ export class FsFolderStore implements FolderStore {
     };
     // Sidecar metadata so we don't have to re-stat every file to enumerate items.
     const metaName = `${id}.meta.json`;
+    this.mediaUnnamedYet.add(id);
     await this.writeJson(mediaRoot, metaName, item);
     return item;
   }
@@ -2541,25 +2547,34 @@ export class FsFolderStore implements FolderStore {
     return null;
   }
 
-  async deleteMedia(mediaId: string): Promise<void> {
-    this.assertWritable();
+  async listUnusedMedia(elementId?: string): Promise<MediaItem[]> {
+    await this.listElements();
+    const inUse = this.mediaInUse();
     const mediaRoot = await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
-    if (!mediaRoot) return;
-    // @ts-expect-error — values()
-    for await (const elementEntry of mediaRoot.values()) {
-      if (elementEntry.kind !== 'directory') continue;
-      const elementDir = elementEntry as FileSystemDirectoryHandle;
-      // @ts-expect-error — values()
-      for await (const folderEntry of elementDir.values()) {
-        if (folderEntry.kind !== 'directory') continue;
-        const folderHandle = folderEntry as FileSystemDirectoryHandle;
-        const meta = await readJson<MediaItem>(folderHandle, `${mediaId}.meta.json`);
-        if (!meta) continue;
-        await removeFile(folderHandle, meta.filename);
-        await removeFile(folderHandle, `${mediaId}.meta.json`);
-        return;
-      }
+    return mediaRoot ? unusedIn(mediaRoot, inUse, elementId) : [];
+  }
+
+  async removeUnusedMedia(elementId: string, mediaId: string): Promise<MediaRemoval> {
+    this.assertWritable();
+    // In the element's own chain: a write of Atlas's that names this picture is either seen here or comes after.
+    return this.writeChain.run(elementId, async () => {
+      // The list is drawn from what Atlas last read. This is for good, so it asks the files themselves, every one.
+      const kept = await keptBy(this.requireRoot(), mediaId);
+      if (kept) return { deleted: false, ...kept };
+      const mediaRoot = await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
+      if (!mediaRoot || this.mediaInUse()(mediaId)) return { deleted: false };
+      return { deleted: await removeUnusedFrom(mediaRoot, elementId, mediaId) };
+    });
+  }
+
+  /** Which pictures an element names, as far as Atlas has read, or is about to: put here in this session, its element not written yet. */
+  private mediaInUse(): (mediaId: string) => boolean {
+    const named = new Set<string>();
+    for (const body of this.bodyCache.values()) {
+      const media = (body as { image_media_id?: unknown }).image_media_id;
+      if (typeof media === 'string') named.add(foldName(media));
     }
+    return id => named.has(foldName(id)) || this.mediaUnnamedYet.has(id);
   }
 
   async copyMediaDir(fromElementId: string, toElementId: string): Promise<number> {

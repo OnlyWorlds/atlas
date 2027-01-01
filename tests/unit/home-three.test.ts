@@ -370,7 +370,7 @@ describe('the start', () => {
     expect(ways()).toEqual(['x Mara is here now.', '- Mara was born here.', 'x The salt winter takes place here.']);
     expect(card().querySelector('[data-field="when"]')).toBeNull();
     await create('Grey Harbour');
-    expect(belongs('location')).toBe('Mara is here now, The salt winter takes place here');
+    expect(belongs('location')).toBe('Mara is here now, The salt winter involves it');
     expect(q('[data-role="strand-whole"]')!.textContent).toContain('Your world has its first three. Everything else grows from here.');
     expect(q('[data-role="strand-whole"]')!.textContent).toContain('Add another element');
     expect(document.activeElement).toBe(q('[data-strand-key="location:open"]'));
@@ -1319,7 +1319,7 @@ describe('a box of a three', () => {
     expect([...host.querySelectorAll('.atlas-home-strand-word')].map(w => w.textContent)).toEqual(['Narrative', 'Character', 'Location']);
     expect(q('[data-role="strand-lines"]')).toBeNull();
     expect(q('[data-role="strand-join"]')).toBeNull();
-    expect(host.textContent).not.toMatch(/main character|happened in or at/);
+    expect(host.textContent).not.toMatch(/main character|which involves/);
     expect(belongs('narrative')).toBeNull();
     expect(belongs('character')).toBe('takes the lead');
     expect(belongs('location')).toBe('Mara is here now');
@@ -1335,7 +1335,7 @@ describe('a box of a three', () => {
     expect((await disk(S)).locations).toEqual([L]);
     expect(list()).not.toBeNull();
     expect(document.activeElement).toBe(list().querySelector('[data-tie="placed"]'));
-    expect(belongs('location')).toBe('Mara is here now, The salt winter takes place here');
+    expect(belongs('location')).toBe('Mara is here now, The salt winter involves it');
     tick('placed', list());
     await settle();
     tick('here', list());

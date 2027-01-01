@@ -1,7 +1,7 @@
 /**
  * A strand of three's filled boxes (Atlas 1.144.0): the kind's own name over the element's, the first lines
  * of its text, its date, and in one press how it belongs to the boxes drawn before it ("Mara is here now,
- * The salt winter takes place here"). The press opens the lines as ticks; each writes at once and the list
+ * The salt winter involves it"). The press opens the lines as ticks; each writes at once and the list
  * stays open, the focus on the tick. A link nobody may change here is said in words. The ⋯ holds what a
  * five's box holds, and Clear the strand, since a Character or a Location has no page that offers it.
  *

@@ -46,15 +46,60 @@ const oneWord = (name: string): boolean => !/\s/.test(name.trim());
 const hasCase = (s: string): boolean => s.toLowerCase() !== s.toUpperCase() && !/\p{Script=Georgian}/u.test(s);
 const hasCapital = (s: string): boolean => s !== s.toLowerCase();
 
+/** A name of several words, or of one spelled as it is, with its capital. */
+function isSpelled(el: Element, found: string): boolean {
+  if (!oneWord(found) || !hasCase(found)) return true;
+  const names = [el.name, ...(Array.isArray(el.atlas_aliases) ? el.atlas_aliases : [])].filter((n): n is string => typeof n === 'string').map(n => n.trim());
+  return names.includes(found) && hasCapital(found);
+}
+
 /** Whether what stands there is this name, and no common word that is spelled the same. */
 function isThem(el: Element, text: string, start: number, end: number): boolean {
   const found = text.slice(start, end);
+  if (!isSpelled(el, found)) return false;
   if (!oneWord(found) || !hasCase(found)) return true;
-  const names = [el.name, ...(Array.isArray(el.atlas_aliases) ? el.atlas_aliases : [])].filter((n): n is string => typeof n === 'string').map(n => n.trim());
-  if (!names.includes(found) || !hasCapital(found)) return false;
   // Where the text is cut for this look, no line begins: a letter stands for what is before it.
   const before = `${start > 40 ? 'x' : ''}${text.slice(Math.max(0, start - 40), start)}`;
   return TITLE.test(before) || !BEGINS.test(before);
+}
+
+const bearsAName = (e: Element): boolean => e.type !== 'zone' && e.type !== 'pin' && e.type !== 'marker';
+/**
+ * The names a line is read for, one list for each list of elements. Somebody known of only by name or held for review is
+ * found too: whoever reads the answer leaves them out, and nobody with a shorter name stands in for them. But where
+ * somebody who is there bears that very name, it is theirs.
+ */
+const named = new WeakMap<readonly Element[], readonly Element[]>();
+function namesOf(all: readonly Element[]): readonly Element[] {
+  let some = named.get(all);
+  if (!some) {
+    const key = (e: Element): string => String(e.name ?? '').trim().toLowerCase();
+    const real = new Set(bearersOf(all).map(key));
+    some = all.filter(e => bearsAName(e) && (!(isProposed(e) || isKnownOf(e)) || !real.has(key(e))));
+    named.set(all, some);
+  }
+  return some;
+}
+
+/** Names that are also how a question begins. */
+const OPENS_A_QUESTION = /^(?:will|may|can|art|dare|might|must|should|could|would|shall|do|does|did|is|are|am|was|were|has|have|had|who|whose|whom|what|which|when|where|why|how)$/i;
+
+/**
+ * Whom and what a short text of somebody's own names, each once, with how long the name is as it stands there. Not
+ * Markdown: a line typed into a field (`core/find-out.ts`). Such a line often begins with whom it is about ("Odo: what
+ * does he hide?"), so here one word counts there too, but for one a question begins with ("Will he come?").
+ */
+export function namedIn(text: string, all: readonly Element[]): { el: Element; length: number }[] {
+  const byId = new Map(all.map(e => [e.id, e] as const));
+  const out = new Map<string, { el: Element; length: number }>();
+  for (const { start, end, candidate } of buildAutolinkIndex(namesOf(all)).find(text)) {
+    const el = byId.get(candidate.id);
+    const found = text.slice(start, end);
+    if (!el || !(isThem(el, text, start, end) || (isSpelled(el, found) && !OPENS_A_QUESTION.test(found)))) continue;
+    const length = [...found].length;
+    if (length > (out.get(el.id)?.length ?? 0)) out.set(el.id, { el, length });
+  }
+  return [...out.values()];
 }
 
 /** Everything that links with this one already, either way, or through a Relation. */
