@@ -63,8 +63,10 @@ function isThem(el: Element, text: string, start: number, end: number): boolean 
   return TITLE.test(before) || !BEGINS.test(before);
 }
 
+/** Somebody known of only by name or held for review is found too: whoever reads the answer leaves them out, and nobody with a shorter name stands in for them. */
+const bearsAName = (e: Element): boolean => e.type !== 'zone' && e.type !== 'pin' && e.type !== 'marker';
 /** Names that are also how a question begins. */
-const OPENS_A_QUESTION = /^(?:will|may|can|art|dare|might|must|does|did|is|was)$/i;
+const OPENS_A_QUESTION = /^(?:will|may|can|art|dare|might|must|should|could|would|shall|do|does|did|is|are|am|was|were|has|have|had|who|whose|whom|what|which|when|where|why|how)$/i;
 
 /**
  * Whom and what a short text of somebody's own names, each once, with how long the name is as it stands there. Not
@@ -74,7 +76,7 @@ const OPENS_A_QUESTION = /^(?:will|may|can|art|dare|might|must|does|did|is|was)$
 export function namedIn(text: string, all: readonly Element[]): { el: Element; length: number }[] {
   const byId = new Map(all.map(e => [e.id, e] as const));
   const out = new Map<string, { el: Element; length: number }>();
-  for (const { start, end, candidate } of buildAutolinkIndex(bearersOf(all)).find(text)) {
+  for (const { start, end, candidate } of buildAutolinkIndex(all.filter(bearsAName)).find(text)) {
     const el = byId.get(candidate.id);
     const found = text.slice(start, end);
     if (!el || !(isThem(el, text, start, end) || (isSpelled(el, found) && !OPENS_A_QUESTION.test(found)))) continue;

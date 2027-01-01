@@ -70,6 +70,7 @@ describe('the names in it', () => {
     expect(names('Odo: what does he hide?', all)).toEqual(['Odo']);
     expect(names('Rose knows. Odo does not.', all)).toEqual(['Rose', 'Odo']);
     expect(names('Will he come?', all)).toEqual([]);
+    for (const word of ['What', 'Why', 'How', 'Should']) expect(names(`${word} does he hide?`, [el('character', word)]), word).toEqual([]);
     expect(names('Will he ask Will?', all)).toEqual(['Will']);
     expect(names('ODO: what does he hide?', all)).toEqual([]);
   });
@@ -79,6 +80,6 @@ describe('the names in it', () => {
     expect(names('Who is at the inn?', [inn])).toEqual(['The inn']);
     for (const over of [{ hidden: true }, { known_of: true }, { x_review_proposed: { at: '2026-12-31T10:00:00Z' } }]) expect(names('Who is at the inn?', [{ ...inn, ...over } as Element]), JSON.stringify(over)).toEqual([]);
     expect(names('Who is at the inn?', [inn], id => id === inn.id)).toEqual([]);
-    expect(names('Who hid Odo Marsh?', [el('character', 'Odo Marsh', { hidden: true }), el('character', 'Odo')])).toEqual([]);
+    for (const over of [{ hidden: true }, { known_of: true }, { x_review_proposed: { at: '2026-12-31T10:00:00Z' } }]) expect(names('Who hid Odo Marsh?', [el('character', 'Odo Marsh', over), el('character', 'Odo')]), JSON.stringify(over)).toEqual([]);
   });
 });

@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'copy-once-drawn',
         title: 'Home asks you to keep a copy once you have drawn on a map',
-        body: 'A world that lives only in this browser asked for a copy at 25 elements, or once there was a story or a picture in it. Now it asks as soon as you have drawn an area or put a Location on a map, unless the world is online or you have exported it.',
+        body: 'A world that lives only in this browser asked for a copy at 25 elements, or once there was a story in it or a Map with a picture. Now it asks as soon as you have drawn an area or put a Location on a map, unless the world is online or you have exported it.',
         tags: ['home', 'maps'],
       },
       {

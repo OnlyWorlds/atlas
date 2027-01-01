@@ -288,6 +288,42 @@ describe('the next time', () => {
     expect(foot()!.value).toBe('');
   });
 
+  it('emptied by a key, the focus is on Undo, which brings the line back', async () => {
+    await second();
+    key('else')!.click();
+    const box = top()!.querySelector('textarea')!;
+    await type(box, '');
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await settle();
+    expect([top(), stored(), document.activeElement === key('undo')]).toEqual([null, null, true]);
+    key('undo')!.click();
+    expect([line(), stored()]).toEqual(['Who is the guest at the inn?', 'Who is the guest at the inn?']);
+  });
+
+  it('a press that leaves the line finds everything where it was: the line is drawn anew once it is done', async () => {
+    await second();
+    key('else')!.click();
+    const box = top()!.querySelector('textarea')!;
+    await type(box, 'Who keeps the inn?');
+    window.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    box.blur();
+    await settle();
+    expect(top()!.contains(box), 'still the box while the button is down').toBe(true);
+    window.dispatchEvent(new Event('pointerup', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 330));
+    expect(line()).toBe('Who keeps the inn?');
+  });
+
+  it('after "I know now" and a new line at the foot, a redraw moves nothing: the room of Undo stays until Home is left', async () => {
+    await second();
+    key('know')!.click();
+    await typeAndLeave(foot()!, 'Who keeps the inn?');
+    patchSlice('data', { elements: [...await store.listElements()], loading: false } as never);
+    await settle();
+    const room = q('[data-role="find-out-away"]');
+    expect([room?.style.visibility, foot()!.value, top()]).toEqual(['hidden', 'Who keeps the inn?', null]);
+  });
+
   it('a redraw while it is being typed waits, and then shows what was typed', async () => {
     await second();
     key('else')!.click();

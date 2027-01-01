@@ -25,8 +25,10 @@ import { isTourFlagActive } from '../tour/tour-flag';
 import { gridClosed } from './home-grid-kinds';
 import { holdWhileFocused } from './home-strand-card';
 import { fitText } from './home-three-card';
+import { afterPress, pressHeld } from '../ui/press';
 
-const KEEP_AFTER_MS = 400;
+/** Short: Firefox reloads a page without a last word to it. */
+const KEEP_AFTER_MS = 50;
 const KEY = 'data-find-key';
 
 /** Where the line stands in this visit, by world. `known`: they have found it out in this visit. */
@@ -226,11 +228,22 @@ function buildLine(worldId: string, line: FindOut, redraw: () => void): HTMLElem
       const box = buildBox(worldId, lineOf(worldId)?.text ?? '', 'box', how => {
         if (how === 'key') focusNext = 'else';
         const now = lineOf(worldId);
-        if (!now) { places.set(worldId, { visit: visitNumber(), top: false }); redraw(); return; }
+        if (!now) {
+          // Emptied, it is put away as by "I know now": one key may have done it, with the text selected.
+          away.set(worldId, line);
+          if (how === 'key') focusNext = 'undo';
+          places.set(worldId, { visit: visitNumber(), top: false, known: true });
+          redraw();
+          return;
+        }
         // The line alone is drawn again: the focus may have gone on to something else on Home.
-        const next = buildLine(worldId, now, redraw);
-        block.replaceWith(next);
-        settleFindOutFocus(next, null);
+        // Its names may take another row: never under a press, which would land on what has moved there.
+        const put = (): void => {
+          const next = buildLine(worldId, lineOf(worldId) ?? now, redraw);
+          block.replaceWith(next);
+          settleFindOutFocus(next, null);
+        };
+        if (pressHeld()) afterPress(put); else put();
       });
       box.classList.add('is-at-top');
       box.setAttribute('aria-label', FIND_OUT_QUESTION);
@@ -255,10 +268,11 @@ export function buildFindOutTop(worldId: string, redraw: () => void): { el: HTML
   if (!may(worldId)) return null;
   const line = lineOf(worldId);
   const place = places.get(worldId);
-  if (line) return place?.top ? { el: buildLine(worldId, line, redraw), line: true } : null;
+  if (line && place?.top) return { el: buildLine(worldId, line, redraw), line: true };
   // Put away in another tab: what is written next stands at the foot until the next visit.
   if (place?.top) place.top = false;
   const was = away.get(worldId);
+  // With a new line at the foot there is nothing to put back; its room stays until Home is left, so nothing jumps.
   if (!was) return null;
   const p = document.createElement('p');
   p.className = 'atlas-find-away';
@@ -276,6 +290,7 @@ export function buildFindOutTop(worldId: string, redraw: () => void): { el: HTML
   said.textContent = 'Put away.';
   undo.setAttribute('aria-describedby', said.id);
   p.append(said, undo);
+  if (line) p.style.visibility = 'hidden';
   return { el: p, line: false };
 }
 

@@ -28,7 +28,10 @@ async function inn(page: Page, description?: string): Promise<string> {
   return w;
 }
 /** The next evening: the page opened again, its world read. */
+/** No hand goes from its last letter to a reload in less; within 50 ms of it Firefox keeps nothing more. */
+const HAND_MS = 120;
 async function nextEvening(page: Page): Promise<void> {
+  await page.waitForTimeout(HAND_MS);
   await page.reload();
   await page.waitForFunction(() => { const s = (window as any).__atlasTestApi?.getState(); return !!s?.active?.worldId && !s.data.loading; });
   await expect(page.locator('.atlas-world-home')).toBeVisible();
