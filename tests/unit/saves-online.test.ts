@@ -87,7 +87,7 @@ describe('Home\'s keep-safe card', () => {
     patchSlice('registry', { ...defaultRegistry(), pin: '1234', worlds: [own] });
     const online = buildKeepSafe(own.id, pulled(40), {} as never)!;
     expect(online.querySelector('h2')!.textContent).toBe('This world is on onlyworlds.com');
-    expect(online.querySelector('.atlas-home-onboarding-copy')!.textContent).toContain('What Atlas keeps beside them is only here: its pages, aliases, notes');
+    expect(online.querySelector('.atlas-home-onboarding-copy')!.textContent).toContain('What Atlas keeps beside them is only here: how its pages are laid out, aliases, notes');
     patchSlice('active', null as never);
   });
 });

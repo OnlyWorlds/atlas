@@ -1048,7 +1048,7 @@ export function buildKeepSafe(worldId: string, elements: Element[], toasts: Toas
   const line = card.reduced === 'pin'
     ? `${import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.changesInside') : 'What you change here stays in this browser for now.'} ${isSeatWorld(entry) ? SEAT_SECRET_MISSING_LINE : 'Add your account PIN, and the elements you change go there too.'} A download holds everything.`
     : card.reduced === 'online'
-    ? 'Its elements are in your account there. What Atlas keeps beside them is only here: its pages, aliases, notes, writing formatting, saved charts and images. A download holds all of it.'
+    ? 'Its elements are there. What Atlas keeps beside them is only here: how its pages are laid out, aliases, notes, writing formatting, saved charts and images. A download holds all of it.'
     : card.reduced
     ? `Your JSON file holds this world's elements, but not its pages, aliases, notes, writing formatting, saved charts or images kept in Atlas. A download holds all of it.`
     : hasFolderMode()
