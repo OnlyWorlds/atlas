@@ -42,6 +42,7 @@ import { labelStoryFromCard, stampPathNotesSeen } from '../ui/guide-note';
 import { makeFromSquare } from '../ui/home-grid-make';
 import { justNowIn, placeIn, promiseFor, undoJustNow, writeBetween } from '../ui/home-grid-place';
 import { buildGridPicture, gridInput, type GridPicture } from './home-grid-picture';
+import { drawnWord } from '../core/plain-tie';
 import { latestArrivalOf, type GridPins } from '../core/home-grid';
 import { plusWord, type PlusSquare } from './home-grid-view';
 import { openedFromPicture, selectedIn, wireGridActs } from './home-grid-acts';
@@ -200,7 +201,9 @@ function sayer(line: HTMLElement, base: () => string): (text: string | null, pla
     line.innerHTML = '';
     if (text === null) { line.textContent = base(); line.removeAttribute('data-said'); return; }
     line.setAttribute('data-said', place ? 'promise' : 'note');
-    line.append(document.createTextNode(`${text}.`));
+    const words = document.createElement('span');
+    words.textContent = `${text}.`;
+    line.append(words);
     if (place) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -286,7 +289,7 @@ export function buildGrowBlock(dots: Dots, worldId: string, toasts: ToastManager
   }
 
   // The grid, right under the head: the + square carries the step's kind, or is a plain + where none is named.
-  const input = gridInput(getState().data.elements, getState().data.elements);
+  const input = gridInput(getState().data.elements, getState().data.elements, null, worldId);
   const plus: PlusSquare | null = !may ? null
     : said.plus ? { type: said.plus, word: stepWord(said.plus) }
       : gridActsIn(worldId) ? PLAIN_PLUS : null;
@@ -326,9 +329,9 @@ export function buildGrowBlock(dots: Dots, worldId: string, toasts: ToastManager
   };
   let picture: GridPicture | null = null;
   if (input) {
-    picture = buildGridPicture(input, plus, handOver, host => {
+    picture = buildGridPicture(input, plus, handOver, (host, drawn) => {
       wirePlus(host, worldId, plus);
-      return wireActs(host, worldId, input, section, say);
+      return wireActs(host, worldId, drawn, section, say);
     });
     section.appendChild(picture.section);
   }
@@ -336,7 +339,7 @@ export function buildGrowBlock(dots: Dots, worldId: string, toasts: ToastManager
   if (hint) section.appendChild(hint);
   section.appendChild(fallbackSlot);
 
-  appendOpenAndJustNow(section, worldId);
+  appendOpenAndJustNow(section, worldId, input);
 
   for (const r of said.recap) {
     const p = document.createElement('p');
@@ -392,12 +395,20 @@ export function buildGrowBlock(dots: Dots, worldId: string, toasts: ToastManager
 }
 
 /** The selection's Open line (the near door to an element the card made), then what changed just now with its Undo. */
-function appendOpenAndJustNow(section: HTMLElement, worldId: string): void {
+function appendOpenAndJustNow(section: HTMLElement, worldId: string, input: Input | null): void {
   const openLine = document.createElement('p');
   openLine.className = 'atlas-home-grow-open';
   openLine.setAttribute('data-role', 'grow-open');
   section.appendChild(openLine);
   paintOpen(section, worldId, selectedIn(worldId), openLine);
+  // Over the squares where the picture keeps room for it, under them on the first steps' card.
+  const talk = section.querySelector<HTMLElement>('[data-role="grid-talk"]');
+  const tied = document.createElement('p');
+  tied.className = 'atlas-home-grid-tied';
+  tied.setAttribute('data-role', 'grid-tied');
+  tied.setAttribute('aria-live', 'polite');
+  (talk ?? section).appendChild(tied);
+  paintTied(section, worldId, selectedIn(worldId), input);
   const j = justNowIn(worldId);
   if (!j) return;
   const row = document.createElement('p');
@@ -424,7 +435,7 @@ function appendOpenAndJustNow(section: HTMLElement, worldId: string): void {
     });
   });
   row.append(tag, text, undo);
-  section.appendChild(row);
+  (talk ?? section).appendChild(row);
 }
 
 type Input = NonNullable<ReturnType<typeof gridInput>>;
@@ -450,7 +461,7 @@ function wireActs(host: HTMLElement, worldId: string, input: Input, section: HTM
     say,
     drop: (from, to) => void drop(worldId, from, to),
     open: id => navigate(elementHash(worldId, id)),
-    onSelect: id => paintOpen(section, worldId, id),
+    onSelect: id => { paintOpen(section, worldId, id); paintTied(section, worldId, id, input); },
   });
 }
 
@@ -463,7 +474,7 @@ function wireActs(host: HTMLElement, worldId: string, input: Input, section: HTM
  */
 export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: GridPins | null = null): GrowBlock | null {
   const els = getState().data.elements;
-  const input = gridInput(els, els, strand);
+  const input = gridInput(els, els, strand, worldId);
   const acts = gridActsIn(worldId);
   if (!input || (input.count === 0 && !acts)) return null;
   const section = document.createElement('section');
@@ -475,11 +486,26 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
   sayLine.setAttribute('data-role', 'grid-say');
   sayLine.setAttribute('aria-live', 'polite');
   const say = sayer(sayLine, () => '');
-  const picture = buildGridPicture(input, plus, () => { section.hidden = true; onHandOver(); }, host => {
+  let sayLoose: (drawn: Input) => void = () => {};
+  const away = document.createElement('p');
+  away.className = 'atlas-home-grow-recap';
+  away.setAttribute('data-role', 'grow-hidden-away');
+  const picture = buildGridPicture(input, plus, () => { section.hidden = true; onHandOver(); }, (host, drawn) => {
     wirePlus(host, worldId, plus);
-    return wireActs(host, worldId, input, section, say);
+    away.textContent = drawn.notDrawn === 0 ? '' : drawn.notDrawn === 1 ? "1 hidden element isn't drawn here." : `${drawn.notDrawn} hidden elements aren't drawn here.`;
+    away.hidden = drawn.notDrawn === 0;
+    sayLoose(drawn);
+    const unwire = wireActs(host, worldId, drawn, section, say);
+    paintTied(section, worldId, selectedIn(worldId), drawn);
+    return unwire;
   });
-  section.append(picture.section, sayLine);
+  // What a press says stands over the squares, where one looks after it: on a phone what is under them is off the
+  // screen. Its room is kept, so nothing moves as it speaks.
+  const talk = document.createElement('div');
+  talk.className = 'atlas-home-grid-talk';
+  talk.setAttribute('data-role', 'grid-talk');
+  talk.appendChild(sayLine);
+  section.append(talk, picture.section, away);
   if (input.onlyOnMap) {
     const p = document.createElement('p');
     p.className = 'atlas-home-grow-recap';
@@ -489,19 +515,23 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
   }
   // The newest element linked to nothing in the world, said once (the dim squares are the list);
   // one whose arrival cannot be read is never the newest.
-  const loose = latestArrivalOf(input.ids.filter(id => input.names.isLoose(id))
-    .map(id => els.find(e => e.id === id)!)
-    .filter(Boolean));
-  if (loose) {
+  const looseLine = (drawn: Input): void => {
+    section.querySelector('[data-role="grow-loose"]')?.remove();
+    const loose = latestArrivalOf(drawn.ids.filter(id => drawn.names.isLoose(id))
+      .map(id => els.find(e => e.id === id)!)
+      .filter(Boolean));
+    if (!loose) return;
     const p = document.createElement('p');
     p.className = 'atlas-home-grow-recap';
     p.setAttribute('data-role', 'grow-loose');
     // Whom it speaks of: while the guide offers them a Location, that line is enough (`ui/guide-note.ts`).
     p.setAttribute('data-loose-id', loose.id);
     p.textContent = `${nameOf(loose, true)} isn't connected to anything yet.`;
-    section.appendChild(p);
-  }
-  appendOpenAndJustNow(section, worldId);
+    (section.querySelector('[data-role="grow-only-on-map"]') ?? away).after(p);
+  };
+  looseLine(input);
+  sayLoose = looseLine;
+  appendOpenAndJustNow(section, worldId, input);
   return {
     section,
     mount(): void {
@@ -531,6 +561,22 @@ function targetsOf(id: string, input: Input, worldId: string): string[] {
     if (on && mayChange(entry, on)) out.push(other);
   }
   return out;
+}
+
+/** Whom the pressed one is tied to, by number, and what a + is for while one stands there. */
+function paintTied(section: HTMLElement, worldId: string, id: string | null, input: Input | null): void {
+  const line = section.querySelector<HTMLElement>('[data-role="grid-tied"]');
+  if (!line) return;
+  const el = id ? getState().data.elements.find(e => e.id === id) : undefined;
+  if (!el || !input || !input.ids.includes(el.id)) { line.textContent = ''; return; }
+  const tied = input.linkedTo(el.id).filter(x => input.ids.includes(x));
+  const offers = targetsOf(el.id, input, worldId).some(x => !tied.includes(x));
+  const who = drawnWord(nameOf(el, true));
+  const first = document.createElement('b');
+  // Tied to somebody hidden who found no room here: that is no "yet".
+  first.textContent = tied.length === 0 ? (input.names.isLoose(el.id) ? `${who} isn't tied to anything yet.` : `Nothing ${who} is tied to is drawn here.`)
+    : `${who} is tied to ${tied.length === 1 ? drawnWord(nameOf(getState().data.elements.find(e => e.id === tied[0]))) : tied.length}.`;
+  line.replaceChildren(first, ...(offers ? [document.createTextNode(` Press a + to link ${tied.length === 0 ? 'the two' : 'another'}.`)] : []));
 }
 
 function paintOpen(section: HTMLElement, worldId: string, id: string | null, el?: HTMLElement): void {

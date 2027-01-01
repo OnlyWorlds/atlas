@@ -198,21 +198,22 @@ describe('the allowlist holds for any input', () => {
   });
 });
 
+// A busy machine draws these in 1.7 s, a quadratic reader in minutes: the limit tells those two apart, no more.
 describe('cost: a long or hostile text costs its length', () => {
   const timed = (t: string) => { const t0 = performance.now(); draw(t); return performance.now() - t0; };
   it('a 1 MB text and a 200,000-line one', () => {
     const para = 'Born in **the north**, raised by [Kira](ow://character/0192a000-0000-7000-8000-000000000001). ';
-    expect(timed(para.repeat(Math.ceil(1_000_000 / para.length)))).toBeLessThan(1500);
-    expect(timed('- an item\n'.repeat(200_000))).toBeLessThan(1500);
+    expect(timed(para.repeat(Math.ceil(1_000_000 / para.length)))).toBeLessThan(6000);
+    expect(timed('- an item\n'.repeat(200_000))).toBeLessThan(6000);
   });
   it('backtick runs of every length 1 to k with no closer (code-span pairing)', () => {
     let t = '';
     for (let k = 1; t.length < 1_000_000; k++) t += `${'`'.repeat(k)}x`;
-    expect(timed(t)).toBeLessThan(800);
+    expect(timed(t)).toBeLessThan(4000);
   });
   it.each(['*', '_', '~', '`', '[', '|', '#', '>', '-', '\\', ' ', '\r', '!', '](', '**a', '_a', '`a', '[a](', '# ', ' \n'])('100,000 of %j', unit => {
     const t = unit.repeat(Math.ceil(100_000 / unit.length));
-    expect(timed(t)).toBeLessThan(800);
-    expect(timed(`x${t}y\nz`)).toBeLessThan(800);
+    expect(timed(t)).toBeLessThan(4000);
+    expect(timed(`x${t}y\nz`)).toBeLessThan(4000);
   });
 });

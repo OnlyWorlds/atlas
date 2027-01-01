@@ -9,7 +9,7 @@
  * Phenomenon (1.157.0) belong by the rows of `THINGS`, which say their field and their words themselves.
  */
 import type { Element, WorldRegistryEntry, WorldsRegistry } from './types';
-import { isCustomEditableField, isPopulatedCustomValue } from './constants';
+import { isConverterNote, isCustomEditableField, isPopulatedCustomValue } from './constants';
 import { isFilled, linkIdOf, newestEditFirst } from './guide';
 import { aidKind } from './charter';
 import { linkIdsOf } from './link-ids';
@@ -55,11 +55,11 @@ export const saidByTitle = (el: Element, all: readonly Element[]): ReadonlySet<s
   return el.type === 'relation' && plainTiesOf(all).some(t => t.id === el.id) ? TIE_FIELDS : NONE;
 };
 
-/** How many fields hold something, the name not counted: the standard's, the aliases and the person's own. `but`: not these. */
+/** How many fields hold something, the name not counted: the standard's, the aliases and the person's own, not a converter's notes. `but`: not these. */
 export function filledCount(el: Element, but: ReadonlySet<string> = NONE): number {
   const standard = sectionsFor(el.type).flatMap(s => s.fields).filter(f => f.name !== 'name' && !but.has(f.name) && isFieldFilled(el, f.name)).length;
   // An object another tool keeps under a key of its own is something too, though Atlas only shows it.
-  const own = Object.entries(el).filter(([k, v]) => isCustomEditableField(k) && (isPopulatedCustomValue(v) || (typeof v === 'object' && v !== null && !Array.isArray(v)))).length;
+  const own = Object.entries(el).filter(([k, v]) => isCustomEditableField(k) && !isConverterNote(el, k) && (isPopulatedCustomValue(v) || (typeof v === 'object' && v !== null && !Array.isArray(v)))).length;
   return standard + own;
 }
 
@@ -79,9 +79,35 @@ export function isOrdinary(el: Element, all: readonly Element[], played?: Readon
  * where this person may write, and for an ordinary element or an area somebody drew. The tour has its own rule.
  */
 export function mayOpenShort(el: Element, all: readonly Element[], reg: WorldsRegistry, entry: WorldRegistryEntry | undefined, touring: boolean): boolean {
-  return reg.editor_settings?.hide_empty_fields === undefined && !touring
+  return reg.editor_settings?.hide_empty_fields == null && !touring
     && !isKnownOf(el) && !entryIsViewOnly(entry) && mayChange(entry, el) && (el.type === 'zone' || isOrdinary(el, all));
 }
+
+/**
+ * Are empty fields away on a whole page? As somebody has chosen; while nobody has, on an ordinary element's page, where
+ * they come at a press for as long as it is open. A map's, a message's or a charter's page is read its own way.
+ */
+export const emptyAway = (el: Element, all: readonly Element[], reg: WorldsRegistry, asked: boolean): boolean =>
+  reg.editor_settings?.hide_empty_fields ?? (!asked && isOrdinary(el, all));
+
+/**
+ * Empty, and still in sight while empty fields are away by themselves: what somebody comes to write, and the date the
+ * chart and Home send them here for.
+ */
+export const stillAsked = (el: Element): readonly string[] => (el.type === 'event' ? ['description', 'start_date'] : ['description']);
+
+/** Elements whose every field somebody asked for in this session: their pages open whole from then on. */
+export const shownWhole = new Set<string>();
+/** Opened again in this session, the page stands as it was left: with its empty fields, or without. */
+export function rememberWhole(id: string, whole: boolean): void {
+  if (whole) shownWhole.add(id); else shownWhole.delete(id);
+}
+
+const wholeOnce = new Set<string>();
+/** The next opening of this page alone shows every field: somebody was sent there for one that is empty. */
+export const openWholeOnce = (id: string): void => { wholeOnce.add(id); };
+/** Whether this opening does; asked once, and then it is used up. */
+export const takeWholeOnce = (id: string): boolean => wholeOnce.delete(id);
 
 /** The sections with only the fields in `shown`, and the rest of them; a section with none on a side is left out there. */
 export function splitSections<S extends { fields: ReadonlyArray<{ name: string }> }>(sections: readonly S[], shown: ReadonlySet<string>): { lead: S[]; rest: S[] } {

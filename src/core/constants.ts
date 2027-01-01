@@ -437,6 +437,23 @@ export function isCustomEditableField(name: string): boolean {
 }
 
 /**
+ * What a converter writes beside an entry for its own use, by name: nobody filled it in, so a page with nothing else in
+ * it is still one with little in it. Never by the prefix: `x_kanka_age` is what somebody wrote, with no field of its own.
+ */
+const CONVERTER_NOTES: ReadonlySet<string> = new Set(['x_kanka_id', 'x_kanka_entity_id', 'x_kanka_module', 'x_kanka_status_id', 'x_kanka_mentions', 'x_kanka_visibility_id', 'x_kanka_entity_tags']);
+/** Its two ends, on a Relation alone: a Character's "Source" is an attribute somebody wrote. */
+const RELATION_NOTES: ReadonlySet<string> = new Set(['x_kanka_source', 'x_kanka_target', 'x_kanka_two_way', 'x_kanka_mirror']);
+const WORDS = /[^0-9a-f-]/i;
+export const isConverterNote = (el: { type: string }, name: string): boolean => {
+  if (CONVERTER_NOTES.has(name)) return true;
+  if (RELATION_NOTES.has(name)) return el.type === 'relation';
+  const v = (el as Record<string, unknown>)[name];
+  // An id, never words; and what Kanka keeps of a picture, never a line about one.
+  if (name === 'x_kanka_parent') return !(typeof v === 'string' && WORDS.test(v));
+  return name === 'x_kanka_image' && typeof v === 'object';
+};
+
+/**
  * Does a custom-field value carry real content? `''` is a live-but-empty
  * field (created, not yet filled — still renders a row); `null` is deleted.
  * Used by suggestion derivation and delete-confirm gating, where only

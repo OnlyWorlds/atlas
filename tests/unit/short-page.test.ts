@@ -3,6 +3,7 @@
  * when a page may open short, which lines it offers for a type and a world, their words and what each writes.
  */
 import { FIELD_SCHEMA } from '@onlyworlds/sdk';
+import { holdsCustomFields } from '../../src/middle/element-detail-custom-fields';
 import { describe, it, expect } from 'vitest';
 import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
 import { replacesWords } from '../../src/core/strand-ties';
@@ -30,6 +31,12 @@ describe('little', () => {
   it('what is blank holds nothing; a field of the person\'s own holds something, and another tool\'s record too', () => {
     expect(filledCount(el('character', 'a', { description: '  ', friends: [], x_mood: '', x_gone: null }))).toBe(0);
     expect(filledCount(el('character', 'a', { x_mood: 'low', x_sheet: { hp: 3 }, atlas_aliases: ['Jo'] }))).toBe(3);
+  });
+  it('a converter\'s own notes beside one sentence are nothing filled in; what somebody wrote under the same prefix is', () => {
+    const rose = el('character', 'Rose', { description: 'Mends nets.', x_kanka_id: 9902, x_kanka_entity_id: 990102, x_kanka_module: 'characters', x_kanka_status_id: 1, x_kanka_mentions: ['082cf011-4beb-549d-915d-fc80b28f29d0'] });
+    expect([filledCount(rose), hasLittle(rose), holdsCustomFields(rose)]).toEqual([1, true, false]);
+    const aged = { ...rose, x_kanka_age: '71' } as Element;
+    expect([filledCount(aged), holdsCustomFields(aged)]).toEqual([2, true]);
   });
 });
 

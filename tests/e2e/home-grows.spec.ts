@@ -556,7 +556,7 @@ test('an open name box gives way to a press elsewhere: the press acts, and Home 
   expect(await page.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.length)).toBe(2);
 });
 
-test('a selected square keeps whom it is linked to, rings where it can go, and a double press opens it', async ({ page }) => {
+test('a selected square shows whom it is linked to, puts a + on where it can go, and a double press opens it', async ({ page }) => {
   await setupWorld(page);
   const mill = await createViaStore(page, 'location', { name: 'The Mill' });
   const ada = await createViaStore(page, 'character', { name: 'Ada' });
@@ -569,11 +569,16 @@ test('a selected square keeps whom it is linked to, rings where it can go, and a
   await expect(square(page, 'The Mill')).toHaveClass(/is-linked/);
   await expect(square(page, 'Cass')).not.toHaveClass(/is-linked/);
   const look = (name: string) => square(page, name).evaluate(e => [Number(getComputedStyle(e).opacity), getComputedStyle(e.querySelector('.atlas-home-grid-square')!).boxShadow !== 'none']);
-  expect(await look('Ada')).toEqual([1, false]);
-  expect((await look('Cass'))[0]).toBeLessThan(0.7);
+  expect(await look('Ada')).toEqual([1, true]);
+  expect(await look('Cass')).toEqual([1, false]);
+  const offer = (name: string) => square(page, name).locator('.atlas-home-grid-offer');
+  await expect(offer('The Mill')).toHaveCount(0);
+  await expect(page.locator('[data-role="grid-tied"]')).toHaveText('Bram is tied to 2.');
+  expect((await page.locator('[data-role="grid-talk"]').boundingBox())!.y).toBeLessThan((await square(page, 'Ada').boundingBox())!.y);
   await select(page, 'Cass');
   await expect(square(page, 'The Ford')).toHaveClass(/is-target/);
-  expect((await look('The Ford'))[1]).toBe(true);
+  await expect(offer('The Ford')).toBeVisible();
+  await expect(page.locator('[data-role="grid-tied"]')).toHaveText("Cass isn't tied to anything yet. Press a + to link the two.");
   await square(page, 'Ada').dblclick();
   await expect(page).toHaveURL(new RegExp(`/element/${ada}`));
 });

@@ -18,7 +18,7 @@
  */
 
 import type { Element } from '../core/types';
-import { isCustomEditableField, isPopulatedCustomValue, isProfileField, PROFILE_FIELD_NAMES, PROFILE_FIELD_PREFIXES, SERVER_MARK_FIELDS } from '../core/constants';
+import { isConverterNote, isCustomEditableField, isPopulatedCustomValue, isProfileField, PROFILE_FIELD_NAMES, PROFILE_FIELD_PREFIXES, SERVER_MARK_FIELDS } from '../core/constants';
 import { getActiveStore } from '../core/active-store';
 import { worldIsViewOnly } from '../core/view-only';
 import { refreshElementsAfterWrite } from '../sync/sync-attach';
@@ -135,9 +135,9 @@ export function profileFieldEntriesFor(el: Element): Array<{ name: string; value
   return out;
 }
 
-/** Does the section hold any row, of any of the three: the person's own, another tool's record, a profile's key? */
+/** Does the section hold anything to read, of any of the three: the person's own, another tool's record, a profile's key? A converter's own notes are for no reader. */
 export function holdsCustomFields(el: Element): boolean {
-  return customFieldMetasFor(el).length + structuredFieldEntriesFor(el).length + profileFieldEntriesFor(el).length > 0;
+  return [...customFieldMetasFor(el), ...structuredFieldEntriesFor(el)].some(f => !isConverterNote(el, f.name)) || profileFieldEntriesFor(el).length > 0;
 }
 
 /** Absent, null, blank text (by Unicode White_Space), an empty list or an empty object. */
@@ -206,10 +206,12 @@ function input_is_atlas_namespace(key: string): boolean {
  * all when the element has none (the store would refuse the write).
  * Null then.
  */
-export function buildCustomFieldsSection(el: Element): HTMLElement | null {
+/** `notesAway`: while empty fields are away, what a converter noted for itself is too. */
+export function buildCustomFieldsSection(el: Element, notesAway = false): HTMLElement | null {
   const viewOnly = worldIsViewOnly();
-  const fields = customFieldMetasFor(el);
-  const structured = structuredFieldEntriesFor(el);
+  const shown = (f: { name: string }): boolean => !notesAway || !isConverterNote(el, f.name);
+  const fields = customFieldMetasFor(el).filter(shown);
+  const structured = structuredFieldEntriesFor(el).filter(shown);
   const profiles = profileFieldEntriesFor(el);
   if (viewOnly && fields.length === 0 && structured.length === 0 && profiles.length === 0) return null;
   const layout: SectionLayout = { name: SECTION_NAME, order: 999, fields };

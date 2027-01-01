@@ -2006,6 +2006,7 @@ button.atlas-map-tree-name {
   align-items: center;
   gap: 4px;
 }
+@media (pointer: coarse) { .atlas-empty-fields-toggle .atlas-btn-link { min-height: 44px; padding: 0 8px; } }
 .atlas-empty-fields-toggle .atlas-btn-ghost {
   padding: 2px 8px;
   font-size: 11.5px;
@@ -19917,6 +19918,9 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
+  /* A line that has to pass a name runs behind it. */
+  background: var(--atlas-bg);
+  box-shadow: 0 0 0 3px var(--atlas-bg);
 }
 /* A plain tie's words on the line between its two squares, at rest where they have room (core/grid-words.ts). They never
    take the pointer: a square's edge may lie under one, and the grid's own title says the whole of it. */
@@ -19937,6 +19941,10 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-grid-tie > span { padding: 0 4px; border-radius: 6px; background: var(--atlas-bg); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .atlas-home-grid-cell.is-loose .atlas-home-grid-square { border-style: dashed; opacity: 0.55; }
 .atlas-home-grid-cell.is-loose .atlas-home-grid-name { color: var(--atlas-text-muted); }
+/* A link written into somebody's text, and no link of its own: quiet at rest, since a world of notes has many. */
+.atlas-home-grid-link.is-written { stroke: rgba(var(--atlas-accent-rgb), 0.3); stroke-dasharray: 1 5; stroke-linecap: round; }
+/* Hidden from whoever the world is handed to. */
+.atlas-home-grid-square .atlas-home-grid-eye { position: absolute; top: -9px; left: -9px; width: 20px; height: 20px; border-radius: 50%; background: var(--atlas-bg); color: var(--atlas-text-soft); font-size: 15px; line-height: 20px; text-align: center; }
 .atlas-home-grid-plus .atlas-home-grid-square { border: 2px dashed var(--type-color, var(--atlas-accent)); color: var(--type-color, var(--atlas-accent)); }
 .atlas-home-grid-plus-badge {
   position: absolute;
@@ -19968,6 +19976,17 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-grow-line[data-said] + .atlas-home-grow-hint { visibility: hidden; }
 .atlas-home-grow-recap, .atlas-home-grow-open, .atlas-home-grow-just { margin: 6px 0 0; color: var(--atlas-text-soft); font-size: 0.86rem; }
 .atlas-home-grow-open:empty { display: none; }
+/* What a press says, over the squares: one thing at a time, in room that is always kept. */
+.atlas-home-grid-talk { display: flex; align-items: center; height: max(40px, 2.9rem); margin: -14px 0 16px; }
+@media (pointer: coarse) { .atlas-home-grid-talk { height: max(46px, 2.9rem); } }
+/* Two lines at most, and a press beside them that is never the part cut off. */
+.atlas-home-grid-talk .atlas-home-grow-just, .atlas-home-grid-talk [data-said] { display: flex; align-items: center; flex-wrap: nowrap; }
+.atlas-home-grid-talk .atlas-home-grow-just > span:not(.atlas-home-grow-just-tag), .atlas-home-grid-talk [data-said] > span, .atlas-home-grid-talk .atlas-home-grid-tied { min-width: 0; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.atlas-home-grid-talk :is(button, .atlas-home-grow-just-tag) { flex: none; }
+.atlas-home-grid-talk > * { margin: 0; min-width: 0; }
+.atlas-home-grid-tied { margin: 6px 0 0; color: var(--atlas-text-soft); font-size: 0.86rem; line-height: 1.35; }
+.atlas-home-grid-tied b { color: var(--atlas-text); font-weight: 700; }
+.atlas-home-grid-tied:empty, .atlas-home-grid-talk > .atlas-home-grid-tied:empty, .atlas-home-grid-talk:has([data-said]) > :not([data-said]), .atlas-home-grid-talk > .atlas-home-grid-tied:not(:empty) ~ .atlas-home-grow-just { display: none; }
 .atlas-home-grow-just { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--atlas-text); }
 .atlas-home-grow-just-tag { padding: 1px 6px; border-radius: 4px; background: var(--atlas-accent); color: var(--atlas-bg); font-size: 0.72rem; }
 .atlas-home-grow-fallback { margin: 10px 0 4px; }
@@ -19982,10 +20001,13 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-grid-cell.is-loose.is-selected .atlas-home-grid-square { opacity: 1; }
 .atlas-home-grid-cell.is-loose.is-selected .atlas-home-grid-name { color: var(--atlas-text); }
 .atlas-home-grid-square .atlas-home-grid-more { position: absolute; top: -11px; right: -11px; width: 20px; height: 20px; border-radius: 50%; background: var(--atlas-accent); color: var(--atlas-bg); font-size: 18px; line-height: 20px; text-align: center; pointer-events: none; }
-.atlas-home-grid-cell.is-target .atlas-home-grid-square { box-shadow: 0 0 0 3px rgba(var(--atlas-accent-rgb), 0.55); }
-/* While one is selected: whom it is linked to stands as before with the lines between them, where it can go has
-   a ring, and the rest steps back. */
-.atlas-home-grid.has-selection .atlas-home-grid-cell[data-grid-id]:not(.is-target):not(.is-selected):not(.is-linked) { opacity: 0.55; }
+/* While one is selected: whom it is tied to stands out with the lines between them, all else steps back, and a + is on
+   each it could be linked to next. The + keeps its strength: the square under it is what steps back. */
+.atlas-home-grid-square .atlas-home-grid-offer { position: absolute; top: -9px; right: -9px; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--atlas-accent); background: var(--atlas-bg); color: var(--atlas-accent-text); font-size: 15px; line-height: 17px; text-align: center; font-weight: 700; }
+.atlas-home-grid-cell.is-linked .atlas-home-grid-square { box-shadow: 0 0 0 2px rgba(var(--atlas-accent-rgb), 0.45); }
+.atlas-home-grid.has-selection .atlas-home-grid-cell[data-grid-id]:not(.is-selected):not(.is-linked) .atlas-home-grid-name { color: var(--atlas-text-muted); }
+.atlas-home-grid.has-selection .atlas-home-grid-cell[data-grid-id]:not(.is-selected):not(.is-linked) .atlas-home-grid-square > .material-symbols-outlined { opacity: 0.55; }
+.atlas-home-grid.has-selection .atlas-home-grid-cell[data-grid-id]:not(.is-selected):not(.is-linked) .atlas-home-grid-square { opacity: 1; border-color: color-mix(in srgb, var(--type-color) 45%, var(--atlas-bg)); }
 .atlas-home-grid.has-selection .atlas-home-grid-lines path:not(.is-own) { opacity: 0.35; }
 .atlas-home-grid.has-selection :is(.atlas-home-grid-tie, .atlas-home-grid-tie-head):not(.is-asked) { opacity: 0.35; }
 .atlas-home-grid-lines path.is-own { stroke: var(--atlas-accent); stroke-width: 2.6; }

@@ -14,13 +14,17 @@
  *     `map` as the standard writes it; an empty value reads the other spelling);
  *   - a page's bound elements (`atlas_page_refs`, the mirror of its element cards: "Featured in").
  *
+ * A link written into a text ("born over the bar of the Rose") is no field's and counts in none of these. It
+ * joins two all the same, so whoever is asked whether somebody stands alone reads it too (`textLinksOf`).
+ *
  * Surfaces: the Web (`context-pane-graph.ts`, with its own drawing choices over the reader alone), the
  * element page's references and the preview's Linked from (`element-detail-refs.ts`), Home's loose threads
  * and grid, the writing pane's Cast and Suggested (`context-pane-lists.ts`), the map labels' weight.
  */
-import { worldGraph } from '@onlyworlds/sdk';
+import { isRoomElement, proposedMarkOf, worldGraph } from '@onlyworlds/sdk';
 import type { Element } from './types';
 import { diskRenamesFor, isStraySpelling } from '../store/disk-link-names';
+import { findOwLinks, namedId } from './ow-links';
 
 export interface WorldLink { target: string; field: string }
 
@@ -158,9 +162,56 @@ export function incomingOf(elements: readonly Element[]): Map<string, Map<string
   return out;
 }
 
+type TextLink = ReturnType<typeof findOwLinks>[number];
+/** By element and field, its text compared: a list read back from a folder holds new objects with the same texts. */
+const linksMemo = new Map<string, { text: string; links: readonly TextLink[] }>();
+const MOST_KEPT = 50_000;
+function linksIn(el: Element, key: string, text: string): readonly TextLink[] {
+  const at = `${el.id}|${key}`;
+  const had = linksMemo.get(at);
+  if (had?.text === text) return had.links;
+  const links = findOwLinks(text);
+  if (links.length === 0) { linksMemo.delete(at); return links; }
+  if (linksMemo.size >= MOST_KEPT) linksMemo.clear();
+  linksMemo.set(at, { text, links });
+  return links;
+}
+
+const textMemo = new WeakMap<readonly Element[], Map<string, Set<string>>>();
+
 /**
- * Elements linked to nothing in the world, either way (a link out counts as much as a link in; pins and every
- * reference counted): Home's loose squares and the loose threads band's unlinked characters, one rule. One reading
+ * Whom each element's own texts link to, by its id: what a world brought in from
+ * notes often holds and no link field does. Every text the element keeps under a name of the standard, none of
+ * Atlas's own or an extension's (a second copy of the same text, or a converter's note). Read once for each element as
+ * it stands, since a long text costs more to read than the rest of the world's links. Never the element itself.
+ */
+export function textLinksOf(elements: readonly Element[]): ReadonlyMap<string, ReadonlySet<string>> {
+  const memo = textMemo.get(elements);
+  if (memo) return memo;
+  const out = new Map<string, Set<string>>();
+  let held: Set<string> | null = null;
+  for (const el of elements) {
+    if (!isBody(el)) continue;
+    for (const [key, text] of Object.entries(el)) {
+      if (typeof text !== 'string' || key.startsWith('atlas_') || key.startsWith('x_') || key.startsWith('shadow_')) continue;
+      const links = linksIn(el, key, text);
+      if (links.length === 0) continue;
+      held ??= new Set(elements.filter(isBody).map(e => e.id));
+      for (const link of links) {
+        const target = namedId(link, id => held!.has(id));
+        if (target === null || target === el.id) continue;
+        const to = out.get(el.id);
+        if (to) to.add(target); else out.set(el.id, new Set([target]));
+      }
+    }
+  }
+  textMemo.set(elements, out);
+  return out;
+}
+
+/**
+ * Elements linked to nothing in the world, either way (a link out counts as much as a link in; pins, every
+ * reference and every link written into a text counted): Home's loose squares and the loose threads band's unlinked characters, one rule. One reading
  * of the whole array: a link out is only seen with its target in the world read, so never ask about one element
  * alone (the 1.118.0 gate's M1).
  */
@@ -171,5 +222,16 @@ export function looseIds(elements: readonly Element[]): Set<string> {
     linked.add(target);
     for (const source of sources.keys()) linked.add(source);
   }
-  return new Set(elements.filter(e => !linked.has(e.id)).map(e => e.id));
+  // A text ties two only where both are somebody or something of the world: not in a message or a proposal, and an area
+  // is its Location's.
+  const alone = elements.filter(e => !linked.has(e.id));
+  if (alone.length === 0) return new Set();
+  const ties = new Set(elements.filter(e => isBody(e) && e.type !== 'relation' && e.type !== 'zone' && !MAP_SPACE_TYPES.has(e.type)
+    && !isRoomElement(e) && proposedMarkOf(e) === null).map(e => e.id));
+  for (const [source, targets] of textLinksOf(elements)) for (const target of targets) {
+    if (!ties.has(source) || !ties.has(target)) continue;
+    linked.add(source);
+    linked.add(target);
+  }
+  return new Set(alone.filter(e => !linked.has(e.id)).map(e => e.id));
 }

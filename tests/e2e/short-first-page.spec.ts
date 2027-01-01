@@ -273,7 +273,7 @@ test('Show all fields opens the rest below itself, for this one element, and cho
   await expect(showAll(page)).toBeVisible();
 });
 
-test('five filled fields, or a choice about empty ones: the page is as it was', async ({ page }) => {
+test('five filled fields: the empty ones come at a press; a choice about them is as it was', async ({ page }) => {
   const wid = await worldOfThree(page);
   const five = await page.evaluate(async () => {
     const api = (window as any).__atlasTestApi;
@@ -293,7 +293,11 @@ test('five filled fields, or a choice about empty ones: the page is as it was', 
   const all = page.locator('[data-action="hide-empty-fields"]');
 
   await go(page, `#/w/${wid}/element/${five}`);
+  await expect(rows(page)).toHaveCount(5);
+  // The second of a double press lands where "Show them on every page" comes to stand, and was never meant for it.
+  await page.locator('[data-action="show-empty-fields"]').dblclick();
   await expect(all).toBeVisible();
+  expect(await page.evaluate(() => (window as any).__atlasTestApi.getState().registry.editor_settings?.hide_empty_fields)).toBeUndefined();
   const whole = await rows(page).count();
   expect(whole).toBeGreaterThan(30);
   await expect(own).toHaveCount(0);

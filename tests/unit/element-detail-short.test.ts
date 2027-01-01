@@ -3,6 +3,7 @@
  * what stands on it, the box that saves when it is left, the ticks, Show all fields, and what a redraw, a
  * second element and a refused write leave as it was.
  */
+import { openWholeOnce } from '../../src/core/short-page';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { getState, patchSlice } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
@@ -121,13 +122,90 @@ describe('what a short page holds', () => {
     expect(ways()).toHaveLength(2);
   });
 
-  it('five filled fields: the page of today, whole, with its own press', async () => {
+  it('five filled fields: a whole page, its empty fields away until they are asked for, and no setting written', async () => {
     await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e' } as Partial<Element>);
     await open();
-    expect(fields().length).toBeGreaterThan(30);
+    expect(fields()).toHaveLength(5);
     expect(q('[data-role="belong"]')).toBeNull();
     expect(showAll()).toBeNull();
+    expect(q('.atlas-empty-fields-toggle')!.textContent).toMatch(/^\d+ empty fields hidden · Show them$/);
+    q('[data-action="show-empty-fields"]')!.click();
+    expect(fields().length).toBeGreaterThan(30);
     expect(q('[data-action="hide-empty-fields"]')!.textContent).toMatch(/^Hide the \d+ empty fields$/);
+    // It is left as it was: the same page opens with them, another without.
+    await go(M);
+    await go(J);
+    expect(fields().length).toBeGreaterThan(30);
+    q('[data-action="hide-empty-fields"]')!.click();
+    expect(fields()).toHaveLength(5);
+    expect(getState().registry.editor_settings?.hide_empty_fields).toBeUndefined();
+  });
+
+  it('the second of a double press, and a key held down, never write the setting for every page', async () => {
+    await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e' } as Partial<Element>);
+    await open();
+    q('[data-action="show-empty-fields"]')!.click();
+    for (const act of ['show-empty-everywhere', 'hide-empty-fields']) q(`[data-action="${act}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }));
+    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+    q('[data-action="show-empty-everywhere"]')!.dispatchEvent(held);
+    expect([held.defaultPrevented, getState().registry.editor_settings?.hide_empty_fields, fields().length > 30]).toEqual([true, undefined, true]);
+  });
+
+  it('a full Event with no date keeps its date in sight, and an empty Description stays', async () => {
+    await store.updateElement(N, { description: null, start_date: null, supertype: 'b', subtype: 'c', history: 'd', challenges: 'e', consequences: 'f' } as unknown as Partial<Element>);
+    await open(N);
+    expect(showAll()).toBeNull();
+    expect(fields()).toEqual(expect.arrayContaining(['description', 'start_date', 'history']));
+    expect(fields().length).toBeLessThan(10);
+  });
+
+  it('on a full page what an import noted for itself waits with the empty fields; what somebody wrote stands', async () => {
+    await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e', x_kanka_id: 9902, x_kanka_age: '34' } as unknown as Partial<Element>);
+    await open();
+    const rows = () => [...host.querySelectorAll<HTMLElement>('[data-section="Custom fields"] [data-field]')].map(x => x.dataset.field);
+    expect(rows()).toEqual(['x_kanka_age']);
+    q('[data-action="show-empty-fields"]')!.click();
+    expect(rows().sort()).toEqual(['x_kanka_age', 'x_kanka_id']);
+  });
+
+  it('an attribute somebody named as a converter names its notes is theirs, and a choice made keeps every row it had', async () => {
+    await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e', x_kanka_id: 9902, x_kanka_source: 'The old mill', x_kanka_image: 'Ada', x_kanka_parent: 'Nobody knows' } as unknown as Partial<Element>);
+    await open();
+    const rows = () => [...host.querySelectorAll<HTMLElement>('[data-section="Custom fields"] [data-field]')].map(x => x.dataset.field).sort();
+    expect(rows()).toEqual(['x_kanka_image', 'x_kanka_parent', 'x_kanka_source']);
+    unmount();
+    await open(J, { hide_empty_fields: true });
+    expect(rows()).toContain('x_kanka_id');
+  });
+
+  it('sent there for an empty date, one sees every field, in that opening alone', async () => {
+    openWholeOnce(J);
+    await open();
+    expect([showAll(), fields().length > 30]).toEqual([null, true]);
+    await go(M);
+    await go(J);
+    expect(showAll()).not.toBeNull();
+  });
+
+  it('the count is the same number before the press and after it', async () => {
+    await store.updateElement(N, { description: null, start_date: null, supertype: 'b', subtype: 'c', history: 'd', challenges: 'e', consequences: 'f' } as unknown as Partial<Element>);
+    await open(N);
+    const count = () => q('.atlas-empty-fields-toggle')!.textContent!.match(/\d+/)![0];
+    const before = count();
+    q('[data-action="show-empty-fields"]')!.click();
+    expect(count()).toBe(before);
+  });
+
+  it('"Show them on every page" is the setting, and then the line is the setting\'s own', async () => {
+    await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e' } as Partial<Element>);
+    await open();
+    expect(q('[data-action="show-empty-everywhere"]')).toBeNull();
+    q('[data-action="show-empty-fields"]')!.click();
+    q('[data-action="show-empty-everywhere"]')!.click();
+    expect(getState().registry.editor_settings?.hide_empty_fields).toBe(false);
+    await go(M);
+    expect(fields().length).toBeGreaterThan(30);
+    expect(q('[data-action="show-empty-everywhere"]')).toBeNull();
   });
 
   it('a choice made, either way, is kept: true hides as before, false shows everything', async () => {

@@ -65,9 +65,61 @@ describe('the grid', () => {
   it('any other Relation is a square, and so is one with an end the grid leaves out', () => {
     expect(read(tie(10, 'pact', { characters: [ID(2), ID(3)] })).ids).toContain(ID(10));
     expect(read(tie(10, ''))!.ids).toContain(ID(10));
-    const hidden = { ...marit, hidden: true } as unknown as Element;
-    const all = [joren, hidden, tie(10, 'brother')];
+    const waiting = { ...marit, x_review_proposed: { by: 'an agent' } } as unknown as Element;
+    const all = [joren, waiting, tie(10, 'brother')];
     expect(gridInput(all, all)!.ids).toEqual([ID(1), ID(10)]);
+  });
+
+  it('somebody hidden stands there with a crossed-out eye, and their tie is a line', () => {
+    const input = (() => { const all = [joren, { ...marit, hidden: true } as unknown as Element, tie(10, 'brother')]; return gridInput(all, all)!; })();
+    expect([input.ids, input.linkedTo(ID(1))]).toEqual([[ID(1), ID(2)], [ID(2)]]);
+    const host = document.createElement('div');
+    const geo = geometryFor(600);
+    drawGrid(host, input.grid(geo.perLine), geo, input.names, null, input.ties, input.written);
+    const cells = [...host.querySelectorAll<HTMLElement>('[data-grid-id]')];
+    expect(cells.map(c => [c.title, c.querySelectorAll('.atlas-home-grid-eye').length])).toEqual([['Joren Oske', 0], ['Marit Oske, hidden', 1]]);
+  });
+
+  it('a link written into a text is a dotted line, where no link draws one', () => {
+    const says = (el: Element, text: string): Element => ({ ...el, description: text }) as unknown as Element;
+    const about = says(joren, `Owes [her](ow://character/${ID(2)}) and [Ebba](ow://character/${ID(3)}), and [her](ow://character/${ID(2)}) again.`);
+    const all = [about, says(marit, `See [him](ow://character/${ID(1)}).`), ebba, tie(10, 'brother')];
+    const input = gridInput(all, all)!;
+    expect(input.ids).toEqual([ID(1), ID(2), ID(3)]);
+    expect(input.grid(4).links.map(l => [l.source, l.target])).toEqual([[ID(1), ID(2)], [ID(1), ID(3)]]);
+    expect([input.linkedTo(ID(1)), input.linkedTo(ID(3)), input.names.isLoose(ID(3))]).toEqual([[ID(2), ID(3)], [ID(1)], false]);
+    const host = document.createElement('div');
+    const geo = geometryFor(600);
+    drawGrid(host, input.grid(geo.perLine), geo, input.names, null, input.ties, input.written);
+    expect([...host.querySelectorAll('.is-written')].map(p => p.getAttribute('data-ends'))).toEqual([`${ID(1)} ${ID(3)}`]);
+  });
+
+  it('where the hidden ones leave the squares no room, the picture without them is at hand, and says how many', () => {
+    const notes = Array.from({ length: 30 }, (_, i) => mk(200 + i, 'narrative', `Note ${i}`, { hidden: true }));
+    const full = read(...notes);
+    expect([full.count, full.notDrawn, full.bare!()!.count, full.bare!()!.notDrawn]).toEqual([33, 0, 3, 30]);
+    // What is drawn nowhere is not counted as left out.
+    const waits = read(...notes, mk(260, 'character', 'Odo', { hidden: true, x_review_proposed: { by: 'an agent' } }));
+    expect(waits.bare!()!.notDrawn).toBe(30);
+    // Too many for any width: only the bare one is left.
+    const crowd = read(...notes, ...notes.map((n, i) => mk(300 + i, 'object', `Thing ${i}`, { hidden: true })));
+    expect([crowd.count, crowd.notDrawn]).toEqual([3, 60]);
+    expect(read().bare).toBeUndefined();
+  });
+
+  it('a proposal, a Relation and an area tie nobody by a text', () => {
+    const says = `About [her](ow://character/${ID(3)}).`;
+    const loose = (...els: Element[]): boolean => read(...els).names.isLoose(ID(3));
+    expect(loose(mk(50, 'character', 'Odo', { description: says }))).toBe(false);
+    expect(loose(mk(50, 'character', 'Odo', { description: says, x_review_proposed: { by: 'an agent' } }))).toBe(true);
+    expect(loose(tie(10, 'brother', { description: says }))).toBe(true);
+  });
+
+  it('a text that names nobody here, itself, or somebody left out draws nothing', () => {
+    const text = `[a](ow://character/${ID(99)}) [b](ow://character/${ID(1)}) [c](ow://character/${ID(2)}) ow://character/abc`;
+    const all = [{ ...joren, description: text, x_note: `ow://character/${ID(3)}` }, { ...marit, x_review_proposed: { by: 'an agent' } }, ebba] as unknown as Element[];
+    const input = gridInput(all, all)!;
+    expect([input.linkedTo(ID(1)), input.written.size, input.names.isLoose(ID(3))]).toEqual([[], 0, true]);
   });
 
   it('ties do not make a world too big for the grid', () => {

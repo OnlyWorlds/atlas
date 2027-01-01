@@ -28,7 +28,7 @@ import { entryIsViewOnly } from '../core/view-only';
 import { onLeaveWorld } from '../core/leave-flush';
 import { sameStored } from '../core/strand-journey';
 import { nameIn, replacesWords } from '../core/strand-ties';
-import {
+import { shownWhole, takeWholeOnce,
   belongAsk, belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, ELSEWHERE, hasLittle, saidByTitle, whereLines, whereQuestion, type BelongLine,
 } from '../core/short-page';
 import { linkIdOf } from '../core/guide';
@@ -55,8 +55,6 @@ const CONFIRM = 'belong:confirm';
 const SHOW_ALL = 'belong:show-all';
 export const HIDE_AGAIN = 'belong:hide-empty';
 
-/** Elements whose every field somebody asked for in this session: their pages open whole from then on. */
-const shownWhole = new Set<string>();
 
 /** What is typed in a box and not written yet; `base`: the stored value it was typed over; `name`: who it is about. */
 interface BoxDraft {
@@ -117,6 +115,8 @@ export interface PageVisit {
   worldId: string;
   id: string;
   little: boolean;
+  /** On a whole page whose empty fields are away by themselves (`core/short-page.ts` `emptyAway`): they were asked for in this opening. */
+  empties: boolean;
   /** Fields the page's title says: a short page leaves them to Show all fields, filled as they are. */
   titled: ReadonlySet<string>;
   /** Null until Show all fields is pressed in this opening; then the fields that stood above the press, which stay there. */
@@ -166,8 +166,9 @@ export interface PageVisit {
 
 export function openVisit(worldId: string, el: Element): PageVisit {
   const titled = saidByTitle(el, getState().data.elements);
+  const whole = takeWholeOnce(el.id) || shownWhole.has(el.id);
   return {
-    worldId, id: el.id, titled, little: hasLittle(el, titled) && !shownWhole.has(el.id), lead: null,
+    worldId, id: el.id, titled, little: hasLittle(el, titled) && !whole, empties: whole, lead: null,
     box: !isFieldFilled(el, 'description') || drafts.has(draftKey(worldId, el.id)),
     boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, written: null, writtenAll: false, tie: null, ticked: new Set(), pending: new Map(), elsewhere: false, leaving: 0, pressed: new Set(), lastTick: null, who: false, ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
   };

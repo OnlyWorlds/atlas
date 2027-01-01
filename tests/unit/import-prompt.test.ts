@@ -49,6 +49,9 @@ describe('buildConvertNotesPrompt', () => {
     expect(p).toContain(buildSchemaDigest());
     expect(p).toContain('sparse is valid');
     expect(p).toContain('Return only the JSON');
+    // Where the answer goes, and the one address for the rest.
+    expect(p).toContain('https://atlas.onlyworlds.com/#/import');
+    expect(p).toContain('https://www.onlyworlds.com/llms.txt');
     expect(p).toContain('x_');
   });
 });

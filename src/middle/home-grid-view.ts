@@ -14,6 +14,7 @@ import { frameOf, holdMarks, indentOf, nameClearFor, newCounters, restPath, stra
 import { ELEMENT_ICONS, ELEMENT_TYPE_COLORS } from '../core/constants';
 import type { ElementType } from '../core/types';
 import { aTypeName } from '../core/type-words';
+import { pairKey } from '../core/plain-tie';
 
 export interface GridGeometry {
   /** The square's side. */
@@ -58,6 +59,8 @@ export interface GridNames {
   typeOf(id: string): string;
   /** Linked to nothing in the world: drawn dim and dashed. */
   isLoose(id: string): boolean;
+  /** Hidden from whoever the world is handed to: a crossed-out eye on its corner. */
+  isHidden?(id: string): boolean;
 }
 
 export interface PlusSquare {
@@ -83,7 +86,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export { laneRoute, roundedPath } from './home-grid-route';
 
-export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: GridNames, plus: PlusSquare | null, ties: readonly GridTie[] = []): void {
+export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: GridNames, plus: PlusSquare | null, ties: readonly GridTie[] = [], written: ReadonlySet<string> = new Set()): void {
   host.innerHTML = '';
   host.classList.add('atlas-home-grid');
   const f = frameOf(grid, g);
@@ -112,6 +115,7 @@ export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: 
   // draws once, by the block's rules; every other pair as before.
   const n = newCounters();
   const drawn = new Set<string>();
+  const lineOf = (a: string, b: string): string => 'atlas-home-grid-link' + (written.has(pairKey(a, b)) ? ' is-written' : '');
   for (const l of grid.links) {
     const a = at.get(l.source)!;
     const b = at.get(l.target)!;
@@ -119,8 +123,8 @@ export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: 
       const key = [a.id, b.id].sort().join(' ');
       if (drawn.has(key)) continue;
       drawn.add(key);
-      path(strandPath(a, b, f, n), 'atlas-home-grid-link', [a.id, b.id]);
-    } else path(restPath(a, b, f, n), 'atlas-home-grid-link', [a.id, b.id]);
+      path(strandPath(a, b, f, n), lineOf(a.id, b.id), [a.id, b.id]);
+    } else path(restPath(a, b, f, n), lineOf(a.id, b.id), [a.id, b.id]);
   }
   host.appendChild(svg);
 
@@ -148,11 +152,20 @@ export function drawGrid(host: HTMLElement, grid: Grid, g: GridGeometry, names: 
     icon.setAttribute('aria-hidden', 'true');
     icon.textContent = ELEMENT_ICONS[type as ElementType] ?? 'circle';
     square.appendChild(icon);
+    const hidden = names.isHidden?.(c.id) === true;
+    if (hidden) {
+      const eye = document.createElement('span');
+      eye.className = 'material-symbols-outlined atlas-home-grid-eye';
+      eye.setAttribute('aria-hidden', 'true');
+      eye.textContent = 'visibility_off';
+      square.appendChild(eye);
+      cell.setAttribute('data-hidden', '');
+    }
     const name = document.createElement('span');
     name.className = 'atlas-home-grid-name';
     name.textContent = names.nameOf(c.id);
     // The name clamps at two lines; the whole of it rides on hover (the accessible name reads the text whole).
-    cell.title = names.nameOf(c.id);
+    cell.title = hidden ? `${names.nameOf(c.id)}, hidden` : names.nameOf(c.id);
     cell.append(square, name);
     host.appendChild(cell);
   }

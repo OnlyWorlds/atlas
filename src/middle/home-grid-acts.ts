@@ -1,10 +1,12 @@
 /**
  * The home grid's acts (the home that grows): three ways in, one write.
  *
- *   A press (or Enter) selects a square and lights every square it can go
- *   to. A press on a lit square that holds (a Character onto a Location)
- *   places it there. A press on a lit square that would draw a line (a
- *   Character onto an Event) first says what it would write, with a Place
+ *   A press (or Enter) selects a square. Whom it is tied to stands out with
+ *   the lines between, and every square it could be linked to next carries a +
+ *   ("lit" below); one it is tied to already carries none, and a press there
+ *   looks at that one. A press on a lit square that holds (a Character onto a
+ *   Location) places it there. A press on a lit square that would draw a line
+ *   (a Character onto an Event) first says what it would write, with a Place
  *   button, and keeps the press: a second press on it, or Place, writes. So
  *   a browse by presses on a phone never writes a line. A press on any other
  *   square changes the selection and writes nothing; a pair the table offers
@@ -22,7 +24,7 @@
  *
  *   The grid is one Tab stop: arrows move by the grid as drawn, skipping an
  *   empty column to the next square that way; once a square is selected
- *   they move among it and its lit squares only, and Tab and Shift+Tab walk
+ *   they move among it, whom it is tied to and its lit squares only, and Tab and Shift+Tab walk
  *   the same squares in grid order. Tab past the last, or Shift+Tab before
  *   the selected square, leaves the grid and lets go. Each lit square
  *   carries what a drop on it would write as its description.
@@ -37,7 +39,7 @@ export interface ActsOptions {
   worldId: string;
   /** The squares `id` can be dropped on (P4, P5, P8 already applied). */
   targetsOf(id: string): string[];
-  /** The squares a link already joins to `id`: they stay as they are while it is selected, and the lit ones are the offer. */
+  /** The squares a link already joins to `id`: they stand out with their lines while it is selected; the lit ones are the offer. */
   linkedTo(id: string): string[];
   /** What a drop of `from` on the lit `to` would write: its promise, and whether one square holds the other. */
   writeOf(from: string, to: string): { promise: string; holds: boolean } | null;
@@ -74,6 +76,11 @@ export function selectedIn(worldId: string): string | null {
 
 const DRAG_PX = 4;
 const ENTER_OPENS = 'Enter opens its page';
+/** Whom the pressed one is tied to, for whoever hears the picture. */
+const tiedLine = (names: readonly string[]): string => (names.length === 0 ? '' : `Tied to ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`}. `);
+const nameIn = (cell: HTMLElement): string => cell.querySelector('.atlas-home-grid-name')?.textContent ?? '';
+/** As it is heard: the eye on its corner in a word. */
+const heard = (cell: HTMLElement): string => (cell.hasAttribute('data-hidden') ? `${nameIn(cell)}, hidden` : nameIn(cell));
 
 interface CellPos { id: string; line: number; pos: number; row: number; el: HTMLElement }
 
@@ -107,9 +114,9 @@ function step(cells: CellPos[], from: CellPos, key: string): CellPos | null {
 
 /** Wire a freshly drawn grid. Returns its unwire. */
 export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
-  if (opened || (selected && selected.worldId !== opts.worldId)) { selected = null; opened = false; }
+  if (opened || (selected && selected.worldId !== opts.worldId)) { const was = selected; selected = null; opened = false; if (was) opts.onSelect(null); }
   const cells = cellsOf(host);
-  if (selected && !cells.some(c => c.id === selected!.id)) selected = null;
+  if (selected && !cells.some(c => c.id === selected!.id)) { selected = null; opts.onSelect(null); }
   const byId = new Map(cells.map(c => [c.id, c] as const));
 
   // The lit squares' descriptions (what Enter or a drop there writes), hidden, read by `aria-describedby`.
@@ -120,15 +127,26 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   const prefix = `atlas-grid-promise-${++describedSeq}`;
 
   // The selected square has more to show: an arrow on its corner, over what is there, so nothing moves.
+  /** The + on a square the selected one could be linked to. */
+  const offer = (): HTMLElement => {
+    const s = document.createElement('span');
+    s.className = 'atlas-home-grid-offer';
+    s.setAttribute('aria-hidden', 'true');
+    s.textContent = '+';
+    return s;
+  };
   const more = document.createElement('span');
   more.className = 'material-symbols-outlined atlas-home-grid-more';
   more.setAttribute('aria-hidden', 'true');
   more.textContent = 'chevron_right';
 
+  /** What a + stands on: whom it could be linked to, and isn't tied to yet. A drag still goes wherever something holds. */
+  const offersOf = (id: string): string[] => { const tied = new Set(opts.linkedTo(id)); return opts.targetsOf(id).filter(x => !tied.has(x)); };
+
   const paint = (): void => {
     const sel = selectedIn(opts.worldId);
-    const lit = new Set(sel ? opts.targetsOf(sel) : []);
-    const linked = new Set(sel ? opts.linkedTo(sel) : []);
+    const lit = new Set(sel ? offersOf(sel) : []);
+    const linked = new Set(sel ? opts.linkedTo(sel).filter(id => byId.has(id)) : []);
     notes.innerHTML = '';
     cells.forEach((c, i) => {
       c.el.classList.toggle('is-selected', c.id === sel);
@@ -136,6 +154,9 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
       c.el.classList.toggle('is-linked', linked.has(c.id));
       c.el.classList.toggle('is-pending', !!pending && pending.worldId === opts.worldId && pending.to === c.id);
       c.el.setAttribute('aria-pressed', String(c.id === sel));
+      const square = c.el.querySelector('.atlas-home-grid-square');
+      const mark = square?.querySelector('.atlas-home-grid-offer');
+      if (lit.has(c.id) && !mark) square?.appendChild(offer()); else if (!lit.has(c.id)) mark?.remove();
       const promise = sel && lit.has(c.id) ? opts.writeOf(sel, c.id)?.promise : null;
       if (promise) {
         const note = document.createElement('span');
@@ -146,7 +167,13 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
       } else if (c.id === sel && !pending) {
         const note = document.createElement('span');
         note.id = `${prefix}-${i}`;
-        note.textContent = ENTER_OPENS;
+        note.textContent = tiedLine([...linked].map(id => heard(byId.get(id)!.el))) + ENTER_OPENS;
+        notes.appendChild(note);
+        c.el.setAttribute('aria-describedby', note.id);
+      } else if (sel && linked.has(c.id)) {
+        const note = document.createElement('span');
+        note.id = `${prefix}-${i}`;
+        note.textContent = `Tied to ${nameIn(byId.get(sel)!.el)}`;
         notes.appendChild(note);
         c.el.setAttribute('aria-describedby', note.id);
       } else c.el.removeAttribute('aria-describedby');
@@ -227,27 +254,26 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
       if (waiting.to === id) place(sel, id); else select(id);
       return;
     }
-    if (sel && opts.targetsOf(sel).includes(id)) {
+    if (sel && offersOf(sel).includes(id)) {
       const w = opts.writeOf(sel, id);
       if (w && !w.holds) promise(sel, id, w.promise); else place(sel, id);
       return;
     }
-    const no = sel ? opts.cannotLink(sel, id) : null;
+    const no = sel && !opts.linkedTo(sel).includes(id) ? opts.cannotLink(sel, id) : null;
     select(id);
     if (no) speak(no);
   };
 
   for (const c of cells) {
     c.el.setAttribute('role', 'button');
-    const square = c.el.querySelector('.atlas-home-grid-name');
-    c.el.setAttribute('aria-label', square?.textContent ?? '');
+    c.el.setAttribute('aria-label', heard(c.el));
   }
   // A promise said before a redraw is said again, while it is still true.
   if (pending) {
     const p = pending;
     const w = p.worldId === opts.worldId && selectedIn(opts.worldId) === p.from && byId.has(p.to)
-      && opts.targetsOf(p.from).includes(p.to) ? opts.writeOf(p.from, p.to) : null;
-    if (w && !w.holds) speak(w.promise, () => place(p.from, p.to)); else pending = null;
+      && offersOf(p.from).includes(p.to) ? opts.writeOf(p.from, p.to) : null;
+    if (w && !w.holds) speak(w.promise, () => place(p.from, p.to)); else { pending = null; opts.say(null); }
   }
   roving();
   paint();
@@ -345,7 +371,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     const sel = selectedIn(opts.worldId);
     if (e.key === 'Tab' && sel && !e.altKey && !e.ctrlKey && !e.metaKey) {
       // The selected square, then its lit squares in grid order: the DOM's order is arrival, never this.
-      const lit = new Set(opts.targetsOf(sel));
+      const lit = new Set([...offersOf(sel), ...opts.linkedTo(sel)]);
       const walk = [byId.get(sel)!, ...cells.filter(c => lit.has(c.id)).sort(gridOrder)].filter(Boolean);
       const at = walk.findIndex(c => c.id === id);
       if (at < 0) return;
@@ -365,7 +391,8 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     }
     if (!e.key.startsWith('Arrow')) return;
     e.preventDefault();
-    const pool = sel ? cells.filter(c => c.id === sel || opts.targetsOf(sel).includes(c.id)) : cells;
+    const near = sel ? new Set([sel, ...offersOf(sel), ...opts.linkedTo(sel)]) : null;
+    const pool = near ? cells.filter(c => near.has(c.id)) : cells;
     const from = cells.find(c => c.id === id)!;
     const next = step(pool, from, e.key);
     if (!next) return;
