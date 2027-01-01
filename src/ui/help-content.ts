@@ -46,8 +46,8 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       'jump to any element type from the stat line',
       'pick up where you left off from the Recent list',
       {
-        mouse: 'on a small world\'s Picture, press the + square to make something, then drag one square onto another (or press one, then the other) to put it there',
-        touch: 'on a small world\'s Picture, tap the + square to make something, then tap one square and then another to put it there',
+        mouse: 'on a small world\'s Picture, press the + square to make something, then drag one square onto another (or press one, then the other) to put it there; press one twice to open its page',
+        touch: 'on a small world\'s Picture, tap the + square to make something, then tap one square and then another to put it there; tap one twice to open its page',
       },
       'a new world asks what you want to start with: press Character, A story, or something that happened, or Location, and its card opens; another button swaps the card, and each keeps what you typed on it; then it asks for the other two, one at a time, and you tick how each belongs to the ones that are there; for anything else press + New under them',
       {
@@ -59,7 +59,7 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       'in a world on OnlyWorlds, press the OnlyWorlds mark beside its name to open it on onlyworlds.com (signed in there) or in another tool, or to copy its link',
       'in a private window, open a public world from its link to read it: nothing of it is kept there, and a reload asks again',
       'opened from onlyworlds.com, your world asks for your account PIN when you first change it: press Add PIN at the bottom, give the four digits you chose on onlyworlds.com, and your changes save there; until then they are kept here',
-      "once the world holds more than its strand, press Strand beside the picture to see it: a story or something that happened, a Character and a Location, each saying how it belongs to the others, and a press there changes that; an older strand shows its story, the Event in it, its Character and where they are; a part's name opens its page (a story kept in a room opens there, and its menu has Open its page), and its ⋯ menu holds Edit here, the room that edits it (Edit in the writing room, Write it in the writing room for a story with no supertype, Edit in Charts, or Pin it on a map, with Draw its map and Bring a picture while the world has none), Use another and, outside an older strand, Clear the strand; Picture and Strand keep your place on Home",
+      "once the world holds more than its strand, press Strand beside the picture to see it: a story or something that happened, a Character and a Location, each saying how it belongs to the others, and a press there changes that; an older strand shows its story, the Event in it, its Character and where they are; a part's name, or the words under it, opens its page (a story kept in a room opens there to write on, and its menu has Open its page), and its ⋯ menu holds Edit here, the room that edits it (Edit in the writing room, Write it in the writing room for a story with no supertype, Edit in Charts, or Pin it on a map, with Draw its map and Bring a picture while the world has none), Use another and, outside an older strand, Clear the strand; Picture and Strand keep your place on Home",
       import.meta.env.VITE_ATLAS_SHELL ? appWords('help.strandLine') : "a short line above a story, an Event, a Character or a Location of the strand takes you where it can grow, its link in the words: the writing room, the timeline in Charts, a map, the Character's page; over a Location in a world with no map yet stand two buttons instead, Draw its map and Bring a picture; it goes once you have opened that room or page, or pinned the Location, or on its ×, in this browser only; a story with no supertype, such as one begun on onlyworlds.com, has Write it instead: it gives the story your first writing label and opens it in the writing room",
       "on the Picture the strand's parts stand first, in the same places every time, with everything else beside and below them",
       'an area or a path that nothing is linked to is only on the map: the Picture leaves it out and counts it underneath',
@@ -93,6 +93,11 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
     can: [
       'rename the tiers to fit your project',
       'type @ to mention an element and link it',
+      {
+        mouse: 'click a name with dots under it to link it, and a linked name to see it in the Web on the right, or on a card where the Web is not open there',
+        touch: 'tap a name in your text to see who that is, then open their page, or link the name there when it has dots under it',
+      },
+      'with nothing picked, find your stories by name and begin another under them',
       {
         mouse: 'link every unlinked mention at once from the corner link icon; right-click a selection or a tree row for the same',
         touch: 'link every unlinked mention at once from the corner link icon',

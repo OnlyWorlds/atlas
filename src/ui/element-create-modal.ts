@@ -13,6 +13,7 @@
  */
 
 import { BaseModal } from './modal-base';
+import { keepDialogInSight } from './in-sight';
 import { ToastManager } from './toast-manager';
 import { problemFor } from '../core/problems';
 import { getState, patchSlice } from '../core/state';
@@ -268,6 +269,7 @@ export class ElementCreateModal extends BaseModal {
     this.begunOn = on?.type === 'location' && !isKnownOf(on) ? on.id : null;
     this.modal = this.buildModal();
     this.show();
+    keepDialogInSight(this.modal, this.modal.querySelector<HTMLElement>('.atlas-modal-panel')!);
     queueMicrotask(() => {
       // Tour lock (Titus): the name is readonly and scripted, so the
       // usual focus+select — a blue selection inviting typing — misleads.

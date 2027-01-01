@@ -206,3 +206,47 @@ test('the owner\'s world opens from its link with no PIN asked, and asks for it 
 test('@firefox the owner\'s world opens from its link with no PIN asked, and asks for it in the world (2026-11-22)', async ({ page }) => {
   await opensWithNoPinAndAsksInTheWorld(page, false);
 });
+
+test('pressed on its owner\'s page on onlyworlds.com it opens at once; the next link in that tab, and a reload, ask again', async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', 'Firefox keeps the question: its click is the one that has the browser keep worlds');
+  const keel = await playKeel(page);
+  const SECOND = '9a5bcca3-fa04-4580-b083-2649c9751d20';
+  const row = { role: 'owner', member_role: null, public_read: false, keys: [] };
+  await page.route(`${V2}/account/worlds`, route => route.fulfill({ json: { data: [{ id: ID, name: NAME, ...row }, { id: SECOND, name: 'Second ground', ...row }] } }));
+  await seedSignIn(page);
+  // The site's own page as it is for its owner: everything it links to hears nothing, but for this press.
+  const atlas = new URL(page.url()).origin;
+  const site = 'https://www.onlyworlds.com/worlds/tangle-ground/';
+  await page.route(site, route => route.fulfill({
+    contentType: 'text/html', headers: { 'Referrer-Policy': 'same-origin' },
+    body: `<a id="press" referrerpolicy="origin" href="${atlas}/#/open/${ID}">Open in Atlas</a> <a id="plain" href="${atlas}/#/open/${SECOND}">a link like any other</a>`,
+  }));
+  await page.goto(site);
+  await page.click('#press');
+  await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
+  expect(await page.evaluate(() => document.referrer)).toBe('https://www.onlyworlds.com/');
+  await expect.poll(async () => (await entry(page)).elements).toBe(25);
+  expect(keel.mints).toBe(1);
+  await expect(page.locator('.ow-toast', { hasText: `Opened ${NAME}` })).toContainText('The world stays on onlyworlds.com.');
+  await expect(page.locator('[data-modal="where-ask"], [data-modal="open-account"]')).toHaveCount(0);
+
+  const asks = page.locator('.ow-toast', { hasText: 'Open "Second ground", from your worlds on OnlyWorlds?' });
+  await page.evaluate(id => { window.location.hash = `#/open/${id}`; }, SECOND);
+  await expect(asks).toBeVisible();
+  // Whatever the browser says of that address after a reload, a link opened then is anybody's.
+  await page.reload();
+  await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
+  // The link left `#/` in the address, so nothing is open now and the question is a dialog, not a toast.
+  const anyAsk = page.locator('[data-modal="where-ask"], [data-modal="open-account"]').or(asks).first();
+  await page.evaluate(id => { window.location.hash = `#/open/${id}`; }, SECOND);
+  await expect(anyAsk).toBeVisible();
+  await expect(anyAsk).toContainText('Second ground');
+
+  // And another link on that very site, without the press's mark.
+  await page.goto(site);
+  await page.click('#plain');
+  await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
+  expect(await page.evaluate(() => document.referrer)).toBe('');
+  await expect(anyAsk).toBeVisible();
+  expect(keel.mints).toBe(1);
+});

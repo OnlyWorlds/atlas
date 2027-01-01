@@ -33,6 +33,7 @@
  */
 
 import { escapeOwned } from '../core/escape-mark';
+import { getState } from '../core/state';
 import { afterPress } from '../ui/press';
 
 export const NARROW_RIGHT_MAX = 1100;
@@ -125,6 +126,18 @@ export function showRightPane(): void {
   if (!isNarrow() || document.body.classList.contains('atlas-touring')) return;
   openDrawer('right');
   shownAt = window.location.hash;
+}
+
+/**
+ * Is the Web in sight, so that somebody shown in it is seen? Not under the map list or a map, nor in a shut drawer, nor
+ * while a story is read or written alone.
+ */
+export function webInSight(): boolean {
+  const { rightTabs, rightActiveIndex } = getState().ui;
+  // The family tab is a Character's page's: beside a text the Web stands in its place (`right-pane.ts`).
+  if (!['context', 'family'].includes(rightTabs[rightActiveIndex]?.kind)) return false;
+  if (isNarrow()) return isDrawerOpen('right');
+  return !document.querySelector('.atlas-writing-workspace:is(.is-reading-mode, .is-focus-mode)');
 }
 
 let installed = false;

@@ -258,6 +258,11 @@ export function navigate(hash: string): void {
   window.location.hash = hash;
 }
 
+/** Go to an address in the place of this one: Back leads to where one was before it. */
+export function navigateInPlace(hash: string): void {
+  window.location.replace(hash);
+}
+
 // ===========================================================================
 // Deep-link helpers
 // ===========================================================================

@@ -72,6 +72,8 @@ export const UI_PREFS_STORAGE_KEY = 'atlas_ui_prefs';
 export const SHELL_RATIOS_STORAGE_KEY = 'atlas_shell_ratios_v2';
 /** Right-pane open tabs (rightTabs + rightActiveIndex). Persists across reloads. */
 export const RIGHT_TABS_STORAGE_KEY = 'atlas_right_tabs';
+/** The worlds whose only Map was offered the right pane once (`tabs/right/only-map-first.ts`). */
+export const ONLY_MAP_SHOWN_STORAGE_KEY = 'atlas_only_map_shown_v1';
 /** Per-world unsaved knowledge draft (`/knowledge/new`). Key = prefix + worldId. */
 export const KNOWLEDGE_DRAFT_STASH_PREFIX = 'atlas_knowledge_draft_';
 /** This browser profile's id, written into a folder's writer lock (conv. 13). Read once per page. */

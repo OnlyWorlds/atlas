@@ -38,7 +38,7 @@ import { dismissTourCard, saveRegistry, updateWorldEntry } from '../registry/reg
 import { keepSafeCard, snoozeUntil } from './home-keepsafe';
 import { waitsOnPin } from '../core/saves-online';
 import { isSeatWorld, SEAT_SECRET_MISSING_LINE } from '../core/seat';
-import { buildLandingLine } from './home-landing';
+import { buildLandingLine, type LandingRoom } from './home-landing';
 import { downloadWorldFromClick } from '../ui/download-world';
 import { hasFolderMode } from '../core/capabilities';
 import { currentStep, newestEditFirst } from '../core/guide';
@@ -181,6 +181,9 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
   // adds or removes it. The whole line's Picture shows it on a press.
   const headLatch = openHeadLatch(() => { lastInputs = null; render(); });
 
+  // The room a landing's line took, kept for this opening (`home-landing.ts`).
+  const landingRoom: LandingRoom = { worldId: null, height: 0 };
+
   // Every redraw keeps Home's scroll (1.122.1; 1.122.0 kept it for a tab's press only): read before the
   // draw empties Home, put back once all of it is built and the rows are held, then the draw's focus
   // settles (`home-scroll.ts`). Another world, or a first open, lands at the top.
@@ -281,7 +284,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     root.appendChild(cover);
     const demoLine = buildDemoLine(worldId, toasts);
     if (demoLine) root.appendChild(demoLine);
-    const landingLine = buildLandingLine(getState().registry.worlds.find(w => w.id === worldId));
+    const landingLine = buildLandingLine(getState().registry.worlds.find(w => w.id === worldId), landingRoom);
     if (landingLine) root.appendChild(landingLine);
     if (totalElements === 0 && getState().data.loading) {
       // Empty and still-loading are different truths: during activation the

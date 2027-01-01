@@ -14,16 +14,23 @@
  * door's own words (signed out, a card that holds the sign-in, the id waiting
  * in memory, as a person's invitation does: R1). Only ever a download:
  * nothing here uploads into the world the link names (contract R7).
+ *
+ * `pressed` (1.172.0): the owner pressed Open in Atlas on their world's page on onlyworlds.com (`captureSitePress`). They
+ * have said so there, so while nothing else has been opened in this page their own world opens with no second question. Every other
+ * link keeps it, since opening makes a key on the account. A world shared with them, and a browser where that question
+ * does something else too (`whereUnasked`), ask as before.
  */
 
 import { getState } from '../core/state';
 import { homeHash, navigate, parseHash, settingsHash } from '../core/router';
 import { isMemoryWorld } from '../core/memory-world';
-import { opensSettled } from '../core/activation-chain';
+import { opensSettled, pickPending } from '../core/activation-chain';
 import { findLinkedWorld, findWorldByServerId } from '../registry/registry';
 import { accountWorldsWhenFetched, openAccountWorld } from '../sync/account-worlds';
 import { activateWorld } from '../sidebar/worlds-sidebar';
 import { isTourFlagActive } from '../tour/tour-flag';
+import { whereUnasked } from '../ui/where-choice';
+import type { WorldWhere } from './world-parent';
 import { clearOpenLanding, parkedLandingFor, touchOpenLanding } from '../core/open-landing';
 import { WAITS_FOR_SIGN_IN, type ToastManager } from '../ui/toast-manager';
 import type { AccountWorldRow, WorldRegistryEntry } from '../core/types';
@@ -55,9 +62,9 @@ const OPEN_TOUR_LINE = 'Finish the tour first, then open the world again from on
 let heldForSignIn: string | null = null;
 
 /** Run the door for an id `open-capture` took ('' when malformed), once. */
-export async function runOpenLink(id: string, toasts: ToastManager): Promise<void> {
+export async function runOpenLink(id: string, toasts: ToastManager, pressed = false): Promise<void> {
   if (id === '') { toasts.error(OPEN_MALFORMED_LINE); return; }
-  await openWorldById(id, toasts);
+  await openWorldById(id, toasts, pressed);
 }
 
 /**
@@ -81,7 +88,7 @@ export function dropHeldOpen(): void {
   heldForSignIn = null;
 }
 
-async function openWorldById(id: string, toasts: ToastManager): Promise<void> {
+async function openWorldById(id: string, toasts: ToastManager, pressed = false): Promise<void> {
   if (isTourFlagActive()) {
     toasts.info(OPEN_TOUR_LINE);
     return;
@@ -124,7 +131,11 @@ async function openWorldById(id: string, toasts: ToastManager): Promise<void> {
     else sayNotHere(id, toasts);
   };
   if (!hasFolderMode() && await storageAnswer('ok') !== 'ok') { await unkept(); return; }
-  askToOpen(row, token, toasts);
+  const where = pressed && row.role === 'owner' ? await whereUnasked() : null;
+  // Another world picked, or another page, while the list was read: they are in the middle of something, and are asked.
+  // The link left `#/` in the address, and a world picked may still wait its turn.
+  const still = !getState().active?.worldId && !pickPending() && window.location.hash === '#/';
+  askToOpen(row, token, toasts, still ? where : null);
   ifStorageSaysNo(() => !!document.querySelector('[data-modal="open-account"]'), () => { void unkept(); });
 }
 
@@ -263,7 +274,7 @@ export function openAccountLine(row: AccountWorldRow): string {
  * request needs. A Cancel or a Not now is the person's no: nothing offers it again, and the row stays under
  * "Your worlds on OnlyWorlds" on the first screen.
  */
-function askToOpen(row: AccountWorldRow, token: string, toasts: ToastManager): void {
+function askToOpen(row: AccountWorldRow, token: string, toasts: ToastManager, unasked: WorldWhere | null = null): void {
   // The tour may have started, or the sign-in moved, while the list was read: checked before any question.
   if (isTourFlagActive()) { toasts.info(OPEN_TOUR_LINE); return; }
   // A token gone since the list: a sign-in that ended says so and the id waits (2026-12-05, R3); else another account.
@@ -278,6 +289,11 @@ function askToOpen(row: AccountWorldRow, token: string, toasts: ToastManager): v
     if (getState().registry.account_token !== token) { tokenMoved(); return false; }
     return true;
   };
+  if (unasked) {
+    touchOpenLanding(row.id);
+    void openAccountWorld(row, toasts, { fromLink: true, where: unasked });
+    return;
+  }
   if (getState().active?.worldId) {
     toasts.show(openAccountLine(row), 'info', 0, {
       actions: [{

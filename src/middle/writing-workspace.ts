@@ -35,6 +35,7 @@ import { compiledIds, compiledWordCount, mountCompiledView, narrativeHasChildren
 import { handleAddToCast, type AddToCastDetail } from './writing-workspace-add-to-cast';
 import { computeRelationPatch, linkTargetsIn } from './writing-workspace-derive';
 import { createChipPreview, type ChipPreviewController } from './writing-workspace-chip-preview';
+import { namePresses } from './writing-workspace-name-press';
 import { pushRecent } from './writing-workspace-recents';
 import { buildMentionItems } from './writing-workspace-mention-items';
 import { createWordCount } from './writing-workspace-word-count';
@@ -52,6 +53,11 @@ import type { JSONContent } from '@tiptap/core';
 import { onLeaveWorld } from '../core/leave-flush';
 import { currentLore } from '../core/parlor-room';
 import { emptyBookLine } from './writing-helpers';
+import { takeStoryCaret } from './story-caret';
+import { caretAfterLastLetter } from './writing-caret-end';
+import { mayChange } from '../core/may-change';
+import { anyModalOpen } from '../ui/modal-base';
+import { afterPress } from '../ui/press';
 import { capitalise, nameOrUnnamed } from '../core/type-words';
 import { savedWords } from '../core/saved-words';
 import { isShown, sceneRecord } from '../core/scene-record';
@@ -148,7 +154,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   // the frame without a keystroke, though no element moved.
   let lastRefreshMark: string | null | undefined;
   // Singleton chip preview controller for this workspace mount — hover +
-  // sticky-on-click peek of linked elements (DESIGN_WRITING.md §Click + hover).
+  // the card a press on a name shows (DESIGN_WRITING.md §Click + hover).
   const chipPreview: ChipPreviewController = createChipPreview(root);
 
   // Set by mountForNarrative to the mounted narrative when the COMPILED view
@@ -462,7 +468,16 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     if (text.opening) sayQuietly(savedWords(text.opening.rec.worldId));
   }
 
-  const onTextLeft = (): void => { if (text.opening?.saved && owed) sayAloud(); };
+  const onTextLeft = (): void => {
+    if (text.opening?.saved && owed) sayAloud();
+    // After the press that left it, which a line come in over the text would move from under the hand.
+    const id = mountedForId;
+    setTimeout(() => afterPress(() => {
+      const body = root.querySelector<HTMLElement>('.atlas-writing-workspace-body');
+      const now = getActiveNarrative();
+      if (!closed && body && now && now.id === id && mountedForId === id) paintEmptyBook(body, now);
+    }), 0);
+  };
 
   /** Bring the chips' labels up to the elements' names: a write of Atlas's own, never somebody's text. */
   function relabelChips(handle: WorkspaceEditorHandle, lookup: Parameters<WorkspaceEditorHandle['syncChipLabels']>[0]): void {
@@ -586,6 +601,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
       const lore = currentLore();
       if (lore !== lastSeenElementsRef) {
         editorHandle.refreshAutolink(lore);
+        chipPreview.look();
         lastSeenElementsRef = lore;
       }
     }
@@ -693,19 +709,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
           wordCount.updateIndicator(snap.wordCount);
         },
         mentionItems: (query) => buildMentionItems(query),
-        onChipHover: (chip, id, type) => chipPreview.scheduleHoverShow(chip, id, type),
-        onChipUnhover: () => chipPreview.scheduleHoverHide(),
-        onChipClick: (_chip, id, _type) => {
-          // Route chip clicks to the context pane — select the clicked
-          // element there (preview slides in, lists highlight, graph
-          // highlights). The hover preview popover stays for quick peeks;
-          // click is the "commit to looking at this in detail" gesture and
-          // belongs in the unified selection surface (the context pane).
-          chipPreview.hideNow();
-          document.dispatchEvent(new CustomEvent('atlas:context-select-element', {
-            detail: { id },
-          }));
-        },
+        ...namePresses(chipPreview),
         onMentionInserted: (id) => {
           const worldId = getState().active?.worldId;
           if (worldId) pushRecent(worldId, id);
@@ -776,6 +780,15 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     root.appendChild(wordCount.renderWidget(el));
     text.ready(el);
 
+    // Opened by a press on its words: the caret after the last one, once everything above it stands.
+    const s = getState();
+    const toWrite = takeStoryCaret(s.active?.worldId ?? '', el.id);
+    // Who has begun to type elsewhere while it loaded keeps the caret there.
+    const typing = document.activeElement?.matches('input, textarea, select, [contenteditable="true"]');
+    if (toWrite && editorHandle && !typing && !noWrite() && !anyModalOpen() && mayChange(s.registry.worlds.find(w => w.id === s.active?.worldId), el)) {
+      caretAfterLastLetter(editorHandle.editor);
+    }
+
     // Prime the refresh-cache so the next render() tick is a no-op until
     // either the active narrative or the elements array reference changes.
     lastRefreshEl = el;
@@ -783,10 +796,14 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
     lastRefreshMark = strandMarkKey(getState().active?.meta);
   }
 
-  /** The empty Book's line at the body's top, under the sticky bar: drawn, kept or taken as the world now reads. */
+  /**
+   * The line on stories in stories, at the body's top under the sticky bar: drawn, kept or taken as the world now reads.
+   * It stands over the text, so it neither comes nor goes while somebody is writing: as the text is left (`onTextLeft`).
+   */
   function paintEmptyBook(body: HTMLElement, el: Element): void {
     const text = emptyBookLine(el, getState().data.elements, getState().active?.worldId ?? '', viewOnly);
     const had = body.querySelector<HTMLElement>(':scope > [data-role="writing-empty-book"]');
+    if (!!had !== !!text && editorHandle && body.contains(document.activeElement)) return;
     if (!text) { had?.remove(); return; }
     if (had) { if (had.textContent !== text) had.textContent = text; return; }
     const p = document.createElement('p');
@@ -859,6 +876,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   }
 
   function teardownEditor(): void {
+    chipPreview.hideNow();
     if (editorHandle) {
       text.end();
       editorHandle.destroy();

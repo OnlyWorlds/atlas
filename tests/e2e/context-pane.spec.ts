@@ -205,7 +205,7 @@ test('right-click node opens action menu', async ({ page }) => {
 
   const menu = page.locator('.atlas-context-graph-node-menu');
   await expect(menu).toBeVisible();
-  await expect(menu.locator('.atlas-context-graph-node-menu-item', { hasText: 'Open as element' })).toBeVisible();
+  await expect(menu.locator('.atlas-context-graph-node-menu-item', { hasText: /Open$/ })).toBeVisible();
   await expect(menu.locator('.atlas-context-graph-node-menu-item', { hasText: 'Copy ID' })).toBeVisible();
   // Not in writing mode → no "Add to story".
   await expect(menu.locator('.atlas-context-graph-node-menu-item', { hasText: 'Add to story' })).toHaveCount(0);

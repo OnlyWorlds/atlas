@@ -17,6 +17,7 @@
  */
 
 import { markEscapeOwned } from '../core/escape-mark';
+import { keepInSight } from '../ui/in-sight';
 
 /** Told (bubbling, on the grid's host) when a name box or the kind list closed: a redraw that waited may run. */
 export const GRID_CLOSED = 'atlas:grid-closed';
@@ -154,6 +155,7 @@ export function openKindList(host: HTMLElement, cell: HTMLElement, pick: (kind: 
     if (!open) return;
     open = false;
     unwatch();
+    letScroll();
     menu.remove();
     cell.setAttribute('aria-expanded', 'false');
     if (focusPlus) cell.focus({ preventScroll: true });
@@ -192,5 +194,6 @@ export function openKindList(host: HTMLElement, cell: HTMLElement, pick: (kind: 
     else if (e.key === 'Tab') close(true, 'now');
   });
   items[0].focus({ preventScroll: true });
+  const letScroll = keepInSight(menu, host.closest('.atlas-world-home'));
   return menu;
 }

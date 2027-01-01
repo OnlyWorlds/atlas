@@ -3,11 +3,12 @@
  * a holding target writes on the second press; a line target's first press
  * says its promise and writes nothing, and a second press or Place writes; a
  * press on a third square writes nothing; a pair the table offers nothing for
- * says so; Tab walks the targets in grid order, a target that arrived before
- * the held square included; each lit target carries its promise.
+ * says so; a second press on the selected square opens its page; Tab walks the
+ * targets in grid order, a target that arrived before the held square included;
+ * each lit target carries its promise.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { resetGridActsForTests, wireGridActs, type ActsOptions } from '../../src/middle/home-grid-acts';
+import { openedFromPicture, resetGridActsForTests, wireGridActs, type ActsOptions } from '../../src/middle/home-grid-acts';
 
 interface Sq { id: string; line: number; pos: number; row?: number }
 
@@ -20,6 +21,7 @@ function grid(squares: Sq[]): HTMLElement {
     cell.setAttribute('data-line', String(s.line));
     cell.setAttribute('data-pos', String(s.pos));
     cell.setAttribute('data-row', String(s.row ?? 0));
+    cell.appendChild(document.createElement('span')).className = 'atlas-home-grid-square';
     const name = document.createElement('span');
     name.className = 'atlas-home-grid-name';
     name.textContent = s.id;
@@ -127,7 +129,95 @@ describe('presses', () => {
     expect(a.said[a.said.length - 1]).toBeNull();
   });
 
-  it('a press on the selected square lets go, and Enter is a press', () => {
+  for (const by of ['a press', 'Enter', 'Space']) it(`a second ${by} on the selected square opens its page, and leaves it lit`, () => {
+    const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Harbour', line: 0, pos: 1 }]);
+    const opened: string[] = [];
+    const a = acts(host, { open: id => { opened.push(id); } });
+    const go = () => { if (by === 'a press') cell(host, 'Mira').click(); else key(cell(host, 'Mira'), by === 'Space' ? ' ' : by); };
+    go();
+    expect(opened).toEqual([]);
+    go();
+    expect([opened, a.drops, cell(host, 'Mira').classList.contains('is-selected')]).toEqual([['Mira'], [], true]);
+  });
+  it('whoever comes back to the picture finds nobody lit: the next press looks at somebody, and places nobody', () => {
+    for (const way of ['a second press', 'the line under the picture']) {
+      const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Harbour', line: 0, pos: 1 }]);
+      acts(host);
+      cell(host, 'Mira').click();
+      if (way === 'a second press') cell(host, 'Mira').click(); else openedFromPicture();
+      host.remove();
+      const again = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Harbour', line: 0, pos: 1 }]);
+      const a = acts(again);
+      expect(again.querySelector('.is-selected'), way).toBeNull();
+      cell(again, 'Harbour').click();
+      expect([a.drops, cell(again, 'Harbour').classList.contains('is-selected')], way).toEqual([[], true]);
+      cell(again, 'Harbour').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      again.remove();
+    }
+  });
+  it('a quick pair on the lit one while a promise stands takes it back, and opens nothing', () => {
+    const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Founding', line: 0, pos: 1 }]);
+    const opened: string[] = [];
+    acts(host, { open: id => { opened.push(id); } });
+    cell(host, 'Mira').click();
+    cell(host, 'Founding').click();
+    for (const detail of [1, 2]) cell(host, 'Mira').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+    expect([opened, cell(host, 'Mira').classList.contains('is-selected')]).toEqual([[], true]);
+  });
+  it('a key held down is one press', () => {
+    const host = grid([{ id: 'Mira', line: 0, pos: 0 }]);
+    const opened: string[] = [];
+    acts(host, { open: id => { opened.push(id); } });
+    key(cell(host, 'Mira'), 'Enter');
+    cell(host, 'Mira').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }));
+    expect(opened).toEqual([]);
+  });
+  it('while a promise stands, a press on the selected square takes it back and keeps it lit; the next one opens', () => {
+    const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Founding', line: 0, pos: 1 }]);
+    const opened: string[] = [];
+    const a = acts(host, { open: id => { opened.push(id); } });
+    cell(host, 'Mira').click();
+    cell(host, 'Founding').click();
+    expect(cell(host, 'Founding').classList.contains('is-pending')).toBe(true);
+    cell(host, 'Mira').click();
+    expect([opened, a.drops, a.said[a.said.length - 1], cell(host, 'Mira').classList.contains('is-selected'), host.querySelector('.is-pending')]).toEqual([[], [], null, true, null]);
+    cell(host, 'Mira').click();
+    expect(opened).toEqual(['Mira']);
+  });
+  it('the selected square alone wears the arrow, and says that Enter opens it', () => {
+    const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Founding', line: 0, pos: 1 }]);
+    acts(host);
+    const arrows = () => [...host.querySelectorAll('.atlas-home-grid-more')].map(m => [m.closest('[data-grid-id]')!.getAttribute('data-grid-id'), m.getAttribute('aria-hidden')]);
+    const says = () => document.getElementById(cell(host, 'Mira').getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(arrows()).toEqual([]);
+    cell(host, 'Mira').click();
+    expect([arrows(), says(), cell(host, 'Mira').getAttribute('aria-label')]).toEqual([[['Mira', 'true']], 'Enter opens its page', 'Mira']);
+    // A promise stands: Enter takes it back.
+    cell(host, 'Founding').click();
+    expect(says()).toBeUndefined();
+    key(cell(host, 'Mira'), 'Escape');
+    expect(arrows()).toEqual([]);
+  });
+  it('a press on Home beside the picture lets go, on a control it does not; a heading lets go whatever it does', () => {
+    const home = document.body.appendChild(document.createElement('div'));
+    home.className = 'atlas-world-home';
+    home.innerHTML = '<h1><span role="button" tabindex="0">Grey Shoal</span></h1><p id="words">Some words</p><button>More</button><a href="#x"><span id="in">in a link</span></a>';
+    const host = grid([{ id: 'Mira', line: 0, pos: 0 }]);
+    home.appendChild(host);
+    const a = acts(host);
+    const lit = (sel: string): boolean => {
+      if (!cell(host, 'Mira').classList.contains('is-selected')) cell(host, 'Mira').click();
+      home.querySelector<HTMLElement>(sel)!.click();
+      return cell(host, 'Mira').classList.contains('is-selected');
+    };
+    expect(['button', '#in', '#words', 'h1 span'].map(lit)).toEqual([true, true, false, false]);
+    window.location.hash = '';
+    cell(host, 'Mira').click();
+    a.unwire();
+    home.querySelector<HTMLElement>('#words')!.click();
+    expect(cell(host, 'Mira').classList.contains('is-selected')).toBe(true);
+  });
+  it('Enter is a press', () => {
     const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Founding', line: 0, pos: 1 }]);
     const a = acts(host);
     key(cell(host, 'Mira'), 'Enter');
@@ -180,7 +270,7 @@ describe('Tab while a square is held', () => {
     const desc = (id: string) => document.getElementById(cell(host, id).getAttribute('aria-describedby') ?? '')?.textContent;
     expect(desc('Harbour')).toBe('Mira will be in Harbour');
     expect(desc('Founding')).toBe('Founding will list Mira');
-    expect(cell(host, 'Mira').hasAttribute('aria-describedby')).toBe(false);
+    expect(desc('Mira')).toBe('Enter opens its page');
     key(cell(host, 'Mira'), 'Escape');
     expect(cell(host, 'Harbour').hasAttribute('aria-describedby')).toBe(false);
   });
@@ -206,6 +296,15 @@ describe('Tab while a square is held', () => {
     twice(cell(host, 'Founding')); // said, then written, as two presses always did
     expect(opened.length).toBe(3);
     expect(drops).toEqual([['Mira', 'Founding']]);
+  });
+
+  it('a double press on a square that is selected already opens it once', () => {
+    const host = grid(squares);
+    const opened: string[] = [];
+    acts(host, { open: id => { opened.push(id); } });
+    key(cell(host, 'Mira'), 'Enter');
+    twice(cell(host, 'Mira'));
+    expect(opened).toEqual(['Mira']);
   });
 
   it('a double press whose first press placed opens nothing, though the grid was drawn anew between', () => {

@@ -33,8 +33,10 @@ import {
   createAutolinkPlugin,
   buildAutolinkIndex,
   refreshAutolinkIndex,
+  linkHintAt,
   type AutolinkIndex,
 } from './writing-workspace-autolink';
+import { sentenceOf } from './writing-workspace-name-press';
 import type { Element } from '../core/types';
 import { isValidChipLabel, trimMatchSpan, type SpanFinder } from '../core/prose-autolink';
 import { lookupHeldId } from '../core/ow-links';
@@ -77,11 +79,13 @@ export interface WorkspaceEditorOptions {
    */
   mentionItems?: (query: string) => MentionSuggestionItem[];
   /** Called when a chip is hovered (mouseenter). Workspace shows preview card. */
-  onChipHover?: (chip: HTMLElement, id: string, type: string) => void;
+  onChipHover?: (chip: HTMLElement, id: string, type: string, sentence: () => string | null) => void;
   /** Called when the chip is left (mouseleave). Workspace hides preview card. */
   onChipUnhover?: () => void;
-  /** Called when a chip is clicked. Workspace opens preview in sticky mode. */
-  onChipClick?: (chip: HTMLElement, id: string, type: string) => void;
+  /** Called when a chip is pressed (`writing-workspace-name-press.ts`). */
+  onChipClick?: (chip: HTMLElement, id: string, type: string, press: NamePress) => void;
+  /** Called when a dotted name is pressed, before it is linked: true where it was answered, and nothing is linked. */
+  onHintPress?: (name: HTMLElement, hint: { id: string; type: string }, press: NamePress) => boolean;
   /** Called when the @ picker commits a new chip. Workspace pushes to recents. */
   onMentionInserted?: (id: string, type: string) => void;
   /**
@@ -91,6 +95,16 @@ export interface WorkspaceEditorOptions {
    * to populate it.
    */
   autolinkSeed?: AutolinkSeed;
+}
+
+/** A press on a name in the text. */
+export interface NamePress {
+  /** It came from a finger or a pen, whatever the device. */
+  finger: boolean;
+  /** The sentence they first stand in, unless it is the pressed one. */
+  sentence: () => string | null;
+  /** On a dotted name that may be linked: link it. */
+  link?: () => void;
 }
 
 export interface SearchMatchInfo {
@@ -238,7 +252,9 @@ export interface AutolinkSeed {
  * empty doc if neither is present.
  */
 export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEditorHandle {
-  const { target, initialJson, initialMarkdown, onUpdate, mentionItems, onChipHover, onChipUnhover, onChipClick, onMentionInserted } = opts;
+  const { target, initialJson, initialMarkdown, onUpdate, mentionItems, onChipHover, onChipUnhover, onChipClick, onHintPress, onMentionInserted } = opts;
+  /** The last press in the text was a finger's or a pen's: a click says so itself in some browsers only. */
+  let finger = false;
 
   // Pick initial content: JSON wins if non-empty, else the story as `readStory` reads it, else empty.
   let initial: JSONContent | string;
@@ -271,7 +287,11 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
         name: 'atlasAutolink',
         addProseMirrorPlugins: () => {
           const initialIndex: AutolinkIndex = buildAutolinkIndex(opts.autolinkSeed?.elements ?? []);
-          return [createAutolinkPlugin(initialIndex)];
+          return [createAutolinkPlugin(initialIndex, (view, name, { candidate, from }) => !!onHintPress?.(name, candidate, {
+            finger,
+            sentence: () => sentenceOf(view, candidate.id, from),
+            ...(view.editable ? { link: () => linkHintAt(view, from, candidate.id) } : {}),
+          }))];
         },
       }) as any,
       ElementChip.configure({
@@ -324,6 +344,9 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
       // renders chips as `span.atlas-element-chip` with `data-id` / `data-type`
       // attrs; we listen on the editor's contenteditable container.
       const dom = editor.view.dom;
+      const sentenceAt = (chip: HTMLElement, id: string) => (): string | null =>
+        (chip.isConnected ? sentenceOf(editor.view, id, editor.view.posAtDOM(chip, 0)) : null);
+      dom.addEventListener('pointerdown', e => { finger = e.pointerType === 'touch' || e.pointerType === 'pen'; }, true);
       dom.addEventListener('mouseenter', (e) => {
         const target = e.target as HTMLElement | null;
         if (!target?.closest) return;
@@ -331,7 +354,7 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
         if (!chip) return;
         const id = chip.dataset.id;
         if (!id || !onChipHover) return;
-        onChipHover(chip, id, chip.dataset.type ?? 'character');
+        onChipHover(chip, id, chip.dataset.type ?? 'character', sentenceAt(chip, id));
       }, true);
       dom.addEventListener('mouseleave', (e) => {
         const target = e.target as HTMLElement | null;
@@ -348,7 +371,7 @@ export function mountWorkspaceEditor(opts: WorkspaceEditorOptions): WorkspaceEdi
         const type = chip.dataset.type ?? 'character';
         if (!id) return;
         e.preventDefault();
-        onChipClick?.(chip, id, type);
+        onChipClick?.(chip, id, type, { finger, sentence: sentenceAt(chip, id) });
       });
     },
   });

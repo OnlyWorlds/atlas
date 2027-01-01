@@ -18,7 +18,7 @@
 
 import { getState, openingLine, subscribe, patchSlice } from '../core/state';
 import { worldIsViewOnly } from '../core/view-only';
-import { isKnownOf } from '../sync/known-of';
+import { isKnownOf, knownOfLine } from '../sync/known-of';
 import { onHashChange, parseHash, worldHash } from '../core/router';
 import type { Element } from '../core/types';
 import { getEditorSettings, setEditorSettings, saveRegistry } from '../registry/registry';
@@ -403,7 +403,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
       const note = document.createElement('p');
       note.className = 'atlas-known-of-note';
       note.dataset.role = 'known-of';
-      note.textContent = `Known of: you know only what anyone could see of ${nameOrUnnamed(el)}.`;
+      note.textContent = knownOfLine(nameOrUnnamed(el));
       detail.appendChild(note);
       // The description draws as the element view draws a description: its
       // Markdown by the standard's set, the value as written (trimmed only to

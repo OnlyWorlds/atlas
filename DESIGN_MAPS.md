@@ -632,6 +632,8 @@ An imageless map is a first-class working surface, not a config-pending state:
 - `activateWorld` does NOT touch `ui.rightTabs` on world switch. Tabs persist.
 - Per-world snapshot helpers (`setWorldRightTabs` / `getWorldRightTabs`) were removed in the 2026-07-10 dead-export cleanup (dead-by-design since tabs went global); `right_tabs` stays on `WorldRegistryEntry` as a documented-but-unused field if per-world persistence is ever revived.
 
+**A single Map first** (1.172.0, `src/tabs/right/only-map-first.ts`): as a world's elements are first read in this browser, and it has exactly one Map, that Map opens in place of the map list or of a stale tab. Asked once for each world (`atlas_only_map_shown_v1`), never over the Web, the family tree or a live map, never in the tour, nor in a world begun empty here. What is chosen afterwards stays. Guard: `tests/unit/only-map-first.test.ts`.
+
 ---
 
 ## 6. Test world fixtures

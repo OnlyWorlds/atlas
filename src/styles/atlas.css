@@ -4920,6 +4920,9 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   color: var(--atlas-text-muted);
 }
 
+/* The New dialog in what is seen, a phone's keyboard up: it scrolls in itself (in-sight.ts). */
+.atlas-modal-panel[data-modal='create-element'] { box-sizing: border-box; max-height: calc(100% - 16px); overflow-y: auto; }
+
 /* Element-create modal grid */
 .atlas-create-modal-row {
   margin-bottom: 10px;
@@ -10065,6 +10068,22 @@ svg .atlas-zone-ink.atlas-zone-hovered {
   margin-top: 8px;
 }
 
+/* The stories there are, with nothing picked (writing-stories.ts). */
+.atlas-writing-stories { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 24px 24px; }
+.atlas-writing-stories > ul { max-width: 760px; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--atlas-divider); }
+.atlas-writing-stories li { border-bottom: 1px solid var(--atlas-divider); }
+.atlas-writing-story { display: block; padding: 10px 8px; color: var(--atlas-text); text-decoration: none; }
+.atlas-writing-story:hover { background: var(--atlas-bg-hover); }
+.atlas-writing-story:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: -2px; }
+.atlas-writing-story-name { display: block; font-size: 1rem; font-weight: 700; overflow-wrap: anywhere; }
+.atlas-writing-story-words { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--atlas-text-soft); font-size: 0.9rem; line-height: 1.45; overflow-wrap: anywhere; }
+.atlas-writing-stories-more { margin-top: 8px; }
+.atlas-writing-stories-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.atlas-writing-stories-acts > button { display: inline-flex; align-items: center; gap: 6px; }
+.atlas-writing-stories-acts .material-symbols-outlined { font-size: 18px; }
+.atlas-writing-stories > .atlas-writing-landing-labels { margin-top: 16px; }
+@media (pointer: coarse) { .atlas-writing-story, .atlas-writing-stories > .atlas-writing-stories-more, .atlas-writing-stories .atlas-writing-stories-acts > button { min-height: 44px; box-sizing: border-box; } }
+
 /* ============================================================================
    Writing workspace v3.0 (DESIGN_WRITING.md §The writing workspace)
    ============================================================================ */
@@ -11079,8 +11098,12 @@ a.atlas-writing-workspace-crumb-seg:hover {
 .atlas-chip-preview {
   position: fixed;
   z-index: 9500;
-  min-width: 280px;
-  max-width: 340px;
+  min-width: min(280px, calc(100vw - 16px));
+  max-width: min(340px, calc(100vw - 16px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   /* scrim triplet (see .ow-toast): floats over the LIGHT prose rooms
      (writing/knowledge/share); a fixed dark bg made the hover card
      dark-ink-on-dark in light mode. */
@@ -11094,6 +11117,8 @@ a.atlas-writing-workspace-crumb-seg:hover {
   font-size: 12.5px;
   color: var(--atlas-text);
   opacity: 0;
+  /* Hidden, its presses are nobody's Tab stop. */
+  visibility: hidden;
   transform: translateY(2px);
   pointer-events: none;
   transition: opacity 120ms ease, transform 120ms ease;
@@ -11101,6 +11126,7 @@ a.atlas-writing-workspace-crumb-seg:hover {
 
 .atlas-chip-preview[data-state='shown'] {
   opacity: 1;
+  visibility: visible;
   transform: translateY(0);
   pointer-events: auto;
 }
@@ -11113,7 +11139,8 @@ a.atlas-writing-workspace-crumb-seg:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
+  flex: 0 0 auto;
 }
 
 .atlas-chip-preview-icon {
@@ -11131,47 +11158,80 @@ a.atlas-writing-workspace-crumb-seg:hover {
 }
 
 .atlas-chip-preview-type {
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
+  flex: 0 0 auto;
+  font-size: 11.5px;
   color: var(--atlas-text-muted);
-  flex-shrink: 0;
 }
 
 .atlas-chip-preview-image {
   display: block;
   width: 100%;
   max-height: 110px;
+  flex: 0 1 auto;
+  min-height: 0;
   object-fit: cover;
   border-radius: 4px;
   margin: 4px 0 6px;
 }
 
+/* Where there is little room the words and the picture give way; the presses never do. */
 .atlas-chip-preview-desc {
-  margin: 0 0 8px;
+  margin: 0 0 6px;
   color: var(--atlas-text-soft);
   line-height: 1.45;
   font-size: 12.5px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  flex: 0 1 auto;
+  min-height: 0;
 }
 
-.atlas-chip-preview-desc-empty {
-  font-style: italic;
-  color: var(--atlas-text-muted);
+.atlas-chip-preview-known {
+  margin: 0 0 6px;
+  color: var(--atlas-text-soft);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
-.atlas-chip-preview-open {
-  display: inline-block;
+.atlas-chip-preview-acts {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  gap: 2px 10px;
+  margin: 4px 0 0 -6px;
+}
+
+.atlas-chip-preview-open,
+.atlas-chip-preview-link {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: 12px;
   color: var(--atlas-accent-text);
+  text-align: start;
   text-decoration: none;
+  overflow-wrap: anywhere;
   padding: 3px 6px;
-  margin-left: -6px;
   border-radius: 3px;
+  cursor: pointer;
   transition: background 120ms ease;
 }
 
-.atlas-chip-preview-open:hover {
+.atlas-chip-preview-open:hover,
+.atlas-chip-preview-link:hover {
   background: rgba(var(--atlas-accent-rgb), 0.10);
 }
+
+.atlas-chip-preview-open:focus-visible,
+.atlas-chip-preview-link:focus-visible { outline: 2px solid var(--atlas-accent); }
+
+.atlas-chip-preview[data-hand='finger'] { font-size: 14px; }
+.atlas-chip-preview[data-hand='finger'] .atlas-chip-preview-desc { font-size: 14px; }
+.atlas-chip-preview[data-hand='finger'] :is(.atlas-chip-preview-open, .atlas-chip-preview-link) { min-height: 44px; font-size: 14px; }
 
 .atlas-chip-preview-empty {
   display: flex;
@@ -19684,10 +19744,13 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 
 /* A browser world's files still landing (#865): one quiet line under its name (home-landing.ts). */
 .atlas-home-landing {
+  flex: 0 0 auto;
   margin: -6px 0 18px;
   color: var(--atlas-text-soft);
   font-size: 0.86rem;
 }
+/* Landed: its room stays until Home is opened again, so nothing below it moves. */
+.atlas-home-landing.is-over { visibility: hidden; }
 
 /* The home's grid (the home that grows, home-grid-view.ts): squares placed by core/home-grid.ts.
    The type colour is the Web's (a graph surface); a loose square is dim and dashed. */
@@ -19789,6 +19852,10 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-grid-cell[data-grid-id], .atlas-home-grid-plus { cursor: pointer; border-radius: 10px; outline: none; touch-action: manipulation; }
 .atlas-home-grid-cell:focus-visible .atlas-home-grid-square { box-shadow: 0 0 0 3px var(--atlas-accent); }
 .atlas-home-grid-cell.is-selected .atlas-home-grid-square { box-shadow: 0 0 0 3px var(--atlas-accent); }
+/* The one lit is drawn at full strength, linked to anything or not: its ring is the brightest there. */
+.atlas-home-grid-cell.is-loose.is-selected .atlas-home-grid-square { opacity: 1; }
+.atlas-home-grid-cell.is-loose.is-selected .atlas-home-grid-name { color: var(--atlas-text); }
+.atlas-home-grid-square .atlas-home-grid-more { position: absolute; top: -11px; right: -11px; width: 20px; height: 20px; border-radius: 50%; background: var(--atlas-accent); color: var(--atlas-bg); font-size: 18px; line-height: 20px; text-align: center; pointer-events: none; }
 .atlas-home-grid-cell.is-target .atlas-home-grid-square { box-shadow: 0 0 0 3px rgba(var(--atlas-accent-rgb), 0.55); }
 /* While one is selected: whom it is linked to stands as before with the lines between them, where it can go has
    a ring, and the rest steps back. */
@@ -19927,6 +19994,8 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-name:hover { text-decoration: underline; }
 .atlas-home-strand-box.is-story .atlas-home-strand-name { font-size: 1.2rem; }
 .atlas-home-strand-box-text { margin: 0; color: var(--atlas-text-soft); font-size: 0.9rem; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.atlas-home-strand-box-text.is-press { cursor: pointer; }
+.atlas-home-strand-box-text.is-press:hover { color: var(--atlas-text); }
 .atlas-home-strand-box-date { margin: 0; color: var(--atlas-text-soft); font-size: 0.86rem; }
 .atlas-home-strand-lines { margin: 2px 0 0; padding: 8px 0 0; border-top: 1px solid var(--atlas-divider-strong); display: flex; flex-direction: column; gap: 4px; color: var(--atlas-text); font-size: 0.92rem; }
 .atlas-home-strand-lines p { margin: 0; line-height: 1.9; overflow-wrap: anywhere; }
@@ -20035,13 +20104,17 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 /* The other Characters of a small world, at the foot of the Character's box, and the press for one more (1.151.0). */
 .atlas-home-strand-people { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--atlas-divider-strong); }
 .atlas-home-strand-people > ul { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
-.atlas-home-strand-people li { position: relative; display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--atlas-text-soft); font-size: 0.9rem; line-height: 1.45; }
+.atlas-home-strand-people li { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; color: var(--atlas-text-soft); font-size: 0.9rem; line-height: 1.45; }
 /* A sentence of 128 characters and two names stand whole: the clamp is for a name as long as a page, and its padding room
    for a focus ring inside it. A line of several ties is never cut, since each opens its own. */
 .atlas-home-strand-people li > span:first-child { min-width: 0; margin: -3px; padding: 3px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; }
 .atlas-home-strand-people li.has-several > span:first-child { display: block; overflow: visible; }
 @media (max-width: 560px), (pointer: coarse) { .atlas-home-strand-people li > span:first-child { display: block; overflow: visible; } }
 :is(.atlas-home-strand-people, .atlas-home-strand-who) .atlas-home-strand-person { display: inline; color: var(--atlas-text); font-size: inherit; font-weight: 700; text-align: start; overflow-wrap: anywhere; }
+/* The first words about them, under their line: one line, cut by the width. */
+.atlas-home-strand-says { flex: 0 0 100%; min-width: 0; color: var(--atlas-text-muted); font-size: 0.86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.atlas-home-strand-says.is-press { cursor: pointer; }
+.atlas-home-strand-says.is-press:hover { color: var(--atlas-text); }
 .atlas-home-strand-between { color: inherit; text-decoration: underline dotted var(--atlas-text-muted); text-underline-offset: 3px; }
 .atlas-home-strand-between:hover { color: var(--atlas-text); text-decoration-style: solid; }
 :is(.atlas-home-strand-people, .atlas-home-strand-who) .atlas-home-strand-person:focus-visible, .atlas-home-strand-between:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 1px; border-radius: 2px; }
@@ -20112,6 +20185,8 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   .atlas-home-strand-people li:not(.has-tie) .atlas-home-strand-person::after { content: ''; position: absolute; inset: 0; }
   .atlas-home-strand-people li.has-tie .atlas-home-strand-person { position: relative; z-index: 2; min-height: 44px; }
   .atlas-home-strand-people .atlas-home-strand-between { position: relative; z-index: 1; padding: 14px 0; }
+  /* Over a tie's own room, which reaches down here. */
+  .atlas-home-strand-says { position: relative; z-index: 2; padding: 4px 0 8px; }
   .atlas-home-strand .atlas-home-strand-whole-link { display: inline-flex; align-items: center; }
   /* The sentence's rows stand a finger apart, so no two names share one. */
   .atlas-home-strand-who { line-height: 44px; }

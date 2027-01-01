@@ -20,6 +20,12 @@
  * public world's element is then read by itself and shown while the rest comes
  * down (`setup/public-door.ts`). Only a hint: without it, or with a wrong one,
  * the link opens the same, and the element shows when its own list arrives.
+ *
+ * The owner's own press on onlyworlds.com (1.172.0). Three links on the pages only a world's owner sees send the site's
+ * address along, and nothing else on the site does, so `document.referrer` tells that press from a link anybody made.
+ * `captureSitePress` reads it once, as the page loads; the door then asks no second question for a world of theirs. The
+ * browser says that address to every link opened into the tab after, and may say it over a reload too, so
+ * only the link the page was loaded with counts, in a load that was a press and no reload or Back.
  */
 import { linkOfMemoryAddress, openMemoryWorldId } from './memory-world';
 import { worldHash } from './router';
@@ -38,6 +44,27 @@ let pendingElements: string[] = [];
 let pendingType: ElementType | null = null;
 /** The writing room's landing: a narrative id, or null for the room's start. */
 let pendingWriting: { narrativeId: string | null } | null = null;
+
+/** What the owner's presses on the site send, whole. */
+const SITE_ADDRESS = 'https://www.onlyworlds.com/';
+/** The world whose link was pressed on its owner's page, for the door of this very link. */
+let pressedOnSite: string | null = null;
+
+/** As the page loads, after `captureOpenWorld` took a link (`taken`): was it the owner's press? */
+export function captureSitePress(
+  taken: boolean,
+  referrer: string = document.referrer,
+  how: string | undefined = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type,
+): void {
+  pressedOnSite = taken && pending && referrer === SITE_ADDRESS && how === 'navigate' ? pending : null;
+}
+
+/** Did the owner press this link on the site? Answered once, and for no other world. */
+export function takeSitePress(id: string): boolean {
+  const pressed = pressedOnSite !== null && pressedOnSite === id;
+  pressedOnSite = null;
+  return pressed;
+}
 
 /** Takes `#/open/<id>[/element/<id> | /elements/<ids> | /writing[/<id>]]` out of the address bar. True when one was there. */
 export function captureOpenWorld(

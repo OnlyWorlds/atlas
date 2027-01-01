@@ -1,8 +1,6 @@
 /**
- * The writing room's empty Book (1.121.0, `emptyBookLine`; its words W8 of 1.122.0): derived, no stored flag.
- * A Book with no part at the second tier says how narratives nest and that the tiers can be renamed, in the
- * world's own tier names; nothing once a part exists, for a Book with only a Draft still something, and
- * nothing for a Chapter, a Scene, a Draft or a view-only world.
+ * The line that says stories can stand in one another (`emptyBookLine`; when and how since 1.172.0): derived, no stored
+ * flag. Nothing while a world has one story, nothing over an empty one, nothing once any stands in another.
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { patchSlice } from '../../src/core/state';
@@ -10,54 +8,40 @@ import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../sr
 import { emptyBookLine } from '../../src/middle/writing-helpers';
 
 const W = 'w-empty-book';
-const n = (id: string, supertype: string, parent?: string) =>
-  ({ id, type: 'narrative', name: id, supertype, ...(parent ? { parent_narrative: parent } : {}) }) as unknown as Element;
+const LINE = 'Stories can stand inside one another, like chapters in a book.';
+const n = (id: string, supertype: string, more: Record<string, unknown> = {}) =>
+  ({ id, type: 'narrative', name: id, supertype, story: 'Fog.', ...more }) as unknown as Element;
 function world(entry: Partial<WorldRegistryEntry> = {}): void {
   patchSlice('registry', { ...defaultRegistry(), worlds: [{ id: W, name: 'W', state: 'local-only', ...entry } as WorldRegistryEntry] });
 }
+const said = (els: Element[], viewOnly = false) => emptyBookLine(els[0], els, W, viewOnly);
 afterEach(() => patchSlice('registry', defaultRegistry()));
 
 describe('emptyBookLine', () => {
-  it('a Book with no chapter says how narratives nest, and where the tiers are renamed', () => {
+  it('says so once there is a second story in the tree, whatever its tier and its text', () => {
     world();
-    const book = n('b', 'Book');
-    expect(emptyBookLine(book, [book], W, false)).toBe('Narratives nest as books, chapters and scenes, and you can rename these tiers in Settings. Press + to add the first.');
+    expect(said([n('b', 'Book')])).toBeNull();
+    expect(said([n('b', 'Book'), n('x', 'Legend')])).toBeNull();
+    expect(said([n('b', 'Book'), n('c', 'Book', { story: '' })])).toBe(LINE);
+    expect(said([n('b', 'Book'), n('d', 'Draft')])).toBe(LINE);
   });
-  it('goes once a chapter exists', () => {
+  it('nothing while this one\'s text is empty, or no text at all', () => {
     world();
-    const book = n('b', 'Book');
-    expect(emptyBookLine(book, [book, n('c', 'Chapter', 'b')], W, false)).toBeNull();
+    for (const story of ['', ' \n ', undefined, 7]) expect(said([n('b', 'Book', { story }), n('c', 'Book')]), String(story)).toBeNull();
   });
-  it('a Draft is not a part: a Book with only a Draft still says it', () => {
+  it('nothing once any stands in another, this one or two elsewhere', () => {
     world();
-    const book = n('b', 'Book');
-    expect(emptyBookLine(book, [book, n('d', 'Draft', 'b')], W, false)).not.toBeNull();
+    expect(said([n('b', 'Book'), n('c', 'Chapter', { parent_narrative: 'b' })])).toBeNull();
+    expect(said([n('b', 'Book'), n('c', 'Book'), n('d', 'Draft', { parent_narrative: 'c' })])).toBeNull();
+    expect(said([n('b', 'Book'), n('c', 'Book', { parent_narrative: 'gone' })])).toBe(LINE);
   });
-  it('the world\'s own tier names, plural and lower case; a blank one reads as its default', () => {
+  it('the same words whatever the world calls its tiers', () => {
     world({ writing_labels: { l1: 'Saga', l2: 'Act', l3: 'Story', l4: 'Draft' } } as never);
-    const saga = n('s', 'Saga');
-    expect(emptyBookLine(saga, [saga], W, false)).toBe('Narratives nest as sagas, acts and stories, and you can rename these tiers in Settings. Press + to add the first.');
-    expect(emptyBookLine(saga, [saga, n('a', 'Act', 's')], W, false)).toBeNull();
-    world({ writing_labels: { l1: 'Saga', l2: '  ', l3: 'Story', l4: 'Draft' } } as never);
-    expect(emptyBookLine(saga, [saga], W, false)).toBe('Narratives nest as sagas, chapters and stories, and you can rename these tiers in Settings. Press + to add the first.');
+    expect(said([n('s', 'Saga'), n('t', 'Saga')])).toBe(LINE);
   });
-
-  it('no em-dash, no "year"', () => {
+  it('nothing for a Chapter, a Scene, a Draft or a narrative outside the tree, nor in a view-only world', () => {
     world();
-    const line = emptyBookLine(n('b', 'Book'), [n('b', 'Book')], W, false)!;
-    expect(line).not.toContain('\u2014');
-    expect(line).not.toMatch(/\byears?\b/i);
-  });
-  it('any Book, not only the strand\'s story; nothing for a Chapter, a Scene, a Draft or a narrative outside the tree', () => {
-    world();
-    expect(emptyBookLine(n('c', 'Chapter'), [n('c', 'Chapter')], W, false)).toBeNull();
-    expect(emptyBookLine(n('s', 'Scene'), [n('s', 'Scene')], W, false)).toBeNull();
-    expect(emptyBookLine(n('d', 'Draft'), [n('d', 'Draft')], W, false)).toBeNull();
-    expect(emptyBookLine(n('x', 'Legend'), [n('x', 'Legend')], W, false)).toBeNull();
-  });
-  it('nothing in a view-only world', () => {
-    world();
-    const book = n('b', 'Book');
-    expect(emptyBookLine(book, [book], W, true)).toBeNull();
+    for (const t of ['Chapter', 'Scene', 'Draft', 'Legend']) expect(said([n('a', t), n('b', 'Book'), n('c', 'Book')]), t).toBeNull();
+    expect(said([n('b', 'Book'), n('c', 'Book')], true)).toBeNull();
   });
 });

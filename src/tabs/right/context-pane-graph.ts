@@ -1703,8 +1703,8 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     const isSubjectNarrative = subject.type === 'narrative';
     const isSubjectNode = n.id === homeId;
 
-    // Open as element — always available (navigates to element-detail).
-    addMenuItem(menu, 'visibility', 'Open as element', () => {
+    // Its page — always available (navigates to element-detail).
+    addMenuItem(menu, 'visibility', 'Open', () => {
       if (worldId) navigate(elementHash(worldId, n.id));
     });
 

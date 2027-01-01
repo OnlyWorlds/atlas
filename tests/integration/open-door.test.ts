@@ -17,7 +17,7 @@ import { WAITS_FOR_SIGN_IN } from '../../src/ui/toast-manager';
 // jsdom has no browser storage; these are ordinary windows (the window that keeps nothing: public-door-memory.test.ts).
 vi.mock('../../src/core/capabilities', async (orig) => ({
   ...(await orig<typeof import('../../src/core/capabilities')>()),
-  opfsStatus: async () => 'ok', browserStorageDoorOpen: () => true,
+  opfsStatus: () => (calls.storage === 'silent' ? new Promise(() => {}) : Promise.resolve(calls.storage)), browserStorageDoorOpen: () => true,
 }));
 
 const calls = vi.hoisted(() => ({
@@ -26,6 +26,7 @@ const calls = vi.hoisted(() => ({
   begin: { fail: false },
   opens: [] as Array<{ id: string; opts: unknown }>,
   offered: { ow: true },
+  storage: 'ok' as 'ok' | 'full' | 'silent',
 }));
 vi.mock('../../src/sync/onlyworlds-sign-in', async (orig) => ({
   ...(await orig<typeof import('../../src/sync/onlyworlds-sign-in')>()),
@@ -81,6 +82,7 @@ beforeEach(() => {
   calls.opens.length = 0;
   calls.begin.fail = false;
   calls.offered.ow = true;
+  calls.storage = 'ok';
   dropHeldOpen();
   document.body.innerHTML = '';
   localStorage.removeItem('atlas_tour_v1');
@@ -448,5 +450,94 @@ describe('2026-12-05 R3: an Open in Atlas link and a sign-in that ended', () => 
     expect(getState().registry.account_token).toBe(TOKEN);
     expect(said.map(s => s.msg)).toEqual(['This account token was revoked. Create a new one on onlyworlds.com.']);
     expect(card()).toBeNull();
+  });
+});
+
+describe('the owner\'s press on onlyworlds.com (1.172.0)', () => {
+  const rowOf = (over: Record<string, unknown>): void => mswServer.use(http.get('*/account/worlds', () => HttpResponse.json({ data: [{ id: ID, name: 'Fresh World', role: 'owner', member_role: null, public_read: false, keys: [], ...over }] })));
+  const asked = () => !!document.querySelector('[data-modal="open-account"]');
+  const agent = (value: string) => vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(value);
+  afterEach(() => { vi.restoreAllMocks(); patchSlice('atlasRoot', null as never); });
+
+  it('opens their own world with no second question, into this browser, and the same link without it asks', async () => {
+    signedIn();
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect([asked(), calls.opens]).toEqual([false, [{ id: ID, opts: { fromLink: true, where: 'browser' } }]]);
+    calls.opens.length = 0;
+    await runOpenLink(ID, fakeToasts().t);
+    expect([asked(), calls.opens]).toEqual([true, []]);
+  });
+
+  it('another world picked, or another page, while the list was read: asked, and nobody is moved', async () => {
+    for (const meanwhile of [() => patchSlice('active', { worldId: 'other', meta: { id: 'other', name: 'Other' } } as never), () => { window.location.hash = '#/settings'; }]) {
+      signedIn(); patchSlice('active', null as never); window.location.hash = '#/';
+      document.querySelectorAll('.atlas-modal-overlay').forEach(n => n.remove());
+      mswServer.use(http.get('*/account/worlds', () => { meanwhile(); return HttpResponse.json({ data: [{ id: ID, name: 'Fresh World', role: 'owner', member_role: null, public_read: false, keys: [] }] }); }));
+      const { said, t } = fakeToasts();
+      await runOpenLink(ID, t, true);
+      expect(calls.opens).toEqual([]);
+      expect(asked() || said.some(s => s.msg.startsWith('Open "Fresh World"') && s.actions?.includes('Open'))).toBe(true);
+    }
+  });
+
+  it('storage that says no, or nothing at all: asked', async () => {
+    for (const status of ['full', 'silent'] as const) {
+      signedIn(); calls.storage = status;
+      document.querySelectorAll('.atlas-modal-overlay').forEach(n => n.remove());
+      const { t } = fakeToasts();
+      await runOpenLink(ID, t, true);
+      expect(calls.opens, status).toEqual([]);
+    }
+    expect(asked()).toBe(true);
+  }, 15_000);
+
+  it('a home folder the browser allows already is where it goes', async () => {
+    signedIn();
+    (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker = () => {};
+    patchSlice('atlasRoot', { folderName: 'Worlds' } as never);
+    const vault = await import('../../src/store/handle-vault');
+    const handle = vi.spyOn(vault, 'loadHandle').mockResolvedValue({ queryPermission: async () => 'granted' } as never);
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect(calls.opens).toEqual([{ id: ID, opts: { fromLink: true, where: 'folder' } }]);
+    calls.opens.length = 0;
+    handle.mockResolvedValue({ queryPermission: async () => 'prompt' } as never);
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect(calls.opens).toEqual([{ id: ID, opts: { fromLink: true } }]);
+  });
+
+  it('a world shared with them asks', async () => {
+    signedIn(); rowOf({ role: 'member', member_role: 'player' });
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect([asked(), calls.opens]).toEqual([true, []]);
+  });
+
+  it('signed out it is the sign-in card, and the sign-in that follows asks', async () => {
+    signedOut();
+    const { t } = fakeToasts();
+    await runOpenLink(ID, t, true);
+    expect(card()).not.toBeNull();
+    signedIn();
+    await resumeOpenAfterSignIn(t);
+    expect([asked(), calls.opens]).toEqual([true, []]);
+  });
+
+  it('Firefox asks: its Open is the click that has the browser keep worlds', async () => {
+    signedIn(); agent('Mozilla/5.0 (X11; Linux x86_64; rv:147.0) Gecko/20100101 Firefox/147.0');
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect([asked(), calls.opens]).toEqual([true, []]);
+  });
+
+  it('a home folder that the browser has not allowed this time: the question of where, as before', async () => {
+    signedIn();
+    (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker = () => {};
+    patchSlice('atlasRoot', { folderName: 'Worlds' } as never);
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect(calls.opens).toEqual([{ id: ID, opts: { fromLink: true } }]);
+  });
+
+  it('not during the tour', async () => {
+    signedIn(); localStorage.setItem('atlas_tour_v1', JSON.stringify({ active: true }));
+    await runOpenLink(ID, fakeToasts().t, true);
+    expect(calls.opens).toEqual([]);
   });
 });

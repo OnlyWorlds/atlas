@@ -36,18 +36,20 @@ import { isPartialSlice } from '../core/provenance';
 import { hasFolderMode } from '../core/capabilities';
 import { mayAdd, mayChange } from '../core/may-change';
 import { isMoppetopiaOpen } from '../core/moppetopia';
-import { getWritingLabels } from './writing-helpers';
+import { getWritingLabels, isWritingNarrative } from './writing-helpers';
+import { openStoryToWrite } from './story-caret';
 import { labelStoryFromCard, stampPathNotesSeen } from '../ui/guide-note';
 import { makeFromSquare } from '../ui/home-grid-make';
 import { justNowIn, placeIn, promiseFor, undoJustNow, writeBetween } from '../ui/home-grid-place';
 import { buildGridPicture, gridInput, type GridPicture } from './home-grid-picture';
 import { latestArrivalOf, type GridPins } from '../core/home-grid';
 import { plusWord, type PlusSquare } from './home-grid-view';
-import { selectedIn, wireGridActs } from './home-grid-acts';
+import { openedFromPicture, selectedIn, wireGridActs } from './home-grid-acts';
 import { GRID_OPEN_ATTR, afterPress, gridClosed, openKindList, watchLeave } from './home-grid-kinds';
 import { bringInWays } from './home-guide';
 import { homeCentre } from './home-picture';
 import { openWebOn } from '../ui/open-web';
+import { keepInSight } from '../ui/in-sight';
 import { nameOrUnnamed } from '../core/type-words';
 import { strandWord } from '../core/strand-journey';
 import type { ToastManager } from '../ui/toast-manager';
@@ -542,12 +544,14 @@ function paintOpen(section: HTMLElement, worldId: string, id: string | null, el?
   a.className = 'atlas-btn-link';
   a.setAttribute('data-action', 'grow-open');
   a.textContent = `Open ${nameOf(target)}`;
+  a.addEventListener('click', openedFromPicture);
   line.appendChild(a);
 }
 
 /**
  * The + square. A named + (the path's step) opens a name box in place (and a year for an Event); a
- * plain + opens the list of kinds first, and a kind picked opens the same box. Enter keeps, Escape
+ * plain + opens the list of kinds first, and a kind picked opens the same box; a story made from there is
+ * opened in the writing room, to write (1.172.0). Enter keeps, Escape
  * leaves nothing made. Only a named + starts the path, and only while the path showed at the press:
  * a plain + never writes the pointer, so a world past the path gets no card back from a make.
  */
@@ -620,15 +624,25 @@ function wirePlus(host: HTMLElement, worldId: string, plus: PlusSquare | null): 
       // box opens, since the registry write redraws the home and would take the box.
       if (startsPath) startPath(worldId);
       // Asked after that redraw, so the draw that shows the new square is the one that takes it.
-      focusAfter = '[data-grid-plus], [data-role="home-grid"] [data-grid-id]:last-of-type';
-      void makeFromSquare(type, n, Number.isFinite(y) ? y : null).then(made => {
+      // A story from the plain + is opened to write, so the grid asks for no focus.
+      const toWrite = type === 'narrative' && !named;
+      const at = window.location.hash;
+      focusAfter = toWrite ? null : '[data-grid-plus], [data-role="home-grid"] [data-grid-id]:last-of-type';
+      void makeFromSquare(type, n, Number.isFinite(y) ? y : null, toWrite).then(made => {
         // Nothing made here (a world switched while it ran): no focus asked of the next world's grid.
         if (!made) { focusAfter = null; return; }
         if (type === 'narrative') {
           // The label is a second write and a second redraw: the focus is asked for it too.
-          focusAfter = '[data-grid-plus], [data-role="home-grid"] [data-grid-id]:last-of-type';
+          if (!toWrite) focusAfter = '[data-grid-plus], [data-role="home-grid"] [data-grid-id]:last-of-type';
           // A label that wrote nothing drew nothing: the ask goes, so no later draw takes the focus.
-          void labelStoryFromCard(worldId, made.id, getWritingLabels(worldId).l1).finally(() => { focusAfter = null; });
+          void labelStoryFromCard(worldId, made.id, getWritingLabels(worldId).l1).finally(() => {
+            focusAfter = null;
+            if (!toWrite || getState().active?.worldId !== worldId || window.location.hash !== at) return;
+            // Somebody types the next name, or stands in a dialog: the story waits in the picture.
+            if (document.querySelector(`[${GRID_OPEN_ATTR}], .atlas-modal-overlay`)) return;
+            const story = getState().data.elements.find(e => e.id === made.id);
+            if (story && isWritingNarrative(story, worldId)) openStoryToWrite(worldId, story.id);
+          });
         }
       }).catch(err => {
         // A make that failed is said, never silent (the code gate's SHOULD).
@@ -645,6 +659,7 @@ function wirePlus(host: HTMLElement, worldId: string, plus: PlusSquare | null): 
     cell.classList.add('is-making');
     cell.appendChild(form);
     name.focus();
+    keepInSight(form, host.closest('.atlas-world-home'));
   };
   const press = (): void => {
     if (cell.querySelector('form')) return;

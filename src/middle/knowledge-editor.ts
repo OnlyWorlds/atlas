@@ -31,6 +31,7 @@ import { mountWorkspaceEditor, type WorkspaceEditorHandle } from './writing-work
 import { noteOpenedFromStory } from './story-notice';
 import { buildMentionItems } from './writing-workspace-mention-items';
 import { createChipPreview, type ChipPreviewController } from './writing-workspace-chip-preview';
+import { namePresses } from './writing-workspace-name-press';
 import { createLinkAllCorner } from './prose-linkall-corner';
 import { refusesLink } from './prose-link-existing';
 import { pushRecent } from './writing-workspace-recents';
@@ -97,16 +98,7 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
       opts.onSnapshot({ markdown: snap.markdown, json: snap.json });
     },
     mentionItems: (query) => buildMentionItems(query),
-    onChipHover: (chip, id, type) => chipPreview.scheduleHoverShow(chip, id, type),
-    onChipUnhover: () => chipPreview.scheduleHoverHide(),
-    onChipClick: (_chip, id, _type) => {
-      // Same gesture as the writing room: select in the context pane (the
-      // knowledge entry routes are wired as context subjects).
-      chipPreview.hideNow();
-      document.dispatchEvent(new CustomEvent('atlas:context-select-element', {
-        detail: { id },
-      }));
-    },
+    ...namePresses(chipPreview),
     onMentionInserted: (id, type) => {
       const worldId = getState().active?.worldId;
       if (worldId) pushRecent(worldId, id);
@@ -331,6 +323,7 @@ export function mountKnowledgeEditor(opts: KnowledgeEditorOptions): KnowledgeEdi
       const lore = currentLore();
       if (lore !== lastSeenElementsRef) {
         editorHandle.refreshAutolink(lore);
+        chipPreview.look();
         lastSeenElementsRef = lore;
       }
       applySpellcheck(editorHandle);
