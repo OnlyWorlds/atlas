@@ -63,8 +63,14 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'beside-the-house',
         title: 'Somebody right beside a house no longer lies under its sign',
-        body: 'With the whole map in view, a Character or a Creature pinned close to a Location is drawn a small step beside it, on the side they stand on, so that you see both and can press both. Their Pin stays where you put it, and zoomed in they stand exactly there.',
+        body: 'With the whole map in view, a Character or a Creature pinned close to a Location is drawn a small step beside it, on the side they stand on, wherever there is room for it. You see both, and can press both. Their Pin stays where you put it, and zoomed in they stand exactly there. Pins shown as teardrops stay as they were.',
         tags: ['maps'],
+      },
+      {
+        id: 'already-mentioned',
+        title: 'The page of somebody you have written about before says where',
+        body: 'You wrote of Marit: "Will not carry Bram Tolley." Later you make Bram. His new page now begins with Already mentioned: Marit, and that sentence. Press it to go to her page. A name of one word counts only as you write it, with its capital, so a Rose does not get every rose. Your text stays as it is.',
+        tags: ['elements', 'writing'],
       },
       {
         id: 'above-the-finger',

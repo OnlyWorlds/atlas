@@ -70,9 +70,11 @@ export interface TieVisit {
 }
 
 /** The line of this opening; null where it has nobody to offer. */
-export function openTie(worldId: string, el: Element): TieVisit | null {
+export function openTie(worldId: string, el: Element, first: readonly string[] = []): TieVisit | null {
   const s = getState();
-  return tieFor(worldId, el.id, tiePeople(el, s.data.elements, s.registry.worlds.find(w => w.id === worldId), id => isKeptHere(worldId, id)), null);
+  const people = tiePeople(el, s.data.elements, s.registry.worlds.find(w => w.id === worldId), id => isKeptHere(worldId, id));
+  // Whoever has written of them already is asked about first.
+  return tieFor(worldId, el.id, [...first.filter(id => people.includes(id)), ...people.filter(id => !first.includes(id))], null);
 }
 
 /** The line about `id` and these others; null with nobody to offer. */

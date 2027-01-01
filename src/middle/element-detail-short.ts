@@ -32,6 +32,7 @@ import {
   belongAsk, belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, hasLittle, saidByTitle, type BelongLine,
 } from '../core/short-page';
 import { WANT_FIELD } from '../core/want-line';
+import { writtenOf, type WrittenOf } from '../core/written-of';
 import { fieldHint } from '../editor/field-hint';
 import { isKeptHere } from '../sync/sync-attach';
 import { afterPress } from '../ui/press';
@@ -133,6 +134,10 @@ export interface PageVisit {
   wrote: Map<string, readonly unknown[]>;
   /** Null until the world is read. */
   lines: BelongLine[] | null;
+  /** Who has written of this one before, read as the page opens; null until the world is read. */
+  written: WrittenOf[] | null;
+  /** "and 4 more" was pressed. */
+  writtenAll: boolean;
   /** The line that says who this Character is to another, read with them; null where it has nobody to offer. */
   tie: TieVisit | null;
   /** Fields of this element a tick filled: the tick says them, so no row comes for them under the hand. */
@@ -159,7 +164,7 @@ export function openVisit(worldId: string, el: Element): PageVisit {
   return {
     worldId, id: el.id, titled, little: hasLittle(el, titled) && !shownWhole.has(el.id), lead: null,
     box: !isFieldFilled(el, 'description') || drafts.has(draftKey(worldId, el.id)),
-    boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, tie: null, ticked: new Set(), pending: new Map(), pressed: new Set(), lastTick: null, who: false, ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
+    boxOnWhole: false, saved: false, kept: false, heard: false, wrote: new Map(), lines: null, written: null, writtenAll: false, tie: null, ticked: new Set(), pending: new Map(), pressed: new Set(), lastTick: null, who: false, ask: null, said: '', queue: Promise.resolve(), focus: null, repaint: () => {},
   };
 }
 
@@ -574,11 +579,17 @@ function press(v: PageVisit, line: BelongLine, on: boolean, promised: string | n
 }
 
 /** The lines of this opening, read from the world the first time it is whole, and the one with a word to type under them; null while there are none. */
+/** Read once, with the world whole: who has written of this one. */
+export function readWritten(v: PageVisit, el: Element): void {
+  const s = getState();
+  if (v.written === null && !s.data.loading) v.written = writtenOf(el, s.data.elements, id => isKeptHere(v.worldId, id));
+}
+
 export function buildBelong(v: PageVisit, el: Element): HTMLElement | null {
   const s = getState();
   if (v.lines === null && !s.data.loading) {
     v.lines = belongLines(el, s.data.elements, s.registry.worlds.find(w => w.id === v.worldId), id => isKeptHere(v.worldId, id));
-    v.tie = openTie(v.worldId, el);
+    v.tie = openTie(v.worldId, el, (v.written ?? []).map(w => w.id));
     // With the field's own row on the page, that row holds the value it was drawn with: its redraw waits for no press.
     if (v.tie?.want) v.tie.want.writes = values => { if (!v.lead) v.wrote.set(WANT_FIELD, values); };
   }

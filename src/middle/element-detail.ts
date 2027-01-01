@@ -40,8 +40,9 @@ import { drawElementLink, openDrawnElementLink, renderSection } from './element-
 import { markdownToHtml } from '@onlyworlds/sdk';
 import { filledSections, isFieldFilled } from './filled-fields';
 import {
-  buildBelong, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
+  buildBelong, readWritten, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
 } from './element-detail-short';
+import { buildWritten } from './element-detail-written';
 import { buildTieWhole, leaveTie } from './element-detail-tie';
 import { leaveWant, wantSays } from './element-detail-want';
 import { buildWho, leaveWho, openWho, whoAsked, type WhoVisit } from './element-detail-who';
@@ -590,6 +591,9 @@ export function mountElementDetail(target: HTMLElement): () => void {
    * What somebody came to say stands first: `strand`, the world's strand to make of it, comes after that and how it belongs.
    */
   function drawShort(detail: HTMLElement, el: Element, all: SectionLayout[], v: PageVisit, strand: HTMLElement | null, inRow?: ReadonlySet<string>): boolean {
+    readWritten(v, el);
+    const written = buildWritten(v);
+    if (written) detail.appendChild(written);
     const belong = buildBelong(v, el);
     // What the lines under the box have just filled, they say themselves.
     const said = (f: string): boolean => v.ticked.has(f) || v.titled.has(f) || (f === WANT_FIELD && wantSays(v.tie?.want, el));

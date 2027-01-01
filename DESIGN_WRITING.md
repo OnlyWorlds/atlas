@@ -401,6 +401,14 @@ Subsequent mentions of "Drizzle" in the same narrative get NO underline (first-m
 - **First-mention only**: per-narrative rule, matches Loreteller's universal pattern from research. Re-decoration on every mention would be visual noise.
 - **`@` picker priority**: when the picker is open, Tab is owned by the suggestion list. The autolink's Tab handler checks `document.querySelector('.atlas-mention-popover')` and bails.
 
+### Already mentioned (1.173.0)
+
+Somebody is written about before they have a page: "Will not carry Bram Tolley." A new element's page, while it has little in it, begins with who has written of it already, each with the sentence and a press to their page (`src/middle/element-detail-written.ts`). Nothing is written into anybody's text, and no link is offered in it.
+
+The rule is `writtenOf` (`src/core/written-of.ts`, pure), over the hints' own finder: the texts of what a person made, the last touched first, at most 200,000 characters; not where the name is inside a link, where the two are linked either way or by a Relation, where two bear the name, or where a longer name holds it. **A name of one word counts only as it is written, its capital and all, and not where it merely begins a sentence**, so a Rose does not get every rose; the same name further on in the text still counts. A script without capitals has no such sign, and the whole word counts. In German every noun has its capital, so there a Rose can still be a rose: known, not mended.
+
+It is read once as the page opens and stands until the page is left. The line that asks who a Character is to another asks about whoever wrote of them first. Guards: `tests/unit/written-of.test.ts`, `tests/e2e/already-mentioned.spec.ts`.
+
 ### Performance
 
 The index holds the SDK's `nameFinder` over the world's names (#53): a trie walked from each place a word can start, longest name first, no pattern that backtracks.

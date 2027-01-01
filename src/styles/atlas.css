@@ -2029,6 +2029,14 @@ button.atlas-map-tree-name {
 @media (max-width: 560px) { .atlas-short-label { flex-direction: row; align-items: baseline; gap: 10px; } }
 .atlas-short-lead > .atlas-detail-section-header { display: none; }
 .atlas-belong { display: grid; gap: 8px; max-width: 680px; margin: 8px 0 10px; }
+/* Who has written of somebody before their page was made (element-detail-written.ts). */
+.atlas-written-of { max-width: 680px; margin: 0 0 14px; }
+.atlas-written-of h3 { margin: 0 0 4px; font-size: 0.8rem; font-weight: 700; color: var(--atlas-text-muted); }
+.atlas-written-of ul { margin: 0; padding: 0; list-style: none; }
+.atlas-written-of li > a { display: block; padding: 5px 0; color: var(--atlas-text); text-decoration: none; font-size: 0.95rem; line-height: 1.5; overflow-wrap: anywhere; }
+.atlas-written-of li > a:hover .atlas-written-of-who, .atlas-written-of li > a:focus-visible .atlas-written-of-who { text-decoration: underline; }
+.atlas-written-of-who { color: var(--atlas-accent-text); }
+.atlas-written-of-words strong { font-weight: 700; }
 .atlas-belong .atlas-home-strand-act { min-height: 30px; }
 .atlas-belong-ticks { display: grid; gap: 8px; min-width: 0; }
 /* Who this Character is to another, in a word of one's own (1.150.0, element-detail-tie.ts): under the ticks, with no box to tick. */
@@ -2081,6 +2089,8 @@ button.atlas-tie-said:hover { text-decoration: underline; text-decoration-color:
 .atlas-short-foot .atlas-btn-ghost { padding: 4px 10px; font-size: 13px; }
 @media (pointer: coarse) {
   .atlas-belong .atlas-home-strand-way, .atlas-belong .atlas-home-strand-act, .atlas-short-under-acts .atlas-btn-ghost { min-height: 44px; box-sizing: border-box; }
+  .atlas-written-of li > a { padding: 10px 0; }
+  .atlas-written-of .atlas-btn-link { min-height: 44px; }
   .atlas-tie-word, .atlas-tie-list, button.atlas-tie-said, .atlas-tie-row .atlas-btn-ghost.atlas-home-strand-act { min-height: 44px; }
   /* 16 px, or an iPhone zooms the page as the line is pressed. */
   .atlas-want-text { min-height: 44px; font-size: 16px; }

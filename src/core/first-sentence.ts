@@ -11,7 +11,7 @@ export const SENTENCE_MAX = 220;
 interface Segments { new (l: undefined, o: { granularity: 'sentence' }): { segment(s: string): Iterable<{ segment: string; index: number }> } }
 
 /** Where the sentence around `at` begins and ends. */
-function sentenceAt(text: string, at: number): [number, number] {
+export function sentenceAt(text: string, at: number): [number, number] {
   const Segmenter = (Intl as unknown as { Segmenter?: Segments }).Segmenter;
   if (Segmenter) {
     for (const s of new Segmenter(undefined, { granularity: 'sentence' }).segment(text)) {
@@ -32,7 +32,7 @@ function sentenceAt(text: string, at: number): [number, number] {
 const whole = (s: string, at: number): number => (/[\uDC00-\uDFFF]/.test(s[at] ?? '') && /[\uD800-\uDBFF]/.test(s[at - 1] ?? '') ? at - 1 : at);
 
 /** At most `max` characters with what stands from `a` to `b` among them, "…" where it was cut, a word kept whole where one ends near. */
-function around(s: string, a: number, b: number, max: number): string {
+export function around(s: string, a: number, b: number, max: number): string {
   if (s.length <= max) return s;
   let from = 0;
   if (b > max - 1) {
