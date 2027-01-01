@@ -930,7 +930,8 @@ describe('a slow folder, and one that reviews', () => {
     await settle();
     const id = (await relations())[0].id as string;
     await store.updateElement(id, { x_review_proposed: { by: 'm1' } } as unknown as Partial<Element>);
-    box().blur();
+    // The caret went on to what they want; the page is drawn again once it has left that box.
+    (document.activeElement as HTMLElement).blur();
     await refresh();
     await settle();
     expect(rows()).toEqual(['is Marit Oske\'s son waits for review | Open | Take away']);

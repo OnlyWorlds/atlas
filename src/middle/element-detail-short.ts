@@ -39,6 +39,7 @@ import { sayQuietly } from '../ui/say-quietly';
 import { editStrandElement, refreshSaid } from '../ui/strand-write';
 import { listChanged, pressTie } from '../ui/strand-three-write';
 import { toastManager } from '../ui/toast-manager';
+import { forgetSentForTests } from '../ui/want-write';
 import { isFieldFilled } from './filled-fields';
 import { promiseRow } from './home-three-acts';
 import { wayGroup, wayRow } from './home-three-card';
@@ -171,6 +172,7 @@ export function resetShortPagesForTests(): void {
   for (const t of waits.values()) clearTimeout(t);
   waits.clear();
   owed.clear();
+  forgetSentForTests();
 }
 
 /** The part of a short page that has the focus, by its key, so the redraw that takes it away gives it back. */

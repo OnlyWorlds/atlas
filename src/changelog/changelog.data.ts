@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'what-do-they-want',
         title: 'Say what somebody wants, in one line',
-        body: "In a small world, once it's written who a Character is to another, the page asks what they want. Type a line and press Enter, and it is saved in their Motivations. A Location's page asks it too, about the Character you have just made there. It is not asked of somebody whose Motivations are filled already.",
+        body: "In a small world, the page of a new Character asks what they want, once it's written there who they are to another. Type a line and press Enter, and it is saved in their Motivations. A Location's page asks it too, about the Character you have just made there. It is not asked of somebody whose Motivations are filled already.",
         tags: ['editor', 'onboarding'],
       },
     ],

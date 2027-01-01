@@ -4,7 +4,8 @@
  * is written. Its rules are `core/want-line.ts`, its write `ui/want-write.ts`.
  *
  *   Enter writes, and so does leaving the box; another window beside it is no leaving, the page put away is. Left
- *   empty it writes nothing, and a box emptied after a write has that text again.
+ *   empty it writes nothing, and a box emptied after a write has that text again. What is typed is never changed under
+ *   the hand: only what is written is trimmed. On a Location's page Enter goes on to the line for the next name.
  *   Written, it stays a box with the text in it and "Saved" by its question, to be typed on.
  *   A text somebody else wrote there meanwhile stands under the box, and what was typed stays in it to be copied.
  *   What could not be written stays in the box; with the page left it is said where the person is now, to be copied.
@@ -46,11 +47,17 @@ export interface WantVisit {
   refused: string;
   /** It was refused by a write that failed, not for a reason: it may do another time. */
   failed: boolean;
+  /** The text that was said off its page: one is said once. */
+  told: string | null;
   /** Its page was left. */
   gone: boolean;
   /** Told what the field may hold once this write runs, before it does. */
   writes: (values: readonly unknown[]) => void;
   repaint: () => void;
+  /** Has the box the caret? */
+  held: () => boolean;
+  /** The caret into the box, where it stands and nobody has answered yet; false where not. */
+  take: () => boolean;
 }
 
 const elementNow = (id: string): Element | undefined => getState().data.elements.find(e => e.id === id);
@@ -61,7 +68,7 @@ export function openWant(worldId: string, id: string): WantVisit | null {
   if (!el || wantOf(el) !== null) return null;
   return {
     worldId, id, name: nameIn(el), asked: false, text: '', base: null, behind: null, writing: null, theirs: null, said: '',
-    refused: '', failed: false, gone: false, writes: () => {}, repaint: () => {},
+    refused: '', failed: false, told: null, gone: false, writes: () => {}, repaint: () => {}, held: () => false, take: () => false,
   };
 }
 
@@ -97,6 +104,8 @@ export function leaveWant(w: WantVisit | null): void {
 /** Said off its page, with the text to take along. */
 function tell(w: WantVisit, text: string): void {
   w.failed = false;
+  if (w.told === text) return;
+  w.told = text;
   toastManager.show(`Not saved, what ${w.name} wants: ${text}`, 'info', 20000, {
     actions: [{ label: 'Copy the text', run: () => { void (async () => navigator.clipboard.writeText(text))().catch(() => toastManager.error('The text could not be copied.')); } }],
   });
@@ -105,21 +114,31 @@ function tell(w: WantVisit, text: string): void {
 /** What the world holds of this line's again, and nothing typed. */
 function putBack(w: WantVisit): void {
   w.text = w.base ?? '';
+  clear(w);
+}
+/** Nothing left to say of what is in the box. */
+function clear(w: WantVisit): void {
   w.theirs = null;
   w.said = '';
   w.refused = '';
   w.failed = false;
 }
 
+let turns = 0;
 /**
  * Write what is typed. `asked` by Enter; `left` with the box, which does not try the same refused text again;
  * `leaving` with the page or the world, which tries once more what failed, and says it when that fails too.
+ * `turn`: a text tried once more by itself keeps the turn it had, so it never goes over one typed since.
  */
-function commit(w: WantVisit, how: 'asked' | 'left' | 'leaving'): void {
+function commit(w: WantVisit, how: 'asked' | 'left' | 'leaving', turn = ++turns): void {
   // One under way says for itself what came of it, on its page or off it.
   if (w.writing !== null) return;
   const text = w.text.trim();
-  if (text === '' || text === w.base) { putBack(w); w.repaint(); return; }
+  if (text === '' || text === w.base) {
+    if (!w.held() || (how === 'asked' && text === '' && w.base !== null)) putBack(w); else clear(w);
+    w.repaint();
+    return;
+  }
   const again = w.failed && w.refused === text;
   if (w.refused === text && how === 'left') return;
   if (w.refused === text && how === 'leaving' && !w.failed) { tell(w, text); return; }
@@ -134,7 +153,7 @@ function commit(w: WantVisit, how: 'asked' | 'left' | 'leaving'): void {
     if (out.result === 'wrote') {
       w.base = text;
       w.behind = wantOf(elementNow(w.id));
-      putBack(w);
+      if (w.held()) clear(w); else putBack(w);
       if (pageLine() === w) sayQuietly(savedWords(w.worldId));
     } else {
       w.refused = text;
@@ -142,21 +161,21 @@ function commit(w: WantVisit, how: 'asked' | 'left' | 'leaving'): void {
       w.failed = out.result === 'not' && out.words === null;
       w.said = out.result === 'theirs' ? '' : out.words === null ? 'Not saved' : `Not saved: ${out.words}`;
       if (how === 'leaving' || w.gone || pageLine() !== w) {
-        if (w.failed && !again) { commit(w, 'leaving'); return; }
+        if (w.failed && !again) { commit(w, 'leaving', turn); return; }
         tell(w, text);
       }
     }
     afterPress(() => w.repaint());
   };
-  const run: Promise<void> = writeWant(w.worldId, w.id, text, w.base)
+  const run: Promise<void> = writeWant(w.worldId, w.id, text, turn)
     .catch((err): WantOutcome => { console.error('[element-detail] what somebody wants failed:', err); return { result: 'not', words: null }; })
     .then(landed)
     .finally(() => { writes.delete(run); });
   writes.add(run);
 }
 
-/** `done` takes the focus where the line goes from under it. */
-export function buildWant(w: WantVisit, done: () => void): HTMLElement {
+/** `done` takes the focus where the line goes from under it, and with `goesOn` at Enter too. */
+export function buildWant(w: WantVisit, done: () => void, goesOn: boolean): HTMLElement {
   const root = document.createElement('div');
   root.className = 'atlas-want';
   root.dataset.role = 'want';
@@ -228,10 +247,15 @@ export function buildWant(w: WantVisit, done: () => void): HTMLElement {
     drawTheirs();
   };
 
+  const enter = (): void => {
+    commit(w, 'asked');
+    // At once, not when it has landed: the next name can be typed while the folder is slow.
+    if (goesOn) done();
+  };
   box.addEventListener('input', () => { w.text = box.value; w.said = ''; paint(); });
   box.addEventListener('keydown', e => {
     if (e.isComposing) return;
-    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) commit(w, 'asked'); return; }
+    if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) enter(); return; }
     if (e.key !== 'Escape' || w.writing !== null || (w.theirs === null && w.text === (w.base ?? ''))) return;
     e.preventDefault();
     markEscapeOwned(e);
@@ -245,7 +269,7 @@ export function buildWant(w: WantVisit, done: () => void): HTMLElement {
   box.addEventListener('beforeinput', e => {
     if (e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') return;
     e.preventDefault();
-    if (!e.isComposing) commit(w, 'asked');
+    if (!e.isComposing) enter();
   });
   box.addEventListener('blur', () => {
     // Another window took the focus and gives it back here: nobody has left the box.
@@ -253,6 +277,9 @@ export function buildWant(w: WantVisit, done: () => void): HTMLElement {
   });
 
   w.repaint = paint;
+  w.held = () => document.activeElement === box;
+  // It may scroll: the question is read where it is answered.
+  w.take = () => { if (root.hidden || w.text !== '') return false; box.focus(); return true; };
   onPage = { root, line: w };
   paint();
   return root;

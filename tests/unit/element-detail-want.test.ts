@@ -134,6 +134,13 @@ describe('the order of a short page', () => {
     await settle();
     expect(q('[data-role="strand-offer"]')!.textContent).toContain("This is the world's strand");
     expect(parts()).toEqual(at);
+    // Live again: the press that made it has landed.
+    const press = (action: string) => q<HTMLButtonElement>(`[data-action="${action}"]`)!;
+    expect(press('strand-clear').disabled).toBe(false);
+    press('strand-clear').click();
+    press('strand-clear-confirm').click();
+    await settle();
+    expect([press('strand-make').textContent, press('strand-make').disabled]).toEqual(["Make this the world's strand", false]);
   });
 
   it('a whole page has the press at its top, as before', async () => {
@@ -168,8 +175,38 @@ describe('when it asks', () => {
     expect(box().placeholder).toBe('One line is enough');
     expect(box().labels![0].textContent).toBe('What does Marit Vey want?');
     expect(q('.atlas-tie-line')!.compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // The caret stays where the word was written.
+  });
+
+  it('a word by Enter takes the caret on into the box, once; by leaving its box, or with the caret gone elsewhere, it moves none', async () => {
+    await open();
+    await tie();
+    expect(document.activeElement).toBe(box());
+    key('Enter');
+    expect(document.activeElement).toBe(box());
+    await tie('debtor');
     expect(document.activeElement).toBe(word());
+    await open(M);
+    put2(word(), 'rival'); word().blur(); await settle();
+    expect([asks(), document.activeElement]).toEqual(['What does Joren Hask want?', document.body]);
+  });
+
+  it('a word written as the page is put away leaves the caret in its box', async () => {
+    await open();
+    put2(word(), 'nephew');
+    seen('hidden'); await settle(); seen('visible');
+    expect(asks()).toBe('What does Marit Vey want?');
+    expect(document.activeElement).toBe(word());
+  });
+
+  it('a caret moved on while the word was on its way stays where it is', async () => {
+    await open();
+    const real = store.createElement.bind(store);
+    vi.spyOn(store, 'createElement').mockImplementation(async (t, d) => { await later(30); return real(t, d); });
+    put2(word(), 'nephew'); key('Enter', word());
+    q('.atlas-short-text')!.focus();
+    await later(60); await settle();
+    expect(asks()).toBe('What does Marit Vey want?');
+    expect(document.activeElement).toBe(q('.atlas-short-text'));
   });
 
   it('a word there already is enough, said by either of the two', async () => {
@@ -234,7 +271,7 @@ describe('when it asks', () => {
   it('a text that came by another way while nothing was typed: it is said already, and the field shows it', async () => {
     await open();
     await tie();
-    word().blur();
+    box().blur();
     await settle();
     await other({ motivations: 'To be left alone.' });
     await refresh();
@@ -255,12 +292,14 @@ describe('what it writes', () => {
     expect(box().readOnly).toBe(true);
     key('Enter');
     await settle();
+    // Not trimmed under the hand, only in the file.
+    expect(box().value).toBe('  To see "the lamp" lit <b>again</b>  ');
     expect(update).toHaveBeenCalledTimes(1);
     const { local_updated_at: _a, motivations, ...rest } = await disk();
     const { local_updated_at: _b, ...was } = before;
     expect(motivations).toBe('To see "the lamp" lit <b>again</b>');
     expect(rest).toEqual(was);
-    expect([box().value, box().readOnly, saved(), document.activeElement === box()]).toEqual([motivations, false, 'Saved in its folder', true]);
+    expect([box().value.trim(), box().readOnly, saved(), document.activeElement === box()]).toEqual([motivations, false, 'Saved in its folder', true]);
     box().blur();
     await settle();
     expect(update).toHaveBeenCalledTimes(1);
@@ -291,6 +330,8 @@ describe('what it writes', () => {
     await settle();
     expect(update).not.toHaveBeenCalled();
     typeIn('To go home'); key('Enter'); await settle();
+    typeIn(''); key('Enter');
+    expect([box().value, document.activeElement === box()]).toEqual(['To go home', true]);
     typeIn(''); box().blur();
     await settle();
     expect(update).toHaveBeenCalledTimes(1);
@@ -354,9 +395,46 @@ describe('what it writes', () => {
 });
 
 describe('a text from elsewhere', () => {
-  it('the rule: an empty field or this line\'s own words take it, the same text stands already, any other is theirs', () => {
-    expect([wantTakes(null, null, 'a'), wantTakes('b', 'b', 'a'), wantTakes(null, 'b', 'a'), wantTakes('a', null, 'a'), wantTakes('c', null, 'a'), wantTakes('c', 'b', 'a')])
-      .toEqual(['write', 'write', 'write', 'there', 'theirs', 'theirs']);
+  it('the rule: an empty field and one\'s own words from before take it, the same text stands already, an older try stays under a newer text, any other is theirs', () => {
+    const sent = new Map<unknown, number>([['b', 1], ['d', 5]]);
+    expect([null, 'b', 'a', 'd', 'c', { x: 1 }].map(now => wantTakes(now, 'a', sent, 3))).toEqual(['write', 'write', 'there', 'newer', 'theirs', 'theirs']);
+  });
+
+  it('one\'s own words are never called another\'s: sent from an opening before this one, or by a write called failed that reached the file', async () => {
+    await open(); await tie();
+    const real = store.updateElementWith.bind(store);
+    let land = (): void => {};
+    const slow = new Promise<void>(done => { land = done; });
+    vi.spyOn(store, 'updateElementWith').mockImplementationOnce(async (id, f) => { await slow; return real(id, f); });
+    typeIn('To go home');
+    await go(M); await go(J);
+    expect(box().value).toBe('');
+    typeIn('To go home soon');
+    land(); await settle();
+    key('Enter'); await settle();
+    expect([(await disk()).motivations, theirs(), saved()]).toEqual(['To go home soon', '', 'Saved in its folder']);
+    vi.spyOn(toastManager, 'error').mockImplementation(() => undefined as never);
+    vi.spyOn(store, 'updateElementWith').mockImplementationOnce(async (id, f) => { await real(id, f); throw new Error('the look after it'); });
+    typeIn('To stay'); key('Enter'); await settle();
+    expect(said()).toBe('Not saved');
+    typeIn('To stay a while'); key('Enter'); await settle();
+    expect([(await disk()).motivations, theirs(), said(), saved()]).toEqual(['To stay a while', '', '', 'Saved in its folder']);
+  });
+
+  it('an older text tried once more by itself does not go over a newer one, and is told', async () => {
+    await open(); await tie();
+    vi.spyOn(toastManager, 'error').mockImplementation(() => undefined as never);
+    const show = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
+    let land = (): void => {};
+    const slow = new Promise<void>(done => { land = done; });
+    vi.spyOn(store, 'updateElementWith').mockImplementationOnce(async () => { await slow; throw new Error('no'); });
+    typeIn('To go home');
+    await go(M); await go(J);
+    typeIn('To stay'); key('Enter'); await settle();
+    expect((await disk()).motivations).toBe('To stay');
+    land(); await settle();
+    expect((await disk()).motivations).toBe('To stay');
+    expect(show.mock.calls.map(c => c[0]).filter(t => t.startsWith('Not saved'))).toEqual(['Not saved, what Marit Vey wants: To go home']);
   });
 
   it('is never written over: it stands under the box, what was typed stays in it, and Escape lets that go', async () => {
@@ -452,6 +530,58 @@ describe('a write that did not land', () => {
 describe('nothing typed is lost', () => {
   beforeEach(async () => { await open(); await tie(); });
 
+  it('the page put away after a space: written without it, and the box is as it was under the hand', async () => {
+    typeIn('To go ');
+    seen('hidden'); await settle(); seen('visible');
+    expect([(await disk()).motivations, box().value, saved()]).toEqual(['To go', 'To go ', 'Saved in its folder']);
+    seen('hidden'); await settle(); seen('visible');
+    expect(box().value).toBe('To go ');
+    typeIn(''); seen('hidden'); await settle(); seen('visible');
+    expect(box().value).toBe('');
+  });
+
+  it('one text is told once: the world left and then the page, and somebody gone and then the next page', async () => {
+    const show = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
+    const told = () => show.mock.calls.map(c => c[0]).filter(t => t.startsWith('Not saved'));
+    typeIn('To go home');
+    await other({ motivations: 'To stay.' });
+    await flushBeforeLeavingWorld(); await settle();
+    await go(Q);
+    expect(told()).toEqual(['Not saved, what Marit Vey wants: To go home']);
+    show.mockClear();
+    await other({ motivations: null });
+    await refresh();
+    await go(J);
+    typeIn('To sleep');
+    await store.deleteElement(J);
+    await refresh(); await settle();
+    box()?.blur(); await settle();
+    await go(M);
+    expect(told()).toEqual(['Not saved, what Marit Vey wants: To sleep']);
+  });
+
+  it('the short page gives way to the whole one: a refused text is told there and then, a failed one tried once more', async () => {
+    const show = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
+    const told = () => show.mock.calls.filter(c => c[0].startsWith('Not saved')).map(c => [c[0], c[3]?.actions?.map(a => a.label)]);
+    const press = (action: string) => q<HTMLButtonElement>(`[data-action="${action}"]`)!.click();
+    typeIn('To go home');
+    await other({ motivations: 'To stay.' });
+    box().blur(); await settle();
+    press('show-all-fields'); await settle();
+    expect(told()).toEqual([]);
+    press('hide-empty-fields'); await settle();
+    expect(line()).toBeNull();
+    expect(told()).toEqual([['Not saved, what Marit Vey wants: To go home', ['Copy the text']]]);
+    await go(Q);
+    expect(told()).toHaveLength(1);
+    show.mockClear();
+    await open(M); await tie('uncle');
+    failing();
+    typeIn('To rest'); box().blur(); await settle();
+    press('show-all-fields'); press('hide-empty-fields'); await settle();
+    expect([(await disk(M)).motivations, told()]).toEqual(['To rest', []]);
+  });
+
   it('a redraw and a sync leave the text in the box', async () => {
     typeIn('To go');
     await put('character', E, 'Edo Brandt');
@@ -498,11 +628,25 @@ describe('on a Location\'s page', () => {
     await tie('niece');
     expect([tieLine(), asks()]).toEqual([null, 'What does Oda Lund want?']);
     expect(q('.atlas-tie-said')!.textContent).toBe("Oda Lund is Edo Brandt's niece");
+    expect(document.activeElement).toBe(box());
+    typeIn('A boat of her own'); key('Enter');
+    // The next name can be typed while the folder is slow.
     expect(document.activeElement).toBe(name());
-    typeIn('A boat of her own'); key('Enter'); await settle();
+    await settle();
     expect((await byName('Oda Lund')).motivations).toBe('A boat of her own');
     expect((await byName('Edo Brandt')).motivations).toBeUndefined();
     expect([box().value, saved()]).toEqual(['A boat of her own', 'Saved in its folder']);
+  });
+
+  it('Enter on the empty box goes on to the next name, and a word written by leaving its box moves no caret', async () => {
+    put2(word(), 'niece'); name().focus(); await settle();
+    expect([asks(), document.activeElement === name()]).toEqual(['What does Oda Lund want?', true]);
+    box().focus(); key('Enter');
+    expect(document.activeElement).toBe(name());
+    expect(asks()).toBe('What does Oda Lund want?');
+    box().focus();
+    box().dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertLineBreak', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(name());
   });
 
   it('the word back in its box has the place again', async () => {

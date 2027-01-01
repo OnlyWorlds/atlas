@@ -82,15 +82,20 @@ for (const face of FACES) test.describe(face.name, () => {
       expect((await box.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await expect(box).toHaveCSS('font-size', '16px');
     }
-    await press(box);
+    // Typed straight away, the answer lands in the question; Enter goes on to the next name.
+    await expect(box).toBeFocused();
+    await expect(box).toBeInViewport({ ratio: 1 });
     await page.keyboard.type('To see the lamp lit again');
     await page.keyboard.press('Enter');
+    await expect(line).toBeFocused();
     await expect(saved(page)).toHaveText('Saved in this browser');
     await expect(box).toHaveValue('To see the lamp lit again');
     await look(page, `location-${face.width}`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
     // Typed on, and straight to the next name: that text is written, and the question goes.
+    await press(box);
+    await page.keyboard.press('End');
     await page.keyboard.type(', once');
     await press(line);
     await page.keyboard.type('O');
@@ -116,7 +121,7 @@ for (const face of FACES) test.describe(face.name, () => {
     expect(await top(box)).toBeGreaterThan(await top(word));
     await box.scrollIntoViewIfNeeded();
     await look(page, `character-${face.width}`);
-    await press(box);
+    await expect(box).toBeFocused();
     await page.keyboard.type('To see the lamp lit again');
     // Straight from the box to the name: the text is written while the press is down, and the press still lands.
     const title = page.locator('.atlas-middle [data-role="element-name"]');

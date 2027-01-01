@@ -43,7 +43,7 @@ import {
   buildBelong, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
 } from './element-detail-short';
 import { buildTieWhole, leaveTie } from './element-detail-tie';
-import { wantSays } from './element-detail-want';
+import { leaveWant, wantSays } from './element-detail-want';
 import { buildWho, leaveWho, openWho, whoAsked, type WhoVisit } from './element-detail-who';
 import { mayOpenShort, splitSections } from '../core/short-page';
 import { WANT_FIELD } from '../core/want-line';
@@ -466,6 +466,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
     }
     const short = visit?.little && mayOpenShort(el, getState().data.elements, reg, reg.worlds.find(w => w.id === worldId), touring) ? visit : null;
     if (visit) visit.who = asked;
+    // A whole page has no place for what they want: a text in that box is left as with the page, written or told.
+    if (!short && visit?.tie?.want) { leaveWant(visit.tie.want); visit.tie.want = null; }
     const here = short ? drawShort(detail, el, sections, short, strand, inRow) : drawWhole(detail, el, sections, touring, inRow);
 
     // Map-specific: the "Local image" row, directly under the image_url row
