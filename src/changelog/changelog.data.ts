@@ -73,6 +73,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['home', 'maps'],
       },
       {
+        id: 'v1-174-more-was-told',
+        title: 'What was added to an Event reaches the story you made of it',
+        body: 'You made a story of an Event with Go on with this, and later somebody added a few lines to that Event. When you open the story, the new lines now stand over it. Add it at the end puts them after your last paragraph, and you can undo that like anything you type. Leave it puts them away until more is told. Lines you already have in the story are not offered, and the Event stays as it is.',
+        tags: ['writing'],
+      },
+      {
         id: 'v1-174-a-picture-no-longer-used',
         title: 'A picture you took off a Map can be deleted from the world',
         body: 'When you swap or clear a Map\'s local image, the old file stays with the world, and goes along when you hand the folder to somebody. The Map\'s page now names it under Local image, with Delete it beside it. Pictures of a Map you have deleted are listed in Settings, under your world. Nothing is deleted unless you press.',

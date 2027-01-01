@@ -15,7 +15,8 @@ const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
 const read = (prose: string): string => flat(markdownToPlainText(prose, true));
 /** Anything the reading above takes for a mark; most descriptions hold none, and are not read for one. */
 const MARKS = /[[`\\*\uE000\uE001]|^[ \t]*(?:#|>|[-+][ \t]|---|\d{1,3}\.[ \t])/m;
-const cut = (text: string, max: number): string => (text.length <= max ? text : `${cutAt(text, max - 1).trimEnd()}…`);
+/** At most `max` characters of a text that is plain already. */
+export const cut = (text: string, max: number): string => (text.length <= max ? text : `${cutAt(text, max - 1).trimEnd()}…`);
 
 /** At most `max` characters of it, the "…" of a cut one among them; empty for anything that is no text. */
 export function excerpt(text: unknown, max: number): string {
