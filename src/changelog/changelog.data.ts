@@ -96,6 +96,18 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Under the name of each other Character in the box stand the first words about them. Press the words to open their page.',
         tags: ['home'],
       },
+      {
+        id: 'only-map-first',
+        title: 'A world with a single map begins on it',
+        body: 'The right side used to show a list with one line. Now the map itself stands there the first time you open such a world in this browser. What you choose after that stays.',
+        tags: ['maps'],
+      },
+      {
+        id: 'one-press-from-your-world',
+        title: 'Open in Atlas on your own world needs no second press',
+        body: 'Signed in, and coming from your world\'s own page on onlyworlds.com, the world opens at once, and Atlas says that it stays on onlyworlds.com. A link from anywhere else, and a world shared with you, still ask first. So does Firefox, and a folder the browser has to ask you about.',
+        tags: ['sync'],
+      },
     ],
   },
   {
