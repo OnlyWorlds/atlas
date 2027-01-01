@@ -23,7 +23,7 @@ import { hiddenRowWord } from '../core/hidden-mark';
 import { isMoppetopiaOpen } from '../core/moppetopia';
 import { pageLore } from '../core/parlor-room';
 import { proposedRowWord } from '../core/review-mark';
-import { savedWords } from '../core/saved-words';
+import { WHERE, withWhere } from '../core/saved-words';
 import { nameIn } from '../core/strand-ties';
 import { othersOf } from '../core/tie-line';
 import { asksWhoIsHere, NAME_MOST, offeredFor, offerWords, nameKey, sameNameHere, tidyName, WHO_MORE, WHO_SHOWN, whoIsHere } from '../core/who-here';
@@ -53,6 +53,8 @@ export interface WhoVisit {
   gone: boolean;
   /** The list the row was last drawn from. */
   seen: readonly Element[] | null;
+  /** The list of worlds then: a PIN given meanwhile changes where a name is said to be. */
+  seenIn: unknown;
   repaint: () => void;
   /** The world's list may have moved while the page waits to redraw. */
   pulled: () => void;
@@ -93,8 +95,8 @@ export const whoAsked = (worldId: string, el: Element): boolean =>
 
 export function openWho(worldId: string, id: string): WhoVisit {
   const v: WhoVisit = {
-    worldId, id, shown: WHO_SHOWN, said: '', coming: [], moving: new Set(), tie: null, composing: false, gone: false, seen: null,
-    repaint: () => {}, pulled: () => { if (v.seen !== getState().data.elements) afterPress(() => v.repaint()); }, focus: () => {},
+    worldId, id, shown: WHO_SHOWN, said: '', coming: [], moving: new Set(), tie: null, composing: false, gone: false, seen: null, seenIn: null,
+    repaint: () => {}, pulled: () => { if (v.seen !== getState().data.elements || v.seenIn !== getState().registry) afterPress(() => v.repaint()); }, focus: () => {},
     inSight: () => new Set(whoIsHere(pageLore(elementNow(id)), id).slice(0, WHO_SHOWN).map(e => e.id)),
   };
   return v;
@@ -120,11 +122,13 @@ function askTie(v: WhoVisit, id: string): void {
   const el = elementNow(id);
   const others = (el && othersOf(el, all, entryNow(v.worldId), x => isKeptHere(v.worldId, x))) ?? [];
   const here = new Set(whoIsHere(all, v.id).map(e => e.id));
-  v.tie = tieFor(v.worldId, id, others.filter(e => here.has(e.id)).map(e => e.id), {
+  const t = tieFor(v.worldId, id, others.filter(e => here.has(e.id)).map(e => e.id), {
     done: () => v.focus(),
     // The line under it says where its word is now: "Marit is here. Saved in this browser." goes, a name not saved stays told.
-    landed: () => { if (v.said.endsWith(` ${savedWords(v.worldId)}.`)) { v.said = ''; afterPress(() => v.repaint()); } },
+    // A slow word about the one before says nothing of whoever was made since.
+    landed: () => { if (v.tie === t && v.said.endsWith(WHERE)) { v.said = ''; afterPress(() => v.repaint()); } },
   });
+  v.tie = t;
 }
 
 const blank = (text: string): boolean => tidyName(text) === '';
@@ -170,7 +174,7 @@ function landed(from: WhoVisit, name: string, out: WhoOutcome): void {
   const said = inText(name);
   const free = blank(typedIn(v)) && !v.composing;
   if (out.result === 'wrote') {
-    v.said = `${said} is here. ${savedWords(v.worldId)}.`;
+    v.said = `${said} is here. ${WHERE}`;
     // Not over the next name, nor about one of several on their way.
     if (free && !v.gone && v.coming.length === 0) askTie(v, out.id);
   } else {
@@ -207,7 +211,7 @@ function move(from: WhoVisit, el: Element): void {
     from.coming.splice(from.coming.indexOf(name), 1);
     const v = nowOf(from);
     if (out.result === 'wrote') {
-      v.said = `${name} is here. ${savedWords(v.worldId)}.`;
+      v.said = `${name} is here. ${WHERE}`;
     } else if (out.result === 'not') {
       const free = blank(typedIn(v)) && !v.composing;
       if (free) setTyped(v, text);
@@ -386,10 +390,11 @@ export function buildWho(v: WhoVisit): HTMLElement {
     const world = pageLore(self);
     if (!letters || v.seen !== elements) drawRow(world);
     v.seen = elements;
+    v.seenIn = getState().registry;
     drawOffers(world);
     drawAgain(world);
     if (!v.composing && input.value !== typedIn(v)) input.value = typedIn(v);
-    said.textContent = v.said;
+    said.textContent = v.said.endsWith(WHERE) ? `${withWhere(v.said, v.worldId)}.` : v.said;
     if (v.tie && v.tie === tieDrawn) v.tie.repaint();
     else if (v.tie !== tieDrawn) {
       tieDrawn = v.tie;

@@ -103,14 +103,14 @@ export function leaveWant(w: WantVisit | null): void {
   commit(w, 'leaving');
 }
 
-/** What was said off its page, by world and Character: it goes once that is written after all. */
-const toldKey = (w: WantVisit): string => `want:${w.worldId}:${w.id}`;
+/** What was said off its page, by world, Character and text: it goes once that very text is written, from whatever opening. */
+const toldKey = (w: WantVisit, text: string): string => `want:${w.worldId}:${w.id}:${text}`;
 /** Said off its page, with the text to take along. */
 function tell(w: WantVisit, text: string): void {
   if (w.told === text) return;
   w.told = text;
   toastManager.show(`Not saved, what ${w.name} wants: ${text}`, 'info', 20000, {
-    dedupeKey: toldKey(w),
+    dedupeKey: toldKey(w, text),
     actions: [{ label: 'Copy the text', run: () => { void (async () => navigator.clipboard.writeText(text))().catch(() => toastManager.error('The text could not be copied.')); } }],
   });
 }
@@ -157,7 +157,7 @@ function commit(w: WantVisit, how: 'asked' | 'left' | 'leaving', turn = ++turns)
     if (out.result === 'wrote') {
       w.base = text;
       w.behind = wantOf(elementNow(w.id));
-      if (w.told === text) { w.told = null; toastManager.dismiss(toldKey(w)); }
+      toastManager.dismiss(toldKey(w, text));
       w.landed();
       if (w.held()) clear(w); else putBack(w);
       if (pageLine() === w) sayQuietly(savedWords(w.worldId));

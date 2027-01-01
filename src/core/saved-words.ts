@@ -12,6 +12,13 @@ import { filesWhereOf } from './browser-worlds';
 import { waitsOnPin } from './saves-online';
 import { getState } from './state';
 
+/**
+ * The end of a line that says where what it tells of is now, kept as a mark and read as `savedWords` at each draw
+ * (`withWhere`): the PIN can be given while the line stands, and then what it said would be untrue.
+ */
+export const WHERE = '\u0000where';
+export const withWhere = (said: string, worldId: string): string => (said.endsWith(WHERE) ? said.slice(0, -WHERE.length) + savedWords(worldId) : said);
+
 export function savedWords(worldId: string): string {
   const { registry } = getState();
   const entry = registry.worlds.find(w => w.id === worldId);

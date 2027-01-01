@@ -565,20 +565,55 @@ describe('where a text is stands once, with the newest', () => {
     expect([tieSaid(), saved()]).toEqual(['Not saved', 'Saved in its folder']);
   });
 
-  it('told as not saved, and written after all: the notice goes', async () => {
-    await open(); await tie();
-    failing(2);
-    const dismiss = vi.spyOn(toastManager, 'dismiss');
-    const show = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
+  /** The notices that stand, as the real keys have them come and go. */
+  const notices = (): (() => string[]) => {
+    const stand = new Map<string, string>();
+    vi.spyOn(toastManager, 'show').mockImplementation((text, _type, _ms, o) => { if (String(text).startsWith('Not saved, what')) stand.set(o!.dedupeKey!, String(text)); });
+    vi.spyOn(toastManager, 'dismiss').mockImplementation(k => { stand.delete(k); });
+    return () => [...stand.values()].map(t => t.replace('Not saved, what Marit Vey wants: ', ''));
+  };
+
+  it('told as not saved, and that text written after all: its notice goes, whichever opening wrote it', async () => {
+    const stand = notices();
+    // With the page.
+    await open(); await tie(); failing(2);
     typeIn('To go home'); key('Enter'); await settle();
     await flushBeforeLeavingWorld(); await settle();
-    const told = show.mock.calls.find(c => String(c[0]) === 'Not saved, what Marit Vey wants: To go home')!;
-    const dedupeKey = (told[3] as { dedupeKey?: string }).dedupeKey!;
-    expect(dedupeKey).toBeTruthy();
-    expect(dismiss).not.toHaveBeenCalledWith(dedupeKey);
+    expect(stand()).toEqual(['To go home']);
     await go(M);
-    expect((await disk()).motivations).toBe('To go home');
-    expect(dismiss).toHaveBeenCalledWith(dedupeKey);
+    expect([(await disk()).motivations, stand()]).toEqual(['To go home', []]);
+    // By Enter on the page it was told from.
+    await other({ motivations: '' }); await refresh(); await go(J); failing(2);
+    typeIn('To stay'); await flushBeforeLeavingWorld(); await settle();
+    expect(stand()).toEqual(['To stay']);
+    box().focus(); key('Enter'); await settle();
+    expect([(await disk()).motivations, stand()]).toEqual(['To stay', []]);
+    // From another opening.
+    await go(M); await other({ motivations: '' }); await refresh(); await go(J); failing(2);
+    typeIn('To leave'); await go(M);
+    expect(stand()).toEqual(['To leave']);
+    await go(J); typeIn('To leave'); key('Enter'); await settle();
+    expect([(await disk()).motivations, stand()]).toEqual(['To leave', []]);
+  });
+
+  it('a notice about another text of theirs stays, to be copied', async () => {
+    const stand = notices();
+    await open(); await tie(); failing(2);
+    typeIn('A long first text'); await go(M);
+    await go(J); failing(2);
+    typeIn('Another'); await flushBeforeLeavingWorld(); await settle();
+    expect(stand()).toEqual(['A long first text', 'Another']);
+    await go(M);
+    expect([(await disk()).motivations, stand()]).toEqual(['Another', ['A long first text']]);
+  });
+
+  it('a PIN given while the page stands: the word\'s line no longer says that it is not online', async () => {
+    const api = { api_key: 'k', world_id: 'x' } as never;
+    await open(J, { state: 'api-linked', api }); await tie();
+    expect(tieSaid()).toContain('not on onlyworlds.com yet');
+    patchSlice('registry', { ...getState().registry, pin: '1234' } as never);
+    word().blur(); box().blur(); await settle();
+    expect(tieSaid()).toBe('Saved');
   });
 });
 
@@ -725,6 +760,20 @@ describe('on a Location\'s page', () => {
     typeIn('A boat of her own'); key('Enter'); await settle();
     expect(says()).toEqual(['Saved in its folder']);
     expect(saved()).toBe('Saved in its folder');
+  });
+
+  it('a slow word about the one before leaves the line of whoever was made since', async () => {
+    const real = store.createElement.bind(store);
+    let land = (): void => {};
+    const held = new Promise<void>(done => { land = done; });
+    vi.spyOn(store, 'createElement').mockImplementation(async (...a: Parameters<typeof real>) => { if (String(a[0]) === 'relation') await held; return real(...a); });
+    put2(word(), 'niece');
+    await say('Tova Lund');
+    const line = () => q('.atlas-who > [role="status"]')!.textContent;
+    expect(line()).toBe('Tova Lund is here. Saved in its folder.');
+    land(); await settle();
+    expect((await store.listElements()).some(e => e.type === 'relation')).toBe(true);
+    expect(line()).toBe('Tova Lund is here. Saved in its folder.');
   });
 
   it('Enter on the empty box goes on to the next name, and a word written by leaving its box moves no caret', async () => {
