@@ -425,17 +425,16 @@ export class MockFolderStore implements FolderStore {
   }
 
   async listUnusedMedia(elementId?: string): Promise<MediaItem[]> {
-    if (this.unreadable.length > 0) return [];
     const named = new Set((await this.listElements()).map(e => (e as { image_media_id?: unknown }).image_media_id));
     return Array.from(this.mediaItems.values()).filter(m => (elementId === undefined || m.element_id === elementId) && !named.has(m.id)).map(m => ({ ...m }));
   }
 
-  async removeUnusedMedia(elementId: string, mediaId: string): Promise<boolean> {
+  async removeUnusedMedia(elementId: string, mediaId: string): Promise<{ deleted: boolean }> {
     this.assertWritable();
-    if (!(await this.listUnusedMedia(elementId)).some(m => m.id === mediaId)) return false;
+    if (!(await this.listUnusedMedia(elementId)).some(m => m.id === mediaId)) return { deleted: false };
     const key = MockFolderStore.mediaKey(elementId, mediaId);
     this.mediaItems.delete(key);
-    return this.mediaBlobs.delete(key);
+    return { deleted: this.mediaBlobs.delete(key) };
   }
 
   async copyMediaDir(fromElementId: string, toElementId: string): Promise<number> {

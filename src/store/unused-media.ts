@@ -8,6 +8,7 @@
  */
 
 import { foldName } from '@onlyworlds/sdk/folder';
+import { ELEMENTS_DIR, SPATIAL_DIR } from '../core/constants';
 import type { MediaItem } from '../core/types';
 import { isNotFound, readJson, removeFile } from './fs-utils';
 
@@ -59,7 +60,7 @@ export async function namesInNotes(dir: FileSystemDirectoryHandle): Promise<stri
   return out;
 }
 
-/** Every such file under `media/`, or under one element's folder. `inUse`: an element names it, or is about to. */
+/** Every such file under `media/`, or under one element's folder, to be offered: whether it may go is asked again (`keptBy`). `inUse`: an element names it, or is about to. */
 export async function unusedIn(mediaRoot: FileSystemDirectoryHandle, inUse: (mediaId: string) => boolean, elementId?: string): Promise<MediaItem[]> {
   const out: MediaItem[] = [];
   for await (const [name, h] of entriesOf(mediaRoot)) {
@@ -67,6 +68,38 @@ export async function unusedIn(mediaRoot: FileSystemDirectoryHandle, inUse: (med
     for (const k of await keptIn(h as FileSystemDirectoryHandle, name)) if (!inUse(k.item.id)) out.push(k.item);
   }
   return out.sort((a, b) => (a.filename < b.filename ? -1 : a.filename > b.filename ? 1 : 0));
+}
+
+/** Files read side by side. */
+const AT_ONCE = 32;
+
+/**
+ * Why a picture may not go: a file of an element that holds its id, or one that can't be read just now and so may hold
+ * it. Null: every file was read, and none does. It reads the text and not what it means, so it holds for a file Atlas
+ * doesn't serve too: a second copy, a `.JSON`, one with conflict markers, one another program wrote a moment ago.
+ */
+export async function keptBy(root: FileSystemDirectoryHandle, mediaId: string): Promise<{ namedIn: string } | { unread: string } | null> {
+  const files: Array<{ path: string; h: FileSystemFileHandle }> = [];
+  for (const top of [ELEMENTS_DIR, SPATIAL_DIR]) {
+    let dir: FileSystemDirectoryHandle;
+    try { dir = await root.getDirectoryHandle(top); } catch (err) { if (isNotFound(err)) continue; throw err; }
+    for await (const [type, t] of entriesOf(dir)) {
+      if (t.kind !== 'directory') continue;
+      for await (const [name, f] of entriesOf(t as FileSystemDirectoryHandle)) {
+        if (f.kind === 'file' && /\.json$/i.test(name)) files.push({ path: `${top}/${type}/${name}`, h: f as FileSystemFileHandle });
+      }
+    }
+  }
+  const id = mediaId.toLowerCase();
+  let unread: string | null = null;
+  for (let i = 0; i < files.length; i += AT_ONCE) {
+    const found = await Promise.all(files.slice(i, i + AT_ONCE).map(async ({ path, h }) => {
+      try { return (await (await h.getFile()).text()).toLowerCase().includes(id) ? path : null; } catch { unread ??= path; return null; }
+    }));
+    const namedIn = found.find(p => p !== null);
+    if (namedIn) return { namedIn };
+  }
+  return unread === null ? null : { unread };
 }
 
 /**

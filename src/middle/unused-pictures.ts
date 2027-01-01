@@ -6,12 +6,10 @@
 
 import { getActiveStore } from '../core/active-store';
 import { inText } from '../core/bidi';
-import { isAtlasOnlyStorage } from '../core/browser-worlds';
-import { rescanNow, type RescanOutcome } from '../core/live-folder';
-import { getState } from '../core/state';
 import { nameIn } from '../core/strand-ties';
 import type { Element, MediaItem } from '../core/types';
 import { showProblem } from '../ui/problem-fixes';
+import type { MediaRemoval } from '../store/folder-store';
 import type { ToastManager } from '../ui/toast-manager';
 // view-only-ok: both callers draw this only for a world that can change (conv. 149).
 
@@ -32,6 +30,11 @@ export function unusedEntry(item: MediaItem, byId: ReadonlyMap<string, Element>)
   return el ? `${inText(item.filename)}, for ${nameIn(el)}` : inText(item.filename);
 }
 
+/** Why it was left: a file of this world names it still, or can't be read just now. */
+export const keptLine = (filename: string, r: MediaRemoval): string => (r.namedIn
+  ? `${inText(filename)} was not deleted: ${inText(r.namedIn)} in this world's files still names it.`
+  : `${inText(filename)} was not deleted: Atlas can't read ${inText(r.unread ?? '')} just now, and that file may name it. Try again in a moment.`);
+
 /** A file's words with its press. `gone` runs once it is deleted, or was no longer there to delete. */
 export function unusedRow(item: MediaItem, words: string, toasts: ToastManager, gone: () => void): HTMLElement {
   const row = document.createElement('div');
@@ -51,17 +54,14 @@ export function unusedRow(item: MediaItem, words: string, toasts: ToastManager, 
     if (!store || store !== getActiveStore() || !window.confirm(deleteQuestion(item.filename))) return;
     btn.disabled = true;
     try {
-      // Another program may have given it to a Map since this line was drawn. In the browser's own storage none can.
-      const entry = getState().registry.worlds.find(w => w.id === getState().active?.worldId);
-      const seen: Partial<RescanOutcome> = isAtlasOnlyStorage(entry) ? {} : await rescanNow({ force: true });
-      if (store !== getActiveStore()) return;
-      if (seen.skipped) {
+      const r = await store.removeUnusedMedia(item.element_id, item.id);
+      if (!r.deleted && (r.namedIn || r.unread)) {
         btn.disabled = false;
-        toasts.info(`${inText(item.filename)} was not deleted: Atlas can't look through the folder just now. Try again in a moment.`);
+        toasts.info(keptLine(item.filename, r));
         return;
       }
-      if (await store.removeUnusedMedia(item.element_id, item.id)) toasts.success(`Deleted ${inText(item.filename)}`);
-      else toasts.info(`${inText(item.filename)} was not deleted. It is in use again or no longer there, or a file of this world can't be read.`);
+      if (r.deleted) toasts.success(`Deleted ${inText(item.filename)}`);
+      else toasts.info(`${inText(item.filename)} was no longer there, or is in use again.`);
       gone();
     } catch (err) {
       console.error('[unused-pictures] delete failed:', err);

@@ -68,7 +68,7 @@ import { ALL_ELEMENT_TYPES } from '../core/types';
 import { findDuplicatePin, DuplicatePinError } from '../core/pin-uniqueness';
 import { codePointCompare } from './code-point-order';
 import { FileIndex } from './file-index';
-import { namesInNotes, removeUnusedFrom, unusedIn } from './unused-media';
+import { keptBy, namesInNotes, removeUnusedFrom, unusedIn } from './unused-media';
 import { peekFile } from './memory-dir';
 import type {
   Element,
@@ -82,7 +82,7 @@ import type {
   WorldMeta,
   Zone,
 } from '../core/types';
-import type { FolderStore, ListElementsOptions, RekeyJournal, ApplyServerRecordOpts, DiskChange, RescanResult } from './folder-store';
+import type { FolderStore, ListElementsOptions, MediaRemoval, RekeyJournal, ApplyServerRecordOpts, DiskChange, RescanResult } from './folder-store';
 import { FolderAwayError, journalIds, RekeyPendingError } from './folder-store';
 import type { ChartConfig } from '../visualization/timeline/types';
 import { newElementId, newId, nowIso } from './folder-store';
@@ -332,8 +332,6 @@ export class FsFolderStore implements FolderStore {
    * on them. Keyed as `otherFileStamps`; from the scan and each rescan's listing.
    */
   private unreadJsonNames = new Set<string>();
-  /** Ids a file of another type had too as the index was built: one of the two is served, and nothing says what the other holds. */
-  private idsInTwoTypes = new Set<string>();
   /** File name → its `foldName`, for the held-name checks (`holderOf`). */
   private foldCache = new Map<string, string>();
   /**
@@ -540,7 +538,6 @@ export class FsFolderStore implements FolderStore {
       this.fileStamps.clear();
       this.otherFileStamps.clear();
       this.unreadJsonNames.clear();
-      this.idsInTwoTypes.clear();
       this.pendingAdoptions.clear();
       this.bareSpellingTypes.clear();
       this.shadowedIds.clear();
@@ -1002,7 +999,6 @@ export class FsFolderStore implements FolderStore {
     for (const { layout, scan } of perLayout) {
       for (const [id, rec] of scan.survivors) {
         const existing = this.fileIndex.get(id);
-        if (existing && existing.type !== type) this.idsInTwoTypes.add(id);
         if (existing && existing.type === type) {
           this.shadowedIds.add(id);
           const challengerWins = layout === ELEMENTS_DIR && existing.layout !== ELEMENTS_DIR;
@@ -2552,51 +2548,33 @@ export class FsFolderStore implements FolderStore {
   }
 
   async listUnusedMedia(elementId?: string): Promise<MediaItem[]> {
-    const inUse = await this.mediaInUse();
-    const mediaRoot = inUse && await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
+    await this.listElements();
+    const inUse = this.mediaInUse();
+    const mediaRoot = await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
     return mediaRoot ? unusedIn(mediaRoot, inUse, elementId) : [];
   }
 
-  async removeUnusedMedia(elementId: string, mediaId: string): Promise<boolean> {
+  async removeUnusedMedia(elementId: string, mediaId: string): Promise<MediaRemoval> {
     this.assertWritable();
-    // In the element's own chain: a write that names this picture is either seen here or comes after.
+    // In the element's own chain: a write of Atlas's that names this picture is either seen here or comes after.
     return this.writeChain.run(elementId, async () => {
-      // From the disk, so that what another tool wrote counts; a file that will not parse stops this.
-      await this.readForWrite(elementId);
-      const inUse = await this.mediaInUse();
-      const mediaRoot = inUse && await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
-      return mediaRoot && !inUse(mediaId) ? removeUnusedFrom(mediaRoot, elementId, mediaId) : false;
+      // The list is drawn from what Atlas last read. This is for good, so it asks the files themselves, every one.
+      const kept = await keptBy(this.requireRoot(), mediaId);
+      if (kept) return { deleted: false, ...kept };
+      const mediaRoot = await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
+      if (!mediaRoot || this.mediaInUse()(mediaId)) return { deleted: false };
+      return { deleted: await removeUnusedFrom(mediaRoot, elementId, mediaId) };
     });
   }
 
-  /**
-   * Which pictures an element names, or is about to (put here in this session, its element not written yet), or a copy
-   * set aside names. Null while that can't be told: a file Atlas does not serve may name any of them, be it one that
-   * can't be read, a second copy, one whose id another type has too, or a `.JSON`.
-   */
-  private async mediaInUse(): Promise<((mediaId: string) => boolean) | null> {
-    await this.listElements();
-    if (this.otherFileStamps.size > 0 || this.unreadJsonNames.size > 0 || this.shadowedIds.size > 0 || this.idsInTwoTypes.size > 0) return null;
+  /** Which pictures an element names, as far as Atlas has read, or is about to: put here in this session, its element not written yet. */
+  private mediaInUse(): (mediaId: string) => boolean {
     const named = new Set<string>();
     for (const body of this.bodyCache.values()) {
       const media = (body as { image_media_id?: unknown }).image_media_id;
       if (typeof media === 'string') named.add(foldName(media));
     }
-    const aside = await this.quarantinedTexts();
-    return id => named.has(foldName(id)) || this.mediaUnnamedYet.has(id) || aside.some(t => t.includes(id));
-  }
-
-  /** The files set aside in `.atlas/quarantine/<type>/`, as text: a copy somebody may still want back. */
-  private async quarantinedTexts(): Promise<string[]> {
-    const root = await tryGetDir(this.requireRoot(), [ATLAS_INTERNAL_DIR, 'quarantine']);
-    if (!root) return [];
-    const out: string[] = [];
-    // @ts-expect-error — values() is FS Access API, not in lib.dom
-    for await (const type of root.values()) {
-      if (type.kind !== 'directory') continue;
-      for (const name of await listFiles(type as FileSystemDirectoryHandle)) out.push(await (await (await (type as FileSystemDirectoryHandle).getFileHandle(name)).getFile()).text());
-    }
-    return out;
+    return id => named.has(foldName(id)) || this.mediaUnnamedYet.has(id);
   }
 
   async copyMediaDir(fromElementId: string, toElementId: string): Promise<number> {

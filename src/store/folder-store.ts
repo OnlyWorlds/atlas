@@ -40,6 +40,9 @@ export interface ListElementsOptions {
   onProgress?: (done: number, total: number) => void;
 }
 
+/** What came of it. `namedIn`: the file that names the picture still; `unread`: one that could not be read, and may. Neither: it was no longer there. */
+export interface MediaRemoval { deleted: boolean; namedIn?: string; unread?: string }
+
 export interface FolderStore {
   // ---- Lifecycle ----
 
@@ -199,10 +202,10 @@ export interface FolderStore {
   addMedia(elementId: string, file: File, folder?: string): Promise<MediaItem>;
   listMedia(elementId: string): Promise<MediaItem[]>;
   getMediaBlob(mediaId: string): Promise<Blob | null>;
-  /** Pictures in `media/` (of one element, or of all) that no element names any more. Empty while a file of the world is not served: it may name one. */
+  /** Pictures in `media/` (of one element, or of all) that no element names any more, as far as Atlas has read. */
   listUnusedMedia(elementId?: string): Promise<MediaItem[]>;
-  /** Deletes one of them for good. False, and nothing deleted, where it is in use by now or not there. Of other elements it knows what it last read: look at the folder again first (`rescanNow`). */
-  removeUnusedMedia(elementId: string, mediaId: string): Promise<boolean>;
+  /** Deletes one of them for good, once every element's file was read from the disk and none names it. */
+  removeUnusedMedia(elementId: string, mediaId: string): Promise<MediaRemoval>;
 
   // ---- Sync-relevant reads ----
 
