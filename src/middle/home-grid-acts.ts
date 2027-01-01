@@ -8,14 +8,17 @@
  *   button, and keeps the press: a second press on it, or Place, writes. So
  *   a browse by presses on a phone never writes a line. A press on any other
  *   square changes the selection and writes nothing; a pair the table offers
- *   nothing for says so. A second press on the selected square, Escape or a
- *   press on empty space lets go.
+ *   nothing for says so. A second press on the selected square opens its page
+ *   (1.172.0), and a small arrow beside its name says so; while a promise
+ *   stands it takes the promise back and the square stays selected. Escape, a
+ *   press on empty space or anywhere on Home that is no control lets go.
  *
  *   A mouse or pen drag past 4 px lifts the square and drops on the lit
  *   square under the pointer (a line pair too, at once), or springs back.
  *   Touch never drags: the page's scroll owns it, and two presses serve.
- *   Ctrl or Cmd and a press opens the element, as in the Web, and so does a
- *   double press, unless its first press said or wrote a link.
+ *   Ctrl or Cmd and a press opens the element, as in the Web. A double press
+ *   is its two presses: it opens once, and where the first one said or wrote a
+ *   link, the second is never a press to open.
  *
  *   The grid is one Tab stop: arrows move by the grid as drawn, skipping an
  *   empty column to the next square that way; once a square is selected
@@ -52,8 +55,10 @@ let selected: { worldId: string; id: string } | null = null;
 /** A line target's first press: its promise said, the write waiting for a second press or Place. */
 let pending: { worldId: string; from: string; to: string } | null = null;
 let focusId: string | null = null;
-/** The first press of a pair said or wrote a link. Kept past the redraw a placing brings: the second press lands on the new grid. */
-let firstSpoke = false;
+/** The press before opened a page: the rest of a quick pair, landing on the grid still on screen, opens nothing more. */
+let opened = false;
+/** On no account a press on empty space: what answers a press by itself. */
+const CONTROLS = 'a, button, input, select, textarea, label, summary, [role="button"], [role="link"], [tabindex]:not([tabindex="-1"]), [contenteditable="true"], .is-press';
 let describedSeq = 0;
 
 export function selectedIn(worldId: string): string | null {
@@ -61,6 +66,9 @@ export function selectedIn(worldId: string): string | null {
 }
 
 const DRAG_PX = 4;
+/** The arrow's side (`atlas.css`, `.atlas-home-grid-more`). */
+const MORE_PX = 14;
+const ENTER_OPENS = 'Enter opens its page';
 
 interface CellPos { id: string; line: number; pos: number; row: number; el: HTMLElement }
 
@@ -106,6 +114,32 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   host.appendChild(notes);
   const prefix = `atlas-grid-promise-${++describedSeq}`;
 
+  // The selected square has more to show: a small arrow beside its name, over what is there, so nothing moves.
+  const more = document.createElement('span');
+  more.className = 'material-symbols-outlined atlas-home-grid-more';
+  more.setAttribute('aria-hidden', 'true');
+  more.textContent = 'chevron_right';
+  const placeMore = (): void => {
+    const cell = more.parentElement;
+    const name = cell?.querySelector('.atlas-home-grid-name');
+    if (!cell || !name) return;
+    const own = cell.getBoundingClientRect();
+    const box = name.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(name);
+    // The last line of the name that is drawn, where it leaves room in the column; else beside the square's foot.
+    const row = [...range.getClientRects()].filter(r => r.width > 0 && r.bottom <= box.bottom + 2).pop();
+    const square = cell.querySelector('.atlas-home-grid-square')?.getBoundingClientRect();
+    // A name cut short ends in "…", which its row leaves out.
+    const gap = name.scrollHeight > name.clientHeight + 1 ? 8 : 1;
+    const beside = row && row.right - own.left + gap + MORE_PX <= own.width ? row : null;
+    const left = beside ? beside.right - own.left + gap : Math.min((square?.right ?? own.right) - own.left + 4, own.width - MORE_PX);
+    const middle = beside ? (beside.top + beside.bottom) / 2 : (square?.bottom ?? own.top) - MORE_PX / 2;
+    more.style.left = `${left}px`;
+    more.style.top = `${middle - own.top - MORE_PX / 2}px`;
+  };
+  host.addEventListener(GRID_WORDS, placeMore);
+
   const paint = (): void => {
     const sel = selectedIn(opts.worldId);
     const lit = new Set(sel ? opts.targetsOf(sel) : []);
@@ -124,8 +158,16 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
         note.textContent = promise;
         notes.appendChild(note);
         c.el.setAttribute('aria-describedby', note.id);
+      } else if (c.id === sel && !pending) {
+        const note = document.createElement('span');
+        note.id = `${prefix}-${i}`;
+        note.textContent = ENTER_OPENS;
+        notes.appendChild(note);
+        c.el.setAttribute('aria-describedby', note.id);
       } else c.el.removeAttribute('aria-describedby');
     });
+    const at = sel ? byId.get(sel)?.el : undefined;
+    if (at) { at.appendChild(more); placeMore(); } else more.remove();
     // Its own lines stand out, so the lit squares do not read as the linked ones.
     for (const line of host.querySelectorAll('[data-ends]')) {
       const ends = line.getAttribute('data-ends')!.split(' ');
@@ -190,7 +232,11 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   };
   const press = (id: string): void => {
     const sel = selectedIn(opts.worldId);
-    if (sel === id) { select(null); return; }
+    if (sel === id) {
+      // A promise stands: this press takes it back, and the square keeps the light.
+      if (pending) { hush(); paint(); } else { opened = true; opts.open(id); }
+      return;
+    }
     const waiting = pending && pending.worldId === opts.worldId && pending.from === sel ? pending : null;
     if (sel && waiting) {
       if (waiting.to === id) place(sel, id); else select(id);
@@ -272,20 +318,13 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     if (ok) opts.drop(d.id, to!);
     else if (no) speak(no);
   };
-  const onDouble = (e: MouseEvent): void => {
-    const id = (e.target as HTMLElement).closest<HTMLElement>('[data-grid-id]')?.getAttribute('data-grid-id');
-    if (!id || e.ctrlKey || e.metaKey) return;
-    if (firstSpoke) return;
-    opts.open(id);
-  };
   const onClick = (e: MouseEvent): void => {
     if (swallowClick) { swallowClick = false; return; }
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-grid-id]');
     if (!el || !host.contains(el)) { if (selectedIn(opts.worldId)) select(null); return; }
     const id = el.getAttribute('data-grid-id')!;
     focusId = id;
-    const held = selectedIn(opts.worldId);
-    if (e.detail <= 1) firstSpoke = !!held && held !== id && opts.targetsOf(held).includes(id);
+    if (e.detail <= 1) opened = false; else if (opened) return;
     if (e.ctrlKey || e.metaKey) { opts.open(id); return; }
     press(id);
   };
@@ -295,6 +334,8 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     const id = el.getAttribute('data-grid-id')!;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      // The key that selected it, still held, is no second press.
+      if (e.repeat) return;
       if (e.ctrlKey || e.metaKey) { opts.open(id); return; }
       press(id);
       return;
@@ -353,15 +394,25 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   host.addEventListener('pointerup', endDrag);
   host.addEventListener('pointercancel', endDrag);
   host.addEventListener('click', onClick);
-  host.addEventListener('dblclick', onDouble);
   host.addEventListener('keydown', onKey);
+  // On a phone a full picture may have no empty space: anywhere on Home beside it that is no control lets go too, a heading
+  // whatever it does.
+  const home = host.closest<HTMLElement>('.atlas-world-home');
+  const onBeside = (e: MouseEvent): void => {
+    const t = e.target as Element;
+    if (host.contains(t) || !t.isConnected || !selectedIn(opts.worldId) || (t.closest(CONTROLS) && !t.closest('h1, h2'))) return;
+    select(null);
+  };
+  home?.addEventListener('click', onBeside);
   return () => {
     host.removeEventListener('pointerdown', onPointerDown);
     host.removeEventListener('pointermove', onPointerMove);
     host.removeEventListener('pointerup', endDrag);
     host.removeEventListener('pointercancel', endDrag);
     host.removeEventListener('click', onClick);
-    host.removeEventListener('dblclick', onDouble);
+    home?.removeEventListener('click', onBeside);
+    host.removeEventListener(GRID_WORDS, placeMore);
+    more.remove();
     host.removeEventListener('keydown', onKey);
     host.removeEventListener(GRID_WORDS, wordsAgain);
     host.removeEventListener('mousemove', onOverWord);
@@ -375,5 +426,5 @@ export function resetGridActsForTests(): void {
   selected = null;
   pending = null;
   focusId = null;
-  firstSpoke = false;
+  opened = false;
 }

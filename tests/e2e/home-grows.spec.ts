@@ -136,7 +136,7 @@ async function make(page: Page, name: string, kind: 'a character' | 'a location'
 /**
  * The first press: selects the square. A make redraws the home twice in quick succession (the
  * create, then a story's label), and a press on a square the redraw just replaced lands nowhere, so
- * the press is repeated only while the square shows unselected (a second press would let go).
+ * the press is repeated only while the square shows unselected (a second press would open its page).
  */
 async function select(page: Page, name: string) {
   await expect(async () => {
@@ -266,7 +266,7 @@ test('a view-only world: no + square and no lit target', async ({ page }) => {
   await expect(plus(page)).toHaveCount(1);
   await select(page, 'Mira');
   await expect(square(page, 'The Harbour')).toHaveClass(/is-target/);
-  await square(page, 'Mira').click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('[data-grid-id].is-target')).toHaveCount(0);
   await patchEntry(page, { copy_of: { world_id: 'elsewhere', at: new Date().toISOString() } });
   await goHome(page);

@@ -212,4 +212,76 @@ for (const hand of HANDS) for (const tag of ['', ' @firefox']) test.describe(`${
     await expect(page).toHaveURL(new RegExp(`/element/${ID(2)}$`));
     await expect(card).toHaveCount(0);
   });
+
+  test(`somebody in the picture: lit by the first press, their page by the second; beside it a press lets go${tag}`, async ({ page }) => {
+    const wid = await setup(page);
+    await put(page, [
+      { type: 'location', id: ID(1), name: 'The quay' }, { type: 'character', id: ID(2), name: 'Anders' }, { type: 'character', id: ID(3), name: 'Oda of the northern light' },
+    ]);
+    await go(page, `#/w/${wid}/timeline`);
+    await home(page, wid);
+    await toPicture(page, press);
+    const oda = square(page, 'Oda of the northern light');
+    const names = () => page.evaluate(() => [...document.querySelectorAll('.atlas-home-grid-name')].map(n => { const r = n.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); }));
+    const before = await names();
+    await press(oda);
+    await expect(oda).toHaveClass(/is-selected/);
+    expect(await names()).toEqual(before);
+    const arrow = oda.locator('.atlas-home-grid-more');
+    await expect(arrow).toBeVisible();
+    await expect(page.locator('.atlas-home-grid-more')).toHaveCount(1);
+    // Beside the name, inside its own column and off its letters.
+    const at = await oda.evaluate(c => {
+      const a = c.querySelector('.atlas-home-grid-more')!.getBoundingClientRect();
+      const r = document.createRange(); r.selectNodeContents(c.querySelector('.atlas-home-grid-name')!);
+      const own = c.getBoundingClientRect();
+      return { inside: a.left >= own.left && a.right <= own.right + 1, off: [...r.getClientRects()].every(l => a.left >= l.right - 1 || a.top >= l.bottom - 2 || a.bottom <= l.top + 2) };
+    });
+    expect(at).toEqual({ inside: true, off: true });
+    if (!tag) await page.screenshot({ path: test.info().outputPath(`lit-${hand.width}.png`) });
+    await press(page.locator('.atlas-home-identity-edit').locator('..').or(page.locator('.atlas-home-world-name')).first());
+    await expect(oda).not.toHaveClass(/is-selected/);
+    await page.keyboard.press('Escape');
+    await press(oda);
+    await press(oda);
+    await expect(page).toHaveURL(new RegExp(`/element/${ID(3)}$`));
+    await page.goBack();
+    await expect(page.locator('.atlas-world-home')).toBeVisible();
+    await expect.poll(() => hash(page)).toBe(`#/w/${wid}`);
+  });
+
+  test(`what opens at a + at the foot of the screen stands whole in sight${tag}`, async ({ page }) => {
+    const wid = await setup(page);
+    await put(page, Array.from({ length: hand.touch ? 10 : 20 }, (_, i) => ({ type: 'character', id: ID(i + 1), name: `Somebody ${i}` })));
+    await go(page, `#/w/${wid}/timeline`);
+    await home(page, wid);
+    await toPicture(page, press);
+    const plus = page.locator('[data-grid-plus]');
+    /** The + at the very foot of what is seen of Home. */
+    const toFoot = () => plus.evaluate(p => { const h = p.closest('.atlas-world-home')!; h.scrollTop += p.querySelector('.atlas-home-grid-square')!.getBoundingClientRect().bottom + 4 - h.getBoundingClientRect().bottom; });
+    const whole = (sel: string) => page.evaluate(q => {
+      const r = document.querySelector(q)!.getBoundingClientRect();
+      const h = document.querySelector('.atlas-world-home')!.getBoundingClientRect();
+      return r.top >= h.top && r.bottom <= Math.min(h.bottom, window.visualViewport!.height);
+    }, sel);
+    await page.setViewportSize({ width: hand.width, height: 500 });
+    await toFoot();
+    await press(plus.locator('.atlas-home-grid-square'));
+    await expect(page.getByRole('menu', { name: 'Add which kind' })).toBeVisible();
+    await expect.poll(() => whole('.atlas-home-grid-kinds')).toBe(true);
+    await press(page.getByRole('menuitem', { name: 'a character' }));
+    await expect(page.locator('.atlas-home-grid-make input')).toBeFocused();
+    await page.setViewportSize({ width: hand.width, height: 300 });
+    await expect.poll(() => whole('.atlas-home-grid-make')).toBe(true);
+    await page.keyboard.press('Escape');
+    await press(plus.locator('.atlas-home-grid-square'));
+    await press(page.getByRole('menuitem', { name: 'Another kind…' }));
+    const dialog = page.locator('[data-modal="create-element"]');
+    await expect(dialog.locator('input[name="element-name"]')).toBeFocused();
+    const frame = () => dialog.evaluate(d => { const r = d.getBoundingClientRect(); const f = d.querySelector('input[name="element-name"]')!.getBoundingClientRect(); return [r.top >= 0, r.bottom <= window.innerHeight, f.top >= r.top, f.bottom <= r.bottom]; });
+    await expect.poll(frame).toEqual([true, true, true, true]);
+    // And its last press can be reached.
+    await press(dialog.locator('[data-action="cancel"]'));
+    await expect(dialog).toHaveCount(0);
+  });
 });

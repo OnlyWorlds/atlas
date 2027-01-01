@@ -4920,6 +4920,9 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   color: var(--atlas-text-muted);
 }
 
+/* The New dialog in what is seen, a phone's keyboard up: it scrolls in itself (in-sight.ts). */
+.atlas-modal-panel[data-modal='create-element'] { box-sizing: border-box; max-height: calc(100% - 16px); overflow-y: auto; }
+
 /* Element-create modal grid */
 .atlas-create-modal-row {
   margin-bottom: 10px;
@@ -19738,10 +19741,13 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 
 /* A browser world's files still landing (#865): one quiet line under its name (home-landing.ts). */
 .atlas-home-landing {
+  flex: 0 0 auto;
   margin: -6px 0 18px;
   color: var(--atlas-text-soft);
   font-size: 0.86rem;
 }
+/* Landed: its room stays until Home is opened again, so nothing below it moves. */
+.atlas-home-landing.is-over { visibility: hidden; }
 
 /* The home's grid (the home that grows, home-grid-view.ts): squares placed by core/home-grid.ts.
    The type colour is the Web's (a graph surface); a loose square is dim and dashed. */
@@ -19843,6 +19849,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-grid-cell[data-grid-id], .atlas-home-grid-plus { cursor: pointer; border-radius: 10px; outline: none; touch-action: manipulation; }
 .atlas-home-grid-cell:focus-visible .atlas-home-grid-square { box-shadow: 0 0 0 3px var(--atlas-accent); }
 .atlas-home-grid-cell.is-selected .atlas-home-grid-square { box-shadow: 0 0 0 3px var(--atlas-accent); }
+.atlas-home-grid-cell .atlas-home-grid-more { position: absolute; font-size: 14px; line-height: 1; color: var(--atlas-accent-text); pointer-events: none; }
 .atlas-home-grid-cell.is-target .atlas-home-grid-square { box-shadow: 0 0 0 3px rgba(var(--atlas-accent-rgb), 0.55); }
 /* While one is selected: whom it is linked to stands as before with the lines between them, where it can go has
    a ring, and the rest steps back. */

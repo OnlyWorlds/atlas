@@ -49,6 +49,7 @@ import { GRID_OPEN_ATTR, afterPress, gridClosed, openKindList, watchLeave } from
 import { bringInWays } from './home-guide';
 import { homeCentre } from './home-picture';
 import { openWebOn } from '../ui/open-web';
+import { keepInSight } from '../ui/in-sight';
 import { nameOrUnnamed } from '../core/type-words';
 import { strandWord } from '../core/strand-journey';
 import type { ToastManager } from '../ui/toast-manager';
@@ -655,6 +656,7 @@ function wirePlus(host: HTMLElement, worldId: string, plus: PlusSquare | null): 
     cell.classList.add('is-making');
     cell.appendChild(form);
     name.focus();
+    keepInSight(form, host.closest('.atlas-world-home'));
   };
   const press = (): void => {
     if (cell.querySelector('form')) return;
