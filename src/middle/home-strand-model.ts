@@ -190,6 +190,8 @@ export const memory = {
   /** The world whose Characters are all listed on the opener's card, and the one whose are all named in its box. */
   whoAll: null as string | null,
   whoNamed: null as string | null,
+  /** The world and slot whose card lists everybody the opener names. */
+  namedAll: null as string | null,
   /** The openers whose card or whose Character's card asked who was in them: their box says it whatever the world has grown to. */
   whoAsked: new Set<string>(),
   /** The start open in a world whose strand is still empty; no entry: none is (`startOf`). */
@@ -394,6 +396,7 @@ export function clearJourney(): void {
   memory.ask = null;
   memory.peopleAll = null;
   memory.whoAll = null;
+  memory.namedAll = null;
   memory.whoNamed = null;
 }
 

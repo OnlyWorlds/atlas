@@ -78,6 +78,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'While you hold it, the line goes back to where it stood. A wood that shows its name alone is moved by that name, and there the line goes to the wood.',
         tags: ['maps'],
       },
+      {
+        id: 'put-this-first',
+        title: 'An Event or a story put first in your world brings its own along',
+        body: "On the page of an Event or a story the button is called Put this first now, and says under it where that shows. It was called Make this the world's strand. Where the page names one Character or one Location, that one comes along, and you are not asked to create another. Where it names more, Home shows them by name to pick from, with Somebody new under them.",
+        tags: ['home', 'onboarding'],
+      },
     ],
   },
   {

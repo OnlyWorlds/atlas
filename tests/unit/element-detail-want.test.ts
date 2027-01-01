@@ -117,7 +117,7 @@ describe('the order of a short page', () => {
     await put(type, id, 'The night Joren left', { description: 'The boat was gone by four.' });
     await open(id);
     expect(parts()).toEqual(['description', 'belong', 'strand-offer', 'show-all-fields']);
-    expect(q('[data-role="strand-offer"]')!.textContent).toBe("Make this the world's strand");
+    expect(q('[data-role="strand-offer"]')!.textContent).toBe('Put this firstOn Home.');
     q<HTMLButtonElement>('[data-action="show-all-fields"]')!.click();
     expect(parts().slice(0, 4)).toEqual(['description', 'belong', 'strand-offer', 'hide-empty-fields']);
     expect(parts().length).toBeGreaterThan(8);
@@ -132,7 +132,7 @@ describe('the order of a short page', () => {
     vi.spyOn(toastManager, 'show').mockImplementation(() => {});
     q<HTMLButtonElement>('[data-action="strand-make"]')!.click();
     await settle();
-    expect(q('[data-role="strand-offer"]')!.textContent).toContain("This is the world's strand");
+    expect(q('[data-role="strand-offer"]')!.textContent).toContain('This stands first in your world');
     expect(parts()).toEqual(at);
     // Live again: the press that made it has landed.
     const press = (action: string) => q<HTMLButtonElement>(`[data-action="${action}"]`)!;
@@ -140,7 +140,7 @@ describe('the order of a short page', () => {
     press('strand-clear').click();
     press('strand-clear-confirm').click();
     await settle();
-    expect([press('strand-make').textContent, press('strand-make').disabled]).toEqual(["Make this the world's strand", false]);
+    expect([press('strand-make').textContent, press('strand-make').disabled]).toEqual(['Put this first', false]);
   });
 
   it('a whole page has the press at its top, as before', async () => {
