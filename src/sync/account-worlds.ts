@@ -32,7 +32,8 @@ import { PinPromptModal } from '../ui/pin-prompt-modal';
 import { showLoadingOverlay } from '../ui/loading-overlay';
 import { ToastManager } from '../ui/toast-manager';
 import { hasFolderMode } from '../core/capabilities';
-import { requestPersistOnFirstBrowserWorld } from '../setup/world-parent';
+import { requestPersistOnFirstBrowserWorld, type WorldWhere } from '../setup/world-parent';
+import { stillOnlineLine } from '../ui/where-choice';
 import type { AccountWorldRow } from '../core/types';
 
 /**
@@ -208,6 +209,8 @@ export const OPENING_ANOTHER_LINE = 'Atlas is opening another world. Open this o
 /** How `#/open/<id>` opens a row (1.125.0, 2026-11-22, R2): the where-question names it, and goes down on a move. */
 export interface AccountOpenOpts {
   fromLink?: boolean;
+  /** Where its copy goes, answered already (`whereUnasked`): the owner's press on onlyworlds.com, which asks nothing more. */
+  where?: WorldWhere;
 }
 
 /** The where-question's title for a link from onlyworlds.com: the first and only question, named. */
@@ -276,7 +279,7 @@ async function openAccountWorldOnce(row: AccountWorldRow, toasts: ToastManager, 
   const { askWhere } = await import('../ui/where-choice');
   // From a link (1.125.0, R2) the question is the arrival's first and only one, named, and it goes down
   // on the tour's start or a real move of the address, as the public ask does.
-  const where = await askWhere({
+  const where = opts.where ?? await askWhere({
     title: opts.fromLink ? openFromLinkTitle(row) : `Open "${row.name}"`,
     action: 'Open',
     purpose: 'Opening an online world downloads it into a new folder.',
@@ -386,7 +389,8 @@ async function openAccountWorldOnce(row: AccountWorldRow, toasts: ToastManager, 
         ? `Opened ${row.name}. ${what}: once your account PIN is in, a refresh from OnlyWorlds brings ${n === 1 ? 'it' : 'them'}.`
         : `Opened ${row.name}. ${what}. Refresh from OnlyWorlds brings ${n === 1 ? 'it' : 'them'}.`);
     } else {
-      toasts.success(`Opened ${row.name} · ${result.downloaded} element${result.downloaded === 1 ? '' : 's'}`);
+      // Asked nothing, they haven't read where it is: said once it stands.
+      toasts.success(`Opened ${row.name} · ${result.downloaded} element${result.downloaded === 1 ? '' : 's'}${opts.where ? `. ${stillOnlineLine(where)}` : ''}`);
     }
     const line = sharedOpenLine(row, why);
     if (line) toasts.info(line, why === 'no-pin' ? 20_000 : 12_000);
