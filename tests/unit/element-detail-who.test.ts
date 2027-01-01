@@ -14,6 +14,7 @@ import { resetShortPagesForTests } from '../../src/middle/element-detail-short';
 import { resetWhoForTests } from '../../src/middle/element-detail-who';
 import { flushBeforeLeavingWorld } from '../../src/core/leave-flush';
 import { toastManager } from '../../src/ui/toast-manager';
+import { rescanNow } from '../../src/core/live-folder';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
 
 const W = 'w-who';
@@ -101,7 +102,7 @@ describe('the line', () => {
     const update = vi.spyOn(store, 'updateElementWith');
     const node = line();
     await say('  Marit   Vey ');
-    expect(create.mock.calls).toEqual([['character', { id: expect.any(String), name: 'Marit Vey', location: Q }]]);
+    expect(create.mock.calls).toEqual([['character', { name: 'Marit Vey', location: Q }]]);
     expect(update).not.toHaveBeenCalled();
     expect(row()).toEqual(['Marit Vey']);
     expect(said()).toBe('Marit Vey is here. Saved in its folder.');
@@ -138,7 +139,7 @@ describe('the line', () => {
 
   it('empty it makes nobody, and says what is missing', async () => {
     await open();
-    for (const nothing of ['   ', '\u200B', ' \uFEFF\u2060 ']) {
+    for (const nothing of ['   ', '\u200B', ' \uFEFF\u2060 ', '\u3164', '\u2800\u00AD']) {
       typeIn(nothing); enter();
       await settle();
       expect(said()).toBe('Type a name first');
@@ -399,36 +400,57 @@ describe('nothing typed is lost', () => {
     expect([line().value, row()]).toEqual(['', ['Marit Vey']]);
   });
 
-  /** The file is written, and the look at it that follows is refused: a sync service, a virus scanner. */
-  const lostAnswer = (): void => {
-    const real = store.createElement.bind(store);
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(store, 'createElement').mockImplementationOnce(async (t, d) => { await real(t, d); throw Object.assign(new Error('x'), { name: 'NotReadableError' }); });
+  /** The file is written, and the folder can't be read for a while after; the next look at it finds the file. */
+  const lostAnswer = (): { found: () => void } => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(toastManager, 'error').mockImplementation(() => undefined as never);
+    const real = store.createElement.bind(store), list = store.listElements.bind(store), look = store.rescanDisk.bind(store);
+    let made: Element | null = null, seen = false;
+    vi.spyOn(store, 'createElement').mockImplementationOnce(async (t, d) => { made = await real(t, d); throw Object.assign(new Error('x'), { name: 'NotReadableError' }); });
+    vi.spyOn(store, 'listElements').mockImplementation(async () => (await list()).filter(e => seen || e.id !== made?.id));
+    let may = false;
+    vi.spyOn(store, 'rescanDisk').mockImplementation(async o => {
+      if (!made || seen || !may) return look(o);
+      seen = true;
+      return { changes: [{ kind: 'created', id: made.id, type: 'character' }] } as never;
+    });
+    return { found: () => { may = true; } };
   };
-  it('a file written whose answer was lost is found, and nobody is called not saved', async () => {
+  it('a file written whose answer was lost: the look finds them, the line is empty, and nobody is called not saved', async () => {
     await open();
-    const problem = vi.spyOn(toastManager, 'error').mockImplementation(() => undefined as never);
-    lostAnswer();
+    lostAnswer().found();
     await say('Marit Vey');
-    expect([line().value, said(), row(), (await people()).length]).toEqual(['', 'Marit Vey is here. Saved in its folder.', ['Marit Vey'], 1]);
-    expect(problem).not.toHaveBeenCalled();
+    expect([line().value, said(), row()]).toEqual(['', 'Marit Vey is here. Saved in its folder.', ['Marit Vey']]);
+    expect(await people()).toHaveLength(1);
   });
 
-  it('with the folder silent at that look too, the next try is the same file', async () => {
+  it('found only as the name is tried again: here, and not made twice; the same name later is somebody new', async () => {
     await open();
-    failing();
-    const create = vi.spyOn(store, 'createElement').mockRejectedValueOnce(new Error('no'));
-    const rescan = vi.spyOn(store, 'rescanDisk').mockRejectedValueOnce(new Error('no'));
+    const folder = lostAnswer();
     await say('Marit Vey');
-    expect(rescan).toHaveBeenCalledTimes(1);
+    expect([line().value, said(), row()]).toEqual(['Marit Vey', 'Marit Vey is not saved yet. The name is still in the line.', []]);
+    folder.found();
     enter();
     await settle();
-    const ids = create.mock.calls.map(c => (c[1] as { id?: string }).id);
-    expect(ids).toHaveLength(2);
-    expect(ids[0]).toBeTruthy();
-    expect(ids[1]).toBe(ids[0]);
-    await say('Joren Hask');
-    expect((create.mock.calls[2][1] as { id?: string }).id).not.toBe(ids[0]);
+    expect([line().value, said(), row()]).toEqual(['', 'Marit Vey is here. Saved in its folder.', ['Marit Vey']]);
+    const first = (await people())[0].id as string;
+    await put('location', S, 'Saltmouth');
+    await store.updateElement(first, { location: S, description: 'An evening of work.' } as never);
+    await refresh();
+    await settle();
+    await say('Marit Vey');
+    expect((await people()).map(p => [p.location, p.description ?? null])).toEqual([[S, 'An evening of work.'], [Q, null]]);
+  });
+
+  it('one under the line whom the look finds leaves it', async () => {
+    await open();
+    const folder = lostAnswer();
+    typeIn('Marit Vey'); enter(); typeIn('Jo'); await settle();
+    expect(again()).toHaveLength(1);
+    folder.found();
+    await rescanNow({ force: true });
+    await settle();
+    expect([row(), again(), line().value]).toEqual([['Marit Vey'], [], 'Jo']);
   });
 
   const again = () => [...host.querySelectorAll('.atlas-who-again .atlas-who-offer')].map(o => [...o.children].map(c => c.textContent).join(' | '));

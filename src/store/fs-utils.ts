@@ -395,11 +395,29 @@ export async function writeJsonAtomic(
       return await writeJsonOnce(dir, name, json, before, opts.onDisk === true);
     } catch (err) {
       // Only a refused WRITE retries. A NotReadableError at the read-back
-      // means the file changed after our close succeeded: someone else wrote
-      // it, and writing our bytes again would put them over theirs.
+      // comes after our close succeeded: writing our bytes again could put
+      // them over somebody else's. There only the look is repeated (`readBack`).
       const name = (err as { name?: unknown } | null)?.name;
       const writeRefused = name === 'InvalidStateError' || name === 'NoModificationAllowedError';
       if (!writeRefused || attempt >= busyRetryDelays.length) throw err;
+      await new Promise(resolve => setTimeout(resolve, busyRetryDelays[attempt]));
+    }
+  }
+}
+
+/**
+ * What stands in the file after a write. A sync service or a virus scanner can hold a file it has just seen, and a
+ * file whose bytes another program changed since the look began refuses the same way: the look is begun anew, for
+ * about two seconds in all. Without it a create was called failed with its file already there, and trying again made
+ * a second element of the same name.
+ */
+async function readBack(handle: FileSystemFileHandle): Promise<{ file: File; text: string }> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const file = await handle.getFile();
+      return { file, text: await file.text() };
+    } catch (err) {
+      if ((err as { name?: unknown } | null)?.name !== 'NotReadableError' || attempt >= busyRetryDelays.length) throw err;
       await new Promise(resolve => setTimeout(resolve, busyRetryDelays[attempt]));
     }
   }
@@ -429,8 +447,7 @@ async function writeJsonOnce(
   // Read-back verify. Catches the silent-write quirk where close() reports
   // success but the on-disk content didn't actually change. If this fires,
   // we throw rather than letting the caller believe the write succeeded.
-  const finalFile = await handle.getFile();
-  const finalVerify = await finalFile.text();
+  const { file: finalFile, text: finalVerify } = await readBack(handle);
   if (finalVerify !== json) {
     console.warn(`[fs-utils] writeJsonAtomic final read-back diverges from intent`, {
       name,

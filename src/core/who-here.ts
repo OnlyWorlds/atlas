@@ -53,7 +53,7 @@ export const whoIsHere = (all: readonly Element[], locationId: string): Element[
   lastTouchedFirst(all.filter(el => isHere(el, locationId)));
 
 /** What draws nothing at all. They stay in a name that has something else in it: an emoji of two people is held by one. */
-const UNSEEN = /[\u200B\u200C\u200D\u2060\uFEFF]/g;
+const UNSEEN = /[\p{Default_Ignorable_Code_Point}\u2800]/gu;
 
 /** A name as it is kept: one line, no space around it; empty where nobody could see it. */
 export const tidyName = (typed: string): string => {

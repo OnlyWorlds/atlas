@@ -2058,7 +2058,9 @@ button.atlas-tie-said:hover { text-decoration: underline; text-decoration-color:
 .atlas-who-row { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; list-style: none; }
 /* One sentence, read through to the field that ends it: no frame of its own round it. */
 .atlas-who-asked .atlas-tie-line { padding: 0; border: 0; }
-.atlas-who-row:empty, .atlas-who-offers:empty, .atlas-who-again:empty, .atlas-who-asked:empty { display: none; }
+.atlas-who-row:empty, .atlas-who-offers:empty, .atlas-who-asked:empty { display: none; }
+/* Out of the grid, but there: a screen reader only says what comes into a part it knew before. */
+.atlas-who-again:empty { position: absolute; }
 .atlas-who-row li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .atlas-who-row .atlas-link-chip { min-width: 0; box-sizing: border-box; font-size: 13px; color: var(--atlas-text); overflow-wrap: anywhere; }
 .atlas-who-row .is-coming { opacity: 0.6; }

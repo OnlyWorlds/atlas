@@ -24,15 +24,15 @@ import { isMoppetopiaOpen } from '../core/moppetopia';
 import { pageLore } from '../core/parlor-room';
 import { proposedRowWord } from '../core/review-mark';
 import { savedWords } from '../core/saved-words';
+import { putByHand } from '../core/standing';
 import { nameIn } from '../core/strand-ties';
 import { othersOf } from '../core/tie-line';
 import { asksWhoIsHere, NAME_MOST, offeredFor, offerWords, nameKey, sameNameHere, tidyName, WHO_MORE, WHO_SHOWN, whoIsHere } from '../core/who-here';
-import { newElementId } from '../store/folder-store';
 import { isKeptHere } from '../sync/sync-attach';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { afterPress } from '../ui/press';
 import { toastManager } from '../ui/toast-manager';
-import { makeHere, moveHere, thereWords, type WhoOutcome } from '../ui/who-here-write';
+import { lookOutside, makeHere, moveHere, thereWords, type WhoOutcome } from '../ui/who-here-write';
 import { buildRefChip } from './element-detail-refs';
 import { LIVE } from './element-detail-short';
 import { buildTie, leaveTie, tieFor, type TieVisit } from './element-detail-tie';
@@ -65,28 +65,41 @@ export interface WhoVisit {
 /** What stands in a line, and the names refused while another was typed there: by world and Location. */
 const typed = new Map<string, string>();
 const refused = new Map<string, string[]>();
-/** The id a name was first tried with, until somebody of that name is here: by world, Location and name. */
-const tried = new Map<string, string>();
+/**
+ * The names whose write failed, by world, Location and name: the file may stand there all the same. They are looked
+ * for before they are tried again, and whoever turns up is here, and not refused any more (`turnedUp`).
+ */
+const missed = new Set<string>();
 const keyOf = (v: { worldId: string; id: string }): string => `${v.worldId}|${v.id}`;
 const typedIn = (v: WhoVisit): string => typed.get(keyOf(v)) ?? '';
 const setTyped = (v: WhoVisit, text: string): void => { if (text === '') typed.delete(keyOf(v)); else typed.set(keyOf(v), text); };
-const triedKey = (v: WhoVisit, name: string): string => `${keyOf(v)}|${nameKey(name)}`;
+const nameAt = (v: WhoVisit, name: string): string => `${keyOf(v)}|${nameKey(name)}`;
 /** Not among the refused any more: tried again, here, or left. */
 function forget(v: WhoVisit, name: string): void {
   const rest = (refused.get(keyOf(v)) ?? []).filter(n => nameKey(n) !== nameKey(name));
   if (rest.length > 0) refused.set(keyOf(v), rest); else refused.delete(keyOf(v));
 }
-/** The refused of whom nobody is here yet: somebody of that name can have come by another way. */
-function stillRefused(v: WhoVisit, world: readonly Element[]): string[] {
-  for (const name of refused.get(keyOf(v)) ?? []) if (sameNameHere(world, v.id, name)) { forget(v, name); tried.delete(triedKey(v, name)); }
-  return refused.get(keyOf(v)) ?? [];
+/** Whoever of the refused is here by now, by a look at the folder or another way: under the line, and in it. */
+function turnedUp(v: WhoVisit, world: readonly Element[]): void {
+  const inLine = tidyName(typedIn(v));
+  const mayClear = !v.composing && missed.has(nameAt(v, inLine));
+  for (const name of [...(refused.get(keyOf(v)) ?? []), ...(mayClear ? [inLine] : [])]) {
+    const el = sameNameHere(world, v.id, name);
+    if (!el) continue;
+    forget(v, name);
+    missed.delete(nameAt(v, name));
+    putByHand(v.worldId, el.id, v.id);
+    if (name !== inLine || !mayClear) continue;
+    setTyped(v, '');
+    v.said = `${inText(name)} is here. ${savedWords(v.worldId)}.`;
+  }
 }
 
 /** The line on the page now: what a write tells when it lands, whichever opening asked for it. */
 let onPage: WhoVisit | null = null;
 
 /** For tests: nothing typed anywhere. */
-export function resetWhoForTests(): void { typed.clear(); refused.clear(); tried.clear(); onPage = null; }
+export function resetWhoForTests(): void { typed.clear(); refused.clear(); missed.clear(); onPage = null; }
 
 const entryNow = (worldId: string) => getState().registry.worlds.find(w => w.id === worldId);
 const elementNow = (id: string): Element | undefined => getState().data.elements.find(e => e.id === id);
@@ -145,15 +158,13 @@ function add(v: WhoVisit): void {
 
 /** A name on its way into the folder, for the first time or again. */
 function attempt(v: WhoVisit, name: string): void {
-  const key = triedKey(v, name);
-  const id = tried.get(key) ?? newElementId();
-  tried.set(key, id);
   forget(v, name);
   v.said = '';
   v.coming.push(name);
   dropTie(v);
   v.repaint();
-  void makeHere(v.worldId, v.id, name, id).catch(failed).then(out => {
+  const make = (): Promise<WhoOutcome> => makeHere(v.worldId, v.id, name);
+  void (missed.has(nameAt(v, name)) ? lookOutside().then(make) : make()).catch(failed).then(out => {
     v.coming.splice(v.coming.indexOf(name), 1);
     landed(v, name, out);
   });
@@ -168,18 +179,23 @@ function failed(err: unknown): WhoOutcome {
 }
 
 /** What came of a name, on the page if it is still there. */
-function landed(from: WhoVisit, name: string, out: WhoOutcome): void {
+function landed(from: WhoVisit, name: string, came: WhoOutcome): void {
   const v = nowOf(from);
+  // Tried again and found: the first try had made them.
+  const found = came.result === 'there' && missed.has(nameAt(v, name)) ? sameNameHere(getState().data.elements, v.id, name) : undefined;
+  if (found) putByHand(v.worldId, found.id, v.id);
+  const out: WhoOutcome = found ? { result: 'wrote', id: found.id } : came;
   const said = inText(name);
   const free = blank(typedIn(v)) && !v.composing;
-  if (out.result !== 'not') tried.delete(triedKey(v, name));
+  if (out.result !== 'not') missed.delete(nameAt(v, name));
+  else if (out.words === null) { missed.add(nameAt(v, name)); void lookOutside(); }
   if (out.result === 'wrote') {
     v.said = `${said} is here. ${savedWords(v.worldId)}.`;
     // Not over the next name, nor about one of several on their way.
     if (free && !v.gone && v.coming.length === 0) askTie(v, out.id);
   } else {
     if (free) setTyped(v, name);
-    else if (out.result === 'not') refused.set(keyOf(v), [...(refused.get(keyOf(v)) ?? []), name]);
+    else if (out.result === 'not') { forget(v, name); refused.set(keyOf(v), [...(refused.get(keyOf(v)) ?? []), name]); }
     v.said = out.result === 'there' ? out.words
       : free ? `${said} is not saved${out.words === null ? ' yet.' : `: ${out.words}`} The name is still in the line.`
         // Under the line it says so itself, with "Try again"; here only why, where that is known.
@@ -213,9 +229,20 @@ function move(from: WhoVisit, el: Element): void {
     if (out.result === 'wrote') {
       v.said = `${name} is here. ${savedWords(v.worldId)}.`;
     } else if (out.result === 'not') {
-      if (blank(typedIn(v)) && !v.composing) setTyped(v, text);
-      v.said = out.words === null ? `${name} is not moved.` : `Not saved: ${out.words}`;
-      if (v.gone) toastManager.show(out.words === null ? v.said : `${name} is not moved: ${out.words}`, 'info', 20000);
+      const free = blank(typedIn(v)) && !v.composing;
+      if (free) setTyped(v, text);
+      const not = out.words === null ? `${name} is not moved.` : `Not saved: ${out.words}`;
+      v.said = not;
+      // That write can have landed too, and the look finds it.
+      if (out.words === null) void lookOutside().then(() => {
+        if (v.said !== not || !whoIsHere(getState().data.elements, v.id).some(e => e.id === el.id)) return;
+        if (typedIn(v) === text) setTyped(v, '');
+        v.said = `${name} is here. ${savedWords(v.worldId)}.`;
+        putByHand(v.worldId, el.id, v.id);
+        v.repaint();
+      });
+      // With the next name begun, or the page left, the next letter would take the words away unread.
+      if (v.gone || !free) toastManager.show(out.words === null ? v.said : `${name} is not moved: ${out.words}`, 'info', 20000);
     }
     afterPress(() => v.repaint());
   });
@@ -350,8 +377,8 @@ export function buildWho(v: WhoVisit): HTMLElement {
   };
 
   let againDrawn = '[]';
-  const drawAgain = (world: readonly Element[]): void => {
-    const names = stillRefused(v, world);
+  const drawAgain = (): void => {
+    const names = refused.get(keyOf(v)) ?? [];
     const now = JSON.stringify(names);
     if (now === againDrawn) return;
     againDrawn = now;
@@ -361,18 +388,19 @@ export function buildWho(v: WhoVisit): HTMLElement {
       one.className = 'atlas-who-offer';
       const words = document.createElement('span');
       words.textContent = `${inText(name)} is not saved yet.`;
-      const press = (does: string, run: () => void): HTMLButtonElement => {
+      const press = (does: string, key: string, run: () => void): HTMLButtonElement => {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'atlas-btn-ghost';
         b.textContent = does;
+        b.setAttribute('data-strand-key', `who:${key}:${nameKey(name)}`);
         b.setAttribute('aria-label', `${does}: ${inText(name)}`);
         keepsCaret(b);
         pressOncePerKey(b);
         b.addEventListener('click', () => { input.focus({ preventScroll: true }); run(); });
         return b;
       };
-      one.append(words, press('Try again', () => attempt(v, name)), press('Leave it', () => { forget(v, name); v.repaint(); }));
+      one.append(words, press('Try again', 'again', () => attempt(v, name)), press('Leave it', 'leave', () => { forget(v, name); v.repaint(); }));
       return one;
     }));
     if (had) input.focus({ preventScroll: true });
@@ -385,10 +413,11 @@ export function buildWho(v: WhoVisit): HTMLElement {
     const self = elementNow(v.id);
     if (!self || getState().active?.worldId !== v.worldId) return;
     const world = pageLore(self);
+    turnedUp(v, world);
     if (!letters || v.seen !== elements) drawRow(world);
     v.seen = elements;
     drawOffers(world);
-    drawAgain(world);
+    drawAgain();
     if (!v.composing && input.value !== typedIn(v)) input.value = typedIn(v);
     said.textContent = v.said;
     if (v.tie && v.tie === tieDrawn) v.tie.repaint();

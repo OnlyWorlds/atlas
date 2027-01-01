@@ -4,13 +4,13 @@
  * not the page. They go one at a time, in the order they were asked for, so two names typed quickly are two people
  * and the same name typed twice is one. A world is left only once they are through.
  *
- *   A create that fails can have written its file all the same: a folder kept by a sync service or read by a virus
- *   scanner refuses the look that follows the write. So the folder is asked once more before anybody is called not
- *   saved, and a name tried again brings the id it was tried with, which is the same file and never a second person.
+ *   A create can fail with its file written, where the folder can't be read for a while after. So whoever asks for a
+ *   name again has the folder looked at first (`lookOutside`), and somebody found there is here, not made twice.
  */
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
 import { onLeaveWorld } from '../core/leave-flush';
+import { rescanNow } from '../core/live-folder';
 import { mayAdd, mayChange } from '../core/may-change';
 import { belongView } from '../core/short-page';
 import { singleStillDrawn } from '../core/strand';
@@ -20,7 +20,7 @@ import { sameNameHere } from '../core/who-here';
 import { noteHand } from './guide-note';
 import { showProblem } from './problem-fixes';
 import { pressTie } from './strand-three-write';
-import { refreshSaid, stillHere, storeFor, type Store } from './strand-write';
+import { refreshSaid, stillHere, storeFor } from './strand-write';
 import { toastManager } from './toast-manager';
 // view-only-ok: both start at strand-write.ts's storeFor, which asks worldIsViewOnly.
 
@@ -46,20 +46,17 @@ const LOCATION_GONE = 'this Location is not in this world any more.';
 /** The words when somebody of that name is here. */
 export const thereWords = (el: Element): string => `${nameIn(el, true)} is here already.`;
 
-/** Is somebody of this id in the folder now, whatever the create said? */
-async function foundAfterAll(store: Store, id: string): Promise<Element | null> {
-  try {
-    await store.rescanDisk();
-    return await store.getElement(id);
-  } catch { return null; } // the folder can't be read: what the create said stands
-}
+/**
+ * The folder looked at anew, for a file a failed write may have left. Never from inside a write of this file: the
+ * look waits for all of them first.
+ */
+export const lookOutside = (): Promise<unknown> => rescanNow({ force: true }).catch(() => undefined);
 
-/** A new Character here. `name` is tidied; `id` is the same for every try at it. */
-export const makeHere = (worldId: string, locationId: string, name: string, id: string): Promise<WhoOutcome> => inTurn(async () => {
+/** A new Character here. `name` is tidied. */
+export const makeHere = (worldId: string, locationId: string, name: string): Promise<WhoOutcome> => inTurn(async () => {
   const store = storeFor(worldId);
   if (!store || !mayAdd(entryNow(worldId))) return { result: 'not', words: 'nothing can be added to this world now.' };
   let made: Element;
-  let asked = false;
   try {
     const all = await store.listElements();
     const gone = !all.some(e => e.id === locationId);
@@ -68,15 +65,10 @@ export const makeHere = (worldId: string, locationId: string, name: string, id: 
       await refreshSaid(store, worldId, false);
       return same && !gone ? { result: 'there', words: thereWords(same) } : { result: 'not', words: LOCATION_GONE };
     }
-    asked = true;
-    made = await store.createElement('character', { id, name, location: locationId } as Partial<Element>);
+    made = await store.createElement('character', { name, location: locationId } as Partial<Element>);
   } catch (err) {
-    const found = asked ? await foundAfterAll(store, id) : null;
-    if (found) { made = found; console.warn('[who-here] made, though the folder answered with a failure:', err); }
-    else {
-      showProblem(err, { doing: 'making the Character', worldId, toasts: toastManager });
-      return { result: 'not', words: null };
-    }
+    showProblem(err, { doing: 'making the Character', worldId, toasts: toastManager });
+    return { result: 'not', words: null };
   }
   putByHand(worldId, made.id, locationId);
   await refreshSaid(store, worldId);
