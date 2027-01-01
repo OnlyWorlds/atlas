@@ -48,7 +48,7 @@ async function put(type: string, id: string, name: string, extra: Record<string,
 const refresh = async (): Promise<void> => patchSlice('data', { elements: await store.listElements(), loading: false } as never);
 async function open(id = Q, entry: Partial<WorldRegistryEntry> = {}, settings: Record<string, unknown> = {}, meta: Record<string, unknown> = {}): Promise<void> {
   unmount();
-  patchSlice('registry', { ...defaultRegistry(), editor_settings: settings, worlds: [{ id: W, name: 'W', state: 'local-only', ...entry } as WorldRegistryEntry] });
+  patchSlice('registry', { ...defaultRegistry(), pin: '1234', editor_settings: settings, worlds: [{ id: W, name: 'W', state: 'local-only', ...entry } as WorldRegistryEntry] });
   patchSlice('active', { worldId: W, meta: { id: W, name: 'W', ...meta } } as never);
   await refresh();
   window.location.hash = `#/w/${W}/element/${id}`;

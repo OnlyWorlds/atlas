@@ -19,6 +19,7 @@
  *   1.171.0): part of this line, so it stands, goes and is left with it on either page. A word written by Enter takes
  *   the caret on into that box, so that an answer typed straight away lands where it is meant.
  */
+import { savedWords } from '../core/saved-words';
 import type { Element } from '../core/types';
 import { getState } from '../core/state';
 import { markEscapeOwned } from '../core/escape-mark';
@@ -60,7 +61,7 @@ export interface TieVisit {
   /** Of those, the ones being taken away. */
   taking: Set<string>;
   /** The line stands on a page that is not this Character's, and is asked once; `done` takes the focus as its box goes. */
-  named: { done: () => void } | null;
+  named: { done: () => void; landed: () => void } | null;
   /** What they want, asked once a word stands; null where it is said already. */
   want: WantVisit | null;
   /** A word landed by Enter and what they want is asked for the first time: the next draw takes the caret there. */
@@ -76,8 +77,11 @@ export function openTie(worldId: string, el: Element): TieVisit | null {
 
 /** The line about `id` and these others; null with nobody to offer. */
 export function tieFor(worldId: string, id: string, people: readonly string[], named: TieVisit['named']): TieVisit | null {
-  return people.length === 0 ? null
-    : { worldId, id, people, other: people[0], text: '', writing: false, said: '', refused: '', failed: false, gone: false, made: new Map(), hand: null, taking: new Set(), named, want: openWant(worldId, id), goOn: false, repaint: () => {} };
+  if (people.length === 0) return null;
+  const t: TieVisit = { worldId, id, people, other: people[0], text: '', writing: false, said: '', refused: '', failed: false, gone: false, made: new Map(), hand: null, taking: new Set(), named, want: openWant(worldId, id), goOn: false, repaint: () => {} };
+  // Where a text is stands once, with the newest: what this line said of its word goes, a refusal stays.
+  if (t.want) t.want.landed = () => { if (t.said === savedWords(worldId)) { t.said = ''; afterPress(() => t.repaint()); } t.named?.landed(); };
+  return t;
 }
 
 /** Writes under way, and the line on the page now: both finished before a world is left. */
@@ -138,7 +142,7 @@ function commit(t: TieVisit, how: 'asked' | 'left' | 'leaving'): void {
     t.writing = false;
     t.refused = '';
     t.failed = false;
-    if (out.result === 'wrote') { t.made.set(out.made.id, out.made); putDown(t); t.said = 'Saved'; t.goOn = first; }
+    if (out.result === 'wrote') { t.made.set(out.made.id, out.made); putDown(t); t.said = savedWords(t.worldId); t.goOn = first; t.named?.landed(); }
     else if (out.result === 'there') { putDown(t); t.said = out.words; }
     else {
       t.refused = at;

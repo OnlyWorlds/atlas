@@ -17,13 +17,13 @@ import { hasLinkedSubMap } from './auto-open-map';
 import { enablePinDrag } from './map-tab-pin-drag';
 import { mapTabCache, type MapTabCacheEntry } from './map-tab-cache';
 import { getEffectiveMapPrefs } from '../../core/map-view-prefs';
-import type { PinLabels } from '../../core/map-view-prefs';
 import { medianNearestNeighbour, pinScaleForSpacing, scheduleLabelDensity } from './map-label-density';
 import { refreshSubmapDoor, refreshUpButton, SUBMAP_PIN_HINT } from './map-submap-door';
 import { noteLayer, setLayerHidden } from './map-layer-switches';
 import { mapZoneDate, pinShownOnMap, revealOnMap } from './map-date-bar';
 import { mapStyleOf } from '../../core/map-ink';
 import { hasPicture } from './map-wood';
+import { refreshPinsByName } from './map-pins-by-name';
 import { refreshStanding } from './standing-pins';
 // view-only-ok: its updatePin calls are the Leaflet manager's, a redraw, not a store write (conv. 149).
 
@@ -114,7 +114,7 @@ export function syncPins(entry: MapTabCacheEntry): void {
   entry.pinSpacing = medianNearestNeighbour(minePins.map(p => ({ x: p.x, y: p.y })));
   applyPinScale(entry);
 
-  applyPinDates(entry, allMinePins, minePins, byId, prefs);
+  applyPinDates(entry, allMinePins, minePins, byId);
   noteLayer(entry, 'pins', allMinePins.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y)).length);
 }
 
@@ -138,7 +138,7 @@ export function refreshPinDates(entry: MapTabCacheEntry): void {
   const allMinePins = elements.filter((e): e is Pin => e.type === 'pin' && e.map_id === entry.mapId);
   const minePins = allMinePins.filter(p =>
     !entry.hiddenPinTypes.has(p.element_type ?? '') && Number.isFinite(p.x) && Number.isFinite(p.y));
-  applyPinDates(entry, allMinePins, minePins, new Map(elements.map(e => [e.id, e] as const)), getEffectiveMapPrefs(entry.mapId));
+  applyPinDates(entry, allMinePins, minePins, new Map(elements.map(e => [e.id, e] as const)));
 }
 
 function applyPinDates(
@@ -146,7 +146,6 @@ function applyPinDates(
   allMinePins: Pin[],
   minePins: Pin[],
   byId: Map<string, Element>,
-  prefs: ReturnType<typeof getEffectiveMapPrefs>,
 ): void {
   const date = mapZoneDate(entry);
   const shownAt = (p: Pin) => pinShownOnMap(entry, p, p.element_id ? byId.get(p.element_id) : undefined, date);
@@ -159,9 +158,9 @@ function applyPinDates(
   // goes with the date (the zone panel's lesson).
   refreshChipStrip(entry, allMinePins, allMinePins.filter(shownAt));
 
-  // Apply label visibility AFTER the pin set is reconciled so we count the
-  // post-sync set (relevant for threshold mode).
-  applyLabelVisibility(entry, prefs.pin_labels, prefs.pin_label_threshold, visible.length);
+  // Which are their name alone, and which names show: AFTER the pin set is reconciled, so that the post-sync set is
+  // counted (relevant for threshold mode).
+  refreshPinsByName(entry);
   refreshStanding(entry);
   scheduleLabelDensity(entry);
   // Into a submap and back up (#139): both read the pins and the selection
@@ -186,43 +185,6 @@ export function applyPinScale(entry: MapTabCacheEntry): void {
   entry.pinScale = scale;
   for (const p of entry.manager.getAllPins()) {
     entry.manager.updatePin(p.id, { scale });
-  }
-}
-
-/**
- * Toggle per-pin label visibility per the active prefs mode.
- *
- *  - 'auto':      every label visible here, then collision-culled.
- *  - 'always':    every label visible (Leaflet default).
- *  - 'hover':     all permanent labels hidden — atlas's custom .atlas-pin-tooltip
- *                 already covers hover-time naming, so this collapses to "off"
- *                 for the static label layer.
- *  - 'threshold': visible iff total pins on this map (after type filter) ≤ N.
- *  - 'never':     all labels hidden.
- *
- * Implementation reads each pin's `.label` Leaflet marker (created by
- * Leaflet2DManager.addPin when showLabels is true) and toggles its DOM-level
- * `display`. Cheaper than add/remove on the layer — survives pin updates.
- */
-function applyLabelVisibility(
-  entry: MapTabCacheEntry,
-  mode: PinLabels,
-  threshold: number,
-  visiblePinCount: number,
-): void {
-  let show: boolean;
-  // 'auto' shows everything here; the density pass that runs right after
-  // culls the collisions by class (map-label-density.ts).
-  if (mode === 'always' || mode === 'auto') show = true;
-  else if (mode === 'never') show = false;
-  else if (mode === 'hover') show = false; // hover handled by custom tooltip
-  else if (mode === 'threshold') show = visiblePinCount <= threshold;
-  else show = true;
-
-  for (const p of entry.manager.getAllPins()) {
-    const el = p.label?.getElement();
-    if (!el) continue;
-    (el as HTMLElement).style.display = show ? '' : 'none';
   }
 }
 

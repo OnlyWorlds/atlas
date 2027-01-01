@@ -23,6 +23,7 @@ import type {
 } from './types';
 import { leafletToStorage, storageToLeaflet, generateId } from './CoordinateUtils';
 import { holdToMove } from './hold-to-move';
+import { NamePin } from './name-pin';
 import { PinRounds } from './pin-rounds';
 import { holdTheGlide } from './glide';
 // view-only-ok: its updatePin is the manager's own marker redraw, not a store write (conv. 149).
@@ -164,7 +165,13 @@ export class Leaflet2DManager {
     }
 
     this.map = L.map(this.config.containerId, mapOptions);
-    holdToMove(this.map, () => [...this.pins.values()].map(p => p.marker));
+    holdToMove(this.map, () => [...this.pins.values()].map(p => p.marker), (marker, x, y) => {
+      const pin = [...this.pins.values()].find(p => p.marker === marker);
+      return !pin || this.pressIsHis(pin, x, y);
+    }, marker => {
+      const pin = [...this.pins.values()].find(p => p.marker === marker);
+      if (pin) this.cutShort(pin);
+    });
     holdTheGlide(this.map);
 
     // Add zoom control at bottom-right (unless fixedZoom disables zooming
@@ -518,6 +525,12 @@ export class Leaflet2DManager {
       this.emit('pin-contextmenu', { pin, originalEvent: e });
     });
 
+    // A name that stands apart from its spot shows, while it is carried, the spot that goes along with it.
+    marker.on('dragstart', () => { this.carried = pin; pin.byName?.el.classList.add('is-carried'); });
+    marker.on('dragend', () => { this.carried = null; pin.byName?.el.classList.remove('is-carried'); });
+    // Hidden, or gone, while in somebody's hand: Leaflet lets go of it without a word.
+    marker.on('remove', () => this.cutShort(pin));
+
     // Add to map if visible
     if (pin.visible) {
       marker.addTo(this.pinsLayer);
@@ -541,11 +554,75 @@ export class Leaflet2DManager {
     if (!this.map || on === (this.rounds !== null)) return;
     if (!on) { this.rounds?.clear(); this.rounds = null; return; }
     this.rounds = new PinRounds(this.map);
-    this.pins.forEach(pin => this.rounds!.give(pin.marker, this.iconSizeOf(pin)));
+    this.pins.forEach(pin => { if (!pin.byName) this.rounds!.give(pin.marker, this.iconSizeOf(pin)); });
   }
 
   private iconSizeOf(pin: Pin2D): number {
     return (pin.data.scale || 1) * this.config.defaultIconSize;
+  }
+
+  /** The Pin on its way in somebody's hand. */
+  private carried: Pin2D | null = null;
+
+  /**
+   * A carry that ends with nobody letting go: the Pin is hidden or drawn anew, a second finger comes, the system takes
+   * the touch. Nothing of it is left to see, the Pin is where it was, and `dragcut` tells whoever showed more.
+   */
+  private cutShort(pin: Pin2D): void {
+    const { marker } = pin, el = pin.byName?.el ?? marker.getElement();
+    const lifted = !!el?.classList.contains('is-lifted');
+    el?.classList.remove('is-lifted', 'is-carried');
+    if (this.carried !== pin && !lifted) return;
+    this.carried = null;
+    // Put down by Leaflet too, with no `dragend`, which would write where it is now. Off the map it has done so itself.
+    if (marker.getElement() && marker.dragging?.enabled()) { marker.dragging.disable(); marker.dragging.enable(); }
+    marker.setLatLng(storageToLeaflet({ x: pin.x, y: pin.y }, this.config.canvasHeight));
+    marker.fire('dragcut');
+  }
+
+  private signOf(data: PinData): L.Icon {
+    const iconSize = (data.scale || 1) * this.config.defaultIconSize;
+    return L.icon({
+      iconUrl: data.icon || `/icons/${data.type}.png`,
+      iconSize: [iconSize, iconSize],
+      iconAnchor: computeIconAnchor(iconSize, data.anchor ?? 'center'),
+    });
+  }
+
+  /**
+   * A Pin as its name alone (`name-pin.ts`), in the area `zone`; with null it has its sign again, and the name beside it.
+   * Says whether that is another look than it had.
+   */
+  setPinByName(id: string, as: { zone: string; color: string } | null): boolean {
+    const pin = this.pins.get(id);
+    if (!pin) return false;
+    if (as && pin.byName) {
+      pin.byName.zone = as.zone;
+      pin.byName.paint(as.color);
+      return false;
+    }
+    if (!as === !pin.byName) return false;
+    this.cutShort(pin);
+    if (as) {
+      pin.byName = new NamePin(as.zone, pin.data.label || pin.data.name, pin.data.hint ?? '', as.color);
+      this.rounds?.take(pin.marker);
+      if (pin.label) this.labelsLayer?.removeLayer(pin.label);
+      pin.marker.setIcon(pin.byName.icon);
+      // Broad, and under a finger taller than its letters: a neighbour's sign keeps its own press.
+      pin.marker.setZIndexOffset(-100000);
+    } else {
+      pin.byName = undefined;
+      pin.marker.setIcon(this.signOf(pin.data));
+      pin.marker.setZIndexOffset(0);
+      this.rounds?.give(pin.marker, this.iconSizeOf(pin));
+      if (pin.visible) this.showLabel(pin);
+    }
+    return true;
+  }
+
+  /** The name beside its sign; a Pin that is its name alone has none. */
+  private showLabel(pin: Pin2D): void {
+    if (pin.label && !pin.byName) this.labelsLayer?.addLayer(pin.label);
   }
 
   /**
@@ -603,6 +680,7 @@ export class Leaflet2DManager {
       const img = pin.marker.getElement();
       if (img instanceof HTMLImageElement) img.title = updates.hint;
     }
+    pin.byName?.say(pin.data.label || pin.data.name, pin.data.hint ?? '');
 
     // Update position if changed
     if (updates.x !== undefined || updates.y !== undefined) {
@@ -621,7 +699,7 @@ export class Leaflet2DManager {
     }
 
     // Update icon if changed
-    if (updates.icon || updates.scale || updates.anchor) {
+    if (!pin.byName && (updates.icon || updates.scale || updates.anchor)) {
       const iconUrl = updates.icon || pin.data.icon || `/icons/${pin.data.type}.png`;
       const iconSize = (updates.scale || pin.data.scale || 1) * this.config.defaultIconSize;
       const anchorChoice = updates.anchor ?? pin.data.anchor ?? 'center';
@@ -645,6 +723,7 @@ export class Leaflet2DManager {
         iconEl.style.marginLeft = `${-iconAnchorXY[0]}px`;
         iconEl.style.marginTop = `${-iconAnchorXY[1]}px`;
       } else {
+        this.cutShort(pin); // Leaflet drops a drag when a sign is set anew
         pin.marker.setIcon(nextIcon);
       }
       // The label hangs off the icon's bottom edge by a pixel gap, and that
@@ -661,13 +740,8 @@ export class Leaflet2DManager {
     // Update label if changed
     if ((updates.label || updates.name) && pin.label) {
       const labelText = updates.label || updates.name || pin.data.name;
-      const labelElement = pin.label.getElement();
-      if (labelElement) {
-        const textSpan = labelElement.querySelector('.pin-label-text');
-        if (textSpan) {
-          textSpan.textContent = labelText;
-        }
-      }
+      // The words themselves, which its element is built round: a label that is off the map just now keeps up too.
+      ((pin.label.options.icon as L.DivIcon).options.html as HTMLElement).textContent = labelText;
     }
 
     this.log(`Pin updated: ${id}`);
@@ -682,7 +756,7 @@ export class Leaflet2DManager {
   }
 
   /**
-   * The pin whose drawn name lies at a point of the window. The names take no
+   * The pin whose drawn name, or the dot that stands for it, lies at a point of the window. The names take no
    * pointer events themselves, so nothing under one loses its press; whoever
    * hears a press that nothing more pressing wanted asks here.
    */
@@ -690,12 +764,25 @@ export class Leaflet2DManager {
     let best: Pin2D | undefined;
     let near = Infinity;
     for (const pin of this.pins.values()) {
-      const r = pin.label?.getElement()?.querySelector('.pin-label-text')?.getBoundingClientRect();
+      const words = pin.byName ? pin.byName.seen : pin.label?.getElement()?.querySelector('.pin-label-text');
+      const r = words?.getBoundingClientRect();
       if (!r || !r.width || clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) continue;
       const off = Math.hypot(clientX - (r.left + r.right) / 2, clientY - (r.top + r.bottom) / 2);
       if (off < near) { near = off; best = pin; }
     }
     return best;
+  }
+
+  /** Whether another thing's name, a Zone's, lies at a point of the window: who draws the Zones says so. */
+  otherNameAt: (clientX: number, clientY: number) => boolean = () => false;
+
+  /**
+   * A press that reached this Pin is for it. One that is a name alone takes presses in the air round its letters too,
+   * so that a finger finds it: where somebody else's letters or dot lie in that air, the press is theirs.
+   */
+  pressIsHis(pin: Pin2D, clientX: number, clientY: number): boolean {
+    if (!pin.byName || pin.byName.isOn(clientX, clientY)) return true;
+    return !this.pinNamedAt(clientX, clientY) && !this.otherNameAt(clientX, clientY);
   }
 
   /**
@@ -733,7 +820,7 @@ export class Leaflet2DManager {
       if (pin && !pin.visible) {
         pin.visible = true;
         if (this.pinsLayer) pin.marker.addTo(this.pinsLayer);
-        if (this.labelsLayer && pin.label) pin.label.addTo(this.labelsLayer);
+        this.showLabel(pin);
       }
     });
     this.updateConnectionVisibility();
@@ -780,7 +867,7 @@ export class Leaflet2DManager {
       if (shouldBeVisible && !pin.visible) {
         pin.visible = true;
         if (this.pinsLayer) pin.marker.addTo(this.pinsLayer);
-        if (this.labelsLayer && pin.label) pin.label.addTo(this.labelsLayer);
+        this.showLabel(pin);
       } else if (!shouldBeVisible && pin.visible) {
         pin.visible = false;
         pin.marker.remove();

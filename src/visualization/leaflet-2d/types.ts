@@ -5,6 +5,7 @@
  */
 
 import L from 'leaflet';
+import type { NamePin } from './name-pin';
 
 // ============================================
 // PIN TYPES
@@ -48,6 +49,7 @@ export interface Pin2D {
   y: number;
   marker: L.Marker;
   label?: L.Marker;          // Optional text label below pin
+  byName?: NamePin;          // Set where the pin is its name alone: no sign, and no label
   data: PinData;
   visible: boolean;
 }

@@ -120,7 +120,11 @@ function askTie(v: WhoVisit, id: string): void {
   const el = elementNow(id);
   const others = (el && othersOf(el, all, entryNow(v.worldId), x => isKeptHere(v.worldId, x))) ?? [];
   const here = new Set(whoIsHere(all, v.id).map(e => e.id));
-  v.tie = tieFor(v.worldId, id, others.filter(e => here.has(e.id)).map(e => e.id), { done: () => v.focus() });
+  v.tie = tieFor(v.worldId, id, others.filter(e => here.has(e.id)).map(e => e.id), {
+    done: () => v.focus(),
+    // The line under it says where its word is now: "Marit is here. Saved in this browser." goes, a name not saved stays told.
+    landed: () => { if (v.said.endsWith(` ${savedWords(v.worldId)}.`)) { v.said = ''; afterPress(() => v.repaint()); } },
+  });
 }
 
 const blank = (text: string): boolean => tidyName(text) === '';

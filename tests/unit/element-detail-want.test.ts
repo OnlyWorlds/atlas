@@ -549,6 +549,39 @@ describe('a write that did not land', () => {
   });
 });
 
+describe('where a text is stands once, with the newest', () => {
+  const tieSaid = () => q('.atlas-tie > [role="status"]')!.textContent;
+
+  it('on a Character\'s page: the word\'s own goes as what they want has landed, and a refused word stays told', async () => {
+    await open(); await tie();
+    expect(tieSaid()).toBe('Saved in its folder');
+    typeIn('To go home'); key('Enter'); await settle();
+    expect([tieSaid(), saved()]).toEqual(['', 'Saved in its folder']);
+    const create = vi.spyOn(store, 'createElement').mockRejectedValueOnce(new Error('disk says no'));
+    put2(word(), 'lodger'); key('Enter', word()); await settle();
+    expect(create).toHaveBeenCalled();
+    expect(tieSaid()).toBe('Not saved');
+    typeIn('To go home soon'); key('Enter'); await settle();
+    expect([tieSaid(), saved()]).toEqual(['Not saved', 'Saved in its folder']);
+  });
+
+  it('told as not saved, and written after all: the notice goes', async () => {
+    await open(); await tie();
+    failing(2);
+    const dismiss = vi.spyOn(toastManager, 'dismiss');
+    const show = vi.spyOn(toastManager, 'show').mockImplementation(() => {});
+    typeIn('To go home'); key('Enter'); await settle();
+    await flushBeforeLeavingWorld(); await settle();
+    const told = show.mock.calls.find(c => String(c[0]) === 'Not saved, what Marit Vey wants: To go home')!;
+    const dedupeKey = (told[3] as { dedupeKey?: string }).dedupeKey!;
+    expect(dedupeKey).toBeTruthy();
+    expect(dismiss).not.toHaveBeenCalledWith(dedupeKey);
+    await go(M);
+    expect((await disk()).motivations).toBe('To go home');
+    expect(dismiss).toHaveBeenCalledWith(dedupeKey);
+  });
+});
+
 describe('nothing typed is lost', () => {
   beforeEach(async () => { await open(); await tie(); });
 
@@ -681,6 +714,17 @@ describe('on a Location\'s page', () => {
     expect((await byName('Oda Lund')).motivations).toBe('A boat of her own');
     expect((await byName('Edo Brandt')).motivations).toBeUndefined();
     expect([box().value, saved()]).toEqual(['A boat of her own', 'Saved in its folder']);
+  });
+
+  it('where it all is now is said once: by the name, then by the word, then by what they want', async () => {
+    const says = () => [...host.querySelectorAll<HTMLElement>('.atlas-who [role="status"], .atlas-who [data-role="want-saved"]')].map(x => x.textContent!).filter(x => x.includes('Saved'));
+    expect(says()).toEqual(['Oda Lund is here. Saved in its folder.']);
+    await tie('niece');
+    expect(says()).toEqual(['Saved in its folder']);
+    expect(q('.atlas-tie > [role="status"]')!.textContent).toBe('Saved in its folder');
+    typeIn('A boat of her own'); key('Enter'); await settle();
+    expect(says()).toEqual(['Saved in its folder']);
+    expect(saved()).toBe('Saved in its folder');
   });
 
   it('Enter on the empty box goes on to the next name, and a word written by leaving its box moves no caret', async () => {

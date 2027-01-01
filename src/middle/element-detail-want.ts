@@ -53,6 +53,8 @@ export interface WantVisit {
   gone: boolean;
   /** Told what the field may hold once this write runs, before it does. */
   writes: (values: readonly unknown[]) => void;
+  /** It landed, and says so by its question: an older "Saved" above it gives way. */
+  landed: () => void;
   repaint: () => void;
   /** Has the box the caret? */
   held: () => boolean;
@@ -68,7 +70,7 @@ export function openWant(worldId: string, id: string): WantVisit | null {
   if (!el || wantOf(el) !== null) return null;
   return {
     worldId, id, name: nameIn(el), asked: false, text: '', base: null, behind: null, writing: null, theirs: null, said: '',
-    refused: '', failed: false, told: null, gone: false, writes: () => {}, repaint: () => {}, held: () => false, take: () => false,
+    refused: '', failed: false, told: null, gone: false, writes: () => {}, landed: () => {}, repaint: () => {}, held: () => false, take: () => false,
   };
 }
 
@@ -101,11 +103,14 @@ export function leaveWant(w: WantVisit | null): void {
   commit(w, 'leaving');
 }
 
+/** What was said off its page, by world and Character: it goes once that is written after all. */
+const toldKey = (w: WantVisit): string => `want:${w.worldId}:${w.id}`;
 /** Said off its page, with the text to take along. */
 function tell(w: WantVisit, text: string): void {
   if (w.told === text) return;
   w.told = text;
   toastManager.show(`Not saved, what ${w.name} wants: ${text}`, 'info', 20000, {
+    dedupeKey: toldKey(w),
     actions: [{ label: 'Copy the text', run: () => { void (async () => navigator.clipboard.writeText(text))().catch(() => toastManager.error('The text could not be copied.')); } }],
   });
 }
@@ -152,6 +157,8 @@ function commit(w: WantVisit, how: 'asked' | 'left' | 'leaving', turn = ++turns)
     if (out.result === 'wrote') {
       w.base = text;
       w.behind = wantOf(elementNow(w.id));
+      if (w.told === text) { w.told = null; toastManager.dismiss(toldKey(w)); }
+      w.landed();
       if (w.held()) clear(w); else putBack(w);
       if (pageLine() === w) sayQuietly(savedWords(w.worldId));
     } else {
