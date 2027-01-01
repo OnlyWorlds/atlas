@@ -25,6 +25,7 @@ interface Entry { link?: string[]; acts?: string[]; native?: string[] }
 
 const CENSUS: Record<string, Entry> = {
   'src/middle/element-detail-written.ts': { acts: ['written-of-more'] },
+  'src/middle/element-detail.ts': { acts: ['show-empty-everywhere'] },
   'src/middle/guide-room-bar.ts': { link: ["'guide-room-back'"] },
   'src/middle/home-grow.ts': {
     link: ["'grow-web'", 'r.link.role'],
@@ -74,6 +75,7 @@ const CENSUS: Record<string, Entry> = {
 
 /** How many `.atlas-btn-link` controls each file draws (the class's own occurrences). */
 const COUNTS: Record<string, number> = {
+  'src/middle/element-detail.ts': 1,
   'src/middle/element-detail-written.ts': 1,
   'src/middle/guide-room-bar.ts': 1,
   'src/middle/home-grow.ts': 5,

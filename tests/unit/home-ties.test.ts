@@ -80,12 +80,12 @@ describe('the grid', () => {
     expect(cells.map(c => [c.title, c.querySelectorAll('.atlas-home-grid-eye').length])).toEqual([['Joren Oske', 0], ['Marit Oske, hidden', 1]]);
   });
 
-  it('a link written into a text is a dotted line, where no link draws one, and moves no square', () => {
+  it('a link written into a text is a dotted line, where no link draws one', () => {
     const says = (el: Element, text: string): Element => ({ ...el, description: text }) as unknown as Element;
     const about = says(joren, `Owes [her](ow://character/${ID(2)}) and [Ebba](ow://character/${ID(3)}), and [her](ow://character/${ID(2)}) again.`);
     const all = [about, says(marit, `See [him](ow://character/${ID(1)}).`), ebba, tie(10, 'brother')];
     const input = gridInput(all, all)!;
-    expect(input.grid(4).cells).toEqual(read(tie(10, 'brother')).grid(4).cells);
+    expect(input.ids).toEqual([ID(1), ID(2), ID(3)]);
     expect(input.grid(4).links.map(l => [l.source, l.target])).toEqual([[ID(1), ID(2)], [ID(1), ID(3)]]);
     expect([input.linkedTo(ID(1)), input.linkedTo(ID(3)), input.names.isLoose(ID(3))]).toEqual([[ID(2), ID(3)], [ID(1)], false]);
     const host = document.createElement('div');

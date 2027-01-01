@@ -140,6 +140,15 @@ describe('what a short page holds', () => {
     expect(getState().registry.editor_settings?.hide_empty_fields).toBeUndefined();
   });
 
+  it('on a full page what an import noted for itself waits with the empty fields; what somebody wrote stands', async () => {
+    await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e', x_kanka_id: 9902, x_kanka_age: '34' } as unknown as Partial<Element>);
+    await open();
+    const rows = () => [...host.querySelectorAll<HTMLElement>('[data-section="Custom fields"] [data-field]')].map(x => x.dataset.field);
+    expect(rows()).toEqual(['x_kanka_age']);
+    q('[data-action="show-empty-fields"]')!.click();
+    expect(rows().sort()).toEqual(['x_kanka_age', 'x_kanka_id']);
+  });
+
   it('"Show them on every page" is the setting, and then the line is the setting\'s own', async () => {
     await store.updateElement(J, { description: 'a', supertype: 'b', physicality: 'c', mentality: 'd', background: 'e' } as Partial<Element>);
     await open();

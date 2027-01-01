@@ -42,6 +42,7 @@ import { labelStoryFromCard, stampPathNotesSeen } from '../ui/guide-note';
 import { makeFromSquare } from '../ui/home-grid-make';
 import { justNowIn, placeIn, promiseFor, undoJustNow, writeBetween } from '../ui/home-grid-place';
 import { buildGridPicture, gridInput, type GridPicture } from './home-grid-picture';
+import { drawnWord } from '../core/plain-tie';
 import { latestArrivalOf, type GridPins } from '../core/home-grid';
 import { plusWord, type PlusSquare } from './home-grid-view';
 import { openedFromPicture, selectedIn, wireGridActs } from './home-grid-acts';
@@ -286,7 +287,7 @@ export function buildGrowBlock(dots: Dots, worldId: string, toasts: ToastManager
   }
 
   // The grid, right under the head: the + square carries the step's kind, or is a plain + where none is named.
-  const input = gridInput(getState().data.elements, getState().data.elements);
+  const input = gridInput(getState().data.elements, getState().data.elements, null, worldId);
   const plus: PlusSquare | null = !may ? null
     : said.plus ? { type: said.plus, word: stepWord(said.plus) }
       : gridActsIn(worldId) ? PLAIN_PLUS : null;
@@ -397,8 +398,14 @@ function appendOpenAndJustNow(section: HTMLElement, worldId: string, input: Inpu
   openLine.className = 'atlas-home-grow-open';
   openLine.setAttribute('data-role', 'grow-open');
   section.appendChild(openLine);
-  const lit = selectedIn(worldId);
-  paintOpen(section, worldId, lit, openLine, lit !== null && input !== null && input.ids.includes(lit) && targetsOf(lit, input, worldId).length > 0);
+  paintOpen(section, worldId, selectedIn(worldId), openLine);
+  // Over the squares where the picture keeps room for it, under them on the first steps' card.
+  const talk = section.querySelector<HTMLElement>('[data-role="grid-talk"]');
+  const tied = document.createElement('p');
+  tied.className = 'atlas-home-grid-tied';
+  tied.setAttribute('data-role', 'grid-tied');
+  (talk ?? section).appendChild(tied);
+  paintTied(section, worldId, selectedIn(worldId), input);
   const j = justNowIn(worldId);
   if (!j) return;
   const row = document.createElement('p');
@@ -425,7 +432,7 @@ function appendOpenAndJustNow(section: HTMLElement, worldId: string, input: Inpu
     });
   });
   row.append(tag, text, undo);
-  section.appendChild(row);
+  (talk ?? section).appendChild(row);
 }
 
 type Input = NonNullable<ReturnType<typeof gridInput>>;
@@ -451,7 +458,7 @@ function wireActs(host: HTMLElement, worldId: string, input: Input, section: HTM
     say,
     drop: (from, to) => void drop(worldId, from, to),
     open: id => navigate(elementHash(worldId, id)),
-    onSelect: id => paintOpen(section, worldId, id, undefined, id !== null && targetsOf(id, input, worldId).length > 0),
+    onSelect: id => { paintOpen(section, worldId, id); paintTied(section, worldId, id, input); },
   });
 }
 
@@ -464,7 +471,7 @@ function wireActs(host: HTMLElement, worldId: string, input: Input, section: HTM
  */
 export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: GridPins | null = null): GrowBlock | null {
   const els = getState().data.elements;
-  const input = gridInput(els, els, strand);
+  const input = gridInput(els, els, strand, worldId);
   const acts = gridActsIn(worldId);
   if (!input || (input.count === 0 && !acts)) return null;
   const section = document.createElement('section');
@@ -480,7 +487,13 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
     wirePlus(host, worldId, plus);
     return wireActs(host, worldId, input, section, say);
   });
-  section.append(picture.section, sayLine);
+  // What a press says stands over the squares, where one looks after it: on a phone what is under them is off the
+  // screen. Its room is kept, so nothing moves as it speaks.
+  const talk = document.createElement('div');
+  talk.className = 'atlas-home-grid-talk';
+  talk.setAttribute('data-role', 'grid-talk');
+  talk.appendChild(sayLine);
+  section.append(talk, picture.section);
   if (input.onlyOnMap) {
     const p = document.createElement('p');
     p.className = 'atlas-home-grow-recap';
@@ -534,8 +547,22 @@ function targetsOf(id: string, input: Input, worldId: string): string[] {
   return out;
 }
 
-/** `offers`: a + stands on others, so the line says what it is for. */
-function paintOpen(section: HTMLElement, worldId: string, id: string | null, el?: HTMLElement, offers = false): void {
+/** Whom the pressed one is tied to, by number, and what a + is for while one stands there. */
+function paintTied(section: HTMLElement, worldId: string, id: string | null, input: Input | null): void {
+  const line = section.querySelector<HTMLElement>('[data-role="grid-tied"]');
+  if (!line) return;
+  const el = id ? getState().data.elements.find(e => e.id === id) : undefined;
+  if (!el || !input || !input.ids.includes(el.id)) { line.textContent = ''; return; }
+  const tied = input.linkedTo(el.id).filter(x => input.ids.includes(x));
+  const offers = targetsOf(el.id, input, worldId).some(x => !tied.includes(x));
+  const who = drawnWord(nameOf(el, true));
+  const first = document.createElement('b');
+  first.textContent = tied.length === 0 ? `${who} isn't tied to anything yet.`
+    : `${who} is tied to ${tied.length === 1 ? drawnWord(nameOf(getState().data.elements.find(e => e.id === tied[0]))) : tied.length}.`;
+  line.replaceChildren(first, ...(offers ? [document.createTextNode(` Press a + to link ${tied.length === 0 ? 'the two' : 'another'}.`)] : []));
+}
+
+function paintOpen(section: HTMLElement, worldId: string, id: string | null, el?: HTMLElement): void {
   const line = el ?? section.querySelector<HTMLElement>('[data-role="grow-open"]');
   if (!line) return;
   line.innerHTML = '';
@@ -548,11 +575,6 @@ function paintOpen(section: HTMLElement, worldId: string, id: string | null, el?
   a.textContent = `Open ${nameOf(target)}`;
   a.addEventListener('click', openedFromPicture);
   line.appendChild(a);
-  if (!offers) return;
-  const what = document.createElement('span');
-  what.setAttribute('data-role', 'grow-offer');
-  what.textContent = `Press a + to link it to ${nameOf(target)}.`;
-  line.appendChild(what);
 }
 
 /**

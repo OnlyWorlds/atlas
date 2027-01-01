@@ -229,6 +229,8 @@ export function gridOf(
   edges: readonly GridEdge[],
   perLine: number,
   pins?: GridPins | null,
+  /** Where two arrived alike, or said no time: who stands first (`core/grid-order.ts`), before their ids decide. */
+  prefer?: ReadonlyMap<string, number> | null,
 ): Grid {
   const pinned = strandPinsOf(nodes, pins);
   const block = pinned.size > 0;
@@ -237,7 +239,8 @@ export function gridOf(
   const offset = block ? STRAND_COLS : 0;
   const arrival = new Map(nodes.map(n => [n.id, arrivalInstantOf(n)] as const));
   const order = nodes.filter(n => !pinned.has(n.id))
-    .sort((a, b) => compareArrivals(arrival.get(a.id) ?? null, arrival.get(b.id) ?? null) || byCodePoint(a.id, b.id));
+    .sort((a, b) => compareArrivals(arrival.get(a.id) ?? null, arrival.get(b.id) ?? null)
+      || (prefer ? (prefer.get(a.id) ?? Infinity) - (prefer.get(b.id) ?? Infinity) || 0 : 0) || byCodePoint(a.id, b.id));
   const rank = new Map(order.map((n, i) => [n.id, i] as const));
   const typeOf = new Map(nodes.map(n => [n.id, n.type] as const));
   const isNode = (id: string): boolean => rank.has(id) || pinned.has(id);

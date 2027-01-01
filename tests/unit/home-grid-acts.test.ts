@@ -73,18 +73,18 @@ describe('presses', () => {
     expect(host.querySelector('.atlas-home-grid-offer')).toBeNull();
   });
 
-  it('one that is tied to already is said before anything is written, and never that it cannot be linked', () => {
+  it('one that is tied to already has no +, and a press there looks at that one: nothing is written or said', () => {
     const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Harbour', line: 0, pos: 1 }, { id: 'Ilse', line: 0, pos: 2 }]);
     const a = acts(host, { linkedTo: id => (id === 'Mira' ? ['Harbour', 'Ilse'] : []) });
     cell(host, 'Mira').click();
     expect(host.querySelector('[data-grid-promises]')!.textContent).toContain('Tied to Harbour and Ilse. Enter opens its page');
-    cell(host, 'Harbour').click();
-    expect([a.drops, a.said[a.said.length - 1]]).toEqual([[], 'Mira will be in Harbour']);
-    cell(host, 'Harbour').click();
-    expect(a.drops).toEqual([['Mira', 'Harbour']]);
-    cell(host, 'Mira').click();
-    cell(host, 'Ilse').click();
-    expect([a.said[a.said.length - 1], cell(host, 'Ilse').classList.contains('is-selected')]).toEqual([null, true]);
+    expect(host.querySelector('.atlas-home-grid-offer')).toBeNull();
+    for (const other of ['Harbour', 'Ilse']) {
+      cell(host, other).click();
+      expect([a.drops, a.said.filter(Boolean), cell(host, other).classList.contains('is-selected')]).toEqual([[], [], true]);
+      key(cell(host, other), 'Escape');
+      cell(host, 'Mira').click();
+    }
   });
 
   it('a holding target writes on the second press', () => {

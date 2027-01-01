@@ -3,9 +3,10 @@
  *
  *   A press (or Enter) selects a square. Whom it is tied to stands out with
  *   the lines between, and every square it could be linked to next carries a +
- *   ("lit" below). A press on a lit square that holds (a Character onto a
+ *   ("lit" below); one it is tied to already carries none, and a press there
+ *   looks at that one. A press on a lit square that holds (a Character onto a
  *   Location) places it there. A press on a lit square that would draw a line
- *   (a Character onto an Event), or on one it is tied to already, first says what it would write, with a Place
+ *   (a Character onto an Event) first says what it would write, with a Place
  *   button, and keeps the press: a second press on it, or Place, writes. So
  *   a browse by presses on a phone never writes a line. A press on any other
  *   square changes the selection and writes nothing; a pair the table offers
@@ -137,9 +138,12 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   more.setAttribute('aria-hidden', 'true');
   more.textContent = 'chevron_right';
 
+  /** What a + stands on: whom it could be linked to, and isn't tied to yet. A drag still goes wherever something holds. */
+  const offersOf = (id: string): string[] => { const tied = new Set(opts.linkedTo(id)); return opts.targetsOf(id).filter(x => !tied.has(x)); };
+
   const paint = (): void => {
     const sel = selectedIn(opts.worldId);
-    const lit = new Set(sel ? opts.targetsOf(sel) : []);
+    const lit = new Set(sel ? offersOf(sel) : []);
     const linked = new Set(sel ? opts.linkedTo(sel).filter(id => byId.has(id)) : []);
     notes.innerHTML = '';
     cells.forEach((c, i) => {
@@ -242,10 +246,9 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
       if (waiting.to === id) place(sel, id); else select(id);
       return;
     }
-    if (sel && opts.targetsOf(sel).includes(id)) {
+    if (sel && offersOf(sel).includes(id)) {
       const w = opts.writeOf(sel, id);
-      // One it is tied to already is pressed to be looked at, too: nothing is written before it is said.
-      if (w && (!w.holds || opts.linkedTo(sel).includes(id))) promise(sel, id, w.promise); else place(sel, id);
+      if (w && !w.holds) promise(sel, id, w.promise); else place(sel, id);
       return;
     }
     const no = sel && !opts.linkedTo(sel).includes(id) ? opts.cannotLink(sel, id) : null;
@@ -261,8 +264,8 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   if (pending) {
     const p = pending;
     const w = p.worldId === opts.worldId && selectedIn(opts.worldId) === p.from && byId.has(p.to)
-      && opts.targetsOf(p.from).includes(p.to) ? opts.writeOf(p.from, p.to) : null;
-    if (w && (!w.holds || opts.linkedTo(p.from).includes(p.to))) speak(w.promise, () => place(p.from, p.to)); else pending = null;
+      && offersOf(p.from).includes(p.to) ? opts.writeOf(p.from, p.to) : null;
+    if (w && !w.holds) speak(w.promise, () => place(p.from, p.to)); else pending = null;
   }
   roving();
   paint();
@@ -360,7 +363,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     const sel = selectedIn(opts.worldId);
     if (e.key === 'Tab' && sel && !e.altKey && !e.ctrlKey && !e.metaKey) {
       // The selected square, then its lit squares in grid order: the DOM's order is arrival, never this.
-      const lit = new Set(opts.targetsOf(sel));
+      const lit = new Set(offersOf(sel));
       const walk = [byId.get(sel)!, ...cells.filter(c => lit.has(c.id)).sort(gridOrder)].filter(Boolean);
       const at = walk.findIndex(c => c.id === id);
       if (at < 0) return;
@@ -380,7 +383,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     }
     if (!e.key.startsWith('Arrow')) return;
     e.preventDefault();
-    const pool = sel ? cells.filter(c => c.id === sel || opts.targetsOf(sel).includes(c.id)) : cells;
+    const pool = sel ? cells.filter(c => c.id === sel || offersOf(sel).includes(c.id)) : cells;
     const from = cells.find(c => c.id === id)!;
     const next = step(pool, from, e.key);
     if (!next) return;

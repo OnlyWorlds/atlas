@@ -518,7 +518,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // the feature's discoverability) — EXCEPT during the tour: a beginner's
     // first pages should not offer schema extension (precision audit #2,
     // Titus-blessed 2026-07-20). A view-only world shows only the rows it has.
-    const customFields = isTourFlagActive() ? null : buildCustomFieldsSection(el);
+    const customFields = isTourFlagActive() ? null : buildCustomFieldsSection(el, short ? !short.lead : emptyAway(el, getState().data.elements, getState().registry, visit?.empties ?? false));
     // On a short page an empty section of one's own fields waits behind Show all fields, as every empty field does.
     if (customFields && !(short && !short.lead && !holdsCustomFields(el))) detail.appendChild(customFields);
 

@@ -22,8 +22,9 @@
  *   A plain tie (`core/plain-tie.ts`) between two squares is a line with its word on it, and no square. The words
  *   are placed as the grid is drawn, so in a hidden pane once it is shown, and again when the fonts have come.
  *
- *   A link written into somebody's text joins the two as well (1.175.0): a dotted line, where no link draws one. It
- *   moves no square.
+ *   A link written into somebody's text joins the two as well (1.175.0): a dotted line, where no link draws one.
+ *   Where no arrival says who stands first, the ties do (`core/grid-order.ts`), once in a visit:
+ *   what is linked afterwards moves nobody.
  *
  *   Somebody hidden stands there with a crossed-out eye (1.175.0): the picture is for whoever holds the world, who is
  *   counted them beside it. Who may not see them is never handed them.
@@ -31,7 +32,8 @@
 
 import { worldGraph } from '@onlyworlds/sdk';
 import type { Element } from '../core/types';
-import { gridOf, slotCell, strandPinsOf, STRAND_COLS, type Grid, type GridPins } from '../core/home-grid';
+import { arrivalInstantOf, gridOf, slotCell, strandPinsOf, STRAND_COLS, type Grid, type GridPins } from '../core/home-grid';
+import { looseOrder } from '../core/grid-order';
 import { onlyOnMapLine, zonesOffPicture } from '../core/on-map';
 import { drawnWord, headOf, lineText, lineWords, nameWithin, pairKey, plainTiesOf, tieSaid, tiesByPair } from '../core/plain-tie';
 import { looseIds, MAP_SPACE_TYPES as MAP_SPACE, textLinksOf } from '../core/world-links';
@@ -84,12 +86,16 @@ export function cheapHeight(input: Pick<GridInput, 'count' | 'blockRows' | 'pinn
   return lines * g.rowH + (lines - 1) * g.lineGap + Math.max(0, input.blockRows - 1) * g.rowH;
 }
 
+/** The order found in this visit, by world and width, with everybody it was found for. */
+const orders = new Map<string, Map<string, number>>();
+export function forgetOrdersForTests(): void { orders.clear(); }
+
 /**
  * The grid's input from the lore (no room, no proposed, no map space, no reading aids: `worldGraph`'s nodes at the
  * owner's rung, whoever is hidden among them). `pins`: the strand as this opening read it, for Home's Picture only (never the
  * guide card's grid); a slot whose element is not a node of this read leaves its cell empty.
  */
-export function gridInput(lore: readonly Element[], all: readonly Element[], pins: GridPins | null = null): GridInput | null {
+export function gridInput(lore: readonly Element[], all: readonly Element[], pins: GridPins | null = null, worldId: string | null = null): GridInput | null {
   // No grid of this many fits the height at any width (eight columns, five lines): the graph is not read. Which Zones
   // are left out is known only after it, so they count then.
   const content = lore.filter(e => !MAP_SPACE.has(e.type));
@@ -134,12 +140,22 @@ export function gridInput(lore: readonly Element[], all: readonly Element[], pin
   const nodes = graph.nodes.filter(n => !asLine.has(n.id) && !leftOut.has(n.id)).map(n => ({ id: n.id, type: n.type, created_at: (byId.get(n.id) as { created_at?: unknown } | undefined)?.created_at }));
   const loose = looseIds(all);
   const memo = new Map<number, Grid>();
+  const orderFor = (perLine: number): ReadonlyMap<string, number> => {
+    const key = `${worldId ?? ''}|${perLine}`;
+    const had = worldId === null ? undefined : orders.get(key);
+    // Whoever says no arrival and wasn't there when it was found came in from outside: it is found again.
+    if (had && nodes.every(n => had.has(n.id) || arrivalInstantOf(n) !== null)) return had;
+    const found = new Map(looseOrder(nodes, edges, perLine, pins).map((id, i) => [id, i] as const));
+    for (const n of nodes) if (!found.has(n.id) && arrivalInstantOf(n) === null) found.set(n.id, Infinity);
+    if (worldId !== null) orders.set(key, found);
+    return found;
+  };
   const pinnedNow = strandPinsOf(nodes, pins);
   const blockRows = Math.max(0, ...[...pinnedNow.values()].map(slot => slotCell(slot, pins).row + 1));
   return {
     grid: perLine => {
       let g = memo.get(perLine);
-      if (!g) { g = gridOf(nodes, edges, perLine, pins); memo.set(perLine, g); }
+      if (!g) { g = gridOf(nodes, edges, perLine, pins, orderFor(perLine)); memo.set(perLine, g); }
       return g;
     },
     names: {

@@ -69,20 +69,26 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'v1-175-empty-away',
         title: 'Empty fields wait until you ask for them',
-        body: 'A page with a lot in it shows what it holds, and how many fields are empty. Show them brings them on this page, and beside it you can have them on every page. If you have already chosen in Settings, nothing changes.',
+        body: 'A page with a lot in it shows what it holds, and how many fields are empty. Notes an import kept for itself wait with them. Show them brings them on this page, and beside it you can have them on every page. If you have already chosen in Settings, nothing changes.',
         tags: ['elements'],
       },
       {
         id: 'v1-175-written-ties',
         title: 'The picture shows who is linked in your texts',
-        body: 'A name you linked in a description is a tie too, and Home\'s picture draws it now, as a dotted line. Somebody who is only linked that way is no longer said to be connected to nothing.',
+        body: 'A name you linked in a description is a tie too, and Home\'s picture draws it now, as a dotted line. Somebody who is only linked that way is no longer said to be connected to nothing. In a world brought in from elsewhere, who belongs together stands together.',
         tags: ['home'],
       },
       {
         id: 'v1-175-press-shows-ties',
         title: 'Press somebody in the picture and see whom they are tied to',
-        body: 'They stand out, with the lines between them. What you could link them to next has a + on it. It used to light up instead, and looked like the ties themselves. A press on somebody already tied says what it would change before it writes anything.',
+        body: 'They stand out, with the lines between them. What you could link them to next has a + on it, and a line over the picture says so. Those used to light up instead, and looked like the ties themselves. What a press says, and Undo, stand over the picture now too, where a phone shows them.',
         tags: ['home'],
+      },
+      {
+        id: 'v1-175-prompt-what-next',
+        title: 'The prompt for your AI says where its answer goes',
+        body: 'Ask the chat what to do with what it made of your notes, and it can tell you now: paste it back into Atlas, at this address. It also has one page to send you to for everything else about OnlyWorlds.',
+        tags: ['import'],
       },
       {
         id: 'v1-175-hidden-in-picture',

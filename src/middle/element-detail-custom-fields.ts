@@ -206,10 +206,12 @@ function input_is_atlas_namespace(key: string): boolean {
  * all when the element has none (the store would refuse the write).
  * Null then.
  */
-export function buildCustomFieldsSection(el: Element): HTMLElement | null {
+/** `notesAway`: while empty fields are away, what a converter noted for itself is too. */
+export function buildCustomFieldsSection(el: Element, notesAway = false): HTMLElement | null {
   const viewOnly = worldIsViewOnly();
-  const fields = customFieldMetasFor(el);
-  const structured = structuredFieldEntriesFor(el);
+  const shown = (f: { name: string }): boolean => !notesAway || !isConverterNote(f.name);
+  const fields = customFieldMetasFor(el).filter(shown);
+  const structured = structuredFieldEntriesFor(el).filter(shown);
   const profiles = profileFieldEntriesFor(el);
   if (viewOnly && fields.length === 0 && structured.length === 0 && profiles.length === 0) return null;
   const layout: SectionLayout = { name: SECTION_NAME, order: 999, fields };

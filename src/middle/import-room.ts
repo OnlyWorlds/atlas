@@ -23,7 +23,7 @@ import { getState, openingLine, patchSlice, subscribe } from '../core/state';
 import { browserStorageDoorOpen, hasFolderMode } from '../core/capabilities';
 import { isMemoryWorld } from '../core/memory-world';
 import { requestPersistOnFirstBrowserWorld } from '../setup/world-parent';
-import { homeHash, importHash, navigate, parseHash } from '../core/router';
+import { BRING_IN_HASH, homeHash, importHash, navigate, parseHash } from '../core/router';
 import { ALL_ELEMENT_TYPES, type Element, type ElementType, type PerElementFailure } from '../core/types';
 import { polymorphicPairFor, sectionsFor } from '../editor/field-schema';
 import { buildWorldExport } from '../import/export-world';
@@ -98,8 +98,7 @@ const EXAMPLE_JSON = `{
 
 /**
  * The full field whitelist, generated from the SDK FIELD_SCHEMA at runtime so
- * the prompt is schema-true forever — no URL for the assistant to (fail to)
- * fetch, no drift (the schema-less prompt invited hallucinated fields
+ * the prompt is schema-true forever: nothing in it has to be fetched, no drift (the schema-less prompt invited hallucinated fields
  * like Character.age, the toolkit's top import-failure class).
  * Grammar: bare = text · #field = number · field>Type = single link (value:
  * the target's name) · field>>Type = list of links.
@@ -128,6 +127,17 @@ export function buildSchemaDigest(): string {
 }
 
 /**
+ * For when the person asks the chat what to do with its answer: where it goes, and one address for everything else
+ * (1.175.0). Without it no chat that can't open pages could name the place; with it each one did, and none claimed to
+ * have read the address. The conversion still needs nothing from either.
+ */
+const whatComesAfter = (sees: string): string => 'What comes after, for when the person asks: they paste your JSON back into Atlas, where this prompt came from '
+  + `(https://atlas.onlyworlds.com/${BRING_IN_HASH}). It is free, runs in the browser without an account, and shows what it found ${sees}. `
+  + 'OnlyWorlds itself is an open standard for worldbuilding data: 22 element types with links between them, and free tools that read it. '
+  + 'This prompt holds everything the conversion needs. For anything beyond it, https://www.onlyworlds.com/llms.txt is a short page that leads on to the tools, the docs and the API. '
+  + 'If you cannot open web pages, say so and give the person that address.';
+
+/**
  * D8: a copyable prompt that teaches any AI assistant to convert freeform notes
  * into OnlyWorlds import JSON. Sibling to validate.ts's fix-prompt — same idea,
  * pointed at creation rather than repair. Carries the FULL generated field
@@ -140,6 +150,7 @@ export function buildConvertNotesPrompt(held = ''): string {
     '',
     ...promptRules('the notes say', held !== ''),
     ...heldSaid(held),
+    whatComesAfter('before anything becomes a world'),
     'Return only the JSON, nothing else: no code block around it, and no words before or after.',
     '',
     'My notes:',
@@ -158,6 +169,7 @@ export function buildWhatsNewPrompt(held: string): string {
     ...promptRules('was told in this chat', true),
     ...heldSaid(held),
     'If something already here has changed, write its whole text as it should read now, with what still holds. Leave out what has not changed.',
+    whatComesAfter('before anything is added to the world'),
     'Return only the JSON, nothing else: no code block around it, and no words before or after.',
   ].join('\n');
 }
@@ -174,6 +186,7 @@ export function buildWhatsNewWithCopyPrompt(copy: string): string {
     ...promptRules('was told in this chat', true),
     'Below is my world as it stands. Whoever or whatever is in it keeps its name and its "id" exactly as written there, also where you have called it something else. For somebody already in it give only the fields that are new or changed. Leave out everybody who has not changed.',
     '',
+    whatComesAfter('before anything is added to the world'),
     'Return only the JSON, nothing else: no code block around it, and no words before or after.',
     '',
     'My world as it stands:',
