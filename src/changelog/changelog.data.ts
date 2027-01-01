@@ -56,6 +56,43 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.171.0',
+    date: '2027-01-01',
+    theme: 'A page begins with what you came to say',
+    entries: [
+      {
+        id: 'short-page-text-first',
+        title: 'The text comes first on a page with little in it',
+        body: "An Event or a story you have just begun shows its text right under its name, then how it belongs, and only then the button that makes it the world's strand. The long ID at the foot of such a page waits until you press Show all fields.",
+        tags: ['editor', 'onboarding'],
+      },
+      {
+        id: 'what-do-they-want',
+        title: 'Say what somebody wants, in one line',
+        body: "In a small world, the page of a new Character asks what they want, once it's written there who they are to another. Type a line and press Enter, and it is saved in their Motivations. A Location's page asks it too, about the Character you have just made there. It is not asked of somebody whose Motivations are filled already.",
+        tags: ['editor', 'onboarding'],
+      },
+      {
+        id: 'a-wood-needs-no-sign',
+        title: 'A wood shows its name alone on the map',
+        body: 'Where a Location has an area of its own on the map, and the area shows what it is (a wood, a marsh, mountains, a desert, a lake or a sea), no sign stands on the middle of it. Its name stands there instead, or right under the area where there is no room. The name is the Pin: press it to open the page, hold or drag it to move it. Where the names of Pins are off, or the name fits nowhere, a small dot stands for it. A city with plain land drawn round it keeps its sign, and a hidden area gives the sign back.',
+        tags: ['maps'],
+      },
+      {
+        id: 'a-name-steps-aside',
+        title: 'A name on a full map steps aside for the one beside it',
+        body: 'Where Pins stand close together, one name could take the only place its neighbour had, and the neighbour showed none. Now it goes to another side of its own Pin where that gives both their room.',
+        tags: ['maps', 'fix'],
+      },
+      {
+        id: 'saved-says-where',
+        title: 'Without your PIN, Saved says that a text is not online yet',
+        body: 'In a world you opened from your onlyworlds.com account, nothing you write goes up before Atlas has your PIN, yet it only said Saved. Until then it now says where the text is and that it is not on onlyworlds.com yet.',
+        tags: ['editor', 'sync', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.170.1',
     date: '2027-01-01',
     theme: 'A world from your account',

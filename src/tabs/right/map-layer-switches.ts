@@ -12,6 +12,7 @@
 import { worldIsViewOnly } from '../../core/view-only';
 import { scheduleLabelDensity } from './map-label-density';
 import type { MapTabCacheEntry } from './map-tab-cache';
+import { refreshPinsByName } from './map-pins-by-name';
 import { standWithZones } from './standing-pins';
 
 type Layer = 'pins' | 'zones';
@@ -70,6 +71,7 @@ export function setLayerHidden(entry: MapTabCacheEntry, layer: Layer, hidden: bo
   else {
     entry.zoneOverlay?.setLayerVisible(!hidden);
     entry.container.classList.toggle('atlas-map-zones-hidden', hidden);
+    refreshPinsByName(entry); // a Pin in an area nobody sees has its sign
     standWithZones(entry); // a change while they were hidden took whoever stands in one away
   }
   say(btn, layer, hidden);

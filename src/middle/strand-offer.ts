@@ -104,6 +104,9 @@ function drawAgain(el: Element, worldId: string): void {
   for (const b of document.querySelectorAll<HTMLButtonElement>('.atlas-writing-workspace-strand[data-action="strand-make"]')) b.disabled = false;
 }
 
+/** A write that landed had the page drawn while it ran, its presses held: they are live again. */
+const live = (): void => { for (const b of document.querySelectorAll<HTMLButtonElement>('[data-action="strand-make"], [data-action="strand-clear"]')) b.disabled = false; };
+
 /** The press: this element the strand's opener, then the line that says it. */
 export async function makeThisTheStrand(el: Element, worldId: string, drawn: OfferDrawn = drawnNow(worldId)): Promise<StrandWriteResult | 'held'> {
   // The offer was drawn before the press, and a page can hold its picture for a press (conv. 146): a
@@ -115,7 +118,7 @@ export async function makeThisTheStrand(el: Element, worldId: string, drawn: Off
   })).result);
   if (result === 'held') return result;
   if (result !== 'wrote') drawAgain(el, worldId);
-  else for (const b of document.querySelectorAll<HTMLButtonElement>('[data-action="strand-make"]')) b.disabled = false;
+  else live();
   if (result === 'refused') { toastManager.info(STRAND_MOVED_UNSAVED); return result; }
   if (result !== 'wrote') return result;
   if (pathShowing(worldId)) toastManager.success("The world's strand");
@@ -215,6 +218,7 @@ export function buildPageStrandOffer(el: Element, worldId: string): HTMLElement 
       for (const b of box.querySelectorAll<HTMLButtonElement>('button')) b.disabled = true;
       confirming = null;
       void hold(worldId, el, () => clearStrand(worldId, drawn.mark)).then(r => {
+        if (r === 'wrote') live();
         if (r === 'held' || r === 'wrote') return;
         // Refused or failed: the block is drawn again, Clear the strand and Cancel live (D2).
         drawAgain(el, worldId);

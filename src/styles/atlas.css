@@ -2052,6 +2052,13 @@ button.atlas-tie-said:hover { text-decoration: underline; text-decoration-color:
 @media (max-width: 560px) { .atlas-tie-line { padding-right: 10px; } .atlas-tie-word { flex-basis: 100%; max-height: calc(4lh + 12px); } }
 /* A Location's page asks it about somebody just made there, and begins with their name. */
 .atlas-tie-me { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+/* What they want, asked under that word once it is written (1.171.0, element-detail-want.ts). */
+.atlas-want { display: grid; gap: 6px; min-width: 0; margin-top: 4px; }
+.atlas-want-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.atlas-want-label { min-width: 0; font-size: 14px; font-weight: 700; color: var(--atlas-text); overflow-wrap: anywhere; }
+.atlas-want-text { min-width: 0; font-size: 0.92rem; resize: none; field-sizing: content; max-height: calc(4lh + 12px); overflow-y: auto; overflow-wrap: anywhere; }
+.atlas-want .atlas-short-under { margin: 0; }
+.atlas-want .atlas-short-under:empty { display: none; }
 /* Who is here, first on a Location's page (1.170.0, element-detail-who.ts): the names, and one line to type the next one in. */
 .atlas-who { display: grid; gap: 8px; max-width: 680px; margin: 2px 0 18px; }
 .atlas-who-label { justify-self: start; font-size: 15px; font-weight: 700; color: var(--atlas-text); }
@@ -2076,6 +2083,7 @@ button.atlas-tie-said:hover { text-decoration: underline; text-decoration-color:
   .atlas-belong .atlas-home-strand-way, .atlas-belong .atlas-home-strand-act, .atlas-short-under-acts .atlas-btn-ghost { min-height: 44px; box-sizing: border-box; }
   .atlas-tie-word, .atlas-tie-list, button.atlas-tie-said, .atlas-tie-row .atlas-btn-ghost.atlas-home-strand-act { min-height: 44px; }
   /* 16 px, or an iPhone zooms the page as the line is pressed. */
+  .atlas-want-text { min-height: 44px; font-size: 16px; }
   .atlas-who-name { min-height: 44px; font-size: 16px; }
   .atlas-who-add, .atlas-who-more, .atlas-who-row .atlas-link-chip, .atlas-who .atlas-who-offer .atlas-btn-ghost { min-height: 44px; box-sizing: border-box; }
 }
@@ -4197,10 +4205,10 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   text-align: center;
 }
 
-.atlas-map-pane .leaflet-2d-pin-label .pin-label-text {
+/* A name wider than its box stands in the middle of it too, as the density layer reckons, and not off to the right. */
+.atlas-map-pane .leaflet-2d-pin-label .pin-label-text { margin: 0 -200px; }
+.atlas-map-pane :is(.leaflet-2d-pin-label, .atlas-name-pin) .pin-label-text {
   display: inline-block;
-  /* A name wider than its box stands in the middle of it too, as the density layer reckons, and not off to the right. */
-  margin: 0 -200px;
   padding: 1px 6px;
   /* Canvas chrome: floats over the user's map artwork, so it holds its own
      dark scrim in both themes (see --atlas-canvas-scrim-rgb). */
@@ -4235,6 +4243,49 @@ body.atlas-placing .atlas-map-canvas-container.leaflet-grab {
   pointer-events: none;
   background: rgba(var(--atlas-canvas-scrim-rgb), 0.7);
 }
+
+/* A Pin that is its name alone (name-pin.ts): what is pressed is the box round the name or the dot, its middle on the
+   spot or as far off it as the density layer says. Leaflet moves it by `transform`, so this is `translate`. Leaflet's own
+   display is written after this sheet, hence the classes. */
+.atlas-map-pane .leaflet-marker-icon.atlas-name-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max-content;
+  min-width: 24px;
+  min-height: 24px;
+  outline: none;
+  translate: calc(-50% + var(--dx, 0px)) calc(-50% + var(--dy, 0px));
+}
+@media (pointer: coarse) {
+  .atlas-map-pane .leaflet-marker-icon.atlas-name-pin { min-width: 44px; min-height: 44px; }
+}
+/* In the Location's green, with a light edge: canvas chrome, the same in both themes. */
+.atlas-name-pin-dot {
+  display: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--dot);
+  box-shadow: 0 0 0 1.5px rgb(var(--atlas-canvas-ink-rgb)), 0 0 3px 2px rgba(var(--atlas-canvas-scrim-rgb), 0.6);
+  pointer-events: none;
+}
+.atlas-name-pin.is-dot .atlas-name-pin-dot { display: block; }
+.atlas-map-pane .atlas-name-pin.is-dot .pin-label-text { position: absolute; visibility: hidden; }
+/* A name that stands apart from its spot, in somebody's hand: the dot goes along with it where the Pin will stand. */
+.atlas-name-pin.is-apart:is(.is-carried, .is-lifted) .atlas-name-pin-dot {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(calc(-50% - var(--dx)), calc(-50% - var(--dy)));
+}
+/* In the hand it is over everything, though at rest it lies under the signs. */
+.atlas-name-pin:is(.is-carried, .is-lifted) { z-index: 100000 !important; }
+/* While an area is shaped the name in it is only lettering. */
+.atlas-map-pane .atlas-zone-editing .leaflet-marker-icon.leaflet-interactive.atlas-name-pin:not(.is-dot) { pointer-events: none; }
+.atlas-name-pin:focus-visible :is(.pin-label-text, .atlas-name-pin-dot) { outline: 2px solid #22d3ee; outline-offset: 2px; }
 
 /* A pin's name takes no pointer events (what lies under it keeps its press); the map itself opens it (map-tab-interactions.ts). */
 body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name.leaflet-container,
@@ -8983,6 +9034,9 @@ svg .atlas-zone-ink.atlas-zone-hovered {
   border-radius: 50%;
   box-shadow: 0 0 0 4px #22d3ee, 0 6px 14px rgba(0, 0, 0, 0.55);
 }
+/* One that is its name alone has the ring round the name, or round its dot, not round all that a finger finds. */
+.atlas-map-pane .leaflet-marker-pane .leaflet-marker-icon.atlas-name-pin.is-lifted { box-shadow: none; }
+.atlas-name-pin.is-lifted:not(.is-dot) .pin-label-text, .atlas-name-pin.is-dot.is-lifted .atlas-name-pin-dot { box-shadow: 0 0 0 4px #22d3ee, 0 6px 14px rgba(0, 0, 0, 0.55); }
 
 .leaflet-marker-icon.atlas-zone-centroid-handle {
   display: flex;

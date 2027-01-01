@@ -48,7 +48,7 @@ async function put(type: string, id: string, name: string, extra: Record<string,
 const refresh = async (): Promise<void> => patchSlice('data', { elements: await store.listElements(), loading: false } as never);
 async function open(id = Q, entry: Partial<WorldRegistryEntry> = {}, settings: Record<string, unknown> = {}, meta: Record<string, unknown> = {}): Promise<void> {
   unmount();
-  patchSlice('registry', { ...defaultRegistry(), editor_settings: settings, worlds: [{ id: W, name: 'W', state: 'local-only', ...entry } as WorldRegistryEntry] });
+  patchSlice('registry', { ...defaultRegistry(), pin: '1234', editor_settings: settings, worlds: [{ id: W, name: 'W', state: 'local-only', ...entry } as WorldRegistryEntry] });
   patchSlice('active', { worldId: W, meta: { id: W, name: 'W', ...meta } } as never);
   await refresh();
   window.location.hash = `#/w/${W}/element/${id}`;
@@ -345,7 +345,7 @@ describe('who they are to another here', () => {
     expect(await relations()).toEqual([]);
   });
 
-  it('a word is one Relation, said whole with a way back; the box goes, and the caret is in the line for a name', async () => {
+  it('a word is one Relation, said whole with a way back; the box goes, the caret is in the question that comes, and Enter there has it in the line for a name', async () => {
     await open();
     await say('Joren Hask');
     await say('Marit Vey');
@@ -355,6 +355,9 @@ describe('who they are to another here', () => {
     expect(await relations()).toMatchObject([{ name: 'Marit Vey, sister of Joren Hask', subtype: 'sister' }]);
     expect(q('.atlas-who .atlas-tie-said')!.textContent).toBe("Marit Vey is Joren Hask's sister");
     expect(ask()).toBeNull();
+    const want = q('.atlas-who .atlas-want-text')!;
+    expect(document.activeElement).toBe(want);
+    want.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     expect(document.activeElement).toBe(line());
   });
 

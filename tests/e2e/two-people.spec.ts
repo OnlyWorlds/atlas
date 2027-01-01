@@ -64,8 +64,9 @@ for (const tag of ['', ' @firefox']) {
     await page.keyboard.type('debtor');
     await page.keyboard.press('Enter');
     await expect(page.locator('.atlas-tie-said')).toHaveText(['is Marit Oske\'s debtor']);
-    // The focus is still in the box, empty for the next; leaving it writes nothing more.
-    await expect(word(page)).toBeFocused();
+    // The focus goes on to what they want, and the box is empty for the next; leaving both writes nothing more.
+    await expect(page.getByRole('textbox', { name: 'What does Joren Oske want?' })).toBeFocused();
+    await expect(word(page)).toHaveValue('');
     await page.locator('.atlas-short-text').click();
     await expect.poll(() => relations(page)).toEqual([{ name: 'Joren Oske, debtor of Marit Oske', supertype: 'Personal', subtype: 'debtor', actor: joren, characters: [M] }]);
 

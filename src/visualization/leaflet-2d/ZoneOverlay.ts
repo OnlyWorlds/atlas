@@ -728,6 +728,12 @@ export class ZoneOverlay {
     return this.onContainer(at);
   }
 
+  /** The outline, as stored, of this zone where it is an area in sight; null for a line, a hidden one, or none. */
+  getArea(id: string): Point[] | null {
+    const shape = this.entries.get(id)?.shape;
+    return shape?.mode === 'polygon' && shape.points.length > 2 && this.isZoneVisible(id) ? shape.points : null;
+  }
+
   /** The outline, as stored, of the smallest area in sight that this spot lies in; null in none. */
   areaAround(spot: Point): Point[] | null {
     let best: Point[] | null = null;

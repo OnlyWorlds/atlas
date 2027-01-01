@@ -43,8 +43,10 @@ import {
   buildBelong, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
 } from './element-detail-short';
 import { buildTieWhole, leaveTie } from './element-detail-tie';
+import { leaveWant, wantSays } from './element-detail-want';
 import { buildWho, leaveWho, openWho, whoAsked, type WhoVisit } from './element-detail-who';
 import { mayOpenShort, splitSections } from '../core/short-page';
+import { WANT_FIELD } from '../core/want-line';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack, shortenTitle } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
 import { keptSetOf, proposedSetOf } from '../sync/sync-attach';
@@ -329,11 +331,12 @@ export function mountElementDetail(target: HTMLElement): () => void {
     }
     // An unmarked Charter: the keeper's one write that makes it the world's (the charter profile, 1.100).
     const activeId = st.active?.worldId;
+    let strand: HTMLElement | null = null;
     if (activeId) {
       const offer = buildCharterMarkOffer(el, st.registry.worlds.find(w => w.id === activeId), st.active?.meta, activeId, st.data.elements);
       if (offer) detail.appendChild(offer);
-      // A story Narrative: the keeper's Make this the world's strand, or the line that it is (S7).
-      const strand = buildPageStrandOffer(el, activeId);
+      // A story Narrative: the keeper's Make this the world's strand, or the line that it is (S7). A short page moves it down.
+      strand = buildPageStrandOffer(el, activeId);
       if (strand) detail.appendChild(strand);
     }
     body.appendChild(detail);
@@ -463,7 +466,9 @@ export function mountElementDetail(target: HTMLElement): () => void {
     }
     const short = visit?.little && mayOpenShort(el, getState().data.elements, reg, reg.worlds.find(w => w.id === worldId), touring) ? visit : null;
     if (visit) visit.who = asked;
-    const here = short ? drawShort(detail, el, sections, short, inRow) : drawWhole(detail, el, sections, touring, inRow);
+    // A whole page has no place for what they want: a text in that box is left as with the page, written or told.
+    if (!short && visit?.tie?.want) { leaveWant(visit.tie.want); visit.tie.want = null; }
+    const here = short ? drawShort(detail, el, sections, short, strand, inRow) : drawWhole(detail, el, sections, touring, inRow);
 
     // Map-specific: the "Local image" row, directly under the image_url row
     // (folder-stored file as map background).
@@ -528,7 +533,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     const refs = renderReferencedBy(el, { above: here || asked });
     if (refs) detail.appendChild(refs);
 
-    detail.appendChild(renderFooter(el));
+    detail.appendChild(renderFooter(el, !short || short.lead !== null));
 
     // Restore previous scrollTop after the body has laid out. scrollTop set on
     // an empty/unrendered body is silently dropped, hence queueMicrotask.
@@ -582,11 +587,14 @@ export function mountElementDetail(target: HTMLElement): () => void {
    * A page with little in it (`element-detail-short.ts`): what it holds and Description, how it belongs, and
    * Show all fields at the foot. Pressed, the rest stands under the press, with the page's own switch over it,
    * so nothing above moves. Its sections don't fold: a fold kept from another page would hide the box.
+   * What somebody came to say stands first: `strand`, the world's strand to make of it, comes after that and how it belongs.
    */
-  function drawShort(detail: HTMLElement, el: Element, all: SectionLayout[], v: PageVisit, inRow?: ReadonlySet<string>): boolean {
-    const shown = v.lead ?? new Set([...held.fields].filter(f => !v.ticked.has(f) && !v.titled.has(f)).concat('description'));
-    const { lead, rest } = splitSections(all, shown);
+  function drawShort(detail: HTMLElement, el: Element, all: SectionLayout[], v: PageVisit, strand: HTMLElement | null, inRow?: ReadonlySet<string>): boolean {
     const belong = buildBelong(v, el);
+    // What the lines under the box have just filled, they say themselves.
+    const said = (f: string): boolean => v.ticked.has(f) || v.titled.has(f) || (f === WANT_FIELD && wantSays(v.tie?.want, el));
+    const shown = v.lead ?? new Set([...held.fields].filter(f => !said(f)).concat('description'));
+    const { lead, rest } = splitSections(all, shown);
     const here = renderLocatedHere(el, inRow);
     // The four fields its title says are left out, and a title has no room for a sentence: it stands under the title, which names the two.
     const whole = v.titled.size > 0 ? buildTieWhole(el) : null;
@@ -607,6 +615,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     const box = v.box ? buildDescriptionBox(v, el) : null;
     if (box) description?.replaceWith(box);
     if (belong) (box ?? description)?.after(belong);
+    if (strand) detail.appendChild(strand);
     if (v.lead) {
       const empty = emptyIn(all, el);
       if (empty > 0) detail.appendChild(standInForShowAll(buildEmptyFieldsToggle(false, empty)));
@@ -652,7 +661,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
 
   // ====== Footer ======
 
-  function renderFooter(el: Element): HTMLElement {
+  /** `id`: a page just begun leaves its long code to Show all fields. */
+  function renderFooter(el: Element, id = true): HTMLElement {
     const meta = document.createElement('div');
     meta.className = 'atlas-detail-meta';
     // relativeTime: the same element read "2d ago" on home and a raw
@@ -669,7 +679,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     const { registry, active } = getState();
     const server = !!el.server_updated_at || registry.worlds.find(w => w.id === active?.worldId)?.state === 'api-linked';
     meta.innerHTML = `
-      <div>ID: <code>${escapeText(el.id)}</code></div>
+      ${id ? `<div>ID: <code>${escapeText(el.id)}</code></div>` : ''}
       <div>Updated locally: ${updated}</div>
       ${server ? `<div>Server: ${synced}</div>` : ''}
     `;

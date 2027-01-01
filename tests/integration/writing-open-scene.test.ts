@@ -59,7 +59,7 @@ beforeEach(async () => {
   await client.createElement('narrative', { id: S, type: 'narrative', name: 'The crossing', story: 'The ferry left.' });
   await engine.syncNow();
   setActiveStore(folder as never);
-  patchSlice('registry', { ...defaultRegistry(), sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'api-linked', api: { world_id: 's', api_key: 'k' } } as unknown as WorldRegistryEntry] });
+  patchSlice('registry', { ...defaultRegistry(), pin: '1234', sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'api-linked', api: { world_id: 's', api_key: 'k' } } as unknown as WorldRegistryEntry] });
   patchSlice('active', { worldId: W, meta: { id: W, name: 'W' } } as never);
   await list();
   window.location.hash = writingHash(W, S);
@@ -186,7 +186,7 @@ describe('a pull while the scene is open and nothing in it is unsaved', () => {
 
   it('a view-only world shows the new text as well', async () => {
     unmount();
-    patchSlice('registry', { ...defaultRegistry(), sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'api-linked', api: { world_id: 's', api_key: 'k', read_only: true } } as unknown as WorldRegistryEntry] });
+    patchSlice('registry', { ...defaultRegistry(), pin: '1234', sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'api-linked', api: { world_id: 's', api_key: 'k', read_only: true } } as unknown as WorldRegistryEntry] });
     unmount = mountWritingWorkspace(document.body.appendChild(document.createElement('div')));
     await pass(5);
     vi.spyOn(folder, 'updateElementWith').mockRejectedValue(new Error('view-only'));
@@ -728,7 +728,7 @@ describe('two texts, and what else can happen to the scene', () => {
     await both();
     unmount();
     await pass(300);
-    patchSlice('registry', { ...defaultRegistry(), sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'api-linked', api: { world_id: 's', api_key: 'k', read_only: true } } as unknown as WorldRegistryEntry] });
+    patchSlice('registry', { ...defaultRegistry(), pin: '1234', sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'api-linked', api: { world_id: 's', api_key: 'k', read_only: true } } as unknown as WorldRegistryEntry] });
     await again();
     expect([editor().getText(), editor().isEditable, block(), quoteOfMine()]).toEqual(['The ferry never left.', false, null, 'The ferry left. Late.']);
     expect([...mine()!.querySelectorAll('button')].map(b => b.dataset.action)).toEqual(['yours-see', 'mine-copy']);
@@ -1021,7 +1021,7 @@ describe('two texts, and what else can happen to the scene', () => {
     await pass(300);
     localStorage.setItem(keyOf(W, S), kept);
     forgetRecordsForTests();
-    patchSlice('registry', { ...defaultRegistry(), sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'api-linked', api: { world_id: 's', api_key: 'k', read_only: true } } as unknown as WorldRegistryEntry] });
+    patchSlice('registry', { ...defaultRegistry(), pin: '1234', sync_debounce_ms: WAIT, worlds: [{ id: W, name: 'W', state: 'api-linked', api: { world_id: 's', api_key: 'k', read_only: true } } as unknown as WorldRegistryEntry] });
     for (let i = 0; i < 2; i++) {
       await again();
       expect(quoteOfMine()).toBe('The ferry left. Late.');

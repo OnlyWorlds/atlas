@@ -19,6 +19,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const spies = vi.hoisted(() => ({
   requestPushIfLinked: vi.fn(),
   updatePin: vi.fn().mockResolvedValue({}),
+  deletePin: vi.fn().mockResolvedValue(undefined),
   listElements: vi.fn().mockResolvedValue([]),
   patchSlice: vi.fn(),
 }));
@@ -32,10 +33,11 @@ vi.mock('../../src/sync/sync-attach', () => ({
   detachSyncEngine: () => {},
   pullNowAndRefresh: async () => null,
   refreshConflictsCount: async () => {},
+  refreshElementsAfterWrite: async () => [],
 }));
 
 vi.mock('../../src/core/active-store', () => ({
-  getActiveStore: () => ({ updatePin: spies.updatePin, listElements: spies.listElements }),
+  getActiveStore: () => ({ updatePin: spies.updatePin, deletePin: spies.deletePin, listElements: spies.listElements }),
   setActiveStore: () => {},
   // The real one patches only while the store is the open world's; here it always is.
   patchElementsFrom: (_store: unknown, elements: unknown[]) => { spies.patchSlice('data', { elements }); return true; },
@@ -99,9 +101,6 @@ function makeEntry() {
     container: document.createElement('div'),
     manager: {
       getConfig: () => ({ canvasHeight: 1000, canvasWidth: 1000 }),
-      // Drag handler reads getMap() to compute screen point for the
-      // trash-zone hit-test. Returning null short-circuits the check; the
-      // drag path falls through to the existing update behavior.
       getMap: () => null,
     } as any,
     objectUrls: [],
@@ -134,6 +133,33 @@ describe('enablePinDrag', () => {
     expect(spies.updatePin).toHaveBeenCalledWith('pin-1', { x: 300, y: 200 });
     expect(spies.patchSlice).toHaveBeenCalledWith('data', expect.objectContaining({ elements: [] }));
     expect(spies.requestPushIfLinked).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws a Pin away by where the hand is, a finger\'s too, and by nothing else', async () => {
+    spies.deletePin.mockClear();
+    const entry = makeEntry();
+    entry.trashZone.getBoundingClientRect = () => ({ left: 300, right: 400, top: 10, bottom: 50 }) as DOMRect;
+    const go = async (at: Record<string, unknown>) => {
+      const marker = makeMarker();
+      enablePinDrag(entry as any, marker, 'pin-3');
+      marker.handlers.dragstart();
+      marker.handlers.drag({ originalEvent: at });
+      const lit = entry.trashZone.getAttribute('data-hover');
+      await marker.handlers.dragend({});
+      return [lit, spies.deletePin.mock.calls.length, spies.updatePin.mock.calls.length];
+    };
+    expect(await go({ clientX: 350, clientY: 30 })).toEqual(['true', 1, 0]);
+    expect(await go({ touches: [{ clientX: 350, clientY: 30 }] })).toEqual(['true', 2, 0]);
+    expect(await go({ clientX: 290, clientY: 30 })).toEqual(['false', 2, 1]);
+  });
+
+  it('cut short writes nothing, and the trash goes', () => {
+    const entry = makeEntry(), marker = makeMarker();
+    enablePinDrag(entry as any, marker, 'pin-4');
+    marker.handlers.dragstart();
+    marker.handlers.dragcut();
+    expect(entry.trashZone.getAttribute('data-active')).toBe('false');
+    expect(spies.updatePin).not.toHaveBeenCalled();
   });
 
   it('does not call requestPushIfLinked() if updatePin throws', async () => {
