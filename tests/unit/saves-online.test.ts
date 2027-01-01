@@ -46,22 +46,41 @@ describe('the predicate', () => {
 });
 
 describe('Home\'s keep-safe card', () => {
-  it('a world waiting on the PIN gets the full card, never "Your OnlyWorlds account holds"', () => {
-    expect(keepSafeCard({ entry: linked(), elements: chars(KEEPSAFE_THRESHOLD), loading: false, now: NOW })).toEqual({ reduced: 'online' });
-    expect(keepSafeCard({ entry: linked(), elements: chars(KEEPSAFE_THRESHOLD), loading: false, now: NOW, waitsOnPin: true })).toEqual({ reduced: null });
+  /** As a pull leaves it: the server's stamp as its own. */
+  const pulled = (n: number): Element[] => chars(n).map(e => ({ ...e, local_updated_at: '2026-11-20T10:00:00.000Z', server_updated_at: '2026-11-20T10:00:00.000Z' }) as Element);
+  const pin = { entry: linked(), loading: false, now: NOW, waitsOnPin: true };
+
+  it('a world brought from one\'s account asks nothing while nothing is changed here, however large; the first change does', () => {
+    expect(keepSafeCard({ ...pin, elements: pulled(KEEPSAFE_THRESHOLD) })).toBeNull();
+    expect(keepSafeCard({ ...pin, elements: pulled(1), strand: { story: null, whole: true } })).toBeNull();
+    expect(keepSafeCard({ ...pin, elements: [...pulled(1), ...chars(1).map(e => ({ ...e, id: 'mine' }) as Element)] })).toEqual({ reduced: 'pin' });
+    const edited = pulled(1).map(e => ({ ...e, local_updated_at: '2026-11-21T10:00:00.000Z' }) as Element);
+    expect(keepSafeCard({ ...pin, elements: edited })).toEqual({ reduced: 'pin' });
   });
 
-  it('a whole strand asks for a copy in a world waiting on the PIN, as in a world never online', () => {
-    const strand = { story: null, whole: true };
-    expect(keepSafeCard({ entry: linked(), elements: [], loading: false, now: NOW, strand })).toBeNull();
-    expect(keepSafeCard({ entry: linked(), elements: [], loading: false, now: NOW, strand, waitsOnPin: true })).toEqual({ reduced: null });
+  it('with the PIN it is one online, and never one that lives only here', () => {
+    expect(keepSafeCard({ ...pin, elements: pulled(KEEPSAFE_THRESHOLD), waitsOnPin: false })).toEqual({ reduced: 'online' });
+  });
+
+  it('says what is here alone, and Add PIN is its first press', () => {
+    const own = linked();
+    patchSlice('registry', { ...defaultRegistry(), worlds: [own] });
+    patchSlice('active', { worldId: own.id, meta: { name: own.name } } as never);
+    const card = buildKeepSafe(own.id, chars(1), {} as never)!;
+    expect(card.querySelector('h2')!.textContent).toBe('What you change here stays in this browser for now');
+    expect(card.querySelector('.atlas-home-onboarding-copy')!.textContent).toBe('The world itself is on onlyworlds.com. Add your account PIN, and your changes go there too.');
+    expect([...card.querySelectorAll('.atlas-home-keepsafe-actions button')].map(x => [x.textContent, x.className])[0]).toEqual(['Add PIN', 'atlas-btn-primary']);
+    expect(card.querySelectorAll('.atlas-btn-primary')).toHaveLength(1);
+    expect(buildKeepSafe(own.id, pulled(40), {} as never)).toBeNull();
+    patchSlice('active', null as never);
   });
 });
 
 describe('the guide\'s copy dot', () => {
-  it('dark for a browser world waiting on the PIN; lit once a PIN is kept', () => {
+  it('dark for a browser world waiting on the PIN once something is changed here; lit before, and once a PIN is kept', () => {
     patchSlice('registry', { ...defaultRegistry(), worlds: [linked()] });
-    expect(guideDots([], linked()).copy).toBe(false);
+    expect(guideDots(chars(1), linked()).copy).toBe(false);
+    expect(guideDots([], linked()).copy).toBe(true);
     patchSlice('registry', { ...defaultRegistry(), pin: '1234', worlds: [linked()] });
     expect(guideDots([], linked()).copy).toBe(true);
   });

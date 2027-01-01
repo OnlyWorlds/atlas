@@ -23,6 +23,7 @@ import { PATH_WAYPOINTS, RING_WAYPOINTS, OW_COUNCIL_URL, waypointsLit, type Wayp
 import { guideElements, loadGuideState, setNotesOff, showNotesAgain } from '../core/guide';
 import { placeMemory, setPlaceOffersOff } from '../core/place-offers';
 import { worldIsViewOnly } from '../core/view-only';
+import { waitsOnPin } from '../core/saves-online';
 import { keepSafeCard } from './home-keepsafe';
 import { keepSafeStrand } from './keepsafe-strand';
 import { appWords } from '../core/app-words';
@@ -79,7 +80,7 @@ function renderWaypointsSection(activeWorld: WorldRegistryEntry | undefined): st
   const s = getState();
   const open = !!activeWorld && s.active?.worldId === activeWorld.id;
   const els = open ? s.data.elements : [];
-  const keepSafeShowing = open && !!keepSafeCard({ entry: activeWorld, elements: guideElements(els), loading: !!s.data.loading, now: Date.now(), strand: keepSafeStrand(activeWorld.id) });
+  const keepSafeShowing = open && !!keepSafeCard({ entry: activeWorld, elements: guideElements(els), loading: !!s.data.loading, now: Date.now(), strand: keepSafeStrand(activeWorld.id), waitsOnPin: waitsOnPin(activeWorld, s.registry) });
   const lit = open ? waypointsLit(els, activeWorld, keepSafeShowing) : null;
   const row = (w: WaypointDef): string => {
     const met = !!lit?.[w.id];

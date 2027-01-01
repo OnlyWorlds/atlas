@@ -37,7 +37,7 @@ import { escapeText, installRowKeydownActivation, relativeTime } from '../core/d
 import { dismissTourCard, saveRegistry, updateWorldEntry } from '../registry/registry';
 import { keepSafeCard, snoozeUntil } from './home-keepsafe';
 import { waitsOnPin } from '../core/saves-online';
-import { isSeatWorld } from '../core/seat';
+import { isSeatWorld, SEAT_SECRET_MISSING_LINE } from '../core/seat';
 import { buildLandingLine } from './home-landing';
 import { downloadWorldFromClick } from '../ui/download-world';
 import { hasFolderMode } from '../core/capabilities';
@@ -1041,31 +1041,34 @@ function persistDismiss(worldId: string, cardId: string): void {
 export function buildKeepSafe(worldId: string, elements: Element[], toasts: ToastManager): HTMLElement | null {
   const s = getState();
   const entry = s.registry.worlds.find(w => w.id === worldId);
-  // A linked world waiting on the account PIN saves nothing to onlyworlds.com yet: the full card, with Add PIN (1.125.0).
+  // A linked world waiting on the account PIN is there as it came, and what is changed here is not: Add PIN comes first (1.170.1).
   const pinWaits = waitsOnPin(entry, s.registry);
   const card = keepSafeCard({ entry, elements, loading: !!s.data.loading, now: Date.now(), strand: keepSafeStrand(worldId), waitsOnPin: pinWaits });
   if (!card || !entry) return null;
-  const line = card.reduced
+  const line = card.reduced === 'pin'
+    ? `The world itself is on onlyworlds.com. ${isSeatWorld(entry) ? SEAT_SECRET_MISSING_LINE : 'Add your account PIN, and your changes go there too.'}`
+    : card.reduced
     ? `${card.reduced === 'online' ? 'Your OnlyWorlds account holds' : 'Your JSON file holds'} this world's elements, but not its pages, aliases, notes, writing formatting, saved charts or images kept in Atlas. A download holds all of it.`
     : hasFolderMode()
       ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.lossFolder') : 'If the browser clears its storage, the world goes with it. Download a copy, or move it to a folder on your drive.')
       : (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.lossFile') : 'If the browser clears its storage, the world goes with it. Download a copy you can open again anywhere.');
+  const addPin = pinWaits && !isSeatWorld(entry);
   const section = document.createElement('section');
   section.className = 'atlas-home-onboarding atlas-home-keepsafe';
   section.setAttribute('data-role', 'keepsafe');
   section.innerHTML = `
     <div class="atlas-home-keepsafe-head">
-      <h2 class="atlas-home-section-title">${card.reduced ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.titlePart') : 'Part of this world lives only in this browser') : (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.title') : 'This world lives only in this browser')}</h2>
+      <h2 class="atlas-home-section-title">${card.reduced === 'pin' ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.titlePin') : 'What you change here stays in this browser for now') : card.reduced ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.titlePart') : 'Part of this world lives only in this browser') : (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.title') : 'This world lives only in this browser')}</h2>
       <button type="button" class="atlas-icon-btn-sm" data-action="keepsafe-hide" title="Hide for a week" aria-label="Hide for a week">
         <span class="material-symbols-outlined" aria-hidden="true">close</span>
       </button>
     </div>
     <p class="atlas-home-onboarding-copy"></p>
     <div class="atlas-home-keepsafe-actions">
-      <button type="button" class="atlas-btn-primary" data-action="keepsafe-download">${downloadLabel(getState().active?.meta)}</button>
+      ${addPin ? '<button type="button" class="atlas-btn-primary" data-action="keepsafe-add-pin">Add PIN</button>' : ''}
+      <button type="button" class="${addPin ? 'atlas-btn-ghost' : 'atlas-btn-primary'}" data-action="keepsafe-download">${downloadLabel(getState().active?.meta)}</button>
       ${hasFolderMode() ? '<button type="button" class="atlas-btn-ghost" data-action="keepsafe-move">Move to a folder</button>' : ''}
       ${entry.state !== 'api-linked' && !entry.copy_of && !isPartialSlice(getState().active?.meta) ? '<button type="button" class="atlas-btn-ghost" data-action="keepsafe-online">Make online</button>' : ''}
-      ${pinWaits && !isSeatWorld(entry) ? '<button type="button" class="atlas-btn-ghost" data-action="keepsafe-add-pin">Add PIN</button>' : ''}
     </div>`;
   section.querySelector<HTMLElement>('.atlas-home-onboarding-copy')!.textContent = line;
   section.querySelector<HTMLButtonElement>('[data-action="keepsafe-hide"]')!.addEventListener('click', () => {

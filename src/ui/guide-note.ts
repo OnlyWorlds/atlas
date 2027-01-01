@@ -72,7 +72,8 @@ import {
 import { pathShowing } from '../core/guide-path';
 import { leaveWithout, placeMemory, rememberGiven, rememberMade, rememberOffered, setPlaceOffersOff } from '../core/place-offers';
 import { pickElement } from './element-picker-modal';
-import { appWords } from '../core/app-words';
+import { keptOnlyHereLine } from '../core/changed-here';
+import { waitsOnPin } from '../core/saves-online';
 import { possessive } from '../core/possessive';
 import { pageAsksLocation } from '../core/short-page';
 
@@ -315,7 +316,7 @@ function offer(note: EarnedNote, worldId: string, how: { fromAction: boolean; fo
 /** The keep-safe card asks for the same copy: while it would show, `copy` stays quiet (the two never offer at once). */
 function keepSafeShowing(worldId: string): boolean {
   const els = getState().data.elements;
-  return !!keepSafeCard({ entry: entryOf(worldId), elements: guideElements(els), loading: !!getState().data.loading, now: Date.now(), strand: keepSafeStrand(worldId) });
+  return !!keepSafeCard({ entry: entryOf(worldId), elements: guideElements(els), loading: !!getState().data.loading, now: Date.now(), strand: keepSafeStrand(worldId), waitsOnPin: waitsOnPin(entryOf(worldId), getState().registry) });
 }
 
 /**
@@ -671,7 +672,7 @@ function fill(): void {
     }
     case 'copy': {
       const entry = entryOf(worldId);
-      line.textContent = import.meta.env.VITE_ATLAS_SHELL ? appWords('home.keptOnlyInside', { world: getState().active?.meta.name || 'This world' }) : `${getState().active?.meta.name || 'This world'} is kept only in this browser.`;
+      line.textContent = keptOnlyHereLine(getState().active?.meta.name || 'This world', waitsOnPin(entry, getState().registry));
       act('download', 'Download', async () => {
         leave();
         const now = entryOf(worldId);

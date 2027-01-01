@@ -1,8 +1,8 @@
 /**
  * The owner's world from onlyworlds.com's Open in Atlas, with no PIN asked at opening (1.125.0, 2026-11-22, R2
  * and R3), through the real page: one named question, no PIN prompt, the world linked with no PIN kept,
- * Home's keep-safe card and the sidebar's chip saying it does not save to OnlyWorlds yet, the pill's Add
- * PIN, the first change said once, the account PIN dialog refusing a wrong PIN with nothing sent, and the
+ * the sidebar's chip saying it does not save to OnlyWorlds yet, the pill's Add PIN, nothing on Home about a
+ * world that lives only here until something is changed, then its card about that, the first change said once, the account PIN dialog refusing a wrong PIN with nothing sent, and the
  * right one saving what waited. keel is played as it answers today: a keyless 404 for a private world,
  * `/me` proving a PIN with write scope, a 401 naming `API-Pin` for a wrong one.
  */
@@ -29,7 +29,7 @@ async function freshBoot(page: Page) {
 async function playKeel(page: Page): Promise<Keel> {
   const keel: Keel = { mints: 0, mePins: [], writes: [] };
   const now = '2026-11-22T00:00:00.000Z';
-  // 25 characters: past the keep-safe card's threshold, so Home says where the world is kept.
+  // 25 characters: past the keep-safe card's threshold for a world that is only here.
   const characters = Array.from({ length: 25 }, (_, i) => ({
     id: `c0000000-0000-4000-8000-${String(i).padStart(12, '0')}`, type: 'character', name: `Walker ${i}`, updated_at: now, created_at: now,
   }));
@@ -135,9 +135,9 @@ async function opensWithNoPinAndAsksInTheWorld(page: Page, folderPicker: boolean
   await expect(pill).toHaveAttribute('data-state', 'add-pin');
   await expect(pill).toHaveAttribute('title', 'Changes are kept here. Add your account PIN to save them to OnlyWorlds.');
   const card = page.locator('[data-role="keepsafe"]');
-  await expect(card).toContainText('This world lives only in this browser');
-  await expect(card).not.toContainText('Your OnlyWorlds account holds');
-  await expect(card.locator('[data-action="keepsafe-add-pin"]')).toBeVisible();
+  // It is on onlyworlds.com, all of it: Home has nothing to warn of.
+  await expect(page.locator('.atlas-world-home')).toBeVisible();
+  await expect(card).toHaveCount(0);
   await expect(page.locator('.atlas-world-state-chip.pin-waits')).toHaveText(/no PIN/i);
   await expect(page.locator('.atlas-world-state-chip.api-linked')).toHaveCount(0);
 
@@ -152,6 +152,13 @@ async function opensWithNoPinAndAsksInTheWorld(page: Page, folderPicker: boolean
   }
   await expect(page.locator('.ow-toast', { hasText: line })).toHaveCount(1);
   expect(keel.writes).toEqual([]);
+  // Home says what of it is here alone, and how it goes up.
+  const made = await page.evaluate(() => window.location.hash);
+  await page.evaluate(() => { window.location.hash = window.location.hash.replace(/\/element\/.*$/, ''); });
+  await expect(card.locator('h2')).toHaveText('What you change here stays in this browser for now');
+  await expect(card).toContainText('The world itself is on onlyworlds.com. Add your account PIN, and your changes go there too.');
+  await expect(card.locator('.atlas-btn-primary')).toHaveText('Add PIN');
+  await page.evaluate(h => { window.location.hash = h; }, made);
   // The element's own sync dot agrees: kept here, never "will push".
   const dot = page.locator('[data-role="element-sync-dot"]').first();
   await expect(dot).toHaveAttribute('title', 'Kept here. Add your account PIN to save it to OnlyWorlds.');

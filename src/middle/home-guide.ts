@@ -37,6 +37,8 @@ import { getTierForNarrative, getWritingLabels } from './writing-helpers';
 import { ElementCreateModal } from '../ui/element-create-modal';
 import { labelStoryFromCard, placeFromCard, stampPathNotesSeen, wereThereFromCard } from '../ui/guide-note';
 import type { ToastManager } from '../ui/toast-manager';
+import { keptOnlyHereLine } from '../core/changed-here';
+import { waitsOnPin } from '../core/saves-online';
 import { appWords } from '../core/app-words';
 import { BROWSER_WILL_ASK } from '../ui/directory-picker';
 
@@ -494,7 +496,7 @@ function card(step: DotId, dots: Dots, worldId: string, toasts: ToastManager): H
         actions.push(next());
         break;
       }
-      line = import.meta.env.VITE_ATLAS_SHELL ? appWords('home.keptOnlyInside', { world }) : `${world} is kept only in this browser.`;
+      line = keptOnlyHereLine(world, waitsOnPin(getState().registry.worlds.find(w => w.id === worldId), getState().registry));
       actions.push({
         verb: 'download', label: 'Download', hint: 'a file on this computer', run: async (button) => {
           const now = getState().registry.worlds.find(w => w.id === worldId);
