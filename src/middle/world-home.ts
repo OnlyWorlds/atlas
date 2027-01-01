@@ -76,6 +76,10 @@ import { guideNoteFocus, setGuideHomeSeat } from '../ui/guide-note';
 import { keptSetOf, worldWasRead } from '../sync/sync-attach';
 import { keepSafeStrand } from './keepsafe-strand';
 import { homeScrollKeeper, type HomeDraw } from './home-scroll';
+import {
+  buildFindOutFoot, buildFindOutTop, findOutFocusKey, leaveFindOutBox, openFindOut, settleFindOutFocus, wireFindOut,
+} from './home-find-out';
+import { visitNumber, visitWaiting } from '../core/visit';
 import { appWords } from '../core/app-words';
 import { isNarrowSidebar, openDrawer } from '../layout/narrow-layout';
 
@@ -200,7 +204,31 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       if (d.drew) seatNote(inNote);
       return d;
     });
+    // A control a press asked the focus for stays in sight.
+    if (atTheTop && !root.contains(document.activeElement)) root.scrollTop = 0;
   }
+  // What somebody left at the foot stands under the world's name in their next visit (`home-find-out.ts`). Which
+  // opening of Home this is, by world and visit; and in the first of a visit the page stays at its very top until
+  // somebody does something, whatever a draw's own focus or a late part would scroll to.
+  let openedFor: { worldId: string; visit: number } | null = null;
+  let atTheTop = false;
+  const theirs = (): void => { atTheTop = false; };
+  const THEIRS = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const;
+  for (const kind of THEIRS) window.addEventListener(kind, theirs, { capture: true, passive: true });
+  const unwireFindOut = wireFindOut((was, is) => { if (lastInputs) lastInputs = lastInputs.map(v => (v === was ? is : v)); });
+  // Atlas left standing open on Home: once the visit is over it opens anew, before anybody presses anything.
+  const comeBack = (): void => {
+    if (gone || !openedFor || !visitWaiting() || openedFor.visit === visitNumber()) return;
+    leaveFindOutBox();
+    // Something else of theirs is open, a card with the caret in it: it stays as they left it.
+    if (root.querySelector(`[${GRID_OPEN_ATTR}]`) || waymarkOpenIn(root)) return;
+    openedFor = null;
+    lastInputs = null;
+    render();
+  };
+  const watchBack = setInterval(comeBack, 60_000);
+  document.addEventListener('visibilitychange', comeBack);
+  window.addEventListener('focus', comeBack);
   // The guide's line, on a narrow window (1.129.0): right under the squares (the picture, or the strand's
   // boxes, where no squares are drawn), so nothing above them moves when it comes or goes.
   function seatNote(focus: HTMLElement | null = null): void {
@@ -241,6 +269,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     lastInputs = inputs;
     // The strand's control that held the focus, by its key: put back after the draw (S6).
     const strandKept = strandFocusKey(root);
+    const findOutKept = findOutFocusKey(root);
     markHadFocus = marks.some(waymarkHasFocus);
     dropMarks(true);
     picture?.destroy();
@@ -261,6 +290,11 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     const settled = settledOf(lore);
     const meta = active.meta;
     const worldId = active.worldId;
+    if (openedFor?.worldId !== worldId) {
+      openedFor = { worldId, visit: visitNumber() };
+      atTheTop = openFindOut(worldId);
+    }
+    const findOutTop = () => buildFindOutTop(worldId, () => { lastInputs = null; render(); });
 
     const counts = new Map<string, number>();
     for (const el of settled) {
@@ -280,7 +314,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     }
     const doors: CoverDoors = pathOpen ? 'held' : closedHere === worldId ? 'below' : 'above';
     root.innerHTML = '';
-    let cover = buildCover(meta, worldId, totalElements, counts, toasts, doors, onMark, onGridClosed);
+    let cover = buildCover(meta, worldId, totalElements, counts, toasts, doors, onMark, onGridClosed, findOutTop());
     root.appendChild(cover);
     const demoLine = buildDemoLine(worldId, toasts);
     if (demoLine) root.appendChild(demoLine);
@@ -369,7 +403,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
         // lastInputs is cleared so that redraw draws, though none of Home's inputs moved (the second code gate's D3).
         if (waymarkOpenIn(cover)) { lastInputs = null; owed = true; centred(() => tour?.section ?? null)(); return; }
         markHadFocus = marks.some(waymarkHasFocus);
-        const full = buildCover(meta, worldId, totalElements, counts, toasts, 'above', onMark, onGridClosed);
+        const full = buildCover(meta, worldId, totalElements, counts, toasts, 'above', onMark, onGridClosed, findOutTop());
         cover.replaceWith(full);
         cover = full;
         dropMarks(false);
@@ -424,7 +458,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     // after it is never clamped short; the focus settles after that, its own scroll then moving the page
     // only to bring a control into view (1.122.1).
     holdStrandRows(root, worldId);
-    return { drew: true, settle: () => { settleAfterDraw(tour?.section ?? bringIn, guideFocus); settleStrandFocus(root, strandKept); } };
+    return { drew: true, settle: () => { settleAfterDraw(tour?.section ?? bringIn, guideFocus); settleStrandFocus(root, strandKept); settleFindOutFocus(root, findOutKept); } };
   }
 
   /** Below Home's picture: the chart strip, the desk and the loose threads, for a world holding something. */
@@ -434,6 +468,8 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     // the real chart pipeline: first saved chart, else the recipe default).
     const chartStrip = buildChartStrip(settled, worldId, savedCharts ?? []);
     if (chartStrip) root.appendChild(chartStrip);
+    const findOut = buildFindOutFoot(worldId);
+    if (findOut) root.appendChild(findOut);
     const desk = buildDesk(elements, worldId);
     if (desk) root.appendChild(desk);
     // Loose threads (2026-07-24) — a quiet band of the world's cheap gaps
@@ -453,6 +489,11 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
   render();
   return () => {
     gone = true;
+    clearInterval(watchBack);
+    document.removeEventListener('visibilitychange', comeBack);
+    window.removeEventListener('focus', comeBack);
+    for (const kind of THEIRS) window.removeEventListener(kind, theirs, true);
+    unwireFindOut();
     setGuideHomeSeat(null);
     root.removeEventListener(GRID_CLOSED, onGridClosed);
     dropMarks(true);
@@ -557,6 +598,8 @@ function buildCover(
   doors: CoverDoors = 'above',
   onMark?: (m: WaymarkSlot) => void,
   onMarkClose?: () => void,
+  /** What somebody left here to find out, or the way back to it. */
+  findOut: ReturnType<typeof buildFindOutTop> = null,
 ): HTMLElement {
   const cover = document.createElement('section');
   cover.className = 'atlas-home-identity';
@@ -579,7 +622,7 @@ function buildCover(
     ? viewOnly
       ? `<p class="atlas-home-world-description">${escapeText(meta.description)}</p>`
       : `<p class="atlas-home-world-description atlas-home-clickable" data-edit="description" role="button" tabindex="0">${escapeText(meta.description)}</p>`
-    : viewOnly || doors !== 'above'
+    : viewOnly || doors !== 'above' || findOut?.line
       ? ''
       : DESCRIBE_PROMPT;
   identity.innerHTML = viewOnly ? `
@@ -599,6 +642,11 @@ function buildCover(
     const mark = waymarkSlot(worldId, null, onMarkClose);
     row.append(heading, mark.el);
     onMark(mark);
+  }
+  // Right under the name; a description somebody wrote keeps its place, and it comes under that.
+  if (findOut) {
+    const written = meta.description ? identity.querySelector('.atlas-home-world-description') : null;
+    (written ?? identity.querySelector('.atlas-home-name-row') ?? heading)?.after(findOut.el);
   }
   // A copy that is one Character's view, or the public one (folder spec §4.2, R1).
   const sliceNote = partialSliceNote(meta);

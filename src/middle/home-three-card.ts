@@ -173,7 +173,7 @@ function whoGroup(w: WhoElse, kind: OpenerKind, touched: WhoTicks, change: (t: W
 }
 
 /** The story's text is as tall as what is in it, between the heights its style sets. A browser whose style can't do it is helped. */
-function fitText(text: HTMLTextAreaElement): void {
+export function fitText(text: HTMLTextAreaElement): void {
   if (typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content')) return;
   // The page is shorter for a moment, and must not scroll for that.
   const home = text.closest<HTMLElement>('.atlas-world-home');

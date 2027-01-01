@@ -60,6 +60,22 @@ describe('keepSafeCard', () => {
     expect(card(entry({ where: undefined }), world(tie()))).toBeNull();
   });
 
+  it('an area drawn on a map, or a Location put on one, asks as a whole strand does; an area nobody drew, or somebody else\'s Pin, does not', () => {
+    const el = (type: string, id: string, over: Record<string, unknown> = {}) => ({ id, type, name: id, local_updated_at: iso(NOW - 3 * DAY), ...over }) as unknown as Element;
+    const map = el('map', 'm'), wood = el('zone', 'z'), inn = el('location', 'l'), odo = el('character', 'o');
+    const mark = el('marker', 'k', { map: 'm', zone: 'z', x: 10, y: 20 });
+    const pin = (of: Element) => el('pin', 'p', { map: 'm', element_id: of.id, element_type: of.type, x: 10, y: 20 });
+    const drawn = [map, wood, mark], put = [map, inn, pin(inn)];
+    for (const world of [drawn, put]) {
+      expect(card(entry(), world)).toEqual({ reduced: null });
+      // A copy lies somewhere already, or it was put off.
+      expect(card(entry({ state: 'api-linked', api: { world_id: 's', api_key: 'k' } } as never), world)).toBeNull();
+      expect(card(entry({ kept_export_at: iso(NOW - DAY) }), world)).toBeNull();
+      expect(card(entry({ keep_nudge_snoozed_until: iso(NOW + DAY) }), world)).toBeNull();
+    }
+    for (const world of [[map], [map, wood], [wood, mark], [map, inn], [map, odo, pin(odo)]]) expect(card(entry(), world), world.map(e => e.id).join()).toBeNull();
+  });
+
   it('a whole strand asks for a copy whatever its size (the first steps\' last step, handed on); a strand still being made does not', () => {
     const quiet = { id: 'n', name: 'Moppets', type: 'narrative', local_updated_at: iso(NOW - 3 * DAY) } as unknown as Element;
     const five = [quiet, ...chars(4)];

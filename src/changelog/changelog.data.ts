@@ -58,19 +58,31 @@ export const CHANGELOG: ChangelogRelease[] = [
   {
     version: '1.174.0',
     date: '2027-01-01',
-    theme: 'The second evening',
+    theme: 'What you would like to find out next',
     entries: [
       {
-        id: 'v1-174-an-event-involves-a-location',
-        title: 'An Event involves a Location',
-        body: 'In the strand on Home, an Event or a story with a Location said that it takes place there. A Location can matter to an Event that happened somewhere else, so the line now says that it involves it. Where you tick how something belongs, you can still say that it takes place there.',
+        id: 'find-out-next',
+        title: 'Leave yourself a question, and find it under the name of your world next time',
+        body: 'At the foot of Home there is now one line: What would you like to find out next? Write "Who is the guest at the inn?", and it is kept as you type. When you come back another day it stands right under the name of your world, with The inn under it to press. I know now puts it away, and Something else changes it. It stays in this browser alone: it is not in the files of the world, in a download or on a page you publish.',
         tags: ['home'],
+      },
+      {
+        id: 'copy-once-drawn',
+        title: 'Home asks you to keep a copy once you have drawn on a map',
+        body: 'A world that lives only in this browser asked for a copy at 25 elements, or once there was a story or a picture in it. Now it asks as soon as you have drawn an area or put a Location on a map, unless the world is online or you have exported it.',
+        tags: ['home', 'maps'],
       },
       {
         id: 'v1-174-a-picture-no-longer-used',
         title: 'A picture you took off a Map can be deleted from the world',
         body: 'When you swap or clear a Map\'s local image, the old file stays with the world, and goes along when you hand the folder to somebody. The Map\'s page now names it under Local image, with Delete it beside it. Pictures of a Map you have deleted are listed in Settings, under your world. Nothing is deleted unless you press.',
         tags: ['maps', 'folders'],
+      },
+      {
+        id: 'v1-174-an-event-involves-a-location',
+        title: 'An Event involves a Location',
+        body: 'In the strand on Home, an Event or a story with a Location said that it takes place there. A Location can matter to an Event that happened somewhere else, so the line now says that it involves it. Where you tick how something belongs, you can still say that it takes place there.',
+        tags: ['home'],
       },
     ],
   },

@@ -9620,6 +9620,74 @@ svg .atlas-zone-ink.atlas-zone-hovered {
   max-width: 720px;
   white-space: pre-line; /* a description's own paragraphs */
 }
+/* What somebody would like to find out next (1.174.0, home-find-out.ts). Under the name it is their own words, nearly as
+   large as the name and no title; opened for typing it keeps its size and its spot, so nothing under it moves. */
+.atlas-find-top { margin-top: 6px; max-width: 720px; }
+.atlas-find-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.atlas-find-line,
+.atlas-find-box.is-at-top {
+  box-sizing: border-box;
+  margin: 0 0 0 -7px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  font-size: 21px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--atlas-text);
+  overflow-wrap: anywhere;
+}
+.atlas-find-box {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--atlas-divider-strong);
+  border-radius: 3px;
+  background: var(--atlas-input-bg);
+  color: var(--atlas-text);
+  font: inherit;
+  font-size: 16px; /* under which an iPhone zooms the page */
+  line-height: 1.4;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  field-sizing: content;
+}
+.atlas-find-box.is-at-top { width: calc(100% + 7px); border-color: var(--atlas-divider-strong); }
+.atlas-find-box:focus { outline: none; border-color: var(--atlas-cyan); background: var(--atlas-input-bg-focus); }
+.atlas-find-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
+/* "I know now" and "Something else", on one line whatever the names take. */
+.atlas-find-acts { display: flex; gap: 20px; }
+/* Its room stays while the line is being typed, or while the world's names are still on their way. */
+.atlas-find-row.is-waiting { visibility: hidden; }
+.atlas-find-press {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--atlas-text);
+  font: inherit;
+  font-size: 15px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.atlas-find-press > * { min-width: 0; padding-bottom: 1px; border-bottom: 2px solid transparent; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.atlas-find-press:hover > *, .atlas-find-press:focus-visible > * { border-bottom-color: var(--atlas-text-muted); }
+.atlas-find-name > *, .atlas-find-name:hover > *, .atlas-find-name:focus-visible > * { border-bottom-color: var(--type-color); }
+.atlas-find-name:hover { color: var(--atlas-accent-text); }
+.atlas-find-away { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font-size: 15px; color: var(--atlas-text-muted); }
+.atlas-find-away .atlas-find-press > * { border-bottom-color: var(--atlas-text-muted); }
+/* At the foot, over Recent. */
+.atlas-find-foot { flex: 0 0 auto; display: grid; gap: 8px; max-width: 560px; }
+.atlas-find-foot label { justify-self: start; font-size: 15px; font-weight: 700; color: var(--atlas-text); }
+@media (pointer: coarse), (max-width: 560px) {
+  .atlas-find-press { min-height: 44px; }
+  .atlas-find-foot .atlas-find-box { min-height: 44px; }
+}
 /* A copy that is one Character's view, or the public one (folder spec §4.2). */
 .atlas-home-slice-note {
   margin: 8px 0 0;

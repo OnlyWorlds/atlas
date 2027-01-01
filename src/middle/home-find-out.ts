@@ -1,0 +1,310 @@
+/**
+ * "What would you like to find out next?" on Home (Atlas 1.174.0, DESIGN_HOME "The second evening"; rules and record in
+ * `core/find-out.ts`). At the foot, over Recent, one line to type in, kept as it is typed. From the first opening of Home
+ * in the next visit (`core/visit.ts`) it stands right under the world's name, in the person's own words, with the names in
+ * it that the world knows, "I know now" and "Something else".
+ *
+ * Where it stands is decided once for each world and visit, as Home opens (`openFindOut`), so nothing typed at the foot
+ * jumps to the top under a hand. While the caret is in the line Home's redraws wait, as for a strand's card
+ * (`holdWhileFocused`), and what it writes redraws nothing, so a Tab from the foot goes on where it should.
+ */
+import { ELEMENT_TYPE_COLORS } from '../core/constants';
+import { markEscapeOwned } from '../core/escape-mark';
+import {
+  FIND_OUT_MAX, FIND_OUT_QUESTION, findOutNames, findOutOf, hasTheirOwn, leftHere, mayFindOut, oneLine, writeFindOut,
+  type FindOut,
+} from '../core/find-out';
+import { isMoppetopiaOpen } from '../core/moppetopia';
+import { elementHash } from '../core/router';
+import { getState } from '../core/state';
+import { nameOrUnnamed } from '../core/type-words';
+import type { Element, WorldRegistryEntry, WorldsRegistry } from '../core/types';
+import { visitNumber } from '../core/visit';
+import { isKeptHere } from '../sync/sync-attach';
+import { isTourFlagActive } from '../tour/tour-flag';
+import { gridClosed } from './home-grid-kinds';
+import { holdWhileFocused } from './home-strand-card';
+import { fitText } from './home-three-card';
+
+const KEEP_AFTER_MS = 400;
+const KEY = 'data-find-key';
+
+/** Where the line stands in this visit, by world. */
+const places = new Map<string, { visit: number; top: boolean }>();
+/** What "I know now" put away, by world, until Home is left or something new is written. */
+const away = new Map<string, FindOut>();
+/** What is typed and not written down yet, in the one line there is. */
+let typed: { worldId: string; text: string; at: string } | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+/** The line that has the caret, and how to let Home's redraws go on. */
+let open: { box: HTMLTextAreaElement; letGo: () => void } | null = null;
+/** The control the next draw gives the focus to. */
+let focusNext: string | null = null;
+/** The open Home's ear: a write of the line's own changes nothing else on it. */
+let wrote: ((was: WorldsRegistry, is: WorldsRegistry) => void) | undefined;
+
+const entryOf = (worldId: string): WorldRegistryEntry | undefined => getState().registry.worlds.find(w => w.id === worldId);
+const kept = (worldId: string) => (id: string): boolean => isKeptHere(worldId, id);
+const may = (worldId: string): boolean => mayFindOut(entryOf(worldId), { touring: isTourFlagActive(), demo: isMoppetopiaOpen(worldId) });
+
+/** The line as it is now, what is typed a moment ago included. */
+function lineOf(worldId: string): FindOut | null {
+  if (typed?.worldId !== worldId) return findOutOf(entryOf(worldId));
+  const text = oneLine(typed.text);
+  return text === '' ? null : { text, at: typed.at };
+}
+
+/** Write down what is typed. */
+function writeDown(): void {
+  if (timer !== null) clearTimeout(timer);
+  timer = null;
+  const t = typed;
+  typed = null;
+  if (t) writeFindOut(t.worldId, t.text, t.at, wrote);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', writeDown);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) writeDown(); });
+}
+
+/**
+ * Home opens on this world. Answers whether it is the first time in this visit: then the line there is goes to the top,
+ * and Home begins there.
+ */
+export function openFindOut(worldId: string): boolean {
+  const visit = visitNumber();
+  if (places.get(worldId)?.visit === visit) return false;
+  away.delete(worldId);
+  places.set(worldId, { visit, top: lineOf(worldId) !== null });
+  return true;
+}
+
+/** The open Home hears of the line's own writes; gone with Home, when what was put away stays away. */
+export function wireFindOut(hear: (was: WorldsRegistry, is: WorldsRegistry) => void): () => void {
+  wrote = hear;
+  return () => {
+    if (wrote === hear) wrote = undefined;
+    away.clear();
+    open = null;
+    // Never inside the state's own round that took Home away.
+    queueMicrotask(writeDown);
+  };
+}
+
+/** Somebody comes back to a line that still has the caret from the last visit: let it go, so Home can open anew. */
+export function leaveFindOutBox(): void {
+  if (!open) return;
+  const { box, letGo } = open;
+  open = null;
+  letGo();
+  writeDown();
+  box.blur();
+}
+
+/** The control that has the focus, by its key, so a redraw gives it back. */
+export function findOutFocusKey(root: HTMLElement): string | null {
+  const now = document.activeElement;
+  return now instanceof HTMLElement && root.contains(now) ? now.getAttribute(KEY) : null;
+}
+
+export function settleFindOutFocus(root: HTMLElement, had: string | null): void {
+  const key = focusNext ?? had;
+  focusNext = null;
+  if (key === null) return;
+  [...root.querySelectorAll<HTMLElement>(`[${KEY}]`)].find(el => el.getAttribute(KEY) === key)?.focus({ preventScroll: true });
+}
+
+/** The one line to type in, at the foot and at the top. `left`: the caret has left it. */
+function buildBox(worldId: string, text: string, key: string, left: (how: 'key' | 'else') => void): HTMLTextAreaElement {
+  const box = document.createElement('textarea');
+  box.className = 'atlas-find-box';
+  box.rows = 1;
+  box.maxLength = FIND_OUT_MAX;
+  box.dir = 'auto';
+  box.autocomplete = 'off';
+  box.enterKeyHint = 'done';
+  box.setAttribute(KEY, key);
+  box.value = text;
+  const letGo = holdWhileFocused(box, worldId);
+  let how: 'key' | 'else' = 'else';
+  box.addEventListener('focus', () => { how = 'else'; open = { box, letGo }; });
+  box.addEventListener('input', () => {
+    // One line: what was pasted with more of them is joined.
+    if (/[\r\n]/.test(box.value)) {
+      const at = box.selectionStart;
+      box.value = box.value.replace(/\r\n|[\r\n]/g, ' ');
+      box.setSelectionRange(at, at);
+    }
+    fitText(box);
+    typed = { worldId, text: box.value, at: new Date().toISOString() };
+    timer ??= setTimeout(writeDown, KEEP_AFTER_MS);
+    // With something new written there is nothing to put back; its room stays, so nothing moves under the hand.
+    for (const p of document.querySelectorAll<HTMLElement>('[data-role="find-out-away"]')) p.style.visibility = oneLine(box.value) === '' ? '' : 'hidden';
+  });
+  box.addEventListener('keydown', e => {
+    if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
+    e.preventDefault();
+    if (e.key === 'Escape') markEscapeOwned(e);
+    how = 'key';
+    box.blur();
+  });
+  box.addEventListener('blur', () => {
+    // Another window in front is no leaving.
+    setTimeout(() => {
+      if (document.activeElement === box) return;
+      if (open?.box === box) open = null;
+      writeDown();
+      letGo();
+      if (!box.isConnected) return;
+      const home = box.closest<HTMLElement>('.atlas-world-home');
+      left(how);
+      // A redraw that waited for the line runs now.
+      if (home) gridClosed(home);
+    }, 0);
+  });
+  queueMicrotask(() => { if (box.isConnected) fitText(box); });
+  return box;
+}
+
+function press(words: string, key: string, run: () => void): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'atlas-find-press';
+  b.setAttribute(KEY, key);
+  const said = document.createElement('span');
+  said.textContent = words;
+  b.append(said);
+  b.addEventListener('click', run);
+  return b;
+}
+
+/** A name the line holds, its type's color under it: the way to its page. */
+function nameLink(el: Element, worldId: string): HTMLAnchorElement {
+  const a = document.createElement('a');
+  a.className = 'atlas-find-press atlas-find-name';
+  a.href = elementHash(worldId, el.id);
+  a.setAttribute(KEY, `name:${el.id}`);
+  a.style.setProperty('--type-color', ELEMENT_TYPE_COLORS[el.type] ?? 'var(--atlas-text-muted)');
+  const name = document.createElement('bdi');
+  name.textContent = nameOrUnnamed(el, { start: true });
+  a.append(name);
+  return a;
+}
+
+/** The line under the world's name, its row under it. */
+function buildLine(worldId: string, line: FindOut, redraw: () => void): HTMLElement {
+  const block = document.createElement('div');
+  block.className = 'atlas-find-top';
+  block.dataset.role = 'find-out-top';
+  const said = document.createElement('span');
+  said.className = 'atlas-find-said';
+  said.textContent = `${leftHere(line.at, Date.now())}.`;
+  const words = document.createElement('p');
+  words.className = 'atlas-find-line';
+  const text = document.createElement('bdi');
+  text.textContent = line.text;
+  words.append(text);
+
+  const row = document.createElement('div');
+  row.className = 'atlas-find-row';
+  const { elements, loading } = getState().data;
+  row.append(...findOutNames(line.text, elements, kept(worldId)).map(el => nameLink(el, worldId)));
+  // The two stay together where the names take the room beside them.
+  const acts = document.createElement('span');
+  acts.className = 'atlas-find-acts';
+  acts.append(
+    press('I know now', 'know', () => {
+      const was = lineOf(worldId);
+      typed = null;
+      if (was) away.set(worldId, was);
+      places.set(worldId, { visit: visitNumber(), top: false });
+      focusNext = 'undo';
+      writeFindOut(worldId, '', new Date().toISOString());
+    }),
+    press('Something else', 'else', () => {
+      const box = buildBox(worldId, lineOf(worldId)?.text ?? '', 'box', how => {
+        if (how === 'key') focusNext = 'else';
+        const now = lineOf(worldId);
+        if (!now) { places.set(worldId, { visit: visitNumber(), top: false }); redraw(); return; }
+        // The line alone is drawn again: the focus may have gone on to something else on Home.
+        const next = buildLine(worldId, now, redraw);
+        block.replaceWith(next);
+        settleFindOutFocus(next, null);
+      });
+      box.classList.add('is-at-top');
+      box.setAttribute('aria-label', FIND_OUT_QUESTION);
+      words.replaceWith(box);
+      said.remove();
+      row.classList.add('is-waiting');
+      fitText(box);
+      box.focus({ preventScroll: true });
+      // Whoever asks for something else writes another line: the first letter replaces this one, a click goes into it.
+      box.select();
+    }),
+  );
+  row.append(acts);
+  // Before the world's elements are here its names aren't either: the row waits for them, so no press moves aside under a finger.
+  if (loading && elements.length === 0) row.classList.add('is-waiting');
+  block.append(said, words, row);
+  return block;
+}
+
+/** What stands under the world's name: the line, or the way back to one just put away; null for neither. */
+export function buildFindOutTop(worldId: string, redraw: () => void): { el: HTMLElement; line: boolean } | null {
+  if (!may(worldId)) return null;
+  const line = lineOf(worldId);
+  const place = places.get(worldId);
+  if (line) return place?.top ? { el: buildLine(worldId, line, redraw), line: true } : null;
+  // Put away in another tab: what is written next stands at the foot until the next visit.
+  if (place?.top) place.top = false;
+  const was = away.get(worldId);
+  if (!was) return null;
+  const p = document.createElement('p');
+  p.className = 'atlas-find-away';
+  p.dataset.role = 'find-out-away';
+  const undo = press('Undo', 'undo', () => {
+    if (lineOf(worldId)) return;
+    away.delete(worldId);
+    typed = null;
+    places.set(worldId, { visit: visitNumber(), top: true });
+    focusNext = 'know';
+    writeFindOut(worldId, was.text, was.at);
+  });
+  const said = document.createElement('span');
+  said.id = 'atlas-find-away-said';
+  said.textContent = 'Put away.';
+  undo.setAttribute('aria-describedby', said.id);
+  p.append(said, undo);
+  return { el: p, line: false };
+}
+
+/** The question at Home's foot, its line under it; null where the line stands at the top, or may not stand here at all. */
+export function buildFindOutFoot(worldId: string): HTMLElement | null {
+  const all = getState().data.elements;
+  if (!may(worldId) || !hasTheirOwn(entryOf(worldId), all, kept(worldId))) return null;
+  const line = lineOf(worldId);
+  if (line && places.get(worldId)?.top) return null;
+  const foot = document.createElement('section');
+  foot.className = 'atlas-find-foot';
+  foot.dataset.role = 'find-out-foot';
+  const label = document.createElement('label');
+  label.htmlFor = 'atlas-find-box';
+  label.textContent = FIND_OUT_QUESTION;
+  const box = buildBox(worldId, line?.text ?? '', 'foot', () => {});
+  box.id = 'atlas-find-box';
+  foot.append(label, box);
+  return foot;
+}
+
+/** Test seam: the page opened anew. */
+export function resetFindOutForTests(): void {
+  if (timer !== null) clearTimeout(timer);
+  timer = null;
+  typed = null;
+  open = null;
+  focusNext = null;
+  wrote = undefined;
+  places.clear();
+  away.clear();
+}
