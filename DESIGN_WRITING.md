@@ -220,7 +220,7 @@ Fallback if TipTap's markdown beta bites us: drop to raw ProseMirror + `prosemir
 1. Writer types "Drizzle did not own a calendar" — no trigger.
 2. Background tokenizer matches "Drizzle" against the element name+alias index for the active world.
 3. Atlas shows a subtle dotted underline (pointer cursor) under the word.
-4. **Promote it (`writing-workspace-autolink.ts`): CLICK the dotted word (primary — works even if the editor isn't focused), or HOVER it and press Tab (hover-authoritative: the hovered word links, not "the first"), or Tab with the caret inside it, or right-click → "Link to X".** OR keep typing → suggestion fades, word stays plain text. Tab never escapes the editor while there is a hint to link. Shared plugin, so identical in the knowledge + share editors.
+4. **Promote it (`writing-workspace-autolink.ts`): CLICK the dotted word (primary — works even if the editor isn't focused; a finger's press shows a card with Link the name here instead, "Click + hover" below), or HOVER it and press Tab (hover-authoritative: the hovered word links, not "the first"), or Tab with the caret inside it, or right-click → "Link to X".** OR keep typing → suggestion fades, word stays plain text. Tab never escapes the editor while there is a hint to link. Shared plugin, so identical in the knowledge + share editors.
 5. Once Drizzle is linked once in this narrative, atlas does NOT suggest linking subsequent mentions. First-mention rule (Loreteller's universal pattern).
 6. For ambiguous names (2+ matches), suggestion is suppressed — writer must use `@` to pick explicitly.
 
@@ -246,11 +246,13 @@ Fallback if TipTap's markdown beta bites us: drop to raw ProseMirror + `prosemir
 - Save serializes back with updated display text.
 - **Manual display text override**: if writer types `@hal` and then edits the chip text manually (v1: no UI to do this; v2 will likely add), atlas detects `displayText !== element.name` and preserves the manual text. Punt on the UI for v1.
 
-**Click + hover (v1)**:
-- Hover → cursor pointer + tooltip showing `<element name> · <type>`.
-- Click → opens the element in the right pane (existing pattern via `openMapTab` and the right-pane tab system). Does NOT navigate URL away from writing — stays in writing mode.
-
-**v2 hover**: rich preview card with image + description + "Open" button.
+**Click + hover** (a finger's press since 1.172.0; one seam for the writing room, a knowledge entry and a page's text: `namePresses` in `src/middle/writing-workspace-name-press.ts`, the card in `src/middle/writing-workspace-chip-preview.ts`):
+- **Under a finger or a pen** (the press itself, whatever the device) a name, dotted or linked, shows the card, and nothing is linked by the press alone. Before, a press on a phone linked the name without a word and a second one did nothing in sight, since the right pane is shut there. The caret goes where the finger was.
+- **Under a mouse** a click links a dotted name and shows a linked one in the right pane, without leaving the room. Where that pane is not in sight (`rightPaneInSight`: a narrow window with its drawer shut, focus and reading mode) the card answers the click on a link. A mouse resting on a linked name shows the same card after a moment.
+- **The card**: the icon and the name; under them the first words of the description, or, where nobody is described, the sentence they first stand in, in the open text, in the writer's own words (`src/core/first-sentence.ts`: 220 characters at most, the name inside them); not that sentence where it is the one that was pressed. Then the type's word, "Open <name>", and on a dotted name "Link the name here", which does what a click does. Nothing says that something is missing. One only known of says what its page says (`knownOfLine`).
+- It stands in what is seen, the keyboard up (`visualViewport`), over or under the line the name is in and never on it; its words are cut where there is little room, its presses never. It goes at a press elsewhere, a letter, a scroll of the text by hand and Escape, which is its own. The scroll the keyboard makes as it comes takes the card along. Its presses are 44 px high under a finger and take neither the caret nor the keyboard.
+- A text that can't be written links nothing by either hand: its card has Open alone. While a story is read (reading mode) its dotted names have no line, and a finger on one does nothing. Under the guided tour a press links, by either hand, as its step says.
+- Guards: `tests/unit/name-press.test.ts`, `tests/unit/first-sentence.test.ts`, `tests/e2e/into-sight.spec.ts`.
 
 ### Auto-derive relation fields on save
 

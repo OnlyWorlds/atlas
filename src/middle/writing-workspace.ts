@@ -35,6 +35,7 @@ import { compiledIds, compiledWordCount, mountCompiledView, narrativeHasChildren
 import { handleAddToCast, type AddToCastDetail } from './writing-workspace-add-to-cast';
 import { computeRelationPatch, linkTargetsIn } from './writing-workspace-derive';
 import { createChipPreview, type ChipPreviewController } from './writing-workspace-chip-preview';
+import { namePresses } from './writing-workspace-name-press';
 import { pushRecent } from './writing-workspace-recents';
 import { buildMentionItems } from './writing-workspace-mention-items';
 import { createWordCount } from './writing-workspace-word-count';
@@ -153,7 +154,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   // the frame without a keystroke, though no element moved.
   let lastRefreshMark: string | null | undefined;
   // Singleton chip preview controller for this workspace mount — hover +
-  // sticky-on-click peek of linked elements (DESIGN_WRITING.md §Click + hover).
+  // the card a press on a name shows (DESIGN_WRITING.md §Click + hover).
   const chipPreview: ChipPreviewController = createChipPreview(root);
 
   // Set by mountForNarrative to the mounted narrative when the COMPILED view
@@ -707,19 +708,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
           wordCount.updateIndicator(snap.wordCount);
         },
         mentionItems: (query) => buildMentionItems(query),
-        onChipHover: (chip, id, type) => chipPreview.scheduleHoverShow(chip, id, type),
-        onChipUnhover: () => chipPreview.scheduleHoverHide(),
-        onChipClick: (_chip, id, _type) => {
-          // Route chip clicks to the context pane — select the clicked
-          // element there (preview slides in, lists highlight, graph
-          // highlights). The hover preview popover stays for quick peeks;
-          // click is the "commit to looking at this in detail" gesture and
-          // belongs in the unified selection surface (the context pane).
-          chipPreview.hideNow();
-          document.dispatchEvent(new CustomEvent('atlas:context-select-element', {
-            detail: { id },
-          }));
-        },
+        ...namePresses(chipPreview),
         onMentionInserted: (id) => {
           const worldId = getState().active?.worldId;
           if (worldId) pushRecent(worldId, id);
@@ -884,6 +873,7 @@ export function mountWritingWorkspace(target: HTMLElement): () => void {
   }
 
   function teardownEditor(): void {
+    chipPreview.hideNow();
     if (editorHandle) {
       text.end();
       editorHandle.destroy();

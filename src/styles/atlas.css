@@ -11092,8 +11092,12 @@ a.atlas-writing-workspace-crumb-seg:hover {
 .atlas-chip-preview {
   position: fixed;
   z-index: 9500;
-  min-width: 280px;
-  max-width: 340px;
+  min-width: min(280px, calc(100vw - 16px));
+  max-width: min(340px, calc(100vw - 16px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   /* scrim triplet (see .ow-toast): floats over the LIGHT prose rooms
      (writing/knowledge/share); a fixed dark bg made the hover card
      dark-ink-on-dark in light mode. */
@@ -11107,6 +11111,8 @@ a.atlas-writing-workspace-crumb-seg:hover {
   font-size: 12.5px;
   color: var(--atlas-text);
   opacity: 0;
+  /* Hidden, its presses are nobody's Tab stop. */
+  visibility: hidden;
   transform: translateY(2px);
   pointer-events: none;
   transition: opacity 120ms ease, transform 120ms ease;
@@ -11114,6 +11120,7 @@ a.atlas-writing-workspace-crumb-seg:hover {
 
 .atlas-chip-preview[data-state='shown'] {
   opacity: 1;
+  visibility: visible;
   transform: translateY(0);
   pointer-events: auto;
 }
@@ -11126,7 +11133,8 @@ a.atlas-writing-workspace-crumb-seg:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
+  flex: 0 0 auto;
 }
 
 .atlas-chip-preview-icon {
@@ -11144,47 +11152,80 @@ a.atlas-writing-workspace-crumb-seg:hover {
 }
 
 .atlas-chip-preview-type {
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
+  flex: 0 0 auto;
+  font-size: 11.5px;
   color: var(--atlas-text-muted);
-  flex-shrink: 0;
 }
 
 .atlas-chip-preview-image {
   display: block;
   width: 100%;
   max-height: 110px;
+  flex: 0 1 auto;
+  min-height: 0;
   object-fit: cover;
   border-radius: 4px;
   margin: 4px 0 6px;
 }
 
+/* Where there is little room the words and the picture give way; the presses never do. */
 .atlas-chip-preview-desc {
-  margin: 0 0 8px;
+  margin: 0 0 6px;
   color: var(--atlas-text-soft);
   line-height: 1.45;
   font-size: 12.5px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  flex: 0 1 auto;
+  min-height: 0;
 }
 
-.atlas-chip-preview-desc-empty {
-  font-style: italic;
-  color: var(--atlas-text-muted);
+.atlas-chip-preview-known {
+  margin: 0 0 6px;
+  color: var(--atlas-text-soft);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
-.atlas-chip-preview-open {
-  display: inline-block;
+.atlas-chip-preview-acts {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  gap: 2px 10px;
+  margin: 4px 0 0 -6px;
+}
+
+.atlas-chip-preview-open,
+.atlas-chip-preview-link {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  background: none;
+  font: inherit;
   font-size: 12px;
   color: var(--atlas-accent-text);
+  text-align: start;
   text-decoration: none;
+  overflow-wrap: anywhere;
   padding: 3px 6px;
-  margin-left: -6px;
   border-radius: 3px;
+  cursor: pointer;
   transition: background 120ms ease;
 }
 
-.atlas-chip-preview-open:hover {
+.atlas-chip-preview-open:hover,
+.atlas-chip-preview-link:hover {
   background: rgba(var(--atlas-accent-rgb), 0.10);
 }
+
+.atlas-chip-preview-open:focus-visible,
+.atlas-chip-preview-link:focus-visible { outline: 2px solid var(--atlas-accent); }
+
+.atlas-chip-preview[data-hand='finger'] { font-size: 14px; }
+.atlas-chip-preview[data-hand='finger'] .atlas-chip-preview-desc { font-size: 14px; }
+.atlas-chip-preview[data-hand='finger'] :is(.atlas-chip-preview-open, .atlas-chip-preview-link) { min-height: 44px; font-size: 14px; }
 
 .atlas-chip-preview-empty {
   display: flex;

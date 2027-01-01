@@ -77,6 +77,9 @@ export function knownOfMove(
   return viewWalk && !unsent && !keptWhole ? 'apply' : 'keep';
 }
 
+/** What its page says of one that is only known of, `name` as `nameOrUnnamed` gives it. */
+export const knownOfLine = (name: string): string => `Known of: you know only what anyone could see of ${name}.`;
+
 /** I5: what the store says when a stub would be changed or deleted here. */
 export const KNOWN_OF_REFUSAL = 'This one is only known of here: you know its name and what is said of it, not the rest, so it cannot be changed.';
 

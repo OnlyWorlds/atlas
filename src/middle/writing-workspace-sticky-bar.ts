@@ -202,12 +202,13 @@ export function createStickyBar(deps: {
     const openBtn = document.createElement('a');
     openBtn.className = 'atlas-icon-btn-sm atlas-writing-workspace-action';
     openBtn.dataset.action = 'open-as-element';
-    openBtn.title = 'Open as element';
+    openBtn.title = 'Open its page';
+    openBtn.setAttribute('aria-label', 'Open its page');
     // elementHash already returns '#/w/...' — prefixing '#' again made
     // '##/w/...', so ctrl/middle-click opened a new tab on the welcome
     // screen (the last of two such sites).
     openBtn.href = elementHash(worldId, el.id);
-    openBtn.innerHTML = '<span class="material-symbols-outlined">open_in_new</span>';
+    openBtn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">open_in_new</span>';
     openBtn.addEventListener('click', (e) => {
       e.preventDefault();
       navigate(elementHash(worldId, el.id));

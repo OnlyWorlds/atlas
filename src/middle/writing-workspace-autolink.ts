@@ -189,7 +189,17 @@ function promoteHint(view: EditorView, from: number, to: number, candidate: Auto
  */
 let lastHint: { view: EditorView; pos: number } | null = null;
 
-export function createAutolinkPlugin(initialIndex: AutolinkIndex): Plugin<AutolinkPluginState> {
+/** A press on a dotted name, asked first: true where it was answered, and then nothing is linked by it. */
+export type HintPress = (view: EditorView, name: HTMLElement, hit: { candidate: AutolinkCandidate; from: number; to: number }) => boolean;
+
+/** Link the dotted name at a place, if it is the same one still: the card's press. */
+export function linkHintAt(view: EditorView, from: number, id: string): void {
+  if (view.isDestroyed || !view.editable) return;
+  const now = findAutolinkCandidateAt(view, from + 1);
+  if (now?.candidate.id === id) promoteHint(view, now.from, now.to, now.candidate);
+}
+
+export function createAutolinkPlugin(initialIndex: AutolinkIndex, onPress?: HintPress): Plugin<AutolinkPluginState> {
   return new Plugin<AutolinkPluginState>({
     key: AUTOLINK_PLUGIN_KEY,
     state: {
@@ -239,15 +249,19 @@ export function createAutolinkPlugin(initialIndex: AutolinkIndex): Plugin<Autoli
       // so it works "even if the page isn't selected" (the reliability ask that
       // Tab, which needs the editor already focused, could not meet). Only a
       // plain left-click ON the hint span promotes; a click in adjacent
-      // whitespace resolves off the span and places the cursor as normal.
+      // whitespace resolves off the span and places the cursor as normal. A finger's
+      // press links nothing by itself (1.172.0, `writing-workspace-name-press.ts`).
       handleClick(view: EditorView, pos: number, event: MouseEvent): boolean {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
           return false;
         }
         const target = event.target as HTMLElement | null;
-        if (!target?.closest?.('.atlas-autolink-hint')) return false;
+        const name = target?.closest?.<HTMLElement>('.atlas-autolink-hint');
+        if (!name) return false;
         const hit = findAutolinkCandidateAt(view, pos);
         if (!hit) return false;
+        // The caret goes where the press was, as in any word.
+        if (onPress?.(view, name, hit)) return false;
         if (!promoteHint(view, hit.from, hit.to, hit.candidate)) return false;
         lastHint = null;
         event.preventDefault();

@@ -509,7 +509,7 @@ for (const tag of ['', ' @firefox']) {
     // The menu, from the name.
     const ada = await middle(ids['Ada Reed']);
     await page.mouse.click(ada.x, ada.y, { button: 'right' });
-    await expect(page.locator('.atlas-context-graph-node-menu')).toContainText('Open as element');
+    await expect(page.locator('.atlas-context-graph-node-menu')).toContainText('Open');
     // Escape is the menu's: it closes, and the page behind it stays.
     await page.keyboard.press('Escape');
     await expect(page.locator('.atlas-context-graph-node-menu')).toHaveCount(0);
