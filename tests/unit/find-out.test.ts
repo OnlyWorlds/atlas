@@ -63,11 +63,15 @@ describe('the names in it', () => {
     expect(names('Who knows?', all)).toEqual([]);
   });
 
-  it('one word counts as "Already mentioned" counts it: with its capital, and not for beginning the sentence', () => {
-    const all = [el('character', 'Rose')];
+  it('one word counts with its capital, at the start of the line too, but for a word a question begins with', () => {
+    const all = [el('character', 'Rose'), el('character', 'Odo'), el('character', 'Will')];
     expect(names('Why does Rose leave?', all)).toEqual(['Rose']);
     expect(names('Who cut the rose?', all)).toEqual([]);
-    expect(names('Rose or lily?', all)).toEqual([]);
+    expect(names('Odo: what does he hide?', all)).toEqual(['Odo']);
+    expect(names('Rose knows. Odo does not.', all)).toEqual(['Rose', 'Odo']);
+    expect(names('Will he come?', all)).toEqual([]);
+    expect(names('Will he ask Will?', all)).toEqual(['Will']);
+    expect(names('ODO: what does he hide?', all)).toEqual([]);
   });
 
   it('leave out whom it is hidden that they are there, and say nobody shorter in their place', () => {

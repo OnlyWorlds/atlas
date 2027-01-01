@@ -46,28 +46,39 @@ const oneWord = (name: string): boolean => !/\s/.test(name.trim());
 const hasCase = (s: string): boolean => s.toLowerCase() !== s.toUpperCase() && !/\p{Script=Georgian}/u.test(s);
 const hasCapital = (s: string): boolean => s !== s.toLowerCase();
 
+/** A name of several words, or of one spelled as it is, with its capital. */
+function isSpelled(el: Element, found: string): boolean {
+  if (!oneWord(found) || !hasCase(found)) return true;
+  const names = [el.name, ...(Array.isArray(el.atlas_aliases) ? el.atlas_aliases : [])].filter((n): n is string => typeof n === 'string').map(n => n.trim());
+  return names.includes(found) && hasCapital(found);
+}
+
 /** Whether what stands there is this name, and no common word that is spelled the same. */
 function isThem(el: Element, text: string, start: number, end: number): boolean {
   const found = text.slice(start, end);
+  if (!isSpelled(el, found)) return false;
   if (!oneWord(found) || !hasCase(found)) return true;
-  const names = [el.name, ...(Array.isArray(el.atlas_aliases) ? el.atlas_aliases : [])].filter((n): n is string => typeof n === 'string').map(n => n.trim());
-  if (!names.includes(found) || !hasCapital(found)) return false;
   // Where the text is cut for this look, no line begins: a letter stands for what is before it.
   const before = `${start > 40 ? 'x' : ''}${text.slice(Math.max(0, start - 40), start)}`;
   return TITLE.test(before) || !BEGINS.test(before);
 }
 
+/** Names that are also how a question begins. */
+const OPENS_A_QUESTION = /^(?:will|may|can|art|dare|might|must|does|did|is|was)$/i;
+
 /**
  * Whom and what a short text of somebody's own names, each once, with how long the name is as it stands there. Not
- * Markdown: a line typed into a field (`core/find-out.ts`).
+ * Markdown: a line typed into a field (`core/find-out.ts`). Such a line often begins with whom it is about ("Odo: what
+ * does he hide?"), so here one word counts there too, but for one a question begins with ("Will he come?").
  */
 export function namedIn(text: string, all: readonly Element[]): { el: Element; length: number }[] {
   const byId = new Map(all.map(e => [e.id, e] as const));
   const out = new Map<string, { el: Element; length: number }>();
   for (const { start, end, candidate } of buildAutolinkIndex(bearersOf(all)).find(text)) {
     const el = byId.get(candidate.id);
-    if (!el || !isThem(el, text, start, end)) continue;
-    const length = [...text.slice(start, end)].length;
+    const found = text.slice(start, end);
+    if (!el || !(isThem(el, text, start, end) || (isSpelled(el, found) && !OPENS_A_QUESTION.test(found)))) continue;
+    const length = [...found].length;
     if (length > (out.get(el.id)?.length ?? 0)) out.set(el.id, { el, length });
   }
   return [...out.values()];
