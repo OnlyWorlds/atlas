@@ -80,6 +80,11 @@ describe('the names in it', () => {
     expect(names('Who is at the inn?', [inn])).toEqual(['The inn']);
     for (const over of [{ hidden: true }, { known_of: true }, { x_review_proposed: { at: '2026-12-31T10:00:00Z' } }]) expect(names('Who is at the inn?', [{ ...inn, ...over } as Element]), JSON.stringify(over)).toEqual([]);
     expect(names('Who is at the inn?', [inn], id => id === inn.id)).toEqual([]);
+    // One who is there and bears that very name is meant.
+    for (const over of [{ known_of: true }, { x_review_proposed: { at: '2026-12-31T10:00:00Z' } }]) {
+      const twin = el('location', 'The Inn', { ...over, id: '0192a000-0000-7000-8000-0000000000f1' });
+      for (const all of [[inn, twin], [twin, inn]]) expect(names('Who is at the inn?', all), JSON.stringify(over)).toEqual(['The inn']);
+    }
     for (const over of [{ hidden: true }, { known_of: true }, { x_review_proposed: { at: '2026-12-31T10:00:00Z' } }]) expect(names('Who hid Odo Marsh?', [el('character', 'Odo Marsh', over), el('character', 'Odo')]), JSON.stringify(over)).toEqual([]);
   });
 });
