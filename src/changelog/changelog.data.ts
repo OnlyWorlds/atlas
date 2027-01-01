@@ -108,6 +108,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: "The writing room shows the Events you have described and that no story names yet, under Told already. Press Go on with this, there or on the Event's own page, and a story opens with your words in it, the caret after the last one. Its Characters and Locations come along, and the Event stays as it is.",
         tags: ['writing', 'onboarding'],
       },
+      {
+        id: 'folder-format-0-3-35',
+        title: 'A world folder Atlas writes says folder format 0.3.35',
+        body: 'The standard\'s newest folder format says what goes along when a tool makes a world file for somebody else. The world file Atlas makes is a whole copy for yourself, so nothing in a world changes but the version its folder names.',
+        tags: ['folder'],
+      },
     ],
   },
   {
