@@ -75,14 +75,26 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'story-stays-while-you-write',
         title: 'What you are writing on Home stays',
-        body: 'Escape no longer empties a story you have begun there, and it is still on its card when you reload the page in the same tab. Clear throws it away, and asks first when there is much of it. Ctrl+Enter, or Cmd+Enter on a Mac, creates it.',
+        body: "Escape no longer empties a story you have begun there, and a reload of the page in the same tab keeps it. Where something else stands in its place, such as a story somebody else put there, Home says that yours isn't created yet, and Go on writing brings it back. Ctrl+Enter, or Cmd+Enter on a Mac, creates it.",
+        tags: ['home'],
+      },
+      {
+        id: 'room-to-write-on-a-phone',
+        title: 'Room to write on a phone',
+        body: 'With the keyboard up, the box for your story on Home stands at the top of the screen instead of under the doors and the title. Its letters are larger, and it grows as you write.',
         tags: ['home'],
       },
       {
         id: 'the-wrong-kind-of-export',
         title: 'Atlas says which file of another app becomes a world',
-        body: "Bring in a file from LegendKeeper as Markdown, from Notion as HTML, from Campfire as a Word document or a single page saved from World Anvil, and the line under the box names the file that does become a world. An export from CartoVox is known by name too.",
+        body: "Bring in a file from LegendKeeper as Markdown, from Notion as HTML, from Campfire as a Word document, and the line under the box names the file that does become a world. Of a single page saved from World Anvil it says that only the export of a whole world becomes one. An export from CartoVox is known by name too.",
         tags: ['import'],
+      },
+      {
+        id: 'files-in-utf-16',
+        title: 'A file Notepad saved as Unicode can be read',
+        body: 'JSON or notes saved in UTF-16, which Notepad on Windows calls Unicode, used to be called broken JSON when you brought the file in. It is read for what it says now.',
+        tags: ['import', 'fix'],
       },
       {
         id: 'lists-keep-what-is-under-them',

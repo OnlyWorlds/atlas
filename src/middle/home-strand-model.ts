@@ -170,8 +170,8 @@ export const memory = {
   /** A control to focus after the next draw (a tab press, a write). */
   askFocus: null as { worldId: string; key: string } | null,
   opened: null as Opened | null,
-  /** The panel's own line (a refusal, an element made and kept), for this world, until the next act. */
-  said: null as { worldId: string; text: string } | null,
+  /** The panel's own line (a refusal, an element made and kept), for this world, until the next act. `typed`: the slot whose card was refused; while that card stands with what was typed, the line says so. */
+  said: null as { worldId: string; text: string; typed?: AnySlot } | null,
   drafts: new Map<string, CardValues>(),
   /** An Edit card's typed fields, keyed by world, slot and the element's id: only what the person typed (C1, C2). */
   editDrafts: new Map<string, Partial<CardValues>>(),
@@ -181,6 +181,8 @@ export const memory = {
   threeDrafts: new Map<string, ThreeDraft>(),
   /** The worlds whose kept story was asked for since the page opened: once each, so nothing cleared comes back. */
   storyAsked: new Set<string>(),
+  /** The worlds where it gave a text back and no panel has been drawn since. */
+  storyBack: new Set<string>(),
   /** The card for another Character, by world, kept as a three's are. */
   second: new Map<string, SecondDraft>(),
   /** The world whose other Characters are all listed in the Character's box. */
@@ -264,27 +266,27 @@ export function clearThreeDraft(worldId: string, slot: ThreeSlot): void {
   if (slot === 'opener') dropStory(worldId);
 }
 
-/** The story's card opens: what was being written when the page was last left comes back, unless this page knows better. */
+/** The strand is about to be read for Home: a story that was being written when the page was last left comes back, unless this page knows better. */
 export function giveStoryBack(worldId: string): void {
   if (memory.storyAsked.has(worldId)) return;
   memory.storyAsked.add(worldId);
   const key = draftKey(worldId, 'opener');
   const kept = memory.threeDrafts.has(key) ? null : keptStory(worldId);
-  if (kept) memory.threeDrafts.set(key, { ...EMPTY_DRAFT, values: { ...EMPTY_VALUES, ...kept } });
+  if (!kept) return;
+  memory.threeDrafts.set(key, { ...EMPTY_DRAFT, values: { ...EMPTY_VALUES, ...kept } });
+  memory.storyBack.add(worldId);
 }
 
 /**
  * An empty strand is drawn for the first time since the page opened: a text that was being written stands open again,
  * or whoever wrote it would see three shut doors and take it for lost. Nobody pressed anything, so it asks for no focus
- * and no scroll. Once per page (`giveStoryBack`): closed, it is opened by its door alone.
+ * and no scroll. Once per page: closed, it is opened by its door alone.
  */
 export function reopenStory(worldId: string): void {
-  if (memory.storyAsked.has(worldId)) return;
-  giveStoryBack(worldId);
-  if (holdsStory(worldId, 'opener') && !memory.threeStart.has(worldId)) openStart(worldId, 'opener');
+  if (memory.storyBack.has(worldId) && holdsStory(worldId, 'opener') && !memory.threeStart.has(worldId)) openStart(worldId, 'opener');
 }
 
-/** Has somebody written a text on the story's card? It is thrown away by Create and by Clear, and by nothing else. */
+/** Has somebody written a text on the story's card? Create lets go of it, and the writer's own hand, and nothing else does. */
 export const holdsStory = (worldId: string, slot: ThreeSlot): boolean => slot === 'opener' && threeDraftOf(worldId, slot).values.text.trim() !== '';
 
 /** Where the caret goes when a card opens: into the text for a story, which is written first (1.169.0), into the Name for every other. */
@@ -408,6 +410,7 @@ export function resetStrandMemoryForTests(): void {
   memory.openClosers.clear();
   memory.threeDrafts.clear();
   memory.storyAsked.clear();
+  memory.storyBack.clear();
   forgetWaitingStoriesForTests();
   memory.threeStart.clear();
   memory.whoAsked.clear();

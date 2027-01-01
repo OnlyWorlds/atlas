@@ -4,8 +4,8 @@
  * same two in a browser, in the order a person meets them.
  *
  * As of 2026-12-30: onlyworlds.com's create page says "Then paste your first chapter as a story, or start with a
- * Character." docs.onlyworlds.com still quotes "Start with a story", which is no longer the first question: it is the
- * title of the story's card, once its door is pressed.
+ * Character." docs.onlyworlds.com still quotes "Start with a story", which Atlas no longer says: its door is called
+ * "A story, or something that happened", and the card behind it asks "What happened?" (1.169.0).
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';

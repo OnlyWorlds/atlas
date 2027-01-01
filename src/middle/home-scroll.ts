@@ -34,8 +34,8 @@ export function scrollAfterMake(view: Span, made: Span, focused: Span): number {
 
 /**
  * How far Home scrolls (down is positive) once a start's card opened on a phone, whose keyboard is about to take the
- * lower half: as little as brings the field with the caret (`focused`) into the upper half, and never past the row the card stands
- * under, so the card's title stays in sight.
+ * lower half: as little as brings its Name (`focused`) into the upper half, and never past the row the card stands under, so
+ * the card's title stays in sight. A story's text goes higher (`home-story-keyboard.ts`).
  */
 export function scrollForStart(view: Span, row: Span, focused: Span): number {
   const toRow = row.top - CLEAR - view.top;

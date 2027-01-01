@@ -105,7 +105,7 @@ export function threeQuestion(slot: ThreeSlot, s: OwStrand, top: ThreeSlot | nul
   if (slot === 'opener') {
     if (first === 'character') return `Create a story, or something that happened with ${threeNameIn(s, 'character')}.`;
     if (first === 'location') return `Create a story, or something that happened at ${threeNameIn(s, 'location')}.`;
-    return 'Start with a story, or something that happened.';
+    return THREE_TEXT.opener;
   }
   if (slot === 'character') {
     if (first === 'opener') return 'Create a Character who was involved.';
@@ -121,16 +121,16 @@ export function pickedTitle(type: OpenerKind | 'character' | 'location'): string
   return { narrative: 'A story from your world', event: 'An Event from your world', character: 'A Character from your world', location: 'A Location from your world' }[type];
 }
 
-/** The text field's label. The story's stands first on its card, and asks for the story itself. */
+/** The text field's label. The story's stands first on its card, and asks for the story itself; on a world's first card it is the heading too. */
 export const THREE_TEXT: Record<ThreeSlot, string> = { opener: 'What happened?', character: 'About them', location: 'About it' };
 
 /** The story's card is sent with neither a text nor a name. */
 export const STORY_EMPTY = 'Write a line first';
-/** Under its Name, which nobody has to fill. */
-export const STORY_NAME_HELP = 'Leave it empty and it takes your first line.';
-export const STORY_CLEAR = { question: 'Clear what you wrote?', yes: 'Clear', no: 'Keep it' } as const;
-/** A text this long is not cleared before that was asked. */
-export const STORY_ASK_FROM = 200;
+/** Its Name's label: nobody has to fill it. */
+export const STORY_NAME = 'Name, if it has one';
+/** Said wherever a story is being written and its card is not in sight, and the press that brings it back. */
+export const STORY_WAITS = "You were writing a story here that isn't created yet.";
+export const STORY_GO_ON = 'Go on writing';
 
 export const START_QUESTION = 'What do you want to start with?';
 /** The three ways to begin, in the order they stand: a door's title and the words under it, and its name once it is one of a row. */

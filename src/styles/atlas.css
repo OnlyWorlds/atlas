@@ -19802,6 +19802,9 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-note { margin: 0 0 8px; color: var(--atlas-text-soft); font-size: 0.86rem; }
 .atlas-home-strand-say { margin: 8px 0 0; color: var(--atlas-text); font-size: 0.9rem; }
 .atlas-home-strand-say:empty { display: none; }
+/* A story being written whose card is not in sight. */
+.atlas-home-strand-waits { margin: 8px 0 0; color: var(--atlas-text-soft); font-size: 0.9rem; }
+.atlas-home-strand-waits > .atlas-btn-link { font-size: inherit; }
 /* The journey's grid (1.120.0, the designer's): the story across the top; the Event and the main character on
    the left, their places on the right. The places' cells span the middle `auto` column and the right one
    as a subgrid; since 1.122.0 (G11) the joining words stand in the box's own column, between its line and
@@ -19988,8 +19991,12 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-field label { color: var(--atlas-text-muted); font-size: 0.8rem; }
 .atlas-home-strand-field .atlas-input { width: 100%; min-height: 34px; font-size: 0.9rem; box-sizing: border-box; }
 .atlas-home-strand-text { min-height: 72px; resize: vertical; font: inherit; line-height: 1.45; }
-/* A story is written first (1.169.0): seven rows, then as tall as what is in it, up to 60% of the window. */
-.atlas-home-strand-card .atlas-home-strand-field .atlas-home-strand-story { field-sizing: content; min-height: calc(7lh + 12px); max-height: max(60vh, calc(7lh + 12px)); overflow-y: auto; }
+/* A story is written first (1.169.0): seven rows, then as tall as what is in it, up to 60% of the window;
+   it grows by itself, so there is no corner to pull. */
+.atlas-home-strand-card .atlas-home-strand-field .atlas-home-strand-story { font-size: 17px; line-height: 1.6; resize: none; field-sizing: content; min-height: calc(7lh + 12px); max-height: max(60vh, calc(7lh + 12px)); overflow-y: auto; }
+/* On a world's first card the text's label is the heading: one line, its box beside no other. */
+.atlas-home-strand-card.is-headed .atlas-home-strand-card-title { min-height: 0; }
+@media (max-width: 560px) { .atlas-home-strand-card[data-card-slot="opener"] .atlas-home-strand-card-acts > [data-act="make"] { flex: 1 1 100%; } }
 /* The name a story takes from its first line may be longer than the field. */
 .atlas-home-strand-field input:placeholder-shown { text-overflow: ellipsis; }
 .atlas-home-strand-card.is-three:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 2px; }
@@ -20040,7 +20047,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
   .atlas-home-strand .atlas-home-strand-line.is-presses .atlas-home-strand-line-x { margin: 0 -13px 0 0; }
   .atlas-home-strand-make .atlas-input, .atlas-home-strand-pick .atlas-input, .atlas-home-strand-field .atlas-input { min-height: 44px; }
   /* Under 16 px an iPhone zooms the page to the field it puts the caret in. */
-  .atlas-home-strand-card[data-card-slot="opener"] .atlas-home-strand-field .atlas-input { font-size: 16px; }
+  .atlas-home-strand-card[data-card-slot="opener"] .atlas-home-strand-field input.atlas-input { font-size: 16px; }
 }
 .atlas-strand-offer { margin: 4px 0 10px; max-width: 680px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .atlas-strand-offer-line { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; line-height: 1.45; color: var(--atlas-text); }

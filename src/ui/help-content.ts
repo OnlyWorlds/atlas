@@ -51,8 +51,8 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
       },
       'a new world asks what you want to start with: press Character, A story, or something that happened, or Location, and its card opens; another button swaps the card, and each keeps what you typed on it; then it asks for the other two, one at a time, and you tick how each belongs to the ones that are there; for anything else press + New under them',
       {
-        mouse: 'write a story first: on its card only the text matters, Ctrl+Enter (Cmd+Enter on a Mac) creates it, and a Name left empty takes your first line; what you write stays through a reload of this tab until you press Create or Clear; an Event is picked from your world, or made with + New',
-        touch: 'write a story first: on its card only the text matters, and a Name left empty takes your first line; what you write stays through a reload of this tab until you press Create or Clear; an Event is picked from your world, or made with + New',
+        mouse: 'write a story first: on its card only the text matters, Ctrl+Enter (Cmd+Enter on a Mac) creates it, and a Name left empty takes your first line; what you write stays through a reload of this tab until you press Create, and where its card is not in sight a line says so, with Go on writing beside it; an Event is picked from your world, or made with + New',
+        touch: 'write a story first: on its card only the text matters, and a Name left empty takes your first line; what you write stays through a reload of this tab until you press Create, and where its card is not in sight a line says so, with Go on writing beside it; an Event is picked from your world, or made with + New',
       },
       'a small world that has no strand yet is offered what it holds: Make them your first, under the three ways to start on its strand; a world on OnlyWorlds once Atlas has read it from there',
       'already have notes or a file? While the world is empty, Bring it in, under the strand',

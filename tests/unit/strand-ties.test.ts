@@ -151,7 +151,7 @@ describe('the questions', () => {
   it('each start and what follows it', () => {
     const ask = (slot: ThreeSlot, mark: unknown): string => threeQuestion(slot, mark ? s(mark) : EMPTY_STRAND, mark ? topOf(s(mark)) : null);
     expect(THREE_SLOTS.map(x => ask(x, null))).toEqual([
-      'Start with a story, or something that happened.', 'Name someone in your world: a Character.', 'Define a physical space in your world: a Location.',
+      'What happened?', 'Name someone in your world: a Character.', 'Define a physical space in your world: a Location.',
     ]);
     expect(ask('character', { narrative: 'S', character: null })).toBe('Create a Character who was involved.');
     expect(ask('location', { event: 'E', character: null })).toBe('Create a Location.');
