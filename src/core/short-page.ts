@@ -9,7 +9,7 @@
  * Phenomenon (1.157.0) belong by the rows of `THINGS`, which say their field and their words themselves.
  */
 import type { Element, WorldRegistryEntry, WorldsRegistry } from './types';
-import { isCustomEditableField, isPopulatedCustomValue } from './constants';
+import { isConverterNote, isCustomEditableField, isPopulatedCustomValue } from './constants';
 import { isFilled, linkIdOf, newestEditFirst } from './guide';
 import { aidKind } from './charter';
 import { linkIdsOf } from './link-ids';
@@ -55,11 +55,11 @@ export const saidByTitle = (el: Element, all: readonly Element[]): ReadonlySet<s
   return el.type === 'relation' && plainTiesOf(all).some(t => t.id === el.id) ? TIE_FIELDS : NONE;
 };
 
-/** How many fields hold something, the name not counted: the standard's, the aliases and the person's own. `but`: not these. */
+/** How many fields hold something, the name not counted: the standard's, the aliases and the person's own, not a converter's notes. `but`: not these. */
 export function filledCount(el: Element, but: ReadonlySet<string> = NONE): number {
   const standard = sectionsFor(el.type).flatMap(s => s.fields).filter(f => f.name !== 'name' && !but.has(f.name) && isFieldFilled(el, f.name)).length;
   // An object another tool keeps under a key of its own is something too, though Atlas only shows it.
-  const own = Object.entries(el).filter(([k, v]) => isCustomEditableField(k) && (isPopulatedCustomValue(v) || (typeof v === 'object' && v !== null && !Array.isArray(v)))).length;
+  const own = Object.entries(el).filter(([k, v]) => isCustomEditableField(k) && !isConverterNote(k) && (isPopulatedCustomValue(v) || (typeof v === 'object' && v !== null && !Array.isArray(v)))).length;
   return standard + own;
 }
 

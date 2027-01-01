@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.175.0',
+    date: '2027-01-02',
+    theme: 'Somebody from another app opens with what they have',
+    entries: [
+      {
+        id: 'v1-175-brought-in-short',
+        title: 'A page brought in from Kanka opens with what it has',
+        body: 'Somebody with one sentence written about them opened with that sentence and 37 empty fields, because notes the import keeps for itself counted as filled in. Now the page opens short, as any page with little in it does, and Show all fields is at its foot.',
+        tags: ['elements', 'import'],
+      },
+    ],
+  },
+  {
     version: '1.174.0',
     date: '2027-01-01',
     theme: 'What you would like to find out next',

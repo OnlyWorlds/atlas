@@ -437,6 +437,13 @@ export function isCustomEditableField(name: string): boolean {
 }
 
 /**
+ * What a converter writes beside an entry for its own use, by name: nobody filled it in, so a page with nothing else in
+ * it is still one with little in it. Never by the prefix: `x_kanka_age` is what somebody wrote, with no field of its own.
+ */
+const CONVERTER_NOTES: ReadonlySet<string> = new Set(['x_kanka_id', 'x_kanka_entity_id', 'x_kanka_module', 'x_kanka_status_id', 'x_kanka_mentions']);
+export const isConverterNote = (name: string): boolean => CONVERTER_NOTES.has(name);
+
+/**
  * Does a custom-field value carry real content? `''` is a live-but-empty
  * field (created, not yet filled — still renders a row); `null` is deleted.
  * Used by suggestion derivation and delete-confirm gating, where only

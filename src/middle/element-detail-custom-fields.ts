@@ -18,7 +18,7 @@
  */
 
 import type { Element } from '../core/types';
-import { isCustomEditableField, isPopulatedCustomValue, isProfileField, PROFILE_FIELD_NAMES, PROFILE_FIELD_PREFIXES, SERVER_MARK_FIELDS } from '../core/constants';
+import { isConverterNote, isCustomEditableField, isPopulatedCustomValue, isProfileField, PROFILE_FIELD_NAMES, PROFILE_FIELD_PREFIXES, SERVER_MARK_FIELDS } from '../core/constants';
 import { getActiveStore } from '../core/active-store';
 import { worldIsViewOnly } from '../core/view-only';
 import { refreshElementsAfterWrite } from '../sync/sync-attach';
@@ -135,9 +135,9 @@ export function profileFieldEntriesFor(el: Element): Array<{ name: string; value
   return out;
 }
 
-/** Does the section hold any row, of any of the three: the person's own, another tool's record, a profile's key? */
+/** Does the section hold anything to read, of any of the three: the person's own, another tool's record, a profile's key? A converter's own notes are for no reader. */
 export function holdsCustomFields(el: Element): boolean {
-  return customFieldMetasFor(el).length + structuredFieldEntriesFor(el).length + profileFieldEntriesFor(el).length > 0;
+  return [...customFieldMetasFor(el), ...structuredFieldEntriesFor(el)].some(f => !isConverterNote(f.name)) || profileFieldEntriesFor(el).length > 0;
 }
 
 /** Absent, null, blank text (by Unicode White_Space), an empty list or an empty object. */
