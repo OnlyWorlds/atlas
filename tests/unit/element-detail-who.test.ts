@@ -101,7 +101,7 @@ describe('the line', () => {
     const update = vi.spyOn(store, 'updateElementWith');
     const node = line();
     await say('  Marit   Vey ');
-    expect(create.mock.calls).toEqual([['character', { name: 'Marit Vey', location: Q }]]);
+    expect(create.mock.calls).toEqual([['character', { id: expect.any(String), name: 'Marit Vey', location: Q }]]);
     expect(update).not.toHaveBeenCalled();
     expect(row()).toEqual(['Marit Vey']);
     expect(said()).toBe('Marit Vey is here. Saved in its folder.');
@@ -138,9 +138,11 @@ describe('the line', () => {
 
   it('empty it makes nobody, and says what is missing', async () => {
     await open();
-    typeIn('   '); enter();
-    await settle();
-    expect(said()).toBe('Type a name first');
+    for (const nothing of ['   ', '\u200B', ' \uFEFF\u2060 ']) {
+      typeIn(nothing); enter();
+      await settle();
+      expect(said()).toBe('Type a name first');
+    }
     expect(await people()).toEqual([]);
   });
 
@@ -194,6 +196,16 @@ describe('the row', () => {
     expect(document.activeElement!.textContent).toBe('Person 2');
   });
 
+  it('a great many come fifty at a press', async () => {
+    for (let i = 0; i < 70; i++) await put('character', `0192a000-0000-7000-8000-0000000003${10 + i}`, `Person ${i}`, { location: Q });
+    await open();
+    expect(row().slice(-1)).toEqual(['+64 more']);
+    q<HTMLButtonElement>('.atlas-who-more')!.click();
+    expect([row().length, ...row().slice(-1)]).toEqual([57, '+14 more']);
+    q<HTMLButtonElement>('.atlas-who-more')!.click();
+    expect(row()).toHaveLength(70);
+  });
+
   it('a name opens its page; a hidden one and a proposed one carry their word', async () => {
     await put('character', M, 'Marit Vey', { location: Q, hidden: true });
     await put('character', J, 'Joren Hask', { location: Q, x_review_proposed: { by: 'x' } });
@@ -238,7 +250,7 @@ describe('a name the world has', () => {
   it('is offered with where they are; the press moves them, and the line is empty for the next', async () => {
     await open();
     typeIn('mar');
-    expect(offers().sort()).toEqual(['Marit Oske is here', 'Move Marit Vey here from Saltmouth']);
+    expect(offers().sort()).toEqual(['Move Marit Vey here from Saltmouth', 'Put Marit Oske here']);
     const press = (words: string): void => [...host.querySelectorAll<HTMLButtonElement>('.atlas-who-offer button')].find(b => b.textContent === words)!.click();
     press('Move Marit Vey here from Saltmouth');
     await settle();
@@ -246,7 +258,7 @@ describe('a name the world has', () => {
     expect(row()).toEqual(['Marit Vey']);
     expect([line().value, said(), offers(), document.activeElement === line()]).toEqual(['', 'Marit Vey is here. Saved in its folder.', [], true]);
     typeIn('marit o');
-    press('Marit Oske is here');
+    press('Put Marit Oske here');
     await settle();
     expect((await people()).map(p => p.location)).toEqual([Q, Q]);
   });
@@ -282,7 +294,20 @@ describe('a name the world has', () => {
     await settle();
     expect((await people()).find(p => p.id === M)!.location).toBeNull();
     expect([said(), line().value]).toEqual(['Not saved: Marit Vey was moved meanwhile.', 'Marit V']);
-    expect(offers()).toEqual(['Marit Vey is here']);
+    expect(offers()).toEqual(['Put Marit Vey here']);
+  });
+
+  it('the letters go at the press: an Enter while the folder is slow makes nobody of them, and a refusal brings them back', async () => {
+    await open();
+    const real = store.updateElementWith.bind(store);
+    vi.spyOn(store, 'updateElementWith').mockImplementation(async (id, f) => { await later(20); return real(id, f); });
+    const press = (): void => host.querySelector<HTMLButtonElement>('.atlas-who-offer button')!.click();
+    typeIn('Marit V'); press();
+    expect([line().value, offers(), [...host.querySelectorAll('.atlas-who-row .is-coming')].map(x => x.textContent)]).toEqual(['', [], ['Marit Vey']]);
+    enter();
+    await later(60); await settle();
+    expect((await people()).map(p => p.name).sort()).toEqual(['Marit Oske', 'Marit Vey']);
+    expect(row()).toEqual(['Marit Vey']);
   });
 
   it('moved by a sync while the press waits its turn: what the press said is no longer so, and nothing is written', async () => {
@@ -374,16 +399,70 @@ describe('nothing typed is lost', () => {
     expect([line().value, row()]).toEqual(['', ['Marit Vey']]);
   });
 
-  it('with the next name begun by then, it waits, and comes back once that one is here', async () => {
+  /** The file is written, and the look at it that follows is refused: a sync service, a virus scanner. */
+  const lostAnswer = (): void => {
+    const real = store.createElement.bind(store);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(store, 'createElement').mockImplementationOnce(async (t, d) => { await real(t, d); throw Object.assign(new Error('x'), { name: 'NotReadableError' }); });
+  };
+  it('a file written whose answer was lost is found, and nobody is called not saved', async () => {
+    await open();
+    const problem = vi.spyOn(toastManager, 'error').mockImplementation(() => undefined as never);
+    lostAnswer();
+    await say('Marit Vey');
+    expect([line().value, said(), row(), (await people()).length]).toEqual(['', 'Marit Vey is here. Saved in its folder.', ['Marit Vey'], 1]);
+    expect(problem).not.toHaveBeenCalled();
+  });
+
+  it('with the folder silent at that look too, the next try is the same file', async () => {
+    await open();
+    failing();
+    const create = vi.spyOn(store, 'createElement').mockRejectedValueOnce(new Error('no'));
+    const rescan = vi.spyOn(store, 'rescanDisk').mockRejectedValueOnce(new Error('no'));
+    await say('Marit Vey');
+    expect(rescan).toHaveBeenCalledTimes(1);
+    enter();
+    await settle();
+    const ids = create.mock.calls.map(c => (c[1] as { id?: string }).id);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBe(ids[0]);
+    await say('Joren Hask');
+    expect((create.mock.calls[2][1] as { id?: string }).id).not.toBe(ids[0]);
+  });
+
+  const again = () => [...host.querySelectorAll('.atlas-who-again .atlas-who-offer')].map(o => [...o.children].map(c => c.textContent).join(' | '));
+  const pressAgain = (words: string): void => [...host.querySelectorAll<HTMLButtonElement>('.atlas-who-again button')].find(b => b.textContent === words)!.click();
+  it('with the next name begun by then, it stands under the line to be tried again, and the line is left alone', async () => {
     await open();
     failing();
     typeIn('Marit Vey'); enter();
     typeIn('Joren Hask');
     await settle();
-    expect([line().value, said()]).toEqual(['Joren Hask', 'Marit Vey is not saved yet. The name comes back into the line after this one.']);
+    expect([line().value, again()]).toEqual(['Joren Hask', ['Marit Vey is not saved yet. | Try again | Leave it']]);
     enter();
     await settle();
-    expect([line().value, said(), row()]).toEqual(['Marit Vey', 'Joren Hask is here. Saved in its folder. Marit Vey is not saved yet.', ['Joren Hask']]);
+    expect([line().value, row(), again()]).toEqual(['', ['Joren Hask'], ['Marit Vey is not saved yet. | Try again | Leave it']]);
+    pressAgain('Try again');
+    await settle();
+    expect([line().value, row(), again()]).toEqual(['', ['Marit Vey', 'Joren Hask'], []]);
+    expect(await people()).toHaveLength(2);
+  });
+
+  it('one refused is never both here and not saved, stays through another page, and can be left', async () => {
+    await put('location', S, 'Saltmouth');
+    await open();
+    for (const name of ['Marit Vey', 'Edo Brandt']) { failing(); typeIn(name); enter(); typeIn('Jo'); await settle(); }
+    await go(S);
+    expect(again()).toEqual([]);
+    await go(Q);
+    expect([line().value, again().length]).toEqual(['Jo', 2]);
+    // Typed again by hand, and made.
+    await say('marit vey');
+    expect([row(), again()]).toEqual([['marit vey'], ['Edo Brandt is not saved yet. | Try again | Leave it']]);
+    pressAgain('Leave it');
+    expect(again()).toEqual([]);
+    expect(await people()).toHaveLength(1);
   });
 
   it('a world that became view-only under it says why', async () => {

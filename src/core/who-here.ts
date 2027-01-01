@@ -18,6 +18,8 @@ import { isKnownOf } from '../sync/known-of';
 
 /** At most this many names before "+2 more". */
 export const WHO_SHOWN = 6;
+/** And at most this many more at each press: a hall of five thousand is not drawn at once. */
+export const WHO_MORE = 50;
 /** At most this many of the world's Characters under a name being typed. */
 export const WHO_OFFERED = 3;
 /** The most OnlyWorlds holds in a name. */
@@ -50,11 +52,17 @@ function lastTouchedFirst(els: readonly Element[]): Element[] {
 export const whoIsHere = (all: readonly Element[], locationId: string): Element[] =>
   lastTouchedFirst(all.filter(el => isHere(el, locationId)));
 
-/** A name as it is kept: one line, no space around it. */
-export const tidyName = (typed: string): string => typed.replace(/\s+/g, ' ').trim();
+/** What draws nothing at all. They stay in a name that has something else in it: an emoji of two people is held by one. */
+const UNSEEN = /[\u200B\u200C\u200D\u2060\uFEFF]/g;
+
+/** A name as it is kept: one line, no space around it; empty where nobody could see it. */
+export const tidyName = (typed: string): string => {
+  const name = typed.replace(/\s+/g, ' ').trim();
+  return name.replace(UNSEEN, '').trim() === '' ? '' : name;
+};
 
 /** Two names are the same whatever their capitals: a phone writes its own. */
-const nameKey = (name: string): string => trimAndFold(tidyName(name).normalize('NFC'));
+export const nameKey = (name: string): string => trimAndFold(tidyName(name).normalize('NFC'));
 
 /** Whoever is here already by the very name typed. */
 export function sameNameHere(all: readonly Element[], locationId: string, name: string): Element | undefined {
@@ -85,7 +93,7 @@ export function offeredFor(all: readonly Element[], locationId: string, typed: s
 /** What the press on one offered does, with the Location it would take them from: that says who it is too. */
 export function offerWords(el: Element, all: readonly Element[]): string {
   const raw = (el as { location?: unknown }).location;
-  if (!isFilled(raw)) return `${nameIn(el, true)} is here`;
+  if (!isFilled(raw)) return `Put ${nameIn(el)} here`;
   const id = linkIdOf(raw);
   const at = id === null ? undefined : all.find(e => e.id === id);
   return `Move ${nameIn(el)} here from ${at ? nameIn(at) : "somewhere Atlas can't find here"}`;

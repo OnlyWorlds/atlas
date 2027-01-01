@@ -88,7 +88,7 @@ describe('the words of an offer', () => {
   const say = (location?: unknown) => offerWords(mk('m', 'character', 'Marit Vey', location === undefined ? {} : { location }), [quay, salt]);
   it('say what the press does, and where it would take them from', () => {
     expect(say('salt')).toBe('Move Marit Vey here from Saltmouth');
-    expect(say()).toBe('Marit Vey is here');
+    expect(say()).toBe('Put Marit Vey here');
     expect(say('')).toBe(say());
     expect(say('gone')).toBe("Move Marit Vey here from somewhere Atlas can't find here");
   });

@@ -2058,14 +2058,14 @@ button.atlas-tie-said:hover { text-decoration: underline; text-decoration-color:
 .atlas-who-row { display: flex; flex-wrap: wrap; gap: 6px 8px; margin: 0; padding: 0; list-style: none; }
 /* One sentence, read through to the field that ends it: no frame of its own round it. */
 .atlas-who-asked .atlas-tie-line { padding: 0; border: 0; }
-.atlas-who-row:empty, .atlas-who-offers:empty, .atlas-who-asked:empty { display: none; }
+.atlas-who-row:empty, .atlas-who-offers:empty, .atlas-who-again:empty, .atlas-who-asked:empty { display: none; }
 .atlas-who-row li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .atlas-who-row .atlas-link-chip { min-width: 0; box-sizing: border-box; font-size: 13px; color: var(--atlas-text); overflow-wrap: anywhere; }
 .atlas-who-row .is-coming { opacity: 0.6; }
 .atlas-who-line { display: flex; gap: 8px; max-width: 420px; }
 .atlas-who-name { flex: 1 1 auto; width: auto; min-width: 0; font-size: 14px; min-height: 32px; }
 .atlas-who-add { flex: none; }
-.atlas-who-offers { display: grid; gap: 6px; }
+.atlas-who-offers, .atlas-who-again { display: grid; gap: 6px; }
 .atlas-who-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; color: var(--atlas-text); overflow-wrap: anywhere; }
 .atlas-who-offer .atlas-btn-ghost { max-width: 100%; text-align: start; overflow-wrap: anywhere; }
 .atlas-short-foot { margin: 0 0 18px; }

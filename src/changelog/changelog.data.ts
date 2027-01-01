@@ -63,13 +63,13 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'who-is-here',
         title: 'Say who is at a Location by typing a name',
-        body: "A Location's page now begins with Who is here? Type a name, press Enter, and that Character is made and is there, ready for the next name. On a map where the Location has a Pin, they stand at it. Whoever is there already is shown by name, and a press on a name opens their page.",
+        body: "A Location's page now begins with Who is here? Type a name, press Enter, and that Character is made and is there, ready for the next name. On a map where the Location has a Pin, they stand at it (in a larger world, until you next open Atlas). Whoever is there already is shown by name, and a press on a name opens their page.",
         tags: ['editor', 'onboarding'],
       },
       {
         id: 'who-is-here-from-elsewhere',
         title: 'Bring somebody to a Location from its own page',
-        body: 'While you type a name under Who is here?, Atlas shows up to three Characters of your world whose name begins that way, with where they are now. A press moves one of them here. Enter always makes somebody new, unless a Character of that very name is there already.',
+        body: 'While you type a name under Who is here?, Atlas shows up to three Characters of your world whose name begins that way. A press brings one of them here, and says from where. Enter always makes somebody new, unless a Character of that very name is there already.',
         tags: ['editor'],
       },
       {

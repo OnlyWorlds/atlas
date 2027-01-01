@@ -135,6 +135,25 @@ for (const face of FACES) test.describe(face.name, () => {
   });
 });
 
+test('in a larger world too, with no map open while the name is typed, they stand at the Pin when it is', async ({ page }) => {
+  const ids = await island(page, true);
+  await page.evaluate(async () => {
+    const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+    for (let i = 0; i < 15; i++) await store.createElement('object', { name: `Thing ${i}` });
+    api.patchData(await store.listElements());
+  });
+  await openPage(page, ids.w, ids.netterby);
+  await page.reload();
+  await line(page).click();
+  await page.keyboard.type('Joren Hask');
+  await page.keyboard.press('Enter');
+  await expect(row(page)).toHaveText(['Joren Hask']);
+  await openMap(page, ids);
+  await settled(page);
+  // Marit Vey, whom nobody put anywhere today, stands nowhere: the map stays as quiet as it is.
+  await expect(page.locator('.atlas-standing-name:visible')).toHaveText(['Joren Hask']);
+});
+
 for (const tag of ['', ' @firefox']) test(`half a name stays with its caret while the world changes under it, and through a reload of the page's parts${tag}`, async ({ page }) => {
   const ids = await island(page);
   await openPage(page, ids.w, ids.netterby);
