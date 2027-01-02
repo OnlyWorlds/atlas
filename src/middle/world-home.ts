@@ -317,6 +317,8 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     }
     const doors: CoverDoors = pathOpen ? 'held' : closedHere === worldId ? 'below' : 'above';
     const onMap = document.activeElement instanceof HTMLElement && document.activeElement.dataset.role === 'home-map' && root.contains(document.activeElement);
+    // By keys one stands on a square: the draw gives the focus back to it, unless the act that drew asked for another.
+    const onSquare = root.contains(document.activeElement) ? document.activeElement!.closest('[data-role="home-grid"] [data-grid-id]')?.getAttribute('data-grid-id') : null;
     root.innerHTML = '';
     let cover = buildCover(meta, worldId, totalElements, counts, toasts, doors, onMark, onGridClosed, findOutTop());
     root.appendChild(cover);
@@ -365,6 +367,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       if (doors === 'below') grid.section.setAttribute('data-after-close', '');
       host.appendChild(grid.section);
       grid.mount();
+      if (onSquare && !root.contains(document.activeElement)) grid.section.querySelector<HTMLElement>(`[data-grid-id="${CSS.escape(onSquare)}"]`)?.focus({ preventScroll: true });
     };
     // The centred picture straight into the tab's panel (no grid for it to follow).
     const centredIn = (host: HTMLElement): void => {

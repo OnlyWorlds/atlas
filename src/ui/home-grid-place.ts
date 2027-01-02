@@ -42,10 +42,10 @@ let justNow: JustNow | null = null;
 /** The word last written between two people from the picture (`home-grid-ask.ts`): a Relation of its own, where the others are a field. */
 let justTied: { worldId: string; made: Element; who: string; ids: ReadonlySet<string> } | null = null;
 
-/** Said on the "just now" line, of `who`, with its Undo. */
+/** Said on the "just now" line, of `who`, with its Undo; noted as it lands, before the list of elements has it. */
 export function noteTie(worldId: string, made: Element, who: string): void {
   justNow = null;
-  justTied = { worldId, made, who, ids: idsNow() };
+  justTied = { worldId, made, who, ids: idsNow().add(made.id) };
 }
 
 /** What the "just now" line says, and Undo takes back: the last write of either kind, while it is the latest act and still true. */
@@ -172,7 +172,9 @@ export async function undoJustNow(worldId: string): Promise<'wrote' | 'nothing' 
     const out = await takeTieAway(worldId, made);
     if (out === 'failed') return 'failed';
     if (justTied?.made === made) justTied = null;
-    return out === 'gone' ? 'wrote' : 'nothing';
+    // Kept for a reason: said by it, and nothing was undone.
+    if (out !== 'gone') { toastManager.info(`Not taken away: ${out.kept}`); return 'failed'; }
+    return getState().active?.worldId === worldId ? 'wrote' : 'away';
   }
   const j = justNowIn(worldId);
   if (!j || j.undone) return 'nothing';

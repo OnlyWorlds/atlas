@@ -235,7 +235,8 @@ export function buildGridPicture(
   host.addEventListener(GRID_CLOSED, () => { if (owed) { owed = false; draw(); } });
 
   const draw = (): boolean => {
-    if (host.querySelector(`[${GRID_OPEN_ATTR}]`)) { owed = true; return !handedOver; }
+    // The line that asks for a word stands beside the squares, not among them (`home-grid-ask.ts`).
+    if (host.querySelector(`[${GRID_OPEN_ATTR}]`) || host.closest('.atlas-world-home')?.querySelector(`[data-role="grid-ask"][${GRID_OPEN_ATTR}]`)) { owed = true; return !handedOver; }
     const width = host.clientWidth || section.clientWidth;
     // The root font size, read once per draw: the name's room under each square follows it (C2).
     const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;

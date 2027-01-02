@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'v1-179-two-people',
         title: 'Link two Characters from the picture on Home',
-        body: 'Press somebody, then the + on another Character, and finish the sentence: Rose is Ida Marl’s… sister, debtor, old friend. Enter draws the line between them with your word on it, and Undo takes it back. Until now, two people were the only ones without a +.',
+        body: 'Press somebody, then the + on another Character, and finish the sentence: Rose is Ida Marl’s… sister, debtor, old friend. Enter draws the line between them with your word on it, and Undo takes it back.',
         tags: ['home', 'characters'],
       },
     ],

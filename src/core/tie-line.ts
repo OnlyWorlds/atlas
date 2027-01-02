@@ -22,13 +22,14 @@ import { isSentence, kinShapeOf, leadsOnItself, lookUp, meansKin, trueBothWays, 
 /**
  * The other Characters of a small world, the last touched first; null where nobody new is asked who they are to
  * this one: a larger world, another kind of element, or nothing may be added. They need not be this person's to
- * change: nothing is written on them.
+ * change: nothing is written on them. `most`: where somebody presses one of them by choice (Home's picture), no world is
+ * too large to be asked in.
  */
-export function othersOf(el: Element, all: readonly Element[], entry: WorldRegistryEntry | undefined, kept: (id: string) => boolean): Element[] | null {
+export function othersOf(el: Element, all: readonly Element[], entry: WorldRegistryEntry | undefined, kept: (id: string) => boolean, most = SMALL_WORLD): Element[] | null {
   const none: ReadonlySet<string> = new Set();
   if (belongKind(el, none) !== 'character' || kept(el.id) || !mayAdd(entry)) return null;
   const counted = countedElements(all, kept);
-  if (counted.length > SMALL_WORLD) return null;
+  if (counted.length > most) return null;
   return counted.filter(e => e.id !== el.id && belongKind(e, none) === 'character').sort(newestEditFirst);
 }
 
