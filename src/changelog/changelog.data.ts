@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.178.0',
+    date: '2027-01-02',
+    theme: 'Your map, on a phone too',
+    entries: [
+      {
+        id: 'v1-178-small-map',
+        title: 'On a phone, Home shows your map',
+        body: 'Whoever drew a coast on a phone and went back to Home had lost sight of it. Now it stands there, small, under the name of your world: the land in its colors, a dot for each Pin, or the picture you brought. A press on it opens the map.',
+        tags: ['home', 'maps'],
+      },
+      {
+        id: 'v1-178-no-gap',
+        title: 'No gap under the name of a world you have just opened',
+        body: 'It was kept for a line about saving, which a small world never needs. A world of many files still says how far it is.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.177.0',
     date: '2027-01-02',
     theme: 'A new world begins with its own',
