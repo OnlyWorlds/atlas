@@ -58,12 +58,12 @@ for (const face of [
     await expect(foot(page)).toHaveCount(0);
     await expect(page.getByText('Describe your world')).toHaveCount(0);
     expect(await scrolled(page)).toBe(0);
-    // Right under the name, nearly as large, and nothing wider than the window.
+    // Right under the name and the line that says where the world is kept, nearly as large, and nothing wider than the window.
     const at = await page.evaluate(() => {
       const r = (s: string) => document.querySelector(s)!.getBoundingClientRect();
       const px = (s: string) => parseFloat(getComputedStyle(document.querySelector(s)!).fontSize);
       const home = document.querySelector('.atlas-world-home')!;
-      return { gap: r('.atlas-find-line').top - r('.atlas-home-name-row').bottom, line: px('.atlas-find-line'), name: px('.atlas-home-world-name'), wide: home.scrollWidth - home.clientWidth, press: r('[data-find-key="know"]').height };
+      return { gap: r('.atlas-find-line').top - r('.atlas-home-name-row + [data-role="where-kept"]').bottom, line: px('.atlas-find-line'), name: px('.atlas-home-world-name'), wide: home.scrollWidth - home.clientWidth, press: r('[data-find-key="know"]').height };
     });
     expect(at.gap).toBeGreaterThanOrEqual(0);
     expect(at.gap).toBeLessThan(16);
