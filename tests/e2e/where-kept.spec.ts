@@ -141,6 +141,8 @@ test('at 320: two rows at most, and it is the folder\'s name that gives way', as
   const read = async (patch: object, pin?: string) => page.evaluate(async ({ wid, patch, pin }) => {
     const { getState, patchSlice } = await import('/src/core/state.ts');
     const reg = getState().registry;
+    // With a PIN all of it is there as well; without one its changes wait.
+    patchSlice('data', { ...getState().data, elements: getState().data.elements.map((e: any) => ({ ...e, server_updated_at: pin ? e.local_updated_at : undefined })) } as never);
     patchSlice('registry', { ...reg, pin, worlds: reg.worlds.map((w: any) => (w.id === wid ? { ...w, ...patch } : w)) } as never);
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     const p = document.querySelector<HTMLElement>('.atlas-world-home [data-role="where-kept"]')!;
