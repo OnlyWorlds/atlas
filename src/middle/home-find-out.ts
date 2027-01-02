@@ -37,14 +37,15 @@ const KEY = 'data-find-key';
 /** Where the line stands in this visit, by world. `known`: they have found it out in this visit. */
 const places = new Map<string, { visit: number; top: boolean; known?: true }>();
 /**
- * What "I know now" put away, by world, until Home is left or something new is written. `at`: the answer typed under it
- * goes by this time; absent where the line was only emptied, which is no answer.
+ * The question that was put away, by world, until Home is left or something new is written. `answer`: it is being
+ * answered ("I know now"), and the answer typed under it goes by this time. Until there is one, or "Done" over an empty
+ * line, the question stays stored and only isn't shown as one (`lineOf`): a phone that is put away then has lost nothing.
  */
 const away = new Map<string, FindOut & { answer?: string }>();
 /** An answer taken out of an old block, until Home is left. */
 const dropped = new Map<string, Found>();
-/** What is typed and not written down yet, in the one line there is. */
-let typed: { worldId: string; text: string; at: string; asked?: string } | null = null;
+/** What is typed and not written down yet, in the one line there is. `was`: the question that was being answered then, which outlives Home. */
+let typed: { worldId: string; text: string; at: string; asked?: string; was?: FindOut & { answer?: string } } | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 /** The line that has the caret, and how to let Home's redraws go on. */
 let open: { box: HTMLTextAreaElement; letGo: () => void } | null = null;
@@ -57,9 +58,18 @@ const entryOf = (worldId: string): WorldRegistryEntry | undefined => getState().
 const kept = (worldId: string) => (id: string): boolean => isKeptHere(worldId, id);
 const may = (worldId: string): boolean => mayFindOut(entryOf(worldId), { touring: isTourFlagActive(), demo: isMoppetopiaOpen(worldId) });
 
-/** The line as it is now, what is typed a moment ago included. */
+/** Is this stored line the question somebody is answering right now? */
+function isAnswered(worldId: string, line: FindOut | null): boolean {
+  const was = away.get(worldId);
+  return !!was?.answer && line?.text === was.text && line.at === was.at;
+}
+
+/** The line as it is now, what is typed a moment ago included; none while it is being answered. */
 function lineOf(worldId: string): FindOut | null {
-  if (typed?.worldId !== worldId || typed.asked !== undefined) return findOutOf(entryOf(worldId));
+  if (typed?.worldId !== worldId || typed.asked !== undefined) {
+    const line = findOutOf(entryOf(worldId));
+    return isAnswered(worldId, line) ? null : line;
+  }
   const text = oneLine(typed.text);
   return text === '' ? null : { text, at: typed.at };
 }
@@ -71,8 +81,19 @@ function writeDown(): void {
   const t = typed;
   typed = null;
   if (!t) return;
-  if (t.asked !== undefined) writeFound(t.worldId, t.asked, t.text, t.at, wrote);
-  else writeFindOut(t.worldId, t.text, t.at, wrote);
+  if (t.asked !== undefined) {
+    writeFound(t.worldId, t.asked, t.text, t.at, wrote);
+    // Answered, the question goes; with the answer taken out again it is one as before.
+    const { was } = t, stored = findOutOf(entryOf(t.worldId));
+    if (was?.answer !== t.at) return;
+    if (oneLine(t.text) !== '') { if (stored?.text === was.text && stored.at === was.at) writeFindOut(t.worldId, '', t.at, wrote); }
+    else if (!stored) writeFindOut(t.worldId, was.text, was.at, wrote);
+    return;
+  }
+  writeFindOut(t.worldId, t.text, t.at, wrote);
+  // A letter typed at the foot and taken out again is no new question: the one nobody has answered yet stays.
+  const { was } = t;
+  if (oneLine(t.text) === '' && was?.answer && !foundOf(entryOf(t.worldId)).some(f => f.at === was.answer)) writeFindOut(t.worldId, was.text, was.at, wrote);
 }
 
 if (typeof window !== 'undefined') {
@@ -98,6 +119,11 @@ export function wireFindOut(hear: (was: WorldsRegistry, is: WorldsRegistry) => v
   wrote = hear;
   return () => {
     if (wrote === hear) wrote = undefined;
+    // Left with a question nobody has answered yet: it is one again when Home is next opened, in this visit too.
+    for (const w of away.keys()) {
+      const p = places.get(w);
+      if (p && isAnswered(w, findOutOf(entryOf(w)))) places.set(w, { visit: p.visit, top: true });
+    }
     away.clear();
     dropped.clear();
     madeNew.clear();
@@ -153,7 +179,7 @@ function buildBox(worldId: string, text: string, key: string, left: (how: 'key' 
     }
     fitText(box);
     if (typed && typed.asked !== answers?.asked) writeDown();
-    typed = { worldId, text: box.value, at: answers?.at ?? new Date().toISOString(), ...(answers ? { asked: answers.asked } : {}) };
+    typed = { worldId, text: box.value, at: answers?.at ?? new Date().toISOString(), ...(answers ? { asked: answers.asked } : {}), was: away.get(worldId) };
     timer ??= setTimeout(writeDown, KEEP_AFTER_MS);
     // With something new written there is nothing to put back; its room stays, so nothing moves under the hand.
     for (const p of document.querySelectorAll<HTMLElement>('[data-role="find-out-away"]')) p.style.visibility = oneLine(box.value) === '' && !(answers && lineOf(worldId)) ? '' : 'hidden';
@@ -235,8 +261,8 @@ function buildLine(worldId: string, line: FindOut, redraw: () => void): HTMLElem
       typed = null;
       if (was) away.set(worldId, { ...was, answer: new Date().toISOString() });
       places.set(worldId, { visit: visitNumber(), top: false, known: true });
-      focusNext = was ? 'answer' : 'undo';
-      writeFindOut(worldId, '', new Date().toISOString());
+      focusNext = 'answer';
+      redraw();
     }),
     press('Something else', 'else', () => {
       const box = buildBox(worldId, lineOf(worldId)?.text ?? '', 'box', how => {
@@ -327,7 +353,12 @@ function waysFor(worldId: string, found: Found, redraw: () => void): HTMLElement
   return [lead, ...ways, fresh];
 }
 
-/** Under "I know now": their question, and an open line with the caret in it. Left empty, the question is put away and nothing more is said. */
+/**
+ * Under "I know now": their question, and an open line with the caret in it. Under that "Not yet" takes the press back,
+ * and "Done" ends it: with an answer as Enter does, with none by putting the question away (1.186.0: a stranger read "Put
+ * away. Undo" over an empty box and could tell neither what was put away nor what keeps an answer). With neither pressed
+ * and nothing written the question is there again the next time.
+ */
 function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void, redraw: () => void): HTMLElement {
   const block = document.createElement('div');
   block.className = 'atlas-find-known';
@@ -341,12 +372,21 @@ function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void
   const row = document.createElement('div');
   row.className = 'atlas-find-row';
   const answer = (): Found | undefined => foundOf(entryOf(worldId)).find(f => f.at === at);
-  const undo = press('Undo', 'undo', back);
-  const said = document.createElement('span');
-  said.className = 'atlas-find-put';
-  said.id = 'atlas-find-away-said';
-  said.textContent = 'Put away.';
-  undo.setAttribute('aria-describedby', said.id);
+  const undo = press('Not yet', 'undo', back);
+  undo.setAttribute('aria-describedby', asked.id);
+  let ended = false;
+  const done = press('Done', 'done', () => {
+    if (oneLine(box.value) !== '') { ended = true; box.blur(); return; }
+    leaveFindOutBox();
+    typed = null;
+    if (!lineOf(worldId)) writeFindOut(worldId, '', at);
+    away.set(worldId, { text: was.text, at: was.at });
+    focusNext = 'undo';
+    redraw();
+  });
+  // The press takes the caret out of the line before its click is through: the line is left by that click, as by Enter.
+  done.addEventListener('pointerdown', e => e.preventDefault());
+  done.addEventListener('mousedown', e => e.preventDefault());
   let drawn: string | null = null;
   const fill = (): void => {
     const found = answer();
@@ -359,23 +399,34 @@ function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void
     if (!found && somebodyBegun(worldId, { at })) letSomebodyGo(worldId);
     drawn = is;
     const had = findOutFocusKey(row);
-    // The way back alone gives way to a new line, here or at the foot; its room stays.
+    // The way back alone gives way to a new line at the foot; its room stays.
     if (found) delete row.dataset.role; else row.dataset.role = 'find-out-away';
     row.style.visibility = !found && lineOf(worldId) ? 'hidden' : '';
-    row.replaceChildren(...(found ? waysFor(worldId, found, redraw) : [said, undo]));
-    if (had !== null) [...row.querySelectorAll<HTMLElement>(`[${KEY}]`)].find(el => el.getAttribute(KEY) === had)?.focus({ preventScroll: true });
+    row.replaceChildren(...(found ? waysFor(worldId, found, redraw) : [undo, done]));
+    if (found && had === 'done') row.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    else if (had !== null) [...row.querySelectorAll<HTMLElement>(`[${KEY}]`)].find(el => el.getAttribute(KEY) === had)?.focus({ preventScroll: true });
   };
   fill();
   const box = buildBox(worldId, answer()?.text ?? '', 'answer', how => {
     const put = (): void => {
       fill();
       // Enter goes on to the first of the ways it has now.
-      if (how === 'key' && answer() && document.activeElement === document.body) row.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
+      if ((how === 'key' || ended) && answer() && document.activeElement === document.body) row.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
+      ended = false;
     };
     if (pressHeld()) afterPress(put); else put();
   }, { asked: was.text, at });
   box.classList.add('is-at-top');
   box.setAttribute('aria-labelledby', asked.id);
+  box.addEventListener('input', () => {
+    const writes = oneLine(box.value) !== '';
+    // Whom it could go with, and the card for somebody new, stay while an answer is corrected.
+    if (!done.isConnected || writes !== undo.isConnected) return;
+    drawn = null; // drawn anew once the line is left
+    if (writes) delete row.dataset.role; else row.dataset.role = 'find-out-away';
+    row.style.visibility = !writes && lineOf(worldId) ? 'hidden' : '';
+    row.replaceChildren(...(writes ? [done] : [undo, done]));
+  });
   block.append(asked, box, row);
   return block;
 }
@@ -461,6 +512,7 @@ function buildTopLine(worldId: string, redraw: () => void): { el: HTMLElement; l
     places.set(worldId, { visit: visitNumber(), top: true });
     focusNext = 'know';
     writeFindOut(worldId, was.text, was.at);
+    redraw(); // still stored while it was being answered, that write changes nothing and draws nothing
   };
   if (was.answer) return { el: buildAnswer(worldId, was, was.answer, back, redraw), line: false };
   const p = document.createElement('p');

@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.186.0',
+    date: '2027-01-02',
+    theme: 'The Web reads your sentences',
+    entries: [
+      {
+        id: 'v1-186-web-reads-texts',
+        title: 'The Web draws whom a text names',
+        body: 'A name you linked in a description ties the two, and your world’s picture on Home has drawn that for a while. Now the Web does too, as a dotted line: whoever “mends nets for Joss and Ilse” has Joss and Ilse around her. A link in a field stays a plain line, and where both are there the plain one is drawn.',
+        tags: ['web'],
+      },
+      {
+        id: 'v1-186-done',
+        title: 'Done, where you write what you know now',
+        body: 'Under your own question “I know now” opens a line for the answer. Beneath it stood “Put away. Undo”, and nobody could tell what had been put away. Now “Not yet” and “Done” stand there. And if you write nothing and close the page, your question is there again the next time.',
+        tags: ['home'],
+      },
+      {
+        id: 'v1-186-kept-is-kept',
+        title: 'A shore kept as its Location asks nothing for a moment either',
+        body: 'After “Keep it as Roggeplaat” the button “It is Roggeplaat” flashed up while the map was being saved. It no longer does.',
+        tags: ['maps'],
+      },
+    ],
+  },
+  {
     version: '1.185.0',
     date: '2027-01-02',
     theme: 'You wrote it already',

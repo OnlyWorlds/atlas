@@ -249,7 +249,7 @@ describe('a plain tie in the Web', () => {
   it('beside a link of the two\'s own, the line has the head of its word and not the link\'s small arrow', () => {
     // The picture's ink, counted: an arrow is two strokes in one path, a line one.
     const ink = { arrows: 0, legs: 0 };
-    const ctx = { clearRect: () => { ink.arrows = 0; }, beginPath: () => { ink.legs = 0; }, moveTo() {}, lineTo: () => { ink.legs++; }, stroke: () => { if (ink.legs === 2) ink.arrows++; } };
+    const ctx = { clearRect: () => { ink.arrows = 0; }, beginPath: () => { ink.legs = 0; }, moveTo() {}, setLineDash() {}, lineTo: () => { ink.legs++; }, stroke: () => { if (ink.legs === 2) ink.arrows++; } };
     const real = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = (() => ctx) as never;
     try {

@@ -210,6 +210,21 @@ export function textLinksOf(elements: readonly Element[]): ReadonlyMap<string, R
 }
 
 /**
+ * May a text join this one to another? Only somebody or something of the world: not a message or a proposal, and an area
+ * is its Location's.
+ */
+export const tiesByText = (e: Element): boolean => isBody(e) && e.type !== 'relation' && e.type !== 'zone' && !MAP_SPACE_TYPES.has(e.type)
+  && !isRoomElement(e) && proposedMarkOf(e) === null;
+
+/** The two a text joins (`tiesByText`), whose text it is first. */
+export function textTiesOf(elements: readonly Element[]): Array<readonly [from: string, to: string]> {
+  const texts = textLinksOf(elements);
+  if (texts.size === 0) return [];
+  const ties = new Set(elements.filter(tiesByText).map(e => e.id));
+  return [...texts].flatMap(([from, targets]) => (ties.has(from) ? [...targets].filter(to => ties.has(to)).map(to => [from, to] as const) : []));
+}
+
+/**
  * Elements linked to nothing in the world, either way (a link out counts as much as a link in; pins, every
  * reference and every link written into a text counted): Home's loose squares and the loose threads band's unlinked characters, one rule. One reading
  * of the whole array: a link out is only seen with its target in the world read, so never ask about one element
@@ -222,14 +237,9 @@ export function looseIds(elements: readonly Element[]): Set<string> {
     linked.add(target);
     for (const source of sources.keys()) linked.add(source);
   }
-  // A text ties two only where both are somebody or something of the world: not in a message or a proposal, and an area
-  // is its Location's.
   const alone = elements.filter(e => !linked.has(e.id));
   if (alone.length === 0) return new Set();
-  const ties = new Set(elements.filter(e => isBody(e) && e.type !== 'relation' && e.type !== 'zone' && !MAP_SPACE_TYPES.has(e.type)
-    && !isRoomElement(e) && proposedMarkOf(e) === null).map(e => e.id));
-  for (const [source, targets] of textLinksOf(elements)) for (const target of targets) {
-    if (!ties.has(source) || !ties.has(target)) continue;
+  for (const [source, target] of textTiesOf(elements)) {
     linked.add(source);
     linked.add(target);
   }

@@ -51,6 +51,8 @@ export interface BarFacts {
   page: string;
   /** The area just drawn, for "It is …", under the name it was kept with. */
   area: { id: string; name: string } | null;
+  /** That area is being made the Location's own right now: nothing is asked of the two meanwhile. */
+  own?: true;
   /** How Draw more begins: as the last one was drawn. */
   draw: { mode: DrawMode; trace: boolean };
   /** What is asked of an area with a Location in it, in the place of the acts. */
@@ -112,9 +114,10 @@ export function showKeptBar(entry: MapTabCacheEntry, toasts: ToastManager, k: { 
     page: k.zoneId, area: k.mode === 'polygon' ? { id: k.zoneId, name: k.name } : null, draw: { mode: k.mode, trace: k.trace }, asks,
     ...(k.mode === 'polygon' ? { ground: { zone: k.zoneId, made: null } } : {}),
   };
-  showMapBar(entry, toasts, facts, k.focus);
   // Its map was begun from this very Location and the shape kept under its name: that is the answer already, so it isn't asked again.
-  if (k.of && k.mode === 'polygon' && put?.zoneless && put.el.id === k.of && sameName(put.name, k.name)) void giveZone(entry, toasts, facts, k.of, k.zoneId);
+  const own = k.of !== undefined && k.mode === 'polygon' && !!put?.zoneless && put.el.id === k.of && sameName(put.name, k.name);
+  showMapBar(entry, toasts, own ? { ...facts, own } : facts, k.focus);
+  if (own) void giveZone(entry, toasts, facts, k.of!, k.zoneId);
 }
 
 /** `focus`: the press that brought it held the focus, so the bar takes it on. `said`: its words were heard already. */
@@ -243,7 +246,7 @@ function button(label: string, act: string, run: () => void): HTMLButtonElement 
 
 function fillActs(into: HTMLElement, entry: MapTabCacheEntry, toasts: ToastManager, f: BarFacts, narrow: boolean, ground: GroundAct | null): void {
   if (f.asks) { into.replaceChildren(...answers(entry, toasts, f, f.asks)); return; }
-  const loc = locationToPut(entry.worldId);
+  const loc = f.own ? null : locationToPut(entry.worldId);
   const name = loc ? inText(nameOrUnnamed(loc.el)) : '';
   const { shown, behind } = barActs(f, loc, narrow, ground && GROUND[ground].of);
   const itsGround = (): HTMLButtonElement => button(ground ? GROUND[ground].says : '', ground ? GROUND[ground].of : '', () => { void turnGround(entry, toasts, f); });
