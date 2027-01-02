@@ -77,7 +77,7 @@ for (const face of [
     await expect(top(page).locator('.atlas-find-line')).toHaveText(QUESTION);
   });
 
-  test(`"I know now", Undo, and "Something else"${face.tag}`, async ({ page }) => {
+  test(`"I know now", "Not yet", and "Something else"${face.tag}`, async ({ page }) => {
     await inn(page);
     await press(box(page));
     await page.keyboard.type(QUESTION);
@@ -86,7 +86,21 @@ for (const face of [
     await expect(top(page)).toHaveCount(0);
     await expect(box(page)).toHaveValue('');
     await expect(page.getByText('Describe your world'), 'no other task where their question stood').toHaveCount(0);
-    await press(page.getByRole('button', { name: 'Undo' }));
+    await expect(page.getByText('Put away')).toHaveCount(0);
+    await press(page.getByRole('button', { name: 'Not yet' }));
+    await expect(top(page).locator('.atlas-find-line')).toHaveText(QUESTION);
+
+    await press(page.getByRole('button', { name: 'I know now' }));
+    await page.keyboard.type('My own brother');
+    await expect(page.getByRole('button', { name: 'Not yet' })).toHaveCount(0);
+    await press(page.getByRole('button', { name: 'Done' }));
+    await expect(page.getByText('Put this with')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Done' })).toHaveCount(0);
+    await press(page.locator('[data-role="find-out-known"] textarea'));
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Enter');
+    await press(page.getByRole('button', { name: 'Not yet' }));
     await expect(top(page).locator('.atlas-find-line')).toHaveText(QUESTION);
 
     const before = await page.locator('.atlas-home-statline').boundingBox();

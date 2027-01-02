@@ -327,7 +327,11 @@ function waysFor(worldId: string, found: Found, redraw: () => void): HTMLElement
   return [lead, ...ways, fresh];
 }
 
-/** Under "I know now": their question, and an open line with the caret in it. Left empty, the question is put away and nothing more is said. */
+/**
+ * Under "I know now": their question, and an open line with the caret in it. Under that "Not yet" takes the press back;
+ * with the first letter "Done" stands there, which does what Enter does (1.186.0: a stranger read "Put away. Undo" over an
+ * empty box and could tell neither what was put away nor what keeps an answer). Left empty, the question is put away.
+ */
 function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void, redraw: () => void): HTMLElement {
   const block = document.createElement('div');
   block.className = 'atlas-find-known';
@@ -341,12 +345,12 @@ function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void
   const row = document.createElement('div');
   row.className = 'atlas-find-row';
   const answer = (): Found | undefined => foundOf(entryOf(worldId)).find(f => f.at === at);
-  const undo = press('Undo', 'undo', back);
-  const said = document.createElement('span');
-  said.className = 'atlas-find-put';
-  said.id = 'atlas-find-away-said';
-  said.textContent = 'Put away.';
-  undo.setAttribute('aria-describedby', said.id);
+  const undo = press('Not yet', 'undo', back);
+  undo.setAttribute('aria-describedby', asked.id);
+  const done = press('Done', 'done', () => box.blur());
+  // The press takes the caret out of the line before its click is through: the line is left by that click, as by Enter.
+  done.addEventListener('pointerdown', e => e.preventDefault());
+  done.addEventListener('mousedown', e => e.preventDefault());
   let drawn: string | null = null;
   const fill = (): void => {
     const found = answer();
@@ -359,10 +363,10 @@ function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void
     if (!found && somebodyBegun(worldId, { at })) letSomebodyGo(worldId);
     drawn = is;
     const had = findOutFocusKey(row);
-    // The way back alone gives way to a new line, here or at the foot; its room stays.
+    // The way back alone gives way to a new line at the foot; its room stays.
     if (found) delete row.dataset.role; else row.dataset.role = 'find-out-away';
     row.style.visibility = !found && lineOf(worldId) ? 'hidden' : '';
-    row.replaceChildren(...(found ? waysFor(worldId, found, redraw) : [said, undo]));
+    row.replaceChildren(...(found ? waysFor(worldId, found, redraw) : [undo]));
     if (had !== null) [...row.querySelectorAll<HTMLElement>(`[${KEY}]`)].find(el => el.getAttribute(KEY) === had)?.focus({ preventScroll: true });
   };
   fill();
@@ -376,6 +380,15 @@ function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void
   }, { asked: was.text, at });
   box.classList.add('is-at-top');
   box.setAttribute('aria-labelledby', asked.id);
+  box.addEventListener('input', () => {
+    const writes = oneLine(box.value) !== '';
+    // Whom it could go with, and the card for somebody new, stay while an answer is corrected.
+    if (writes ? !undo.isConnected : !done.isConnected) return;
+    drawn = null; // drawn anew once the line is left
+    if (writes) delete row.dataset.role; else row.dataset.role = 'find-out-away';
+    row.style.visibility = !writes && lineOf(worldId) ? 'hidden' : '';
+    row.replaceChildren(writes ? done : undo);
+  });
   block.append(asked, box, row);
   return block;
 }

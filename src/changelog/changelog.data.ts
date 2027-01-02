@@ -67,6 +67,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['web'],
       },
       {
+        id: 'v1-186-done',
+        title: 'Done, where you write what you know now',
+        body: 'Under your own question “I know now” opens a line for the answer. Beneath it stood “Put away. Undo”, and nobody could tell what had been put away. Now it says “Not yet”, and as soon as you write, “Done”.',
+        tags: ['home'],
+      },
+      {
         id: 'v1-186-kept-is-kept',
         title: 'A shore kept as its Location asks nothing for a moment either',
         body: 'After “Keep it as Roggeplaat” the button “It is Roggeplaat” flashed up while the map was being saved. It no longer does.',

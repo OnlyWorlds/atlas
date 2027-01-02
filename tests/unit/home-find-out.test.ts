@@ -398,7 +398,7 @@ describe('the next time', () => {
       expect(document.activeElement).toBe(box());
       expect(q('.atlas-find-asked')!.textContent).toBe(ASKED);
       expect(stored()).toBeNull();
-      expect(presses('find-out-known')).toEqual(['Undo']);
+      expect(presses('find-out-known')).toEqual(['Not yet']);
       box()!.blur();
       await settle();
       expect(found()).toEqual([]);
@@ -474,7 +474,7 @@ describe('the next time', () => {
       await typeAndLeave(box()!, KNOWN);
       q('[data-find-key^="new:"]')!.click();
       await typeAndLeave(box()!, '');
-      expect([q('[data-role="find-out-new"]'), presses('find-out-known')]).toEqual([null, ['Undo']]);
+      expect([q('[data-role="find-out-new"]'), presses('find-out-known')]).toEqual([null, ['Not yet']]);
       await typeAndLeave(box()!, KNOWN);
       expect(presses('find-out-known')).toEqual(['Aagje Dorn', 'Somebody new']);
       expect(q('[data-role="find-out-known"] .atlas-find-row')!.style.visibility).toBe('');
