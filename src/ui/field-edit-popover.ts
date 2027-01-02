@@ -295,6 +295,8 @@ export function openFieldEditPopover(opts: FieldEditOptions): void {
   const pageHandler = (): void => {
     if (window.location.hash === at) return;
     if (input.value !== opts.value && input.value.trim() !== '') save(); else cancel();
+    // A number that can't be saved asks to be mended, and nobody is here to do it.
+    if (overlay.isConnected) { cancel(); toastManager.info(opts.whole ? WHOLE_NUMBER_KEPT : 'That is not a number. The old value is kept.'); }
   };
   window.addEventListener('hashchange', pageHandler);
 

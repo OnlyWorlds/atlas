@@ -44,7 +44,7 @@ import { markdownToHtml } from '@onlyworlds/sdk';
 import { filledSections, isFieldFilled } from './filled-fields';
 import {
   buildBelong, readWritten, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
-  waitingLanded, waitingText,
+  waitingAsks, waitingLanded, waitingText,
 } from './element-detail-short';
 import { buildWritten } from './element-detail-written';
 import { buildGrewLine } from './element-detail-grew';
@@ -577,7 +577,10 @@ export function mountElementDetail(target: HTMLElement): () => void {
     const worldId = getState().active?.worldId ?? '';
     // A text typed in the box here whose save failed is the one they see: the sentence goes to its end, and both are written.
     const waiting = waitingText(worldId, el.id);
-    const door = row?.querySelector<HTMLElement>('textarea, [role="button"]') ?? target.querySelector<HTMLElement>('[data-role="element-name"]');
+    // Somebody else's text stands in question there: that comes first, and the sentence is still where it came from.
+    if (waiting !== null && waitingAsks(worldId, el.id)) return;
+    // Never the box itself: with the caret in it the page would not draw what was just saved.
+    const door = row?.querySelector<HTMLElement>('[role="button"]') ?? target.querySelector<HTMLElement>('[data-role="element-name"]');
     openFieldEditPopover({
       anchor: row?.querySelector<HTMLElement>('.atlas-field-value') ?? row ?? detail,
       ...(door ? { focusBack: door } : {}),
