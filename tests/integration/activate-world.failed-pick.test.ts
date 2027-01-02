@@ -27,12 +27,20 @@ const readError = { name: 'InvalidStateError' };
 const atClose = new Map<string, () => void>();
 const flags = { throwAttach: false, unparkRefused: false, unparkFails: null as unknown };
 const opened: Array<{ handleName: string; closed: boolean }> = [];
+/** A folder whose leave is being asked for until the test says so: `asked` once the open has come to it. */
+const gates = new Map<string, { asked: Promise<void>; come: () => void; open: () => void; opened: Promise<void> }>();
+function gate(name: string) {
+  let come!: () => void, open!: () => void;
+  const g = { asked: new Promise<void>(r => { come = r; }), opened: new Promise<void>(r => { open = r; }), come: () => come(), open: () => open() };
+  gates.set(name, g);
+  return g;
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 vi.mock('../../src/store/handle-vault', () => ({
   storeHandle: async () => {},
   loadHandle: async (key: string) => ({ kind: 'directory', name: key }),
-  ensureWritable: async (h: { name: string }) => { if (slow.has(h.name)) await sleep(15); return !refuse.has(h.name); },
+  ensureWritable: async (h: { name: string }) => { if (slow.has(h.name)) await sleep(15); const g = gates.get(h.name); if (g) { g.come(); await g.opened; } return !refuse.has(h.name); },
   queryWritable: async (h: { name: string }) => !refuse.has(h.name),
   deleteHandle: async () => {},
 }));
@@ -396,11 +404,12 @@ describe('a world whose files could not be read is not open', () => {
   it('a prior world taken off the list meanwhile is not put back', async () => {
     const { store } = await openW1();
     failRead.add('k-w2');
-    slow.add('k-w2');
+    const pick = gate('k-w2');
     const { toasts, said } = listening();
     const p = activateWorld('w2', toasts);
-    await sleep(5);
+    await pick.asked;
     patchSlice('registry', deleteWorldEntry(getState().registry, 'w1'));
+    pick.open();
     expect(await p).toBe(false);
     evictParkedStore('w1');
     expect(getState().active).toBeNull();
@@ -428,10 +437,11 @@ describe('a world whose files could not be read is not open', () => {
   it('a world made while the pick opened is never shown over the closed store of the one before', async () => {
     const { store } = await openW1();
     failRead.add('k-w2');
-    slow.add('k-w2');
+    const pick = gate('k-w2');
     const p = activateWorld('w2', listening().toasts);
-    await sleep(3);
+    await pick.asked;
     const made = await madeMeanwhile();
+    pick.open();
     expect(await p).toBe(false);
     expect(getState().active).toBeNull();
     expect(getActiveStore()).toBeNull();

@@ -579,8 +579,8 @@ async function noteRoleNews(worldId: string, folder: FolderStore, result: SyncRe
   if (result.kept || edits.length > 0 || result.own_role !== undefined) await refreshKeptCount(worldId, folder);
 }
 
-/** Elements keel holds as proposals, per world (conv. 163): the element page's sync mark reads it. */
-const proposedSets: Record<string, ReadonlySet<string>> = {};
+/** Elements keel holds as proposals, per world (conv. 163), each with the local stamp of what was proposed: the element page's sync mark reads it. */
+const proposedSets: Record<string, ReadonlyMap<string, string>> = {};
 /** `<world>:<element>:<local stamp>` whose proposal was said this session: a version is said once. */
 const proposalsSaid = new Set<string>();
 
@@ -591,7 +591,7 @@ export function isProposedHere(worldId: string, elementId: string): boolean {
 
 /** The proposed set itself, a new object only when it changed: the element page's gate part for its sync mark
  *  (a proposal leaves the element's file as it was, so no elements patch redraws the page). */
-export function proposedSetOf(worldId: string): ReadonlySet<string> | undefined {
+export function proposedSetOf(worldId: string): ReadonlyMap<string, string> | undefined {
   return proposedSets[worldId];
 }
 
@@ -602,10 +602,10 @@ export function __test_refreshProposedSet(worldId: string, folder: FolderStore):
 
 async function refreshProposedSet(worldId: string, folder: FolderStore): Promise<void> {
   try {
-    const ids = ((await folder.readSyncState()).proposed ?? []).map(e => e.element_id);
+    const now = new Map(((await folder.readSyncState()).proposed ?? []).map(e => [e.element_id, e.local_updated_at ?? ''] as const));
     const before = proposedSets[worldId];
-    if (before && before.size === ids.length && ids.every(id => before.has(id))) return;
-    proposedSets[worldId] = new Set(ids);
+    if (before && before.size === now.size && [...now].every(([id, at]) => before.get(id) === at)) return;
+    proposedSets[worldId] = now;
     patchSlice('sync', { ...getState().sync });
   } catch { /* no mark this time; the next round reads again */ }
 }

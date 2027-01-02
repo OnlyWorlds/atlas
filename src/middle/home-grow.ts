@@ -249,8 +249,6 @@ export function buildGrowBlock(dots: Dots, worldId: string, toasts: ToastManager
   section.setAttribute('data-role', 'guide-block');
   section.setAttribute('data-state', 'path');
   section.setAttribute('data-step', step);
-  // The card carries the keep-safe ways: the home holds its keep-safe card back (one voice for a copy).
-  if (step === 'copy' && !dots.copy) section.setAttribute('data-holds-copy', '');
 
   // The head: where on the path, the five dots, the ×. One line of one height, whatever the step.
   const head = document.createElement('div');

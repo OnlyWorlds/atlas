@@ -96,7 +96,11 @@ describe('the mark rides one stamp only (stampedBody)', () => {
   it('M2: asServed makes the local stamp keel\'s when no edit is in flight, and keeps an edit made in flight', () => {
     const later = el({ local_updated_at: '2026-11-20T11:00:00.000Z' });
     expect(stampedBody(later, at, '2026-11-20T11:00:00.000Z', undefined, { asServed: true }).local_updated_at).toBe(at);
-    expect(stampedBody(later, at, '2026-11-20T11:00:00.000Z').local_updated_at).toBe('2026-11-20T11:00:00.000Z');
+    // A push's own answer does so too (1.187.0: this clock ran ahead); a caller that doesn't say what it sent changes nothing,
+    // and neither does a stamp on a copy in a conflict, whose text OnlyWorlds doesn't hold.
+    expect(stampedBody(later, at, '2026-11-20T11:00:00.000Z').local_updated_at).toBe(at);
+    expect(stampedBody(later, at).local_updated_at).toBe('2026-11-20T11:00:00.000Z');
+    expect(stampedBody(later, at, '2026-11-20T11:00:00.000Z', { [BASELINE_UNKNOWN]: true }).local_updated_at).toBe('2026-11-20T11:00:00.000Z');
     const edited = stampedBody(later, at, '2026-11-20T10:30:00.000Z', undefined, { asServed: true });
     expect(edited.local_updated_at).toBe('2026-11-20T11:00:00.000Z');
   });

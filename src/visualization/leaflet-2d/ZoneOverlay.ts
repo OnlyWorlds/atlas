@@ -20,6 +20,7 @@ import L from 'leaflet';
 import { storageToLeaflet } from './CoordinateUtils';
 import { poleOfInaccessibility, pointInPolygon, polygonArea, clipLineToLand, landSpansAlong, type Point } from './ZoneGeometry';
 import { escapeText, hexColourOr } from '../../core/dom-utils';
+import { fingerIsOver } from '../../core/last-pointer';
 import { inkPoints, inkMinSegment, inkPatternId, type InkTreatment, type InkPattern, type WoodInk } from '../../core/map-ink';
 import { weaveWoods } from './zone-woods';
 // view-only-ok: its updateZone is the overlay's own redraw, not a store write (conv. 149).
@@ -942,6 +943,9 @@ export class ZoneOverlay {
       layer.on('mouseover', () => {
         const e = self.entries.get(shape.id);
         if (!e || e.hovered) return;
+        // A tap that put a Pin on an island brought the island's name up beside the Pin's own, and it stayed. A name shown
+        // by pointing alone still comes.
+        if (fingerIsOver() && !e.shape.labelHoverOnly) return;
         e.hovered = true;
         self.applyStyle(e);
       });

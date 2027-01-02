@@ -67,7 +67,7 @@ async function downloadToBytes(page: Page, id: string, chromium: boolean): Promi
       (window as any).showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('saved-world.zip', { create: true });
     });
     await btn.click();
-    await expect(page.locator('.ow-toast', { hasText: 'Keep it: it brings this world back.' })).toBeVisible();
+    await expect(page.locator('.ow-toast', { hasText: 'Keep it, best somewhere else as well: it brings this world back.' })).toBeVisible();
     const bytes = await page.evaluate(async () => {
       const f = await (await (await navigator.storage.getDirectory()).getFileHandle('saved-world.zip')).getFile();
       return Array.from(new Uint8Array(await f.arrayBuffer()));
@@ -76,7 +76,7 @@ async function downloadToBytes(page: Page, id: string, chromium: boolean): Promi
   }
   const [download] = await Promise.all([page.waitForEvent('download'), btn.click()]);
   expect(download.suggestedFilename()).toMatch(/^alpha-\d{4}-\d{2}-\d{2}\.zip$/);
-  await expect(page.locator('.ow-toast', { hasText: 'Keep the file: it brings this world back.' })).toBeVisible();
+  await expect(page.locator('.ow-toast', { hasText: 'Keep the file, best somewhere else as well: it brings this world back.' })).toBeVisible();
   const path = await download.path();
   const { readFileSync } = await import('node:fs');
   return readFileSync(path!);

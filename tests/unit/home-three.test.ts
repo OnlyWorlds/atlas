@@ -18,7 +18,6 @@ import * as acts from '../../src/middle/home-three-acts';
 import { runThree } from '../../src/middle/home-three-acts';
 import * as attach from '../../src/sync/sync-attach';
 import { nextFor } from '../../src/ui/strand-three-write';
-import { keepSafeStrand } from '../../src/middle/keepsafe-strand';
 import { buildStrandFrame } from '../../src/tabs/right/context-strand-frame';
 import { toastManager } from '../../src/ui/toast-manager';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
@@ -1169,12 +1168,41 @@ describe('a pick', () => {
     press('card:character:unpick');
     expect(title()).toBe('Create a Character who was involved.');
     expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Somebody');
-    expect(ways().map(w => w[0]).join('')).toBe('xx');
+    expect(ways().map(w => w[0]).join('')).toBe('-x');
     pick('Mara');
     card().requestSubmit();
     await settle();
     expect(await mark()).toEqual({ narrative: S, character: C, location: null });
     expect((await disk(S)).protagonist).toBe(C);
+  });
+
+  it('the lead or a part: of the two the one pressed last is meant, and one the story has already is left as it is', async () => {
+    await put('narrative', S);
+    await put('character', C, { name: 'Mara' });
+    await open({ narrative: S, character: null, location: null });
+    const lit = () => ways().map(w => w[0]).join('');
+    expect(lit()).toBe('x-');
+    tick('part');
+    expect(lit()).toBe('-x');
+    tick('lead');
+    expect(lit()).toBe('x-');
+    draw();
+    expect(lit(), 'kept as it was drawn').toBe('x-');
+    tick('lead');
+    expect(lit(), 'put out by hand, neither').toBe('--');
+  });
+
+  it('one who plays a part already takes the lead as well, and keeps the part', async () => {
+    await put('narrative', S, { characters: [C] });
+    await put('character', C, { name: 'Mara' });
+    await open({ narrative: S, character: null, location: null });
+    pick('Mara');
+    expect(ways()).toEqual(['- Mara takes the lead.', 'x Mara plays a part.']);
+    tick('lead');
+    expect(ways()).toEqual(['x Mara takes the lead.', 'x Mara plays a part.']);
+    card().requestSubmit();
+    await settle();
+    expect(await disk(S)).toMatchObject({ protagonist: C, characters: [C] });
   });
 
   it('the opener\'s list holds Narratives and Events; a picked Event brings its own line', async () => {
@@ -1558,14 +1586,13 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
     expect(q('[data-role="strand-first"]')!.previousElementSibling).toBe(q('[data-role="strand-else"]'));
   });
 
-  it('skipped to the end is not whole; the strand whole asks for a copy', async () => {
+  it('skipped to the end is not whole', async () => {
     await put('narrative', S);
     await open({ narrative: S, character: null, location: null });
     press('card:character:skip');
     press('card:location:skip');
     expect(q('[data-role="strand-whole"]')).toBeNull();
     expect(q('[data-slot="character"]')!.textContent).toBe('Add a Character');
-    expect(keepSafeStrand(W)).toEqual({ story: S, whole: false });
   });
 });
 

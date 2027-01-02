@@ -10,8 +10,20 @@ import { isFilled } from './guide';
 import { editedSinceBaseline } from '../store/sync-stamp';
 
 /** Is any element made or changed here, and not on OnlyWorlds as it stands? A deletion leaves nothing here to lose. */
-export const changedHere = (elements: readonly Element[]): boolean =>
-  elements.some(el => !(el as { server_updated_at?: unknown }).server_updated_at || editedSinceBaseline(el));
+export const changedHere = (elements: readonly Element[]): boolean => elements.some(notThere);
+
+const notThere = (el: Element): boolean => !(el as { server_updated_at?: unknown }).server_updated_at || editedSinceBaseline(el);
+
+/** Since when the longest of them waits to get there: 0 where that can't be read, null with none. `but`: whose waiting is no loss. */
+export function waitingSince(elements: readonly Element[], but: (el: Element) => boolean = () => false): number | null {
+  let since: number | null = null;
+  for (const el of elements) {
+    if (!notThere(el) || but(el)) continue;
+    const at = Date.parse(String((el as { local_updated_at?: unknown }).local_updated_at ?? ''));
+    since = Math.min(since ?? Infinity, Number.isFinite(at) ? at : 0);
+  }
+  return since;
+}
 
 /** What of those fields a person puts there. The others are Atlas's own notes, most of them sync's: nothing of anybody's is lost with one. */
 const SYNC_NOTES: ReadonlySet<string> = new Set(['atlas_baseline_unknown', 'atlas_hidden_shown_online', 'atlas_page_pub', 'atlas_told']);

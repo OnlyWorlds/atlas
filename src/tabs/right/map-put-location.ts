@@ -22,7 +22,7 @@ import { showProblem } from '../../ui/problem-fixes';
 import { sayQuietly } from '../../ui/say-quietly';
 import type { ToastManager } from '../../ui/toast-manager';
 import { askAfterPin } from './map-after-bar';
-import { oneToPut, pinnedOn } from './map-left-to-put';
+import { oneToPut, standsOn } from './map-left-to-put';
 import { clampToCanvas, mapOnScreen } from './map-tab-pin-drag';
 import { revealPinsOnMap } from './map-tab-pins';
 import { drawingGivesWay } from './zone-drawing';
@@ -160,7 +160,7 @@ export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, si
   if (!loreFor(null).some(e => e.type === 'location')) { await makeNew(''); return; }
   let typed: string | null = null;
   const picked = await pickElement({
-    restrictToType: 'location', excludeIds: [...pinnedOn(entry.mapId)], title: 'Which Location stands here?', already: 'is on this map already.', none: 'Every Location is on this map already. Type a new name.',
+    restrictToType: 'location', excludeIds: [...standsOn(entry.mapId)], title: 'Which Location stands here?', already: 'is on this map already.', none: 'Every Location is on this map already. Type a new name.',
     create: { label: 'New Location', run: name => { typed = name; } },
   });
   if (picked && !held(picked.id)) toasts.info('That Location is not in the world any more, so it was not put on the map.');

@@ -99,8 +99,8 @@ export function editedBody(existing: Element, patch: Partial<Element>, now: stri
   const server_updated_at = patch.server_updated_at ?? existing.server_updated_at;
   return changedFrom(existing, dropLastWriter({
     ...existing, ...patch, id: existing.id, type: existing.type,
-    // An edit sorts past the baseline it was made on, whatever this clock says.
-    local_updated_at: editStamp(now, server_updated_at), server_updated_at,
+    // An edit sorts past the baseline it was made on and past the edit before it, whatever this clock says.
+    local_updated_at: editStamp(now, server_updated_at, existing.local_updated_at), server_updated_at,
   }));
 }
 
@@ -109,7 +109,7 @@ export interface LaidStory { story: string; theirs: string; at: string; seal?: s
 
 /** The body of a page with both texts: OnlyWorlds' copy is the baseline, and what is laid over it is still to be sent. */
 export function laidBody(existing: Element, laid: LaidStory, now: string): Element {
-  const next = dropLastWriter({ ...existing, story: laid.story, server_updated_at: laid.at, local_updated_at: editStamp(now, laid.at) } as Element);
+  const next = dropLastWriter({ ...existing, story: laid.story, server_updated_at: laid.at, local_updated_at: editStamp(now, laid.at, existing.local_updated_at) } as Element);
   const rec = next as Record<string, unknown>;
   if (laid.seal) rec[LEFT_OUT_SEAL] = laid.seal; else delete rec[LEFT_OUT_SEAL];
   return standsOn(next, laid.theirs);
@@ -173,7 +173,12 @@ export function stampedBody(
   const edited = pageBaseOf(next)?.story !== undefined;
   if (!edited && (sentLocalUpdatedAt === undefined
     || (sentLocalUpdatedAt !== null && (existing.local_updated_at ?? '') === sentLocalUpdatedAt))) {
-    if (opts.asServed || instantOf(existing.local_updated_at) === null) next.local_updated_at = serverUpdatedAt;
+    // And so does a stamp from after keel's (1.187.0): it was this device's clock, running ahead, that made what was sent
+    // just now look newer than the answer to it. Left so, the copy read as an edit for good and was sent again each round.
+    // Only where the caller says what it sent: then nothing was edited since. A copy in a conflict is stamped with the
+    // mark that nobody knows what OnlyWorlds held: its text is another one, and it keeps its own time.
+    const ranAhead = sentLocalUpdatedAt !== undefined && (next as Record<string, unknown>)[BASELINE_UNKNOWN] !== true && stampOrder(existing.local_updated_at, serverUpdatedAt) === 1;
+    if (opts.asServed || instantOf(existing.local_updated_at) === null || ranAhead) next.local_updated_at = serverUpdatedAt;
     return next;
   }
   // Edited in flight. Already after the baseline: nothing to do. Otherwise lift it just past
@@ -210,9 +215,18 @@ export function dropLastWriter(next: Element): Element {
   return next;
 }
 
-export function editStamp(now: string, serverUpdatedAt: unknown): string {
+/** A copy stamped farther ahead than this was stamped by a clock that was wrong, or by another program's. */
+const FAR_AHEAD_MS = 60 * 60 * 1000;
+
+export function editStamp(now: string, serverUpdatedAt: unknown, before?: unknown): string {
   // After keel's instant already: now. Otherwise just past it (R4a), the comparison an
   // instant's (keel's `.089500` is after a `.089Z` now); an unreadable baseline lifts nothing.
-  if (stampOrder(now, serverUpdatedAt) === 1) return now;
-  return stampJustAfter(serverUpdatedAt) ?? now;
+  const at = stampOrder(now, serverUpdatedAt) === 1 ? now : stampJustAfter(serverUpdatedAt) ?? now;
+  // `before`: the stamp of the copy this edit was made on (1.187.0). Two edits never carry the same one: a push that took
+  // the first would find it on the second and call it sent. On a clock behind keel's both had been lifted to one place.
+  // A stamp from far ahead is not followed there, or the element would be the newest of its world for good; what is left
+  // is another stamp than the one sent all the same.
+  const o = stampOrder(at, before);
+  const next = o === 0 || o === -1 ? stampJustAfter(before) : null;
+  return next !== null && Date.parse(next) - Date.parse(at) <= FAR_AHEAD_MS ? next : at;
 }

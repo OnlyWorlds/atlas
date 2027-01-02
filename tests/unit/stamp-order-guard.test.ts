@@ -29,10 +29,11 @@ const SRC = join(ROOT, 'src');
 /** User copy, never code. */
 const COPY = new Set(['src/changelog/changelog.data.ts']);
 
-/** Out of scope: Atlas's own fixed-form stamps (the registry's, the home's keepsafe count). */
+/** Out of scope: Atlas's own fixed-form stamps (the registry's, where a world is kept). */
 const ALLOWED: Array<{ file: string; text: string; why: string }> = [
   { file: 'src/core/browser-home.ts', text: "(prior.created_at ?? '') <= (w.created_at ?? '')", why: 'the registry entry Atlas wrote first, both in its own toISOString form' },
-  { file: 'src/middle/home-keepsafe.ts', text: 'Date.parse(String((el as { local_updated_at?: unknown }).local_updated_at', why: 'the newest edit as a number for the keepsafe nudge, never a sync decision' },
+  { file: 'src/core/changed-here.ts', text: 'Date.parse(String((el as { local_updated_at?: unknown }).local_updated_at', why: 'how long a change has been waiting, for that line; whether it waits is editedSinceBaseline, and nothing of sync reads it' },
+  { file: 'src/core/where-kept.ts', text: 'Date.parse(String((el as { local_updated_at?: unknown }).local_updated_at', why: 'the newest edit as a number for the line that says where a world is kept, never a sync decision' },
 ];
 
 function sources(dir: string): string[] {

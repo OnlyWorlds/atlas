@@ -238,6 +238,26 @@ describe('one Location left', () => {
       expect(pins(s)).toEqual([]);
     }
   });
+  it('one whose own area is drawn on this map stands there already: it is neither named nor offered, and its name makes no second', async () => {
+    const SHORE = el(20, 'zone'), HILL = el(21, 'location', { name: 'The mill hill', zone: SHORE.id });
+    const mark = (n: number, map: string) => el(n, 'marker', { zone: SHORE.id, map_id: map, x: n, y: 1 });
+    const s = arm([MAP, HILL, SHORE, mark(22, M), mark(23, M), mark(24, M)]);
+    expect(line()).toEqual(TODAY);
+    const p = press(); await wait();
+    expect(document.querySelector('.atlas-picker-empty')!.textContent).toBe('Every Location is on this map already. Type a new name.');
+    enter(type('The mill hill')); await wait();
+    expect(pins(s)).toEqual([]);
+    enter(type('The bakery')); await p;
+    expect(pins(s)).toHaveLength(1);
+    // Drawn on another map it is still to be put on this one; and with two left the drawn one isn't among them.
+    now([MAP, HILL, SHORE, mark(22, 'elsewhere')]); togglePutting(M); togglePutting(M);
+    expect(line()![0]).toBe('Click where The mill hill stands');
+    now([MAP, HILL, SHORE, mark(22, M), BELL]);
+    expect(line()).toEqual(BELLS);
+    // An area two of them have is no one's own.
+    now([MAP, HILL, SHORE, mark(22, M), { ...KELD, zone: SHORE.id }, pinOf(3, KELD)]);
+    expect(line()![0]).toBe('Click where The mill hill stands');
+  });
   it('the line follows the world while the map waits, and keeps the focus on its press: a second one comes, it goes, the named one is renamed, put or deleted', () => {
     arm([MAP, BELL]);
     const done = [...document.querySelectorAll('button')].pop()!; done.focus();

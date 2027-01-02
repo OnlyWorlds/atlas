@@ -3,8 +3,8 @@
  * opened from onlyworlds.com comes down with no PIN kept and no engine: it is
  * linked, and nothing made here has reached the site. One predicate, the test
  * `diagnoseSyncUnavailable` makes (linked, not read-only, no PIN kept), read
- * wherever a person is told their world is held by OnlyWorlds: Home's
- * keep-safe card, the guide's copy dot, the sidebar's chip and cloud.
+ * wherever a person is told their world is held by OnlyWorlds: the line
+ * under its name, the guide's copy dot, the sidebar's chip and cloud.
  *
  * Never the sync controls or a Make online offer: those stay on the linked
  * state, since a linked world is never offered Make online. Named gap: a world

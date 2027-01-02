@@ -45,6 +45,7 @@ import { appWords } from '../core/app-words';
 import type { WorldRegistryEntry, WorldsRegistry } from '../core/types';
 import { noteOpened } from '../core/last-place';
 import { resetElementDetailScrollMemory } from '../middle/element-detail';
+import { pressWhereKept, whereKeptHtml, whereKeptNow } from '../middle/where-kept-line';
 import { openAccountWorld, refreshAccountWorlds, remoteAccountWorlds } from '../sync/account-worlds';
 import { signInEndedMark } from '../sync/sign-in-ended';
 import { handleSignInEndedClick, signInEndedHtml } from '../ui/sign-in-ended-ways';
@@ -412,6 +413,7 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
       }
       return;
     }
+    if (pressWhereKept(target, toasts)) return;
     const row = target.closest<HTMLElement>('[data-world-id]');
     if (!row) return;
     const worldId = row.getAttribute('data-world-id')!;
@@ -635,10 +637,15 @@ export function renderRow(world: WorldRegistryEntry, active: boolean, _settingsA
         <span class="material-symbols-outlined">${stateIcon}</span>
       </button>`
     : `<span class="material-symbols-outlined"${pathHint ? ` title="${escapeAttr(pathHint)}"` : ''}>${stateIcon}</span>`;
+  // Not while it is being opened: its drive may be asking for leave.
+  const where = opening ? null : whereKeptNow(world);
   return `
     <div class="${cls}" data-world-id="${escapeAttr(world.id)}"${pathHint ? ` title="${escapeAttr(pathHint)}"` : ''}>
       ${stateIconHtml}
-      <button type="button" class="atlas-row-main atlas-world-row-open" data-role="open-world"${active ? ' aria-current="true"' : ''}>${escapeText(world.name)}</button>
+      <span class="atlas-world-row-text">
+        <button type="button" class="atlas-row-main atlas-world-row-open" data-role="open-world"${active ? ' aria-current="true"' : ''}>${escapeText(world.name)}</button>
+        ${where ? `<span class="atlas-where">${whereKeptHtml(where, world.id)}</span>` : ''}
+      </span>
       ${opening ? '<span class="atlas-remote-loading">opening…</span>' : ''}${stateChip}
       <span class="atlas-inline-actions">${syncActions}${removeCleared}
         ${isMemoryWorld(world) ? '' : `<button type="button" class="atlas-icon-btn-sm fav-btn ${favCls}" data-role="fav-toggle" data-world-id="${escapeAttr(world.id)}" title="${world.favorite ? 'Unfavorite' : 'Favorite'}">

@@ -76,14 +76,13 @@ export function isFilled(value: unknown): boolean {
 
 /**
  * Which dots are lit. Four read the world's elements alone; `copy` reads this
- * browser's entry, and is dark while the keep-safe card asks for a copy, so
- * the strip and the card never disagree. One pass, no storage.
+ * browser's entry. One pass, no storage.
  */
 export function guideDots(
   all: readonly Element[],
   entry: WorldRegistryEntry | undefined,
   /** `pinWaits`: linked but waiting on the account PIN, so not a copy online (default: read from the registry). */
-  opts: { keepSafeShowing?: boolean; pinWaits?: boolean } = {},
+  opts: { pinWaits?: boolean } = {},
 ): Dots {
   const locations = new Set<string>();
   const places: string[] = [];
@@ -115,7 +114,7 @@ export function guideDots(
   // A linked world waiting on the account PIN is online as it came; what was changed here is not (1.170.1): then only a
   // download or an export is its copy.
   const pinWaits = opts.pinWaits ?? (!!entry && waitsOnPin(entry, getState().registry));
-  const copy = !!entry && !opts.keepSafeShowing && (!isBrowserWorld(entry) || (entry.state === 'api-linked' && (!pinWaits || !changedHere(all)))
+  const copy = !!entry && (!isBrowserWorld(entry) || (entry.state === 'api-linked' && (!pinWaits || !changedHere(all)))
     || !!entry.kept_download_at || !!entry.kept_export_at);
   return { someone, placed, happened, story, copy };
 }
@@ -168,10 +167,10 @@ export function stepDone(step: DotId, dots: Dots, visited: readonly string[] | u
 
 // ---- The notes: what a gesture earns ----
 
-export type NoteId = 'someone' | 'place-offer' | 'placed' | 'listed' | 'place-stopped' | 'event' | 'dated' | 'story' | 'chapter' | 'copy' | 'reading' | 'lens';
+export type NoteId = 'someone' | 'place-offer' | 'placed' | 'listed' | 'place-stopped' | 'event' | 'dated' | 'story' | 'chapter' | 'reading' | 'lens';
 
 /** The notes the path's card speaks for: silent while the path shows (`reading` and `lens` are not among them). */
-export const PATH_NOTES: readonly NoteId[] = ['someone', 'place-offer', 'placed', 'listed', 'place-stopped', 'event', 'dated', 'story', 'chapter', 'copy'];
+export const PATH_NOTES: readonly NoteId[] = ['someone', 'place-offer', 'placed', 'listed', 'place-stopped', 'event', 'dated', 'story', 'chapter'];
 
 /** The big-world note on lenses (#841's P5) speaks from this many elements a person made: a coast's Markers are none of them. */
 export const LENS_NOTE_AT = 40;

@@ -236,7 +236,7 @@ function gapToRing(b: Box, ring: readonly Point[]): number {
 const near = (round: Box, b: Box): boolean => round.x0 <= b.x1 && round.x1 >= b.x0 && round.y0 <= b.y1 && round.y1 >= b.y0;
 
 /** Whether a line passes through a box. */
-function runsThrough(line: readonly { x: number; y: number }[], b: Box): boolean {
+export function runsThrough(line: readonly { x: number; y: number }[], b: Box): boolean {
   const x0 = b.x0 - STROKE_PX, x1 = b.x1 + STROKE_PX, y0 = b.y0 - STROKE_PX, y1 = b.y1 + STROKE_PX;
   for (let i = 1; i < line.length; i++) {
     const p = line[i - 1], q = line[i];

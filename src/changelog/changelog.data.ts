@@ -56,6 +56,68 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.188.0',
+    date: '2027-01-02',
+    theme: 'What you drew stays in sight',
+    entries: [
+      {
+        id: 'v1-188-name-once',
+        title: 'An island has its name once',
+        body: 'On a phone, putting a Pin on an island you had drawn brought the island’s name up a second time, and it stayed there. It stands once now, at the Pin.',
+        tags: ['maps', 'phone', 'fix'],
+      },
+      {
+        id: 'v1-188-off-the-shore',
+        title: 'Nobody stands on your harbor',
+        body: 'Whoever is in a Location stands by its Pin on the map, and their name could lie right over a shore or a path you had drawn. Where another place by the Pin is free, they stand there. And their name is no larger than the Location’s own now.',
+        tags: ['maps'],
+      },
+    ],
+  },
+  {
+    version: '1.187.0',
+    date: '2027-01-02',
+    theme: 'Where your world is, and how to keep it',
+    entries: [
+      {
+        id: 'v1-187-where-it-is',
+        title: 'Under its name a world says where it is',
+        body: 'Right under your world’s name on Home, and under each name in the list of worlds: “Only in this browser. Keep it safe”. The press shows the ways, a file first. After that it says what you did and when, “You saved a copy today.”, and from the next day on “Save a new one”. A world in a folder or on onlyworlds.com says that. Somebody with a whole village to lose looked for this on two evenings and never found it: it stood at the foot of Home.',
+        tags: ['home', 'worlds'],
+      },
+      {
+        id: 'v1-187-put-them-online',
+        title: 'Changes that are only here say so',
+        body: 'You opened a world from onlyworlds.com and changed something before giving your account PIN: “Your changes are only in this browser. Put them online”. And where a world is online but its notes, aliases or page layouts are not, the line says that too.',
+        tags: ['home', 'sync'],
+      },
+      {
+        id: 'v1-187-hill-is-there',
+        title: 'A hill you have drawn is on the map',
+        body: '“Put a Location here” said “Tap where the mill hill stands” of a hill that was drawn there already, and its search offered the hill again. A Location whose own area is on this map now counts as being there, and you go straight on to the next one.',
+        tags: ['maps'],
+      },
+      {
+        id: 'v1-187-lead-or-part',
+        title: 'The lead, or a part',
+        body: 'On a story’s card “takes the lead” and “plays a part” could both be lit for one Character. Press one now and the other goes out.',
+        tags: ['home', 'strand'],
+      },
+      {
+        id: 'v1-187-clock-ahead',
+        title: 'Saved is saved, whatever your clock says',
+        body: 'In an online world, on a device whose clock ran some seconds behind, the second of two quick changes to the same element could stay unsent, and a later refresh could write over it. No longer. And where the clock ran ahead, a change was sent again and again and looked unsent here. Now it counts as sent once the answer is in.',
+        tags: ['sync', 'fix'],
+      },
+      {
+        id: 'v1-187-windows-small-phone',
+        title: 'Windows fit a small phone',
+        body: 'On a phone narrower than about 400 pixels a question’s window ran out at both sides. It now keeps inside the screen.',
+        tags: ['phone'],
+      },
+    ],
+  },
+  {
     version: '1.186.0',
     date: '2027-01-02',
     theme: 'The Web reads your sentences',

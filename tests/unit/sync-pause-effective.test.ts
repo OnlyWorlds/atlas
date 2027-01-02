@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const engine = { pause: vi.fn(), resume: vi.fn(), setDebounceMs: vi.fn(), setPolicy: vi.fn(), pushOnce: vi.fn() };
 const REFUSED = 'Sync paused: OnlyWorlds did not accept this account PIN. Check it in Settings, OnlyWorlds.';
 vi.mock('../../src/sync/sync-attach', () => ({
+  proposedSetOf: () => undefined,
   refusedEngineLine: () => REFUSED,
   getCurrentSyncEngine: () => engine,
   getCurrentSyncFolder: () => null,

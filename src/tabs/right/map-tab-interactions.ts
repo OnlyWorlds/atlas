@@ -26,7 +26,7 @@ import { ToastManager } from '../../ui/toast-manager';
 import { ElementCreateModal } from '../../ui/element-create-modal';
 import { openOnMap } from './map-open';
 import { buildPinTooltipHtml } from './map-tab-tooltip';
-import { lastWasFinger } from '../../core/last-pointer';
+import { fingerIsOver } from '../../core/last-pointer';
 import { clampToCanvas, mapOnScreen } from './map-tab-pin-drag';
 import { pressedBesideMap } from './map-edge';
 import { handMarkFor } from '../../core/layout-recipe';
@@ -212,7 +212,7 @@ export function wireMapInteractions(deps: MapInteractionDeps): void {
 
   // Pin hover → floating tooltip.
   manager.on('pin-hover', (ev) => {
-    if (lastWasFinger()) return; // a finger hovers over nothing: the browser says so after a tap, and nothing would ever take the box away
+    if (fingerIsOver()) return; // nothing would ever take the box away
     const pin = getState().data.elements.find((e): e is Pin => e.type === 'pin' && e.id === ev.pin.id);
     const el = pin ? getState().data.elements.find(e => e.id === pin.element_id) : null;
     if (!el) return;

@@ -94,13 +94,13 @@ test('timeline canvas renders for worlds with temporal data', async ({ page }) =
   expect(eventCount).toBe(3);
 });
 
-test('sync pill shows "local" for a local-only world', async ({ page }) => {
+test('a world with no sync has no pill: where it is stands under its name', async ({ page }) => {
   await freshBoot(page);
   await setupAtlasRoot(page);
   await createWorld(page, 'local world');
-  await expect(page.locator('[data-role="sync-pill"]')).toBeVisible();
-  await expect(page.locator('[data-role="sync-pill"]')).toContainText(/local/i);
-  await expect(page.locator('[data-role="sync-pill"]')).toHaveAttribute('data-state', 'local');
+  await expect(page.locator('.atlas-world-row-text .atlas-where, .atlas-world-home .atlas-where').first()).toBeAttached();
+  await expect(page.locator('[data-role="sync-pill"]')).toHaveAttribute('data-state', 'none');
+  await expect(page.locator('[data-role="sync-pill"]')).toBeHidden();
 });
 
 test('sync pill is hidden when no world is active', async ({ page }) => {

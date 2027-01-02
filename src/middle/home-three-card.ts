@@ -258,7 +258,16 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   const otherLeads = !!picked && !!me && c.all.some(e => e.type === 'character' && e.id !== me.id && rolesIn(picked, e.id).includes('protagonist'));
   const ties = tieTicks(slot, views, v => isTicked(v, touched()), v => `card:${slot}:tie-${v.key}`, namesWith(c, slot, own()), (v, on) => {
     keepMine(touchLine(v, on, views, slot, mine().ticks, mine().who));
-    if (v.key === 'lead' && otherLeads) again(`card:${slot}:tie-lead`);
+    // Whoever takes the lead plays a part: of the two the one pressed last is meant, and the other goes out (1.187.0; a
+    // stranger saw both lit). One that stands in the story already is no tick of this card, and stays as it is.
+    const other = on && (v.key === 'lead' || v.key === 'part') ? views.find(o => o.key === (v.key === 'lead' ? 'part' : 'lead')) : undefined;
+    const goes = !!other && !other.now && isTicked(other, touched());
+    if (goes) {
+      keepMine(touchLine(other!, false, views, slot, mine().ticks, mine().who));
+      const box = form.querySelector<HTMLInputElement>(`[data-tie="${other!.key}"]`);
+      if (box) box.checked = false;
+    }
+    if (otherLeads && (v.key === 'lead' || (goes && other!.key === 'lead'))) again(`card:${slot}:tie-${v.key}`);
   });
   const whoTouched = (): WhoTicks => whoOn(mine().ticks, mine().who);
   const lead = views.find(v => v.key === 'lead');

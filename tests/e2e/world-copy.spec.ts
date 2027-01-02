@@ -76,7 +76,7 @@ for (const engine of ['chromium', 'firefox'] as const) {
     const note = page.locator('[data-role="copy-note"]');
     await expect(note).toHaveText(/^A view-only copy of "Hollow Reach" from .*2026\. The world itself is "Hollow Reach" in your list of worlds\.$/);
     await expect(page.locator('.atlas-home-world-name[data-edit]')).toHaveCount(0);
-    await expect(page.locator('[data-action="keepsafe-online"]')).toHaveCount(0);
+    await expect(page.locator('.atlas-world-home [data-role="where-kept"]')).toHaveCount(0);
     await expect(page.locator('.atlas-sync-pill', { hasText: 'Copy, view only' })).toBeVisible();
 
     // The store refuses a write, in the copy's own words; the world itself is untouched.

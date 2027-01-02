@@ -55,8 +55,8 @@ export const RING_WAYPOINTS: readonly WaypointDef[] = [
 ];
 
 /** Which rows are lit for this world, from the world itself. */
-export function waypointsLit(all: readonly Element[], entry: WorldRegistryEntry | undefined, keepSafeShowing: boolean): Record<WaypointId, boolean> {
-  const dots = guideDots(all, entry, { keepSafeShowing });
+export function waypointsLit(all: readonly Element[], entry: WorldRegistryEntry | undefined): Record<WaypointId, boolean> {
+  const dots = guideDots(all, entry);
   const els = guideElements(all);
   return {
     ...dots,

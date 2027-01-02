@@ -29,7 +29,6 @@ async function freshBoot(page: Page) {
 async function playKeel(page: Page): Promise<Keel> {
   const keel: Keel = { mints: 0, mePins: [], writes: [] };
   const now = '2026-11-22T00:00:00.000Z';
-  // 25 characters: past the keep-safe card's threshold for a world that is only here.
   const characters = Array.from({ length: 25 }, (_, i) => ({
     id: `c0000000-0000-4000-8000-${String(i).padStart(12, '0')}`, type: 'character', name: `Walker ${i}`, updated_at: now, created_at: now,
   }));
@@ -134,10 +133,9 @@ async function opensWithNoPinAndAsksInTheWorld(page: Page, folderPicker: boolean
   await expect(pill).toContainText('Add PIN');
   await expect(pill).toHaveAttribute('data-state', 'add-pin');
   await expect(pill).toHaveAttribute('title', 'Changes are kept here. Add your account PIN to save them to OnlyWorlds.');
-  const card = page.locator('[data-role="keepsafe"]');
-  // It is on onlyworlds.com, all of it: Home has nothing to warn of.
-  await expect(page.locator('.atlas-world-home')).toBeVisible();
-  await expect(card).toHaveCount(0);
+  // It is on onlyworlds.com, all of it: Home says that, and nothing to do.
+  const where = page.locator('.atlas-world-home [data-role="where-kept"]');
+  await expect(where).toHaveText('On onlyworlds.com.');
   await expect(page.locator('.atlas-world-state-chip.pin-waits')).toHaveText(/no PIN/i);
   await expect(page.locator('.atlas-world-state-chip.api-linked')).toHaveCount(0);
 
@@ -155,9 +153,10 @@ async function opensWithNoPinAndAsksInTheWorld(page: Page, folderPicker: boolean
   // Home says what of it is here alone, and how it goes up.
   const made = await page.evaluate(() => window.location.hash);
   await page.evaluate(() => { window.location.hash = window.location.hash.replace(/\/element\/.*$/, ''); });
-  await expect(card.locator('h2')).toHaveText('This world is on onlyworlds.com');
-  await expect(card).toContainText('What you change here stays in this browser for now. Add your account PIN, and the elements you change go there too. A download holds everything.');
-  await expect(card.locator('.atlas-btn-primary')).toHaveText('Add PIN');
+  await expect(where).toHaveText('Your changes are only in this browser. Put them online');
+  await where.getByRole('button', { name: 'Put them online' }).click();
+  await expect(page.locator('[data-modal="world-pin"]')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.evaluate(h => { window.location.hash = h; }, made);
   // The element's own sync dot agrees: kept here, never "will push".
   const dot = page.locator('[data-role="element-sync-dot"]').first();
