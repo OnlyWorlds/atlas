@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'v1-184-it-is-roggeplaat',
         title: 'Your island’s own shore, in one press',
-        body: 'Press Draw its map on a Location’s card, draw, and beside “What is this?” stands “It is Roggeplaat”. One press keeps the shape, names it and makes it that Location’s own. Before, you typed the name again and were then asked whether it was the same.',
+        body: 'Press Draw its map on a Location’s card, draw, and over “What is this?” stands “Keep it as Roggeplaat”. One press keeps the shape, names it and makes it that Location’s own. Before, you typed the name again and were then asked whether it was the same.',
         tags: ['maps'],
       },
       {

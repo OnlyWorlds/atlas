@@ -8013,8 +8013,7 @@ button.atlas-sync-pill-refresh[aria-disabled="true"]:focus-visible,
   /* The question: its field beside the words, the three presses in a row of their own. */
   .atlas-zone-draft-overlay.is-asking { width: calc(100% - 12px); border-radius: 18px; }
   .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-ask-acts { flex: 1 0 100%; }
-  .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-is:not([hidden]) ~ .atlas-input { flex: 1 0 100%; }
-  .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-is { flex: 1 1 0; max-width: none; }
+  .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-is { flex: 1 0 100%; max-width: none; }
   .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-ask-acts > button { flex: 1 1 0; justify-content: center; }
 }
 

@@ -74,7 +74,7 @@ export interface DrawingOverlayRefs {
   update(f: StripFacts, asking: boolean): void;
   /** A line under it, or none. */
   say(words: string): void;
-  /** "It is Roggeplaat", one press beside the question; null for none. */
+  /** "Keep it as Roggeplaat", one press over the question; null for none. */
   itIs(name: string | null): void;
   /** While a Keep writes: nothing on it can be pressed. */
   hold(on: boolean): void;
@@ -103,8 +103,8 @@ export function buildDrawingOverlay(handlers: DrawingOverlayHandlers): DrawingOv
       <button type="button" class="atlas-zone-draft-btn atlas-zone-draft-btn-secondary" data-action="cancel" aria-label="Cancel" title="Cancel">${icon('close')}<span data-part="cancel">Cancel</span></button>
     </div>
     <form class="atlas-zone-draft-row" data-face="ask" role="group" aria-labelledby="zone-draft-ask" novalidate>
-      <label class="atlas-zone-draft-ask" id="zone-draft-ask" for="zone-draft-name">What is this?</label>
       <button type="button" class="atlas-zone-draft-btn atlas-zone-draft-is" data-action="it-is" hidden></button>
+      <label class="atlas-zone-draft-ask" id="zone-draft-ask" for="zone-draft-name">What is this?</label>
       <input type="text" id="zone-draft-name" class="atlas-input" data-role="zone-draft-name" autocomplete="off" enterkeyhint="done" />
       <span class="atlas-zone-draft-ask-acts">
         <button type="button" class="atlas-zone-draft-btn" data-action="ask-undo">Undo</button>
@@ -193,12 +193,21 @@ export function buildDrawingOverlay(handlers: DrawingOverlayHandlers): DrawingOv
     for (const b of faces.ask.querySelectorAll('button')) b.disabled = yes;
   }
 
+  /** Lit is the press that would be the right one now: with nothing typed the one that has a name already, from the first letter on Keep. */
+  function light(): void {
+    const is = !btn('it-is').hidden && field.value.trim() === '';
+    btn('it-is').classList.toggle('atlas-zone-draft-btn-primary', is);
+    btn('keep').classList.toggle('atlas-zone-draft-btn-primary', !is);
+  }
+  field.addEventListener('input', light);
+
   function itIs(name: string | null): void {
     const b = btn('it-is');
     b.hidden = name === null;
     const words = document.createElement('span');
-    words.textContent = name === null ? '' : `It is ${inText(name)}`;
+    words.textContent = name === null ? '' : `Keep it as ${inText(name)}`;
     b.replaceChildren(words);
+    light();
   }
 
   return { root, field, update, itIs, say: words => { if (said.textContent !== words) said.textContent = words; }, hold };

@@ -453,7 +453,7 @@ test.describe('a finger', () => {
     await expect(page.locator('[data-slot="location"] .atlas-home-strand-line-text')).toHaveText('Pin it on a map.');
   });
 
-  test('its map begun from the Location\'s own card, "It is …" beside the question is the one press: kept, named and its own', async ({ page }) => {
+  test('its map begun from the Location\'s own card, "Keep it as …" over the question is the one press: kept, named and its own', async ({ page }) => {
     const { w, inn } = await firstThree(page);
     await page.evaluate(async ({ w, inn }) => {
       const x_strand = { character: null, location: inn };
@@ -469,7 +469,12 @@ test.describe('a finger', () => {
     await expect(field(page)).toHaveValue('');
     await settled(page);
     const is = strip(page).locator('[data-action="it-is"]');
-    await expect(is).toHaveText('It is The inn');
+    await expect(is).toHaveText('Keep it as The inn');
+    const lit = () => strip(page).locator('[data-face="ask"] .atlas-zone-draft-btn-primary').allTextContents();
+    expect(await lit()).toEqual(['Keep it as The inn']);
+    await field(page).fill('Grey Shoal');
+    expect(await lit(), 'with a name typed, Keep').toEqual(['Keep']);
+    await field(page).fill('');
     expect((await is.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     if (process.env.ITIS_SHOT) await page.screenshot({ path: process.env.ITIS_SHOT });
     await hand.press(is);
