@@ -66,6 +66,23 @@ describe('the card', () => {
     const paths = [...buildHomeMap('w')!.querySelectorAll('path')];
     expect([paths.length, paths[0].getAttribute('d')!.split('L').length <= 401]).toEqual([2, true]);
   });
+  const ring = (r: number): Array<[number, number]> => [[500 - r, 500 - r], [500 + r, 500 - r], [500 + r, 500 + r], [500 - r, 500 + r]];
+  const first = (id: string) => buildHomeMap('w')!.querySelectorAll('path')[0]?.getAttribute('d')?.startsWith(`M${500 - Number(id)} `);
+  it('three hundred rivers never leave out the land, and the larger area lies under the smaller, whichever was drawn first', () => {
+    const rivers = Array.from({ length: 300 }, (_, i) => [el('zone', `r${i}`, { shape: 'line' }), ...shore(`r${i}`, 'm', [[1, i], [900, i]])]).flat();
+    world([el('map', 'm', { width: 1000, height: 1000 }), ...rivers, el('zone', 'lake'), ...shore('lake', 'm', ring(50)), el('zone', 'land'), ...shore('land', 'm', ring(300))]);
+    expect([buildHomeMap('w')!.querySelectorAll('path').length, first('300')]).toEqual([200, true]);
+  });
+  it('a picture that could not be read is asked for again at the next draw', async () => {
+    let asked = 0;
+    const store = await import('../../src/core/active-store');
+    const spy = vi.spyOn(store, 'getActiveStore').mockReturnValue({ getMediaBlob: async () => { asked++; return null; } } as never);
+    world([el('map', 'm', { image_media_id: 'pic' })]);
+    buildHomeMap('w'); await new Promise(r => setTimeout(r, 0));
+    buildHomeMap('w'); await new Promise(r => setTimeout(r, 0));
+    spy.mockRestore();
+    expect(asked).toBe(2);
+  });
   it('shows what the map shows at the world\u2019s now', () => {
     world([el('map', 'm'), el('zone', 'old', { start_date: 1, end_date: 50 }), el('zone', 'here', { start_date: 400 }), ...shore('old', 'm', SQUARE), ...shore('here', 'm', SQUARE)]);
     patchSlice('active', { worldId: 'w', meta: { id: 'w', name: 'W', time_current: 500 } } as never);

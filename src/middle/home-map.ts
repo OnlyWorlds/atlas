@@ -10,7 +10,7 @@
  */
 import { getActiveStore } from '../core/active-store';
 import { escapeAttr, escapeText, hexColourOr } from '../core/dom-utils';
-import { kindTreatment, mapStyleOf, overPicture, type InkTreatment } from '../core/map-ink';
+import { kindTreatment, mapStyleOf, overPicture, PLAIN_ZONE_LAYER, type InkTreatment } from '../core/map-ink';
 import { getState } from '../core/state';
 import type { Element, Marker, Pin, WorldMap, Zone } from '../core/types';
 import { nameOrUnnamed } from '../core/type-words';
@@ -27,6 +27,7 @@ import { mapTabCache } from '../tabs/right/map-tab-cache';
 import { drawsWoods, isWood, WOOD } from '../tabs/right/map-wood';
 import { getZoneShape } from '../tabs/right/zone-derived';
 import { isTourFlagActive } from '../tour/tour-flag';
+import { polygonArea } from '../visualization/leaflet-2d/ZoneGeometry';
 
 /** An outline of this many points looks like one of ten thousand here. */
 const POINTS_EACH = 400;
@@ -101,6 +102,12 @@ function cut({ pins, zones }: Sketch, frame: { w: number; h: number }, picture: 
   return { x: cx - w / 2, y: cy - h / 2, w, h };
 }
 
+/** As they lie on each other: the larger area under the smaller, and the lines over them. Of very many the smallest areas and the last lines are left out, never the land. */
+function inOrder(zones: Sketch['zones']): Sketch['zones'] {
+  const areas = zones.filter(z => !z.line).map(z => ({ z, size: polygonArea(z.points) })).sort((a, b) => b.size - a.size).map(a => a.z);
+  return [...areas, ...zones.filter(z => z.line)].slice(0, MOST_ZONES);
+}
+
 /** Every so many points of a long outline, its last one with them. */
 const thinned = <T>(points: readonly T[]): readonly T[] => {
   const step = Math.ceil(points.length / POINTS_EACH);
@@ -126,16 +133,17 @@ export function buildHomeMap(worldId: string): HTMLElement | null {
   const sea = hasIslands(map, elements), woods = drawsWoods(map, elements);
   // A map with a style of its own has its paper and its ink here too, and its order: the land under what lies on it.
   const style = mapStyleOf(map), preset = style && picture ? overPicture(style) : style;
-  const drawn = sketch.zones.slice(0, MOST_ZONES).map(({ zone, line, points }) => {
+  const drawn = inOrder(sketch.zones).map(({ zone, line, points }) => {
     const own = (zone as { atlas_color?: string }).atlas_color, rule = resolveStyle(styles.rules, zone);
     const colour = hexColourOr(own ?? rule.color, '#22d3ee');
     const ink: InkTreatment | null = preset ? kindTreatment(preset, zone) ?? null : sea && !line && isPlainArea('polygon', own, rule.color, zone.subtype) ? ISLAND : null;
     const wood = !preset && woods && isWood(line ? 'line' : 'polygon', own) ? WOOD.wood!.steps[0] : null;
     const d = thinned(points).map((p, i) => `${i === 0 ? 'M' : 'L'}${num(p.x)} ${num(up(p.y))}`).join('');
     const stroke = wood?.hem ?? (ink ? (ink.weight > 0 || line ? ink.stroke : 'none') : colour);
-    if (line) return { layer: ink?.layer ?? 0, path: `<path d="${d}" fill="none" stroke="${stroke}"/>` };
+    const layer = ink?.layer ?? PLAIN_ZONE_LAYER;
+    if (line) return { layer, path: `<path d="${d}" fill="none" stroke="${stroke}"/>` };
     const [fill, opacity] = wood ? [wood.ground, 1] : !ink ? [colour, 0.35] : ink.fill ? [ink.fill, 1] : ink.patternBg ? [ink.patternBg, 1] : ink.pattern ? [ink.patternColor ?? ink.stroke, 0.3] : ['none', 1];
-    return { layer: ink?.layer ?? 0, path: `<path d="${d}Z" fill="${fill}" fill-opacity="${opacity}" stroke="${stroke}"/>` };
+    return { layer, path: `<path d="${d}Z" fill="${fill}" fill-opacity="${opacity}" stroke="${stroke}"/>` };
   });
   if (preset) drawn.sort((a, b) => a.layer - b.layer);
   const shapes = drawn.map(z => z.path).join('');
@@ -160,13 +168,17 @@ export function buildHomeMap(worldId: string): HTMLElement | null {
   card.innerHTML = html;
   let url: string | null = null, gone = false;
   const letGo = (): void => { gone = true; if (url !== null) URL.revokeObjectURL(url); url = null; };
+  /** Its picture didn't come: the areas stand without it, and the next draw asks for it again. */
+  const ask = (): void => { if (last?.card === card) { letGo(); last = null; } };
   if (source.kind === 'local') {
     void getActiveStore()?.getMediaBlob(source.mediaId).then(blob => {
-      if (!blob || gone) return;
+      if (gone) return;
+      if (!blob) { ask(); return; }
       url = URL.createObjectURL(blob);
       card.querySelector('image')!.setAttribute('href', url);
-    }).catch(() => { /* the areas stand without it */ });
+    }).catch(ask);
   }
+  card.querySelector('image')?.addEventListener('error', ask);
   card.addEventListener('click', () => {
     const now = getState().data.elements.find((e): e is WorldMap => e.type === 'map' && e.id === map.id);
     if (now) showMapTab(now);

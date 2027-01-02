@@ -71,10 +71,14 @@ export function buildLandingLine(entry: WorldRegistryEntry | undefined, room: La
   const done = (): void => {
     measure();
     off();
-    if (room.height > 0 && !isNarrow()) { emptied(); return; }
+    const mine = room.worldId === entry!.id, height = mine ? room.height : 0;
+    if (height > 0 && !isNarrow()) { emptied(); return; }
     // On a phone the gap was the first thing one saw of a world: the page closes over it, once, and never under a finger.
-    const close = (): void => { room.height = 0; line.remove(); };
-    if (pressHeld()) { emptied(); afterPress(close); } else close();
+    if (mine) room.height = 0;
+    if (height === 0 || !pressHeld()) { line.remove(); return; }
+    emptied();
+    line.style.height = `${height}px`;
+    afterPress(() => line.remove());
   };
   landing.landed.then(done, done);
   // Once Home stands.
