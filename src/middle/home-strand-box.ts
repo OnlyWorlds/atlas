@@ -7,7 +7,7 @@
  * its promise before the second press). The ⋯ shows when it holds anything; the box draws
  * no row of buttons.
  * The story's box says in two lines how the parts join, each part a chip that brings its box into view.
- * The line above each box is its cell's, never the box's (`buildStrandLine`). Where they are now, when
+ * The line at a box's foot is the cell's to add (`buildStrandLine`). Where they are now, when
  * it is where it happened, is one line in its cell with its own ⋯. Once it has its Character and one
  * Location (1.144.0), one line says the strand is whole.
  */

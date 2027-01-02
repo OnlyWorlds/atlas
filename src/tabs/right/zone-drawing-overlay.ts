@@ -15,6 +15,8 @@ export interface StripFacts {
   /** Points in hand. */
   count: number;
   trace: boolean;
+  /** The empty map says how itself: once is enough. */
+  invited?: boolean;
 }
 
 export interface StripParts {
@@ -37,7 +39,7 @@ export function stripOf(f: StripFacts): StripParts {
   }
   return {
     // The switch beside it says which shape; nothing is counted before there is anything.
-    lead: '', count: f.count > 0 ? String(f.count) : null, hint: f.trace ? 'trace' : 'snap', trace: true, keys: true,
+    lead: '', count: f.count > 0 ? String(f.count) : null, hint: f.invited ? null : f.trace ? 'trace' : 'snap', trace: true, keys: true,
     undo: f.count > 0, done: { label: 'Finish', ready },
   };
 }

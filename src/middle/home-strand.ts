@@ -34,7 +34,7 @@ import {
 import { act, holdActs, stampOf as stampNow, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard, buildMakeCard } from './home-strand-card';
 import { buildFilledBox, buildSameLine, buildWholeLine } from './home-strand-box';
-import { buildStrandLine, holdStrandLines, resetLineHold } from './home-strand-room';
+import { buildStrandLine, withLine, holdStrandLines, resetLineHold } from './home-strand-room';
 import { buildThreePanel } from './home-three';
 import { buildThreeCard } from './home-three-card';
 import { GO_ON_KEY, sayWhatWaits } from './home-story-waits';
@@ -376,14 +376,11 @@ function cell(slot: StrandSlot, c: StrandContext, opts: StrandPanelOptions, aske
       return li;
     }
     const el = c.byId.get(filled.id);
-    // The line above the box (1.122.0), the cell's and never the box's; the join words between them (G11).
-    const line = el ? buildStrandLine(slot, el, c, opts.redraw) : null;
-    if (line) li.appendChild(line);
     if (joinWords) li.appendChild(join(joinWords));
     const ed = memory.editing;
     if (slot === 'narrative' && memory.another) li.appendChild(buildThreeCard('opener', c, 'opener', opts, level));
     else if (ed && ed.worldId === c.worldId && ed.slot === slot && el) li.appendChild(buildEditCard(slot, c, el, opts, level));
-    else li.appendChild(buildFilledBox(slot, c, opts));
+    else li.appendChild(withLine(buildFilledBox(slot, c, opts), el ? buildStrandLine(slot, el, c, opts.redraw) : null));
     return li;
   }
   if (slot === asked) {

@@ -105,7 +105,7 @@ describe('where the press stands', () => {
     for (let i = 0; i < 12; i++) await put('object', id(i), `Thing ${i}`);
     await open();
     expect(q('[data-role="strand-people"]')).toBeNull();
-    expect(q('[data-box="character"]')!.lastElementChild!.className).toBe('atlas-home-strand-box-name');
+    expect([...q('[data-box="character"]')!.children].filter(x => !x.hasAttribute('data-line-key')).pop()!.className).toBe('atlas-home-strand-box-name');
     await store.deleteElement(id(0));
     await open();
     expect(begin()).not.toBeNull();

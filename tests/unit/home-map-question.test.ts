@@ -70,7 +70,7 @@ describe('the question', () => {
     expect([...whole.querySelectorAll('.atlas-home-door')].map(d => d.querySelector('.atlas-home-door-words')!.textContent)).toEqual([
       'Draw its map With a finger or the mouse. A shore is enough.', 'Bring a picture A map you have, as a photo or a file.',
     ]);
-    expect($('.atlas-home-map-under')!.textContent).toBe('LaterWant to fly over it? In Draw you draw by hand or from a photo, and see the land from the air. It comes as a new world, or into one you have on onlyworlds.com.');
+    expect($('.atlas-home-map-under')!.textContent).toBe('Want to fly over it? In Draw you draw by hand or from a photo, and see the land from the air. It comes as a new world, or into one you have on onlyworlds.com.');
     expect($('.atlas-home-map-under a')!.getAttribute('href')).toBe('https://draw.onlyworlds.com');
     expect(document.activeElement).toBe(document.body);
   });
@@ -238,7 +238,8 @@ describe('Bring a picture', () => {
     press('draw'); await idle();
     const [made] = (await store.listMaps()).filter(m => m.name === 'Grey Shoal');
     window.location.hash = `#/w/${W}`; await put();
-    expect([asks(), $('[data-line-link="draw-map"]') !== null]).toEqual([true, true]);
+    // The question holds both presses, so the Location's box leaves them out.
+    expect([asks(), $('[data-line-link="draw-map"]') !== null]).toEqual([true, false]);
     press('draw'); await idle();
     expect([(await store.listMaps()).length, window.location.hash]).toEqual([2, `#/w/${W}/map/${made.id}`]);
   });

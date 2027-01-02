@@ -129,8 +129,8 @@ for (const size of SIZES) test.describe(size.name, () => {
     const { w, inn, mara } = await firstThree(page);
     const hand = size.touch ? await finger(page) : mouse(page);
     await expect(question(page).locator('.atlas-home-doors-title')).toHaveText('Where is it all?');
-    // The same two ways stand over the Location's box, whatever the strand holds.
-    await expect(page.locator('[data-slot="location"] [data-line-link]')).toHaveText(['Draw its map', 'Bring a picture']);
+    // The question holds the two ways, so the Location's box leaves them out.
+    await expect(page.locator('[data-slot="location"] [data-line-link]')).toHaveCount(0);
 
     await hand.press(question(page).locator('[data-act="draw"]'));
     await expect(strip(page)).toBeVisible();
@@ -587,7 +587,7 @@ test('while one draws, a Pin takes no press: a stroke may begin on it', async ({
   await expect(strip(page).locator('[data-action="finish"]')).toBeEnabled();
   // The toolbar's other button turns the shape.
   await page.click('[data-action="draw-line"]');
-  await expect(strip(page).locator('[data-part="lead"]')).toHaveText('Line');
+  await expect(strip(page).locator('[data-action="shape-line"]')).toHaveAttribute('aria-pressed', 'true');
   // On a button Enter is the button's; on the map it asks the name, with the caret in it.
   await canvas(page).focus();
   await page.keyboard.press('Enter');

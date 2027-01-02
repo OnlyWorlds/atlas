@@ -148,7 +148,7 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
   entry.container.style.cursor = 'crosshair';
   if (draft.invite) {
     entry.container.appendChild(draft.invite.root);
-    const touched = (): void => { draft.invite?.root.remove(); draft.invite = null; };
+    const touched = (): void => uninvite(draft);
     entry.container.addEventListener('pointerdown', touched, { capture: true, once: true });
     draft.offs.push(() => { entry.container.removeEventListener('pointerdown', touched, { capture: true }); touched(); });
   }
@@ -160,11 +160,24 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
     }),
     // Nothing drawn yet, and the map is left or something is to be placed on it: the drawing ends. A shape stays.
     whenMapLeft(entry.mapId, entry.worldId, endIfEmpty),
-    subscribe(() => { if (getState().ui.pinPlacement) endIfEmpty(); }),
+    subscribe(() => {
+      if (getState().ui.pinPlacement) endIfEmpty();
+      // Something came to stand on the map meanwhile, by a sync or from another tab: it is not empty any more.
+      if (draft.invite && !mapIsBare(draft.mapId, getState().data.elements)) uninvite(draft);
+    }),
   );
-  if (opts.trace === true || lastWasFinger()) setTrace(true);
+  // On an empty map a drag draws, whichever button began it: the field says so, and there is nothing to move to yet.
+  if (opts.trace === true || lastWasFinger() || draft.invite) setTrace(true);
   refresh();
   drawEmptyLines();
+}
+
+/** The words on an empty map go, and the strip says its own again. */
+function uninvite(d: ActiveDraft): void {
+  if (!d.invite) return;
+  d.invite.root.remove();
+  d.invite = null;
+  if (active === d) refresh();
 }
 
 /** After the click this press ends in, or a moment after a press that ends in none. */
@@ -429,8 +442,8 @@ function refresh(): void {
   const d = active;
   if (!d) return;
   paintToolbar(d.entry, d.mode);
-  d.overlay.update({ finger: d.finger, mode: d.mode, count: d.points.length, trace: d.trace !== null }, d.asking);
-  d.invite?.update(d.mode, d.finger);
+  d.overlay.update({ finger: d.finger, mode: d.mode, count: d.points.length, trace: d.trace !== null, invited: d.invite !== null }, d.asking);
+  d.invite?.update(d.mode, d.finger, d.trace !== null);
 }
 
 /**

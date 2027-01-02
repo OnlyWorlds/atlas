@@ -699,7 +699,7 @@ export function mountElementDetail(target: HTMLElement): () => void {
     return line;
   }
 
-  function buildWayHome(worldId: string, name: string | undefined): HTMLElement {
+  function buildWayHome(worldId: string, name: unknown): HTMLElement {
     const a = document.createElement('a');
     a.className = 'atlas-header-home';
     a.dataset.role = 'way-home';
@@ -710,8 +710,12 @@ export function mountElementDetail(target: HTMLElement): () => void {
     sign.setAttribute('aria-hidden', 'true');
     sign.textContent = 'chevron_left';
     const words = document.createElement('bdi');
-    words.textContent = name?.trim() || 'Home';
-    a.setAttribute('aria-label', `Back to Home, ${words.textContent}`);
+    // A foreign world.json may hold anything for a name.
+    const own = typeof name === 'string' ? name.trim() : '';
+    words.textContent = own || 'Home';
+    a.setAttribute('aria-label', own ? `Back to Home, ${own}` : 'Back to Home');
+    // Pressed out of a field: that saves first, and the page waits for the press to land.
+    a.setAttribute(LIVE, '');
     a.append(sign, words);
     return a;
   }

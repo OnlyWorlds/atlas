@@ -390,7 +390,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     // for a built-out (or dismissed-out) world — and never on a VIEW-ONLY
     // world (inviting creates that can only toast is noise, not teaching).
     const viewOnly = worldIsViewOnly(worldId);
-    // The keep-safe card (1.17, contract §6.1): after the guide, in its
+    // The keep-safe card (1.17, contract §6.1), last on Home since 1.176.0, in the guide's
     // chrome; a world kept only in this browser asks for a copy. Built first:
     // while it asks, the guide's copy dot stays dark, so the two never disagree.
     // The keep-safe card counts every change since the last copy, the reading aids' too, whatever the switch (the code gate's C4).

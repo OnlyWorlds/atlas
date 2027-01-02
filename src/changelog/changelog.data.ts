@@ -68,14 +68,14 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         id: 'v1-176-way-home',
-        title: 'Every page names your world at its top left, and leads home',
+        title: 'The page of every element names your world at its top left, and leads home',
         body: 'Open somebody from Home, and the way back was a small house among other signs. Now your world stands there by its name.',
         tags: ['elements', 'home'],
       },
       {
         id: 'v1-176-home-air',
-        title: 'Home has more air, and where your world is kept comes last',
-        body: 'The sentences over the boxes stood tight between them. The card that says a world lives only in this browser is at the very bottom now.',
+        title: 'Home has one measure, and where your world is kept comes last',
+        body: 'The sentences that stood tight between the boxes are in them now, each in the one it speaks of, and the gaps are the same all the way down. The card that says a world lives only in this browser is at the very bottom now.',
         tags: ['home'],
       },
       {
