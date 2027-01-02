@@ -9676,6 +9676,7 @@ svg .atlas-zone-ink.atlas-zone-hovered {
   field-sizing: content;
 }
 .atlas-find-box.is-at-top { width: calc(100% + 7px); border-color: var(--atlas-divider-strong); }
+.atlas-find-box::placeholder { color: var(--atlas-text-muted); opacity: 1; }
 .atlas-find-box:focus { outline: none; border-color: var(--atlas-cyan); background: var(--atlas-input-bg-focus); }
 .atlas-find-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
 /* "I know now" and "Something else", on one line whatever the names take. */
@@ -10283,7 +10284,7 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 }
 
 /* Sticky bar directly below the 36px element header. Single horizontal row:
-   [crumb › crumb › current  · date]                    [focus][read][open]
+   [crumb › crumb  · date]                              [focus][read][open]
    Always visible. Brighter text than the prior muted gray for legibility. */
 .atlas-writing-workspace-crumb {
   display: flex;
@@ -10328,11 +10329,6 @@ svg .atlas-zone-ink.atlas-zone-hovered {
   border-radius: 3px;
   padding: 1px 4px;
   transition: background 120ms ease, color 120ms ease;
-}
-
-.atlas-writing-workspace-crumb-seg.is-current {
-  color: var(--atlas-text);
-  font-weight: 700;
 }
 
 a.atlas-writing-workspace-crumb-seg:hover {
@@ -10665,8 +10661,8 @@ a.atlas-writing-workspace-crumb-seg:hover {
 .atlas-writing-workspace-saved:empty { display: none; }
 
 /* Link-all corner — gentle icon inside the prose panel's top-right,
-   present only while unlinked mention candidates exist. Count badge names
-   the size of the batch; click links them all in one undoable transaction. */
+   present only while unlinked mention candidates exist. It names the one,
+   or how many; click links them all in one undoable transaction. */
 .atlas-writing-workspace-prose {
   position: relative; /* anchors the link-all pill */
 }
@@ -10684,13 +10680,16 @@ a.atlas-writing-workspace-crumb-seg:hover {
   border: 1px solid rgba(var(--atlas-ink-rgb), 0.08);
   border-radius: 14px;
   padding: 3px 9px;
-  color: var(--atlas-text-muted);
+  max-width: min(320px, calc(100% - 24px));
+  color: var(--atlas-text-soft);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1;
   cursor: pointer;
   transition: color 120ms ease, border-color 120ms ease;
 }
+.atlas-writing-linkall-words { min-width: 0; padding: 1px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (pointer: coarse) { .atlas-writing-linkall-corner::before { content: ''; position: absolute; inset: -14px -4px -1px; } } /* never into the first line of the text */
 .atlas-writing-linkall-corner[data-active='true'] {
   display: inline-flex;
 }
@@ -20204,6 +20203,8 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-cell.is-left { grid-column: 1; margin-top: 16px; }
 .atlas-home-strand-cell.is-right { grid-column: 3; margin-top: 16px; }
 .atlas-home-strand-cell.is-left.is-empty, .atlas-home-strand-cell.is-right.is-empty { margin-top: 0; min-height: 0; }
+.atlas-home-strand-cell.is-alone { grid-column: 1 / -1; }
+.atlas-home-strand-cell.is-alone.is-add { min-height: 0; margin-top: 8px; }
 @container (max-width: 560px) { .atlas-home-strand-cell.is-left, .atlas-home-strand-cell.is-right { grid-column: 1; } }
 /* The three ways to begin: three doors of one size, side by side, under each other on a phone; one open, a row of small
    buttons in the same columns, so the open one stands where its door stood. */
@@ -20318,7 +20319,8 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-text { min-height: 72px; resize: vertical; font: inherit; line-height: 1.45; }
 /* A story is written first (1.169.0): seven rows, then as tall as what is in it, up to 60% of the window;
    it grows by itself, so there is no corner to pull. */
-.atlas-home-strand-card .atlas-home-strand-field .atlas-home-strand-story { font-size: 17px; line-height: 1.6; resize: none; field-sizing: content; min-height: calc(7lh + 12px); max-height: max(60vh, calc(7lh + 12px)); overflow-y: auto; }
+.atlas-home-strand-card .atlas-home-strand-field .atlas-home-strand-story { font-size: 17px; line-height: 1.6; resize: none; field-sizing: content; min-height: calc(3lh + 12px); max-height: max(60vh, calc(7lh + 12px)); overflow-y: auto; }
+.atlas-home-strand-card .atlas-home-strand-field .atlas-home-strand-story.is-first { min-height: calc(7lh + 12px); }
 /* On a world's first card the text's label is the heading: one line, its box beside no other. */
 .atlas-home-strand-card.is-headed .atlas-home-strand-card-title { min-height: 0; }
 @media (max-width: 560px) { .atlas-home-strand-card[data-card-slot="opener"] .atlas-home-strand-card-acts > [data-act="make"] { flex: 1 1 100%; } }
@@ -20385,10 +20387,6 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 @media (pointer: coarse) { .atlas-strand-offer .atlas-btn-link, .atlas-strand-offer .atlas-btn-ghost, .atlas-strand-offer .atlas-btn-primary { min-height: 44px; } }
 .atlas-writing-workspace-strand { max-width: 260px; min-height: 26px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 @media (pointer: coarse) { .atlas-writing-workspace-crumb .atlas-writing-workspace-strand { min-height: 44px; } }
-/* On a phone that press leaves the open text's own name one letter here; it stands whole in the line above. */
-@media (max-width: 560px) {
-  .atlas-writing-workspace-crumb:has(.atlas-writing-workspace-strand) :is(.atlas-writing-workspace-crumb-seg.is-current, .atlas-writing-workspace-crumb-sep:has(+ .is-current)) { display: none; }
-}
 .atlas-context-strand { margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--atlas-divider-strong); border-radius: 8px; background: var(--atlas-bg-panel); }
 .atlas-context-strand-title { margin: 0 0 8px; font-size: 12px; font-weight: 400; letter-spacing: 0.04em; color: var(--atlas-text-soft); }
 .atlas-context-strand-slots { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

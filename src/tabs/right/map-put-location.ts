@@ -12,6 +12,7 @@ import { getActiveStore, patchElementsFrom } from '../../core/active-store';
 import { worldIsViewOnly } from '../../core/view-only';
 import { ALL_ELEMENT_TYPES } from '../../core/types';
 import { loreFor } from '../../core/parlor-room';
+import { inText } from '../../core/bidi';
 import { nameOrUnnamed } from '../../core/type-words';
 import { handMarkFor } from '../../core/layout-recipe';
 import { isDuplicatePinError } from '../../core/pin-uniqueness';
@@ -115,7 +116,7 @@ export async function putLocationAt(entry: MapTabCacheEntry, point: MapPoint, si
         }
       }
       if (how) toasts.success(how, HOW_TO_MOVE_MS);
-      else sayQuietly(`${name} is on the map`);
+      else sayQuietly(`${inText(name)} is on the map`);
       toldHowToMove = true;
     } catch (err) {
       reportPinFailure(err, toasts, 'putting a Location failed');

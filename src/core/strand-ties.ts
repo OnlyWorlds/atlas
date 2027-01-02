@@ -15,7 +15,7 @@ import {
 import { threeMarkOf } from './strand-three';
 import { slotName } from './strand-journey';
 import { nameOrUnnamed, typeNameStart, type Nameable } from './type-words';
-import { inText } from './bidi';
+import { apart, inText } from './bidi';
 import { isStoryNarrative } from './narrative-kind';
 import { playKindOf, playNarrativeIds } from './records';
 import { isFilled, linkIdOf } from './guide';
@@ -51,6 +51,9 @@ export function threeNameIn(s: OwStrand, slot: ThreeSlot, start = false): string
 
 /** An element's name, or its unnamed form, inside a sentence. */
 export const nameIn = (el: Nameable, start = false): string => inText(nameOrUnnamed(el, { start }));
+
+/** The same as a press or a row that is the name alone: with its full stop, if it has one. */
+export const nameAlone = (el: Nameable): string => apart(nameOrUnnamed(el, { start: true }));
 
 // ---- The form a world draws ----
 

@@ -26,6 +26,7 @@ import type { Element } from '../core/types';
 import { resolveCalendarLens } from '../core/calendar-lens';
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 import { calendarDateText } from './element-detail-fields';
+import { inText } from '../core/bidi';
 import { typeNameStart } from '../core/type-words';
 import { openWebOn } from '../ui/open-web';
 import { GRID_OPEN_ATTR, afterPress, gridClosed, watchLeave } from './home-grid-kinds';
@@ -319,7 +320,7 @@ export function buildSameLine(c: StrandContext, opts: StrandPanelOptions): HTMLE
     return wrap;
   }
   if (another) {
-    wrap.appendChild(moreMenu('now', `More for where ${c.strand.character ? `${slotName('character', c.strand)} is` : 'they are'} now`, [
+    wrap.appendChild(moreMenu('now', `More for where ${c.strand.character ? `${inText(slotName('character', c.strand))} is` : 'they are'} now`, [
       { label: 'Use another location', key: 'now:another', run: useAnother('now', c, opts) },
     ]));
   }
@@ -351,7 +352,7 @@ export function buildWholeLine(c: StrandContext, opts: StrandPanelOptions): HTML
   // No tab is named: Home shows its Picture and Strand tabs only from its next opening, so the
   // sentence offers the picture itself (a stranger read "the Picture tab" with none on screen).
   p.append(
-    document.createTextNode(`${slotName('narrative', c.strand, true)} is whole. See it in your world's `),
+    document.createTextNode(`${inText(slotName('narrative', c.strand, true))} is whole. See it in your world's `),
     wholeLink('picture', 'strand-whole-picture', () => opts.showPicture?.()),
     document.createTextNode(', or on '),
     wholeLink('the Web', 'strand-whole-web', () => openWebOn(c.worldId, story.id)),

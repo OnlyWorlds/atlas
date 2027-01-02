@@ -1,6 +1,7 @@
 /**
  * The link-all corner button — the pill that sits in a prose panel's top-right
- * and links every unlinked mention in one transaction.
+ * and links every unlinked mention in one transaction. It says what it does (1.177.0): "Link Ashwall Coast", and of
+ * several names "Link 3 names". A chain and a number alone read as a count, and nobody pressed it.
  *
  * DELIBERATELY STORE-FREE. Takes a host element and a view accessor; lifts
  * verbatim into any surface that mounts the workspace prose editor.
@@ -21,7 +22,8 @@
  */
 
 import type { EditorView } from '@tiptap/pm/view';
-import { countAutolinkHints, convertAllAutolinks } from './writing-workspace-autolink';
+import { inText } from '../core/bidi';
+import { autolinkNames, countAutolinkHints, convertAllAutolinks } from './writing-workspace-autolink';
 import type { ToastManager } from '../ui/toast-manager';
 import { forPointer } from '../core/pointer';
 
@@ -62,8 +64,8 @@ export function createLinkAllCorner(deps: {
       btn.type = 'button';
       btn.className = 'atlas-writing-linkall-corner';
       btn.innerHTML = `
-        <span class="material-symbols-outlined">link</span>
-        <span class="atlas-writing-linkall-count"></span>
+        <span class="material-symbols-outlined" aria-hidden="true">link</span>
+        <span class="atlas-writing-linkall-words"></span>
       `;
       btn.addEventListener('click', () => {
         const v = getView();
@@ -74,9 +76,12 @@ export function createLinkAllCorner(deps: {
       host.appendChild(btn);
     }
     btn.setAttribute('data-active', 'true');
-    btn.title = `Link ${count} mentioned element${count === 1 ? '' : 's'}`;
-    const badge = btn.querySelector<HTMLElement>('.atlas-writing-linkall-count');
-    if (badge) badge.textContent = String(count);
+    const names = autolinkNames(view!);
+    const say = names.length === 1 ? `Link ${inText(names[0])}` : `Link ${names.length} names`;
+    const words = btn.querySelector<HTMLElement>('.atlas-writing-linkall-words')!;
+    // Asked at every key: written only where it changes, so no press is lost under it.
+    if (words.textContent !== say) words.textContent = say;
+    btn.title = names.length === 1 ? `${names[0]}: written here, not linked yet` : `${names.slice(0, 12).join(', ')}${names.length > 12 ? ', and more' : ''}`;
   }
 
   function deactivate(): void {

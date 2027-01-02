@@ -26,6 +26,7 @@ import { navigate, elementHash } from '../core/router';
 import { getWritingLabels } from './writing-helpers';
 import { CONTENT_ELEMENT_TYPES, type Element, type ElementType, type WorldMap } from '../core/types';
 import { ElementCreateModal } from '../ui/element-create-modal';
+import { inText } from '../core/bidi';
 import { typeName, aTypeName, theUnnamed, nameOrUnnamed } from '../core/type-words';
 import { ELEMENT_ICONS, isExtensionField, isCustomEditableField } from '../core/constants';
 import { humanizeFieldName } from '../core/field-name';
@@ -450,7 +451,7 @@ function withCalendarDate(wrap: HTMLElement, valueEl: HTMLElement, meta: FieldMe
     dateEl.className = 'atlas-row-meta atlas-field-calendar-date';
     dateEl.setAttribute('data-role', 'calendar-date');
     dateEl.textContent = dateText;
-    dateEl.title = `Calendar: ${nameOrUnnamed(lens, { word: CALENDAR_WORD })}. The stored number does not change.`;
+    dateEl.title = `Calendar: ${inText(nameOrUnnamed(lens, { word: CALENDAR_WORD }))}. The stored number does not change.`;
     col.appendChild(dateEl);
     wrap.appendChild(col);
     return wrap;

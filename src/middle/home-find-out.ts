@@ -11,7 +11,7 @@
 import { ELEMENT_TYPE_COLORS } from '../core/constants';
 import { markEscapeOwned } from '../core/escape-mark';
 import {
-  FIND_OUT_MAX, FIND_OUT_QUESTION, FIND_OUT_WHY, findOutNames, findOutOf, hasTheirOwn, leftHere, mayFindOut, oneLine, writeFindOut,
+  FIND_OUT_EXAMPLE, FIND_OUT_KEPT, FIND_OUT_MAX, FIND_OUT_QUESTION, FIND_OUT_WHY, findOutNames, findOutOf, hasTheirOwn, isStored, leftHere, mayFindOut, oneLine, writeFindOut,
   type FindOut,
 } from '../core/find-out';
 import { isMoppetopiaOpen } from '../core/moppetopia';
@@ -309,12 +309,19 @@ export function buildFindOutFoot(worldId: string): HTMLElement | null {
   const label = document.createElement('label');
   label.htmlFor = 'atlas-find-box';
   label.textContent = FIND_OUT_QUESTION;
-  const box = buildBox(worldId, line?.text ?? '', 'foot', () => {});
-  box.id = 'atlas-find-box';
   const why = document.createElement('p');
   why.id = 'atlas-find-why';
   why.className = 'atlas-find-why';
-  why.textContent = FIND_OUT_WHY;
+  // Said as the line is left, and for as long as it stands here; while it is typed in, the words are only what becomes of it.
+  const said = document.createElement('span');
+  said.setAttribute('role', 'status');
+  const say = (): void => { said.textContent = isStored(worldId, lineOf(worldId)) ? `${FIND_OUT_KEPT} ` : ''; };
+  say();
+  why.append(said, FIND_OUT_WHY);
+  const box = buildBox(worldId, line?.text ?? '', 'foot', say);
+  box.id = 'atlas-find-box';
+  box.placeholder = FIND_OUT_EXAMPLE;
+  box.addEventListener('input', () => { said.textContent = ''; });
   box.setAttribute('aria-describedby', why.id);
   foot.append(label, why, box);
   return foot;

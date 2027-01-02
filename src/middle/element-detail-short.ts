@@ -27,7 +27,7 @@ import { mayChange } from '../core/may-change';
 import { entryIsViewOnly } from '../core/view-only';
 import { onLeaveWorld } from '../core/leave-flush';
 import { sameStored } from '../core/strand-journey';
-import { nameIn, replacesWords } from '../core/strand-ties';
+import { nameAlone, nameIn, replacesWords } from '../core/strand-ties';
 import { shownWhole, takeWholeOnce,
   belongAsk, belongKey, belongLines, belongNames, belongSentence, belongTitle, belongView, belongWords, ELSEWHERE, hasLittle, saidByTitle, whereLines, whereQuestion, type BelongLine,
 } from '../core/short-page';
@@ -688,7 +688,7 @@ function whereChoice(v: PageVisit, self: Element, lines: readonly BelongLine[], 
     return box;
   };
   for (const line of lines) {
-    const box = option(nameIn(byId.get(line.otherId)!, true), tickKey(line), line === stands, () => { v.elsewhere = false; v.leaving = 0; press(v, line, true); });
+    const box = option(nameAlone(byId.get(line.otherId)!), tickKey(line), line === stands, () => { v.elsewhere = false; v.leaving = 0; press(v, line, true); });
     box.setAttribute('data-tie', line.tie);
     box.setAttribute('data-tie-to', line.otherId);
   }

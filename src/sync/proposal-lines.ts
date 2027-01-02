@@ -4,6 +4,7 @@
  * text (toasts and titles set text, never HTML).
  */
 import type { Conflict } from '../core/types';
+import { inText } from '../core/bidi';
 import { nameOrUnnamed, type Nameable } from '../core/type-words';
 
 /** P4: a round's edits went to the keeper. */
@@ -22,7 +23,7 @@ export function proposalAcceptedLine(worldName: string, n: number): string {
 
 /** P6: a delete keel keeps for the keeper; the element is back, said by its name or its unnamed form, mid-line. */
 export function deleteRefusedLine(refused: Nameable[]): string {
-  if (refused.length === 1) return `Only this world's keeper can delete ${nameOrUnnamed(refused[0])}, so it is back.`;
+  if (refused.length === 1) return `Only this world's keeper can delete ${inText(nameOrUnnamed(refused[0]))}, so it is back.`;
   return `Only this world's keeper can delete these ${refused.length} elements, so they are back.`;
 }
 
@@ -30,7 +31,7 @@ export function deleteRefusedLine(refused: Nameable[]): string {
 export function deletePutBackLine(back: Nameable[]): string {
   const named = back.filter(b => b.type !== 'pin' && b.type !== 'marker');
   const [first, ...more] = named.length > 0 ? named : back;
-  const name = nameOrUnnamed(first, { start: true });
+  const name = inText(nameOrUnnamed(first, { start: true }));
   if (more.length === 0) return `${name} is back: deleted in the older copy you opened, but still on OnlyWorlds. Delete it again if you want it gone there too.`;
   return `${name} and ${more.length} more are back: deleted in the older copy you opened, but still on OnlyWorlds. Delete them again if you want them gone there too.`;
 }

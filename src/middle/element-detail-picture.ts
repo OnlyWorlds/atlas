@@ -17,6 +17,7 @@ import { isPartialSlice } from '../core/provenance';
 import { uploadPicture, removePicture, uploadedPictureKey, PICTURE_TYPES } from '../sync/media-upload';
 import { persistFieldPatch } from './element-detail-fields';
 import type { Element, WorldRegistryEntry } from '../core/types';
+import { inText } from '../core/bidi';
 import { nameOrUnnamed } from '../core/type-words';
 
 export const PICTURE_PUBLIC_LINE = 'Anyone with its link can see an uploaded picture, even in a private world.';
@@ -131,7 +132,7 @@ export function buildPictureUploadRow(el: Element, entry: WorldRegistryEntry, to
     try {
       const url = await uploadPicture(entry, getState().registry, file);
       if (getState().active?.worldId !== entry.id) {
-        toasts.info(`The picture is on OnlyWorlds at ${url}, but another world is open now, so Atlas did not set it. Paste that address into the image URL of ${nameOrUnnamed(el)}.`, 20_000);
+        toasts.info(`The picture is on OnlyWorlds at ${url}, but another world is open now, so Atlas did not set it. Paste that address into the image URL of ${inText(nameOrUnnamed(el))}.`, 20_000);
         return;
       }
       await persistFieldPatch(el, 'image_url', url).catch(() => { /* toasted in persist */ });
@@ -161,7 +162,7 @@ export function elementsShowing(key: string, elements: readonly Element[]): Elem
 async function removeFlow(el: Element, entry: WorldRegistryEntry, key: string, btn: HTMLButtonElement, toasts: ToastManager): Promise<void> {
   const showing = elementsShowing(key, getState().data.elements);
   const others = showing.filter(e => e.id !== el.id);
-  const name = nameOrUnnamed(el);
+  const name = inText(nameOrUnnamed(el));
   const lines = [
     'Remove this picture from OnlyWorlds for good?',
     'It leaves OnlyWorlds at once, but copies already loaded elsewhere can keep showing for a long time.',

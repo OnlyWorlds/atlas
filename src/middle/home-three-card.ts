@@ -36,7 +36,7 @@ import { namedIn, NAMED_SHOWN } from '../core/strand-named';
 import { badWhenWords, parseWhen, whenOf, type CardValues } from '../core/strand-journey';
 import {
   isTicked, markPromises, pickedTitle, STORY_EMPTY, STORY_NAME, keptFromFive, fiveToThreeWords, THREE_TEXT, threeNameIn, threeQuestion, threeSlot, threeType,
-  tieChanges, tieGroup, tieLine, tieQuestion, TIE_UNDER, nameIn, type OpenerKind, type ThreeNames, type ThreeSlot, type TieTicks, type TieView,
+  tieChanges, tieGroup, tieLine, tieQuestion, TIE_UNDER, nameAlone, nameIn, type OpenerKind, type ThreeNames, type ThreeSlot, type TieTicks, type TieView,
 } from '../core/strand-ties';
 import {
   haveOne, HAVE_QUESTION, rolesIn, roleWords, ticksOn, touchLine, touchWho, WHO_QUESTION, whoChanges, whoElse, whoOn, whoShown, whoTicked, type OwnedTicks, type WhoElse, type WhoTick, type WhoTicks,
@@ -122,7 +122,7 @@ function haveGroup(els: readonly Element[], pick: (id: string) => void): HTMLEle
   p.id = `atlas-strand-have-${++groupSeq}`;
   p.textContent = HAVE_QUESTION;
   group.setAttribute('aria-labelledby', p.id);
-  group.append(p, ...els.map(el => act(nameIn(el, true), `card:opener:have-${el.id}`, () => pick(el.id))));
+  group.append(p, ...els.map(el => act(nameAlone(el), `card:opener:have-${el.id}`, () => pick(el.id))));
   return group;
 }
 
@@ -135,7 +135,7 @@ function namedGroup(els: readonly Element[], slot: ThreeSlot, labelledBy: string
   group.setAttribute('aria-labelledby', labelledBy);
   const key = (el: Element): string => `card:${slot}:named-${el.id}`;
   const shown = all ? els : els.slice(0, NAMED_SHOWN);
-  group.append(...shown.map(el => act(nameIn(el, true), key(el), () => put(el))));
+  group.append(...shown.map(el => act(nameAlone(el), key(el), () => put(el))));
   const next = els[shown.length];
   if (next) group.appendChild(act(`+${els.length - shown.length} more`, `card:${slot}:named-more`, () => showAll(key(next)), 'atlas-btn-link atlas-home-strand-quiet'));
   return group;
@@ -155,7 +155,7 @@ function whoGroup(w: WhoElse, kind: OpenerKind, touched: WhoTicks, change: (t: W
     box.setAttribute('data-strand-key', `card:opener:who-${t.el.id}`);
     box.addEventListener('change', () => change(t, !box.checked));
     const { row, words } = wayRow(box);
-    words.textContent = t.leads ? `${nameIn(t.el, true)} was in it.` : nameIn(t.el, true);
+    words.textContent = t.leads ? `${nameIn(t.el, true)} was in it.` : nameAlone(t.el);
     set.appendChild(row);
   }
   const next = w.ticks.find(t => !shown.includes(t));
@@ -343,8 +343,11 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   }
 
   const text = document.createElement('textarea');
-  text.className = `atlas-input atlas-home-strand-text${story ? ' atlas-home-strand-story' : ''}`;
-  text.rows = story ? 7 : 3;
+  // A story that begins a world has the page to itself. After something else it begins at three lines and grows, so
+  // that Create stands in the window.
+  const wide = story && first;
+  text.className = `atlas-input atlas-home-strand-text${story ? ' atlas-home-strand-story' : ''}${wide ? ' is-first' : ''}`;
+  text.rows = wide ? 7 : 3;
   text.value = draft.values.text;
   text.setAttribute('data-field', 'text');
   text.setAttribute('data-strand-key', `card:${slot}:text`);

@@ -275,11 +275,13 @@ describe('a room says a nameless thing by its own word', () => {
   const book = el('narrative', 'b1', { name: 'The Book', supertype: 'Book', order: 0 });
   const chapter = el('narrative', 'ch1', { name: '  ', supertype: 'Chapter', parent_narrative: 'b1', order: 0, story: 'It rained.' });
 
-  it("the writing room's crumbs say a nameless chapter as the tree does", () => {
-    openWorld([book, chapter]);
+  it("the writing room's crumbs say a nameless chapter as the tree does, and leave the open text's own name to the line above", () => {
+    const scene = el('narrative', 's1', { name: 'The ford', supertype: 'Scene', parent_narrative: 'ch1', order: 0 });
+    openWorld([book, chapter, scene]);
     const bar = createStickyBar({ root: document.body, getViewMode: () => 'edit' as never, onSwitchViewMode: () => {} });
-    const crumbs = [...bar.render(chapter).querySelectorAll('.atlas-writing-workspace-crumb-seg')].map(c => c.textContent);
+    const crumbs = [...bar.render(scene).querySelectorAll('.atlas-writing-workspace-crumb-seg')].map(c => c.textContent);
     expect(crumbs).toEqual(['The Book', 'The unnamed chapter']);
+    expect(bar.render(book).querySelector('.atlas-writing-workspace-crumbs')).toBeNull();
   });
 
   it("the compiled view's section marker says a nameless chapter as the tree does", () => {

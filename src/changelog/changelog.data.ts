@@ -56,6 +56,49 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.177.0',
+    date: '2027-01-02',
+    theme: 'A new world begins with its own',
+    entries: [
+      {
+        id: 'v1-177-own-maps-first',
+        title: 'The map of another world no longer stands in front in this one',
+        body: 'Whoever had a map open and then began a new world met that map first, as a pane that said it belonged elsewhere. Now a world shows its own maps, and they come first among the tabs. Your open maps of other worlds stay open behind them, for when you go back.',
+        tags: ['maps'],
+      },
+      {
+        id: 'v1-177-kept',
+        title: 'A question left for next time says that it is kept',
+        body: 'Press Enter or go on to something else, and the line above it says Kept. An empty one shows an example of what one might ask.',
+        tags: ['home'],
+      },
+      {
+        id: 'v1-177-full-stop',
+        title: 'A name that ends with a full stop reads right inside a sentence',
+        body: 'Somebody called "A keeper watching the causeway." ended the sentences of Atlas in their middle, or twice at the end. The name itself stays as you wrote it.',
+        tags: ['elements'],
+      },
+      {
+        id: 'v1-177-link-by-name',
+        title: 'The button that links names in your text says which',
+        body: 'Write the name of something your world already has, and the button at the top right of the page says Link Ashwall Coast, or Link 3 names. Before, it showed a chain and a number, and looked like a count.',
+        tags: ['writing'],
+      },
+      {
+        id: 'v1-177-next-card-wide',
+        title: 'The next step on Home has the whole width, and its button in reach',
+        body: 'After your first element, the next card stood at half width beside nothing. Now it takes the line, a story there begins with a small field that grows as you write, and what you skipped waits under it.',
+        tags: ['home'],
+      },
+      {
+        id: 'v1-177-title-once',
+        title: 'The writing room says the name of a story once',
+        body: 'Under it stands only what the story is part of.',
+        tags: ['writing'],
+      },
+    ],
+  },
+  {
     version: '1.176.0',
     date: '2027-01-02',
     theme: 'Where to press, and how to get home',

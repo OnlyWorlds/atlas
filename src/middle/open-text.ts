@@ -11,6 +11,7 @@
  * A write belongs to the opening it was typed in, whose record says which element it is. The route, the mounted editor
  * and the room itself may all have moved on by the time it lands; none of them are consulted.
  */
+import { inText } from '../core/bidi';
 import type { Editor, JSONContent } from '@tiptap/core';
 import { getActiveStore, patchElementsFrom } from '../core/active-store';
 import { sameText } from '../core/same-text';
@@ -142,7 +143,7 @@ export function createOpenText(room: OpenTextRoom) {
   function begin(el: Element, name: string, preferStory = false): DrawFrom {
     const rec = sceneRecord(getState().active!.worldId, el.id);
     rec.open++;
-    opening = { rec, name, wrote: false, kept: false, unsaved: false, asking: false, waiting: null, line: null, saved: false, shut: noWrite(), also: null };
+    opening = { rec, name: inText(name), wrote: false, kept: false, unsaved: false, asking: false, waiting: null, line: null, saved: false, shut: noWrite(), also: null };
     rec.unlinked = [];
     rec.stands = el.story;
     // One that may have reached the file unanswered matters to the text of mine that was typed on it alone.
@@ -537,7 +538,7 @@ export function createOpenText(room: OpenTextRoom) {
     void readListBack();
   }
 
-  const inText = (): boolean => !!room.editor()?.editor.view.dom.contains(document.activeElement);
+  const caretInText = (): boolean => !!room.editor()?.editor.view.dom.contains(document.activeElement);
 
   /** The press took itself away: a keyboard goes back to the prose. */
   const backToText = (e: MouseEvent): void => { if (e.detail === 0) room.editor()?.editor.view.focus(); };
@@ -577,7 +578,7 @@ export function createOpenText(room: OpenTextRoom) {
   function showAnew(now: Element, line: string | null): void {
     // What waits to be written here is a chip's new label at the most: it is brought up to date in the new text anyway.
     letPendingGo();
-    const hadFocus = inText();
+    const hadFocus = caretInText();
     const caret = room.editor()!.editor.state.selection.from;
     const [scroll, top] = [room.body()?.scrollTop ?? 0, room.body()?.getBoundingClientRect().top ?? 0];
     const side = parseRichtextJson(now.atlas_richtext_json);
@@ -646,6 +647,6 @@ export function createOpenText(room: OpenTextRoom) {
     /** The opening on screen, or null. */
     get opening() { return opening; },
     get pending() { return pendingSnapshot !== null; },
-    begin, drawn, ready, end, letGo, typed, unlink, linkedByHand, quietly, look, flush, flushAll, captureUnsaved, readFile, inText, keepLines, backToText,
+    begin, drawn, ready, end, letGo, typed, unlink, linkedByHand, quietly, look, flush, flushAll, captureUnsaved, readFile, inText: caretInText, keepLines, backToText,
   };
 }

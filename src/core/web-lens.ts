@@ -21,6 +21,7 @@ import {
   type OwLensCutReason, type OwLensWorld,
 } from '@onlyworlds/sdk';
 import type { Element, ElementType } from './types';
+import { inText } from './bidi';
 import { nameOrUnnamed } from './type-words';
 import { getState, patchSlice } from './state';
 import { saveRegistry } from '../registry/registry';
@@ -176,11 +177,11 @@ const CUT_WORDS: ReadonlyArray<[OwLensCutReason, string]> = [
 export function lensLine(p: LensPicture, subject?: { name: string; kept: boolean } | null): string {
   if (p.kind === 'template') return 'A template reads nothing until it points at something.';
   if (p.kind === 'unreadable') return "This lens can't be read: one of its settings is not one Atlas knows.";
-  if (p.kind === 'empty') return `${p.name} keeps nothing in this world yet.`;
+  if (p.kind === 'empty') return `${inText(p.name)} keeps nothing in this world yet.`;
   const parts: string[] = [];
   const keeps = p.kept > p.drawn.length
-    ? `${p.name} keeps ${p.kept}, and the Web draws the first ${p.drawn.length}.`
-    : `${p.name} keeps ${p.kept}.`;
+    ? `${inText(p.name)} keeps ${p.kept}, and the Web draws the first ${p.drawn.length}.`
+    : `${inText(p.name)} keeps ${p.kept}.`;
   parts.push(keeps);
   const byWord = new Map<string, number>();
   let total = 0;
@@ -193,7 +194,7 @@ export function lensLine(p: LensPicture, subject?: { name: string; kept: boolean
   if (total > 0) {
     parts.push(`${total} left out: ${[...byWord].map(([w, n]) => `${n} ${w}`).join(', ')}.`);
   }
-  if (subject && !subject.kept) parts.push(`${subject.name} is not in this lens.`);
+  if (subject && !subject.kept) parts.push(`${inText(subject.name)} is not in this lens.`);
   return parts.join(' ');
 }
 

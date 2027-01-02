@@ -12,6 +12,7 @@ import { DATE_FIELD } from '@onlyworlds/sdk';
 import { markdownToPlainText } from '../middle/writing-word-count';
 import type { Element } from './types';
 import { isThree, SLOT_TYPE, STRAND_SLOTS, type OwStrand, type StrandSlot } from './strand';
+import { inText } from './bidi';
 import { nameOrUnnamed } from './type-words';
 import { guideElements } from './guide';
 import { aidKind } from './charter';
@@ -66,6 +67,9 @@ export function slotName(slot: StrandSlot, s: OwStrand, start = false): string {
   return nameOrUnnamed({ name: s[slot]?.name, type: SLOT_TYPE[slot] }, { start, word: strandWord(SLOT_TYPE[slot]) });
 }
 
+/** The same name inside a sentence (`inText`). */
+const slotIn = (slot: StrandSlot, s: OwStrand, start = false): string => inText(slotName(slot, s, start));
+
 /** A card's question, the one line under it (none: null), and its text field's label. */
 export interface CardCopy {
   title: string;
@@ -83,15 +87,15 @@ export function cardCopy(slot: StrandSlot, s: OwStrand): CardCopy {
     case 'narrative':
       return { title: 'Start with a story', what: 'Narratives are stories or tellings of any kind.', text: 'The story' };
     case 'event':
-      return { title: `What happens in ${slotName('narrative', s)}?`, what: 'Events are happenings of any size, each a part of a larger story.', text: 'What happens' };
+      return { title: `What happens in ${slotIn('narrative', s)}?`, what: 'Events are happenings of any size, each a part of a larger story.', text: 'What happens' };
     case 'location':
-      return { title: `Where did ${slotName('event', s)} happen?`, what: 'Locations are where your stories happen.', text: 'About this location' };
+      return { title: `Where did ${slotIn('event', s)} happen?`, what: 'Locations are where your stories happen.', text: 'About this location' };
     case 'character':
       return { title: 'Who is the story about?', what: 'Characters drive your stories: start with its main character.', text: 'About them' };
     case 'now':
       return {
-        title: `Where is ${slotName('character', s)} now?`,
-        what: s.event ? `${slotName('event', s, true)} may be long past; ${slotName('character', s)} is still somewhere.` : null,
+        title: `Where is ${slotIn('character', s)} now?`,
+        what: s.event ? `${slotIn('event', s, true)} may be long past; ${slotIn('character', s)} is still somewhere.` : null,
         text: 'About this location',
       };
   }
@@ -177,7 +181,7 @@ export function stillThere(s: OwStrand): boolean {
 export function storyLines(s: OwStrand): LinePart[][] {
   const lines: LinePart[][] = [];
   // Inside the line's sentence, so lower case: "It tells of the unnamed event."
-  const chip = (slot: StrandSlot): LinePart => ({ chip: slot, id: s[slot]!.id, name: slotName(slot, s) });
+  const chip = (slot: StrandSlot): LinePart => ({ chip: slot, id: s[slot]!.id, name: slotIn(slot, s) });
   if (s.event) {
     const line: LinePart[] = [{ text: 'It tells of ' }, chip('event')];
     if (s.location) line.push({ text: ', which involves ' }, chip('location'));
@@ -198,7 +202,7 @@ export function storyLines(s: OwStrand): LinePart[][] {
 
 /** The Now cell's words when where they are now is where it happened (R7, by R5's rule). */
 export function sameCellWords(s: OwStrand): string {
-  return `${stillThere(s) ? 'is still in or at' : 'is in or at'} ${slotName('location', s)}`;
+  return `${stillThere(s) ? 'is still in or at' : 'is in or at'} ${slotIn('location', s)}`;
 }
 
 // ---- The cards' fields ----

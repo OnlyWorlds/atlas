@@ -137,6 +137,27 @@ describe('the first evening', () => {
     expect(top()).toBeNull();
   });
 
+  it('says so once it is left, and no longer while it is typed in or empty; an empty line shows an example', async () => {
+    await world();
+    const words = () => q('#atlas-find-why')!.textContent;
+    const WHY = 'When you come back to this world, it stands at the top.';
+    expect([words(), foot()!.placeholder, foot()!.value]).toEqual([WHY, 'Who is the stranger at the inn?', '']);
+    await typeAndLeave(foot()!, 'Who is the guest at the inn?');
+    expect(words()).toBe(`Kept. ${WHY}`);
+    expect(q('#atlas-find-why [role="status"]')!.textContent).toBe('Kept. ');
+    await type(foot()!, 'Who is');
+    expect(words()).toBe(WHY);
+    await typeAndLeave(foot()!, '  ');
+    expect([words(), stored()]).toEqual([WHY, null]);
+  });
+
+  it('a line the browser could not store is not called kept', async () => {
+    await world();
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    try { await typeAndLeave(foot()!, 'Who is the guest at the inn?'); } finally { set.mockRestore(); }
+    expect(q('#atlas-find-why')!.textContent).toBe('When you come back to this world, it stands at the top.');
+  });
+
   it('a page that goes at once keeps the last letter too', async () => {
     await world();
     await type(foot()!, 'Who is the guest at the inn?');

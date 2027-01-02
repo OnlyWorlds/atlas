@@ -16,6 +16,7 @@
  */
 
 import { ELEMENT_ICONS } from '../../core/constants';
+import { inText } from '../../core/bidi';
 import { typeName } from '../../core/type-words';
 import type { ElementType } from '../../core/types';
 import { markEscapeOwned } from '../../core/escape-mark';
@@ -276,7 +277,7 @@ export function mountContextToolbar(opts: ContextToolbarOpts): ContextToolbarHan
     chip.setAttribute('aria-expanded', menu ? 'true' : 'false');
     const name = lens.chosen ? lens.chosen.name : 'none';
     chip.title = lens.chosen
-      ? `The Web reads through ${lens.chosen.name}. Choose another lens, or None.`
+      ? `The Web reads through ${inText(lens.chosen.name)}. Choose another lens, or None.`
       : 'Read the Web through a lens: a saved reading of your world.';
     chip.innerHTML = `<span class="atlas-context-pane-toolbar-lens-word">Lens:</span> <span class="atlas-context-pane-toolbar-lens-name"></span>`;
     chip.querySelector('.atlas-context-pane-toolbar-lens-name')!.textContent = name;

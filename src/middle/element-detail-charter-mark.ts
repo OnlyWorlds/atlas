@@ -35,6 +35,7 @@ import { refreshElementsAfterWrite } from '../sync/sync-attach';
 import { toastManager } from '../ui/toast-manager';
 import { showProblem } from '../ui/problem-fixes';
 import { WORLD_NOT_OPEN } from './element-detail-fields';
+import { inText } from '../core/bidi';
 import { nameOrUnnamed } from '../core/type-words';
 
 /** The world id the mark names: the account world's when linked, else the folder's own (the 1.100 contract gate's M4). */
@@ -110,7 +111,7 @@ export function buildCharterMarkOffer(el: Element, entry: WorldRegistryEntry | u
     box.dataset.role = 'charter-mark-blocked';
     const line = document.createElement('p');
     line.className = 'atlas-charter-mark-line';
-    line.textContent = `This world's ${word} is ${nameOf(offer.leading, word)}, and it would still lead: the newest marked ${word} leads${offer.kind === 'charter' ? ', or the one the world\'s own record names' : ''}. To make this one the ${word}, retire ${nameOf(offer.leading, word)} on its page first, then mark this one here.`;
+    line.textContent = `This world's ${word} is ${inText(nameOf(offer.leading, word))}, and it would still lead: the newest marked ${word} leads${offer.kind === 'charter' ? ', or the one the world\'s own record names' : ''}. To make this one the ${word}, retire ${inText(nameOf(offer.leading, word))} on its page first, then mark this one here.`;
     box.append(line);
     return box;
   }

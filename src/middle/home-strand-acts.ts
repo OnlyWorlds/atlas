@@ -136,7 +136,7 @@ function holdsWords(slot: StrandSlot, c: StrandContext): string {
  */
 export function promiseLine(slot: StrandSlot, c: StrandContext, o: Pick<Opened, 'name' | 'pick'>): string {
   const next = o.name ?? nameOf((o.pick ? c.byId.get(o.pick) : undefined) ?? { type: SLOT_TYPE[slot] }, { start: true });
-  if (slot !== 'narrative') return `${next} will be ${SLOT_PHRASE[slot]} in place of ${holdsWords(slot, c)}.`;
+  if (slot !== 'narrative') return `${inText(next)} will be ${SLOT_PHRASE[slot]} in place of ${inText(holdsWords(slot, c))}.`;
   const line = `${inText(next)} will be ${SLOT_PHRASE[slot]} in place of ${inText(holdsWords(slot, c))}.`;
   return [line, ...fiveToThreeWords(c.strand, storedMark(c.meta), o.pick ?? '', c.byId, c.whole)].join(' ');
 }
@@ -230,7 +230,7 @@ export async function run(slot: StrandSlot, c: StrandContext, drawn: StrandDrawn
     memory.inFlight.delete(key);
     memory.pickAtPress.delete(key);
   }
-  const kept = made && result !== 'wrote' ? ` ${nameOf(made, { start: true })} was made and stays in the world.` : '';
+  const kept = made && result !== 'wrote' ? ` ${inText(nameOf(made, { start: true }))} was made and stays in the world.` : '';
   if (result === 'refused') memory.said = { worldId: c.worldId, text: kept ? `${STRAND_MOVED}${kept}` : STRAND_MOVED_UNSAVED, ...(!kept && how.name !== undefined ? { typed: slot } : {}) };
   else if (kept) memory.said = { worldId: c.worldId, text: kept.trim() };
   // Made and kept after a refusal: the card's name is spent, so a second Make never makes a twin (C14).

@@ -45,6 +45,7 @@ import { isKeptHere, isProposedHere, refreshElementsAfterWrite, requestPushIfLin
 import { PROPOSAL_PENDING_TITLE } from '../sync/proposal-lines';
 import { getAssociatedMaps } from '../tabs/right/auto-open-map';
 import { showMapTab } from '../tabs/right/map-index-tab';
+import { frontTab } from '../tabs/right/front-tab';
 import { panMapTabTo } from '../tabs/right/map-tab';
 import { revealPinsOnMap } from '../tabs/right/map-tab-pins';
 import { createMapDialog } from '../ui/map-create-modal';
@@ -749,7 +750,7 @@ function renderMapPinClusters(el: Element, header: HTMLElement): void {
   // active in the right pane. Without an active map there's nowhere to
   // drop the pin.
   const ui = state.ui;
-  const active = ui.rightTabs[ui.rightActiveIndex];
+  const active = frontTab(state);
   const activeMapId = active && active.kind === 'map' ? active.mapId : null;
   // Only PINNABLE elements get +pin: content types (incl. locations), never
   // spatial artifacts (maps/pins/markers/zones — they are not pin targets;
@@ -1152,9 +1153,8 @@ async function onDelete(el: Element): Promise<void> {
     // world on screen then, but a deleted map's tab is still taken down (the right tabs outlive a switch).
     const here = patchElementsFrom(store, await store.listElements());
     // Deleting a MAP has to take its right-pane tab with it (Titus):
-    // the tab survived the delete and fell through to the stale card reading
-    // "Map from another world", which is both wrong (it was this world's) and
-    // unclosable-looking. Land on the map index instead — the room that lists
+    // the tab survived the delete and showed the card of a map that is gone.
+    // Land on the map index instead — the room that lists
     // what is left — rather than an arbitrary neighbour.
     const uiNow = getState().ui;
     let nextUi = here ? { ...uiNow, selectedElementId: null } : { ...uiNow };

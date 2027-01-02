@@ -32,6 +32,7 @@ import { issuesFor } from '../../sync/sync-issues';
 import { showProblem } from '../../ui/problem-fixes';
 import { openConflictReview } from '../../ui/conflict-review-modal';
 import { savePersistedRightTabs } from './right-tabs-persistence';
+import { frontIndex, frontTab, ofAnotherWorld } from './front-tab';
 import { clearCameraState } from '../../core/map-camera-persist';
 import { escapeText } from '../../core/dom-utils';
 import { filesWhereOf } from '../../core/browser-worlds';
@@ -63,17 +64,19 @@ export function mountRightPane(mount: RightPaneMount): () => void {
 
   let lastTabKey: string | null = null;
   let lastWorldId: string | null = null;
-  let lastActiveStale: boolean | null = null;
+  let lastActiveStale: 'here' | 'coming' | 'gone' | null = null;
   let lastActiveMapDimsKey: string | null = null;
   let lastPersistedTabsRef: unknown = null;
   let lastPersistedActiveIndex = -1;
   let unmountActive: (() => void) | null = null;
 
-  /** The tab on screen: the active one, but the Web for a family tab with no Character's page open. */
+  /** The tab on screen: the one in front (`front-tab.ts`), but the Web for a family tab with no Character's page open. */
   function shownIndex(family: boolean): number {
-    const ui = getState().ui;
-    if (family || ui.rightTabs[ui.rightActiveIndex]?.kind !== 'family') return ui.rightActiveIndex;
-    return ui.rightTabs.findIndex(t => t.kind === 'context');
+    const state = getState();
+    const { rightTabs } = state.ui;
+    const front = frontIndex(state);
+    if (family || rightTabs[front]?.kind !== 'family') return front;
+    return rightTabs.findIndex(t => t.kind === 'context');
   }
 
   function tabKeyOf(t: RightTabRef | undefined): string {
@@ -81,11 +84,11 @@ export function mountRightPane(mount: RightPaneMount): () => void {
     return t.kind === 'map' ? `map:${t.mapId}` : t.kind;
   }
 
-  function activeTabIsStale(state: ReturnType<typeof getState>): boolean {
-    const ui = state.ui;
-    const t = ui.rightTabs[ui.rightActiveIndex];
-    if (!t || t.kind !== 'map') return false;
-    return !state.data.elements.find(e => e.type === 'map' && e.id === t.mapId);
+  /** The map in front: in the world, not read yet, or gone from it. */
+  function frontMapIs(state: ReturnType<typeof getState>): 'here' | 'coming' | 'gone' {
+    const t = frontTab(state);
+    if (!t || t.kind !== 'map' || state.data.elements.some(e => e.type === 'map' && e.id === t.mapId)) return 'here';
+    return state.data.loading ? 'coming' : 'gone';
   }
 
   function render(): void {
@@ -144,11 +147,11 @@ export function mountRightPane(mount: RightPaneMount): () => void {
     // mapId don't change but the underlying data did (map is now in
     // elements). tabKey-based short-circuit would skip the remount and the
     // stale pane would persist forever. See DESIGN_MAPS.md §5.
-    const stale = activeTabIsStale(state);
-    if (lastActiveStale !== null && lastActiveStale !== stale) {
+    const where = frontMapIs(state);
+    if (lastActiveStale !== null && lastActiveStale !== where) {
       lastTabKey = null;
     }
-    lastActiveStale = stale;
+    lastActiveStale = where;
 
     // Active map's canvas DIMS flip → dispose + remount with fresh manager.
     // The Leaflet2DManager freezes canvasWidth/canvasHeight at construction;
@@ -160,7 +163,7 @@ export function mountRightPane(mount: RightPaneMount): () => void {
     // misplace on reload when the manager is built with the NEW dims.
     // Dispose+remount aligns the manager's canvas with current map dims.
     const activeTab = ui.rightTabs[ui.rightActiveIndex];
-    if (activeTab?.kind === 'map' && !stale) {
+    if (activeTab?.kind === 'map' && where === 'here') {
       const m = state.data.elements.find((e): e is WorldMap => e.type === 'map' && e.id === activeTab.mapId);
       const frame = m ? drawnFrame(m) : null;
       const newDimsKey = frame ? `${frame.w}x${frame.h}` : null;
@@ -218,14 +221,14 @@ export function mountRightPane(mount: RightPaneMount): () => void {
   const tabBarGate = renderGate();
 
   function renderTabBar(tabs: RightTabRef[], activeIndex: number, family: boolean): void {
-    const elements = getState().data.elements;
+    const { data: { elements, loading }, active, registry } = getState();
     const drawn = tabs.map((t) => {
       if (t.kind !== 'map') return [t.kind];
       const m = elements.find(e => e.type === 'map' && e.id === t.mapId);
-      return [t.kind, t.mapId, t.label ?? null, !!m, m?.name ?? null];
+      return [t.kind, t.mapId, t.label ?? null, !!m, m?.name ?? null, t.worldId === active?.worldId || (registry.worlds.find(w => w.id === t.worldId)?.name ?? null)];
     });
     const beneath = shownBeneath();
-    if (!tabBarGate.changed([JSON.stringify([activeIndex, family, drawn, beneath])])) return;
+    if (!tabBarGate.changed([JSON.stringify([activeIndex, family, drawn, beneath, loading])])) return;
     // Drawn anew under the focus, the same press has it again.
     const focused = tabBar.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
     const again = focused?.classList.contains('atlas-tab-back') ? '.atlas-tab-back'
@@ -246,7 +249,10 @@ export function mountRightPane(mount: RightPaneMount): () => void {
     back.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${beneath.icon}</span>`;
     back.addEventListener('click', backFromRightPane);
     tabBar.appendChild(back);
-    tabs.forEach((tab, idx) => {
+    // This world's own first: on a phone the tabs of other worlds' maps pushed its map out of sight.
+    const state = getState();
+    const listed = tabs.map((tab, idx) => ({ tab, idx, other: ofAnotherWorld(tab, state) }));
+    [...listed.filter(t => !t.other), ...listed.filter(t => t.other)].forEach(({ tab, idx, other }) => {
       if (tab.kind === 'family' && !family) return;
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -288,7 +294,8 @@ export function mountRightPane(mount: RightPaneMount): () => void {
       // elsewhere, never restored after a stale-tab persist, or a sync swap
       // that didn't migrate). Visual: darkened tab with click-to-close
       // affordance per DESIGN_MAPS.md §10b MR.
-      const isStale = !m;
+      // Not read yet is not gone: while the world loads, only another world's tab is known to be none of its own.
+      const isStale = !m && (other || !state.data.loading);
       if (isStale) btn.classList.add('atlas-tab-stale');
       // A tab's name alone: the map's own name or its unnamed form; a map not in the world keeps the
       // label it was opened with, or says it is missing.
@@ -305,7 +312,10 @@ export function mountRightPane(mount: RightPaneMount): () => void {
         tabBar.querySelector<HTMLElement>('.atlas-tab.active')?.focus({ preventScroll: true });
       });
       if (isStale) {
-        btn.title = 'This map is no longer in the current world. Click anywhere on the tab to close it';
+        const owner = other && tab.worldId ? state.registry.worlds.find(w => w.id === tab.worldId)?.name : undefined;
+        btn.title = owner ? `A map of ${owner}. Click to close its tab`
+          : other ? 'A map of another world. Click to close its tab'
+          : 'This map is no longer in this world. Click to close its tab';
       }
       const closeEl = btn.querySelector<HTMLElement>('[data-role="close"]');
       closeEl?.addEventListener('click', (e) => {
@@ -388,10 +398,12 @@ function closeMapTab(idx: number, mapId: string): void {
     navigate(worldHash(route.worldId));
   }
   const ui = getState().ui;
+  // The chosen tab goes on being chosen, seen or not. Where it is the one that closes, what is on screen stays: the map
+  // list, if it was another world's.
+  const shown = ui.rightActiveIndex === idx ? frontIndex(getState()) : ui.rightActiveIndex;
   const next = [...ui.rightTabs];
   next.splice(idx, 1);
-  let active = ui.rightActiveIndex;
-  if (active >= idx) active = Math.max(0, active - 1);
+  const active = shown >= idx ? Math.max(0, shown - 1) : shown;
   patchSlice('ui', { ...getState().ui, rightTabs: next, rightActiveIndex: active });
   disposeMapTab(mapId);
 }
