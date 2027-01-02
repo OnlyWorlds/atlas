@@ -55,7 +55,6 @@ import { styleValueHint } from '../core/world-styles';
 import { CALENDAR_WORD, resolveCalendarLens, type WorldCalendar } from '../core/calendar-lens';
 import { formatStep, isMarkdownField, markdownToHtml, readOwHref } from '@onlyworlds/sdk';
 import { fieldHint } from '../editor/field-hint';
-import { sentenceWaits, takeSentence, type SentenceTo } from '../core/sentence-to';
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 
 /** Set of `${type}::${section}` keys currently collapsed. Module-level (survives re-render). */
@@ -384,17 +383,7 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
     // Default is 'modal' (back-compat with everything that shipped before).
     const editorSettings = getEditorSettings(getState().registry);
     const mode = editorSettings.field_edit_mode;
-    const held = raw === undefined || raw === null ? '' : String(raw);
-    const more = adding;
-    adding = null;
-    const initialValue = more === null ? held : held.trim() === '' ? more.text : `${held.trimEnd()}\n\n${more.text}`;
-    const keep = async (nextValue: unknown): Promise<void> => {
-      await saveKeepingFocus(wrap, meta.name, () => persistFieldPatch(el, meta.name, nextValue));
-      if (!more || typeof nextValue !== 'string' || nextValue.trim() === held.trim()) return;
-      // The sentence leaves the place it came from only once this text has it: a write that failed is said, not thrown.
-      const now = (getState().data.elements.find(e => e.id === el.id) as unknown as Record<string, unknown> | undefined)?.[meta.name];
-      if (typeof now === 'string' && now.trim() === nextValue.trim()) more.kept();
-    };
+    const initialValue = raw === undefined || raw === null ? '' : String(raw);
     const editWidget = meta.widget === 'number' ? 'number' : (meta.widget === 'text-long' ? 'text-long' : 'text-short');
     // A standard integer field takes a whole number only: OnlyWorlds would store 2.5 as 2 and the copies would differ.
     const whole = editWidget === 'number' && isIntegerField(el.type, meta.name);
@@ -406,7 +395,9 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
         widget: editWidget,
         whole,
         mode: 'single',
-        onSave: keep,
+        onSave: async (nextValue) => {
+          await saveKeepingFocus(wrap, meta.name, () => persistFieldPatch(el, meta.name, nextValue));
+        },
       });
       return;
     }
@@ -418,7 +409,9 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
         widget: editWidget,
         whole,
         mode: 'multi',
-        onSave: keep,
+        onSave: async (nextValue) => {
+          await saveKeepingFocus(wrap, meta.name, () => persistFieldPatch(el, meta.name, nextValue));
+        },
       });
       return;
     }
@@ -434,17 +427,11 @@ function renderField(meta: FieldMeta, el: Element): HTMLElement {
       widget: editWidget,
       whole,
       ...(suggestions ? { suggestions } : {}),
-      onSave: keep,
+      onSave: async (nextValue) => {
+        await saveKeepingFocus(wrap, meta.name, () => persistFieldPatch(el, meta.name, nextValue));
+      },
     });
   });
-  // Somebody's sentence comes to this text from elsewhere: the editor opens with it at the end.
-  // Asked once the page stands: one drawn and drawn again in the same breath leaves it to the second.
-  let adding: SentenceTo | null = null;
-  if (sentenceWaits(el.id, meta.name)) setTimeout(() => {
-    if (!valueEl.isConnected) return;
-    adding = takeSentence(el.id, meta.name);
-    if (adding) valueEl.click();
-  }, 0);
   return withCalendarDate(wrap, valueEl, meta, raw, isEmpty);
 }
 

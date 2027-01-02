@@ -12,7 +12,7 @@ import { getState, patchSlice } from './state';
 import { isHiddenMark } from './hidden-mark';
 import { mayAdd, mayChange } from './may-change';
 import { countedElements } from './strand-journey';
-import { namedIn } from './written-of';
+import { namedIn, OPENS_A_QUESTION } from './written-of';
 import { saveRegistry, storedWorldEntry, updateWorldEntry } from '../registry/registry';
 
 export const FIND_OUT_QUESTION = 'Leave yourself a question for next time';
@@ -56,10 +56,15 @@ export interface Found { asked: string; text: string; at: string }
 export function foundOf(entry: Pick<WorldRegistryEntry, 'found_out'> | undefined): Found[] {
   const r = entry?.found_out as unknown;
   if (!Array.isArray(r)) return [];
-  return r.flatMap((f: unknown) => {
+  const times = new Set<string>();
+  return r.flatMap((f: unknown, n: number) => {
     const { asked, text, at } = (f ?? {}) as { asked?: unknown; text?: unknown; at?: unknown };
     const line = typeof text === 'string' ? oneLine(text) : '';
-    return line === '' || typeof at !== 'string' ? [] : [{ asked: typeof asked === 'string' ? oneLine(asked) : '', text: line, at }];
+    if (line === '' || typeof at !== 'string') return [];
+    // `at` tells them apart, so two of one time are given one each.
+    const own = times.has(at) ? `${at}#${n}` : at;
+    times.add(own);
+    return [{ asked: typeof asked === 'string' ? oneLine(asked) : '', text: line, at: own }];
   });
 }
 
@@ -91,23 +96,33 @@ export function findOutNames(text: string, all: readonly Element[], kept: (id: s
 /** Words a name of two or more begins with that are nobody's first name. */
 const NO_FIRST_NAME = /^(?:the|a|an|old|young|big|little|long|black|white|red|good|sir|lady|lord|dame|captain|king|queen|prince|princess|father|mother|brother|sister|uncle|aunt|saint|st|dr|mr|mrs|miss|ms)$/iu;
 
+const IN_A_WORD = /[\p{L}\p{M}\p{N}]/u;
+/** Does the text have this name as a word of its own ("Aagje's" has Aagje, "Jean-Luc" has no Jean)? */
+function hasWord(text: string, name: string): boolean {
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + name.length)) {
+    const [before, after, next] = [text[at - 1] ?? '', text[at + name.length] ?? '', text[at + name.length + 1] ?? ''];
+    if (!IN_A_WORD.test(before) && before !== '-' && !IN_A_WORD.test(after) && !(after === '-' && IN_A_WORD.test(next))) return true;
+  }
+  return false;
+}
+
 /**
  * Characters called by their first name alone ("Aagje's own brother" says it is about Aagje Dorn), where one Character
- * alone bears it. In an answer that is enough to offer their page: nothing is linked by it.
+ * alone bears it, those nobody is offered counted too. In an answer that is enough to offer their page: nothing is
+ * linked by it. A name that is also how a question begins ("Will", "May") is a word here.
  */
 export function firstNamesIn(text: string, all: readonly Element[], kept: (id: string) => boolean): Element[] {
   const by = new Map<string, Element | null>();
-  for (const el of countedElements(all, kept)) {
-    if (el.type !== 'character' || isHiddenMark(el) || typeof el.name !== 'string') continue;
+  for (const el of all) {
+    if (el.type !== 'character' || typeof el.name !== 'string') continue;
     const words = el.name.trim().split(/\s+/);
-    if (words.length < 2 || words[0].length < 3 || NO_FIRST_NAME.test(words[0])) continue;
+    if (words.length < 2 || words[0].length < 3 || NO_FIRST_NAME.test(words[0]) || OPENS_A_QUESTION.test(words[0])) continue;
     by.set(words[0], by.has(words[0]) ? null : el);
   }
   // A name of one word is that one's own, whoever else begins with it.
   for (const el of all) if (typeof el.name === 'string') by.delete(el.name.trim());
-  const out = new Set<Element>();
-  for (const word of text.match(/[\p{L}\p{M}]+/gu) ?? []) { const el = by.get(word); if (el) out.add(el); }
-  return [...out];
+  const counted = new Set(countedElements(all, kept).map(el => el.id));
+  return [...by].flatMap(([name, el]) => (el && counted.has(el.id) && !isHiddenMark(el) && hasWord(text, name) ? [el] : []));
 }
 
 /** Whom and what an answer is about, its question read with it: whole names first, then first names; at most three. */

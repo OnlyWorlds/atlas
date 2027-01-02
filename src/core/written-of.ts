@@ -82,7 +82,7 @@ function namesOf(all: readonly Element[]): readonly Element[] {
 }
 
 /** Names that are also how a question begins. */
-const OPENS_A_QUESTION = /^(?:will|may|can|art|dare|might|must|should|could|would|shall|do|does|did|is|are|am|was|were|has|have|had|who|whose|whom|what|which|when|where|why|how)$/i;
+export const OPENS_A_QUESTION = /^(?:will|may|can|art|dare|might|must|should|could|would|shall|do|does|did|is|are|am|was|were|has|have|had|who|whose|whom|what|which|when|where|why|how)$/i;
 
 /**
  * Whom and what a short text of somebody's own names, each once, with how long the name is as it stands there. Not

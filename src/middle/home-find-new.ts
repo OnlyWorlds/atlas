@@ -16,17 +16,20 @@ import { toastManager } from '../ui/toast-manager';
 import { field, holdWhileFocused, textInput } from './home-strand-card';
 import { buildTieLine } from './tie-line-parts';
 
-interface Draft { at: string; name: string; word: string; text: string }
+/** `from`: the answer its text was last made from; `own`: somebody typed in that text, so a corrected answer no longer goes into it. */
+interface Draft { at: string; name: string; word: string; text: string; from: string; own: boolean }
 /** The card that stands, by world. */
 const drafts = new Map<string, Draft>();
 
-export const beginSomebody = (worldId: string, found: Found): void => { drafts.set(worldId, { at: found.at, name: '', word: '', text: found.text }); };
+export const beginSomebody = (worldId: string, found: Found): void => { drafts.set(worldId, { at: found.at, name: '', word: '', text: found.text, from: found.text, own: false }); };
 export const somebodyBegun = (worldId: string, found: Found): boolean => drafts.get(worldId)?.at === found.at;
 export const letSomebodyGo = (worldId?: string): void => { if (worldId === undefined) drafts.clear(); else drafts.delete(worldId); };
 
-/** `other`: the one Character the two lines name. `made` and `back` draw what comes after; neither is called for a card that is gone. */
-export function buildSomebody(worldId: string, other: Element | null, made: (id: string) => void, back: () => void): HTMLElement {
+/** `other`: the one Character the two lines name. `answer`: as it is now. `made` is told which answer went into it; it and `back` draw what comes after. */
+export function buildSomebody(worldId: string, other: Element | null, answer: () => string, made: (id: string, answer: string) => void, back: () => void): HTMLElement {
   const d = drafts.get(worldId)!;
+  const follow = (): void => { if (!d.own) { d.from = answer(); d.text = d.from; } };
+  follow();
   const form = document.createElement('form');
   form.className = 'atlas-home-strand-card atlas-find-new';
   form.noValidate = true;
@@ -54,7 +57,7 @@ export function buildSomebody(worldId: string, other: Element | null, made: (id:
   text.rows = 3;
   text.value = d.text;
   text.setAttribute('data-field', 'text');
-  text.addEventListener('input', () => { d.text = text.value; });
+  text.addEventListener('input', () => { d.text = text.value; d.own = true; });
   const tie = other ? buildTieLine({ key: 'find-new', typed: w => { d.word = w; note.textContent = ''; }, chose: () => {}, enter: () => submit() }) : null;
   const paint = (): void => { if (tie && other) tie.drawWho(d.name.trim() ? inText(d.name.trim()) : 'the new Character', [other], other); };
   if (tie) { tie.box.value = d.word; queueMicrotask(tie.fit); }
@@ -88,6 +91,8 @@ export function buildSomebody(worldId: string, other: Element | null, made: (id:
     const called = d.name.trim();
     if (!called) { note.textContent = 'Type a name first'; name.focus(); return; }
     const word = other ? tidyWord(d.word) : '';
+    follow();
+    text.value = d.text;
     busy = true;
     for (const c of [go, no]) c.disabled = true;
     for (const c of [name, text, ...(tie ? [tie.box] : [])]) c.readOnly = true;
@@ -100,7 +105,7 @@ export function buildSomebody(worldId: string, other: Element | null, made: (id:
         letSomebodyGo(worldId);
         if (out.result === 'half') toastManager.show(`${inText(called)} is in your world. Who they are to ${other ? nameIn(other) : 'the other'} is not saved${out.words ? `: ${out.words}` : '.'}`, 'info', 20_000);
         letGo();
-        made(out.id);
+        made(out.id, d.from);
         return;
       }
       for (const c of [go, no]) c.disabled = false;

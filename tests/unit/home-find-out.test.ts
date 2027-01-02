@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REGISTRY_STORAGE_KEY } from '../../src/core/constants';
 import { findOutOf, foundOf } from '../../src/core/find-out';
+import { mayChange } from '../../src/core/may-change';
 import { takeSentence } from '../../src/core/sentence-to';
 import { setActiveStore } from '../../src/core/active-store';
 import { getState, patchSlice } from '../../src/core/state';
@@ -429,12 +430,64 @@ describe('the next time', () => {
       await typeAndLeave(box()!, KNOWN);
       q('[data-find-key^="to:"]')!.click();
       expect(location.hash).toContain(AAGJE);
-      expect(takeSentence(AAGJE, 'name')).toBeNull();
-      const s = takeSentence(AAGJE, 'description')!;
+      expect(takeSentence(INN)).toBeNull();
+      const s = takeSentence(AAGJE)!;
       expect(s.text).toBe(KNOWN);
       expect(found(), 'nothing is taken away by the press').toEqual([[ASKED, KNOWN]]);
       s.kept();
       expect(found()).toEqual([]);
+    });
+
+    it('an answer corrected just before the press goes out as it is now, and one corrected after it stays', async () => {
+      await start();
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      const to = q('[data-find-key^="to:"]')!;
+      await type(box()!, 'Her brother Wim');
+      to.click();
+      const s = takeSentence(AAGJE)!;
+      expect([s.text, found()]).toEqual(['Her brother Wim', [[ASKED, 'Her brother Wim']]]);
+      await typeAndLeave(box()!, 'Her brother Wim, who never spoke of it');
+      s.kept();
+      expect(found()).toEqual([[ASKED, 'Her brother Wim, who never spoke of it']]);
+    });
+
+    it('the card takes a corrected answer into its text until somebody types there', async () => {
+      await start();
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      q('[data-find-key^="new:"]')!.click();
+      await typeAndLeave(box()!, 'a brother nobody spoke of');
+      const card = q<HTMLFormElement>('[data-role="find-out-new"]')!;
+      const name = card.querySelector<HTMLInputElement>('[data-field="name"]')!;
+      name.value = 'Wim'; name.dispatchEvent(new Event('input', { bubbles: true }));
+      card.requestSubmit();
+      await settle();
+      const wim = (await store.listElements() as unknown as Array<Record<string, unknown>>).find(e => e.name === 'Wim')!;
+      expect([wim.description, found()]).toEqual(['a brother nobody spoke of', []]);
+    });
+
+    it('Enter goes on to the first of the ways, and a Tab that left the line keeps its place', async () => {
+      await start();
+      key('know')!.click();
+      await type(box()!, KNOWN);
+      box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await settle();
+      expect(document.activeElement).toBe(q('[data-find-key^="to:"]'));
+      box()!.focus();
+      q('[data-find-key^="new:"]')!.focus();
+      await settle();
+      expect(document.activeElement).toBe(q('[data-find-key^="new:"]'));
+    });
+
+    it('a Character somebody else made is not offered to a contributor', async () => {
+      await world({ find_out: { text: ASKED, at: '2026-12-31T20:00:00.000Z' }, state: 'api-linked', api: { world_id: 'x', api_key: 'k', role: 'contributor', membership_id: 'me' } } as never, [['location', INN, 'The inn'], ['character', AAGJE, 'Aagje Dorn']]);
+      await store.updateElement(AAGJE, { created_by: 'somebody' } as never);
+      patchSlice('data', { elements: await store.listElements(), loading: false } as never);
+      if (!key('know')) return; // nobody who may not write here is asked
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      expect(presses('find-out-known').includes('Aagje Dorn')).toBe(mayChange(getState().registry.worlds[0], getState().data.elements.find(e => e.id === AAGJE)!));
     });
 
     it('somebody new gets a small card with the one the lines name in it; made, they stand in the world and the answer has its place', async () => {

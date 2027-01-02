@@ -15,6 +15,7 @@ import {
   oneLine, writeFindOut, writeFound, type FindOut, type Found,
 } from '../core/find-out';
 import { isMoppetopiaOpen } from '../core/moppetopia';
+import { mayChange } from '../core/may-change';
 import { elementHash, navigate } from '../core/router';
 import { sendSentence } from '../core/sentence-to';
 import { getState } from '../core/state';
@@ -284,14 +285,17 @@ const madeNew = new Map<string, string>();
  * or with somebody new, who gets a small card here. It is gone from Home once it is kept there, and not before.
  */
 function waysFor(worldId: string, found: Found, redraw: () => void): HTMLElement[] {
-  const gone = (): void => writeFound(worldId, found.asked, '', found.at);
+  /** As it is now: it may have been corrected since these were drawn. */
+  const now = (): Found | undefined => foundOf(entryOf(worldId)).find(f => f.at === found.at);
+  /** It has its place. One corrected since is not that one any more, and stays. */
+  const gone = (text: string): void => { if (now()?.text === text) writeFound(worldId, found.asked, '', found.at); };
   const names = foundNames(found, getState().data.elements, kept(worldId));
   if (somebodyBegun(worldId, found)) {
     const people = names.filter(el => el.type === 'character');
-    return [buildSomebody(worldId, people.length === 1 ? people[0] : null, id => {
+    return [buildSomebody(worldId, people.length === 1 ? people[0] : null, () => { writeDown(); return now()?.text ?? found.text; }, (id, text) => {
       madeNew.set(worldId, id);
-      if (away.get(worldId)?.answer === found.at) away.delete(worldId);
-      gone();
+      gone(text);
+      if (!now() && away.get(worldId)?.answer === found.at) away.delete(worldId);
       redraw();
     }, () => { focusNext = `new:${found.at}`; redraw(); })];
   }
@@ -299,15 +303,26 @@ function waysFor(worldId: string, found: Found, redraw: () => void): HTMLElement
   lead.className = 'atlas-find-with';
   lead.id = `atlas-find-with-${found.at.replace(/\W/g, '')}`;
   lead.textContent = 'Put this with';
-  const ways = names.map(el => {
+  // With somebody this person may write about: another's element would take it here and be refused online.
+  const ways = names.filter(el => mayChange(entryOf(worldId), el)).map(el => {
     const b = press(nameOrUnnamed(el, { start: true }), `to:${found.at}:${el.id}`, () => {
-      sendSentence({ elementId: el.id, field: 'description', text: found.text, kept: gone });
+      leaveFindOutBox();
+      const text = now()?.text;
+      if (text === undefined) return; // emptied a moment ago
+      sendSentence({ elementId: el.id, text, kept: () => gone(text) });
       navigate(elementHash(worldId, el.id));
     });
     b.classList.add('atlas-find-to');
     return b;
   });
-  const fresh = press('Somebody new', `new:${found.at}`, () => { beginSomebody(worldId, found); focusNext = 'new-name'; redraw(); });
+  const fresh = press('Somebody new', `new:${found.at}`, () => {
+    leaveFindOutBox();
+    const is = now();
+    if (!is) return;
+    beginSomebody(worldId, is);
+    focusNext = 'new-name';
+    redraw();
+  });
   for (const b of [...ways, fresh]) b.setAttribute('aria-describedby', lead.id);
   return [lead, ...ways, fresh];
 }
@@ -332,15 +347,29 @@ function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void
   said.id = 'atlas-find-away-said';
   said.textContent = 'Put away.';
   undo.setAttribute('aria-describedby', said.id);
+  let drawn: string | null = null;
   const fill = (): void => {
     const found = answer();
+    // The card for somebody new reads the answer itself; and what would come out as it stands keeps its node, and the focus.
+    const is = JSON.stringify([found?.text ?? null, !!lineOf(worldId)]);
+    if (is === drawn || (found && drawn !== null && somebodyBegun(worldId, found))) return;
+    drawn = is;
+    const had = findOutFocusKey(row);
     // The way back alone gives way to a new line, here or at the foot; its room stays.
     if (found) delete row.dataset.role; else row.dataset.role = 'find-out-away';
     row.style.visibility = !found && lineOf(worldId) ? 'hidden' : '';
     row.replaceChildren(...(found ? waysFor(worldId, found, redraw) : [said, undo]));
+    if (had !== null) [...row.querySelectorAll<HTMLElement>(`[${KEY}]`)].find(el => el.getAttribute(KEY) === had)?.focus({ preventScroll: true });
   };
   fill();
-  const box = buildBox(worldId, answer()?.text ?? '', 'answer', () => { if (pressHeld()) afterPress(fill); else fill(); }, { asked: was.text, at });
+  const box = buildBox(worldId, answer()?.text ?? '', 'answer', how => {
+    const put = (): void => {
+      fill();
+      // Enter goes on to the first of the ways it has now.
+      if (how === 'key' && answer() && document.activeElement === document.body) row.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
+    };
+    if (pressHeld()) afterPress(put); else put();
+  }, { asked: was.text, at });
   box.classList.add('is-at-top');
   box.setAttribute('aria-labelledby', asked.id);
   block.append(asked, box, row);

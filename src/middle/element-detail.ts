@@ -36,7 +36,10 @@ import { renderLocatedHere, renderReferencedBy } from './element-detail-refs';
 import { buildMessageParties } from './element-detail-message';
 import { buildWorkPacket } from './element-detail-packet';
 import { buildRecordsSection } from './element-detail-records';
-import { drawElementLink, openDrawnElementLink, renderSection } from './element-detail-fields';
+import { drawElementLink, openDrawnElementLink, persistFieldPatch, renderSection } from './element-detail-fields';
+import { humanizeFieldName } from '../core/field-name';
+import { holdsSentence, sentenceWaits, takeSentence, withSentence } from '../core/sentence-to';
+import { openFieldEditPopover } from '../ui/field-edit-popover';
 import { markdownToHtml } from '@onlyworlds/sdk';
 import { filledSections, isFieldFilled } from './filled-fields';
 import {
@@ -550,6 +553,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
     if (refs) detail.appendChild(refs);
 
     detail.appendChild(renderFooter(el, !short || short.lead !== null));
+    // Asked once the page stands: one drawn and drawn again in the same breath leaves it to the second.
+    if (sentenceWaits(el.id)) setTimeout(() => openSentence(detail, el), 0);
 
     // Restore previous scrollTop after the body has laid out. scrollTop set on
     // an empty/unrendered body is silently dropped, hence queueMicrotask.
@@ -559,6 +564,27 @@ export function mountElementDetail(target: HTMLElement): () => void {
     }
   }
 
+
+  /** A sentence came for this one's Description: the editor over it, whatever the page shows of it and however fields are edited. */
+  function openSentence(detail: HTMLElement, el: Element): void {
+    if (!detail.isConnected) return;
+    const s = takeSentence(el.id);
+    if (!s) return;
+    const now = (): unknown => getState().data.elements.find(e => e.id === el.id)?.description;
+    const row = detail.querySelector<HTMLElement>('[data-field="description"]');
+    const held = now();
+    openFieldEditPopover({
+      anchor: row?.querySelector<HTMLElement>('.atlas-field-value') ?? row ?? detail,
+      label: humanizeFieldName('description'),
+      value: withSentence(typeof held === 'string' ? held : '', s.text),
+      widget: 'text-long',
+      onSave: async (next) => {
+        await persistFieldPatch(el, 'description', next);
+        // It leaves the spot it came from only once this text has it: a write that failed is said, not thrown.
+        if (holdsSentence(now(), s.text)) s.kept();
+      },
+    });
+  }
 
   /** Every field, or the filled ones alone where empty ones hide; answers whether who is at a Location was drawn. */
   function drawWhole(detail: HTMLElement, el: Element, all: SectionLayout[], touring: boolean, inRow?: ReadonlySet<string>): boolean {

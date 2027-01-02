@@ -197,3 +197,31 @@ test('somebody new in the answer is made with it as their text', async ({ page }
   await expect(page.locator('.atlas-world-home')).toBeVisible();
   await expect(page.locator('[data-role="find-out-found"]')).toHaveCount(0);
 });
+
+for (const how of ['as it comes', 'with empty fields hidden and fields edited in their row']) test(`somebody with no text yet gets the answer as their first, ${how}`, async ({ page }) => {
+  await inn(page);
+  await page.evaluate(async set => {
+    const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+    await store.createElement('character', { name: 'Aagje Dorn' });
+    api.patchData(await store.listElements());
+    if (!set) return;
+    const { getState, patchSlice } = await import('/src/core/state.ts' as string), { saveRegistry } = await import('/src/registry/registry.ts' as string);
+    const reg = { ...getState().registry, editor_settings: { ...getState().registry.editor_settings, hide_empty_fields: true, field_edit_mode: 'inline-single' } };
+    saveRegistry(reg); patchSlice('registry', reg);
+  }, how !== 'as it comes');
+  await box(page).fill('Who was the fourth one in the boat?');
+  await nextEvening(page);
+  await page.getByRole('button', { name: 'I know now' }).click();
+  await page.keyboard.type("Aagje's own brother");
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-role="find-out-known"]').getByRole('button', { name: 'Aagje Dorn' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const text = page.locator('.atlas-edit-popover textarea');
+  await expect(text).toHaveValue("Aagje's own brother");
+  await text.press('Control+Enter');
+  await expect(text).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async () => (await (window as any).__atlasTestApi.getActiveStore().listElements()).find((e: any) => e.name === 'Aagje Dorn').description)).toBe("Aagje's own brother");
+  await page.goBack();
+  await expect(page.locator('.atlas-world-home')).toBeVisible();
+  await expect(page.locator('[data-role="find-out-found"]')).toHaveCount(0);
+});
