@@ -60,6 +60,7 @@ import { waitsOnPin, waitsOnWorldPin } from '../core/saves-online';
 import { SEAT_SECRET_MISSING_LINE } from '../core/seat';
 import { isCoarsePointer, isHeldFinger } from '../core/pointer';
 import { zoneOf } from '../core/on-map';
+import { webPicture } from '../core/own-picture';
 
 /**
  * Pending "auto-edit on next render" signal. When set to an element id, the
@@ -146,10 +147,9 @@ export function renderHeader(el: Element, opts: { hiddenNote?: boolean } = {}): 
     icon.title = typeName(el.type, { supertype: el.supertype });
     return icon;
   };
-  const rawImageUrl = (el as Record<string, unknown>).image_url;
-  const imageUrl = typeof rawImageUrl === 'string' ? rawImageUrl.trim() : '';
+  const imageUrl = webPicture((el as Record<string, unknown>).image_url);
   const imagesHidden = !getEditorSettings(getState().registry).show_element_images;
-  if (imagesHidden && /^https?:\/\//i.test(imageUrl)) {
+  if (imagesHidden && imageUrl) {
     // A button holding the picture, so a keyboard shows the images again too;
     // one name for the mouse and the screen reader.
     const show = document.createElement('button');

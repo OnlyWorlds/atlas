@@ -23,9 +23,14 @@ export function isPictureAddress(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '' && !isOwnPicture(value);
 }
 
-/** The value as an address a browser can ask for, trimmed, or '' where it is none. */
+/** The address a picture is drawn from, trimmed, or '' where it has none. */
+export function pictureAddress(value: unknown): string {
+  return isPictureAddress(value) ? value.trim() : '';
+}
+
+/** The same, of http and https alone. */
 export function webPicture(value: unknown): string {
-  const url = isPictureAddress(value) ? value.trim() : '';
+  const url = pictureAddress(value);
   return /^https?:\/\//i.test(url) ? url : '';
 }
 

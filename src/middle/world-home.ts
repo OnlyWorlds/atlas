@@ -80,6 +80,7 @@ import { buildHomeMap, openMaps } from './home-map';
 import { visitNumber, visitWaiting } from '../core/visit';
 import { appWords } from '../core/app-words';
 import { isNarrow, isNarrowSidebar, onNarrowChange, openDrawer } from '../layout/narrow-layout';
+import { pictureAddress } from '../core/own-picture';
 
 const CONTENT_ELEMENT_TYPES: ElementType[] = [
   'character', 'location', 'institution', 'object', 'event', 'narrative',
@@ -615,7 +616,7 @@ function buildCover(
   cover.className = 'atlas-home-identity';
 
   // Cover image (T-H7) — only when the world has one; never a placeholder box.
-  const imageUrl = (meta as { image_url?: string }).image_url;
+  const imageUrl = pictureAddress((meta as { image_url?: unknown }).image_url);
   if (imageUrl) {
     const banner = document.createElement('div');
     banner.className = 'atlas-home-cover';

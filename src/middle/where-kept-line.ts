@@ -44,10 +44,11 @@ export function whereKeptNow(entry: WorldRegistryEntry, now = Date.now()): Where
     if (since !== null && (left <= 0 || left > 2 * ON_ITS_WAY_MS || goesNowhere(entry))) unsent = waitsOnPin(entry, s.registry) && !isSeatWorld(entry) ? 'pin' : 'other';
     if (since !== null && unsent === null) again = setTimeout(() => { again = null; patchSlice('ui', { ...getState().ui }); }, Math.min(left, ON_ITS_WAY_MS) + 50);
   }
-  const of = [entry, unsent, elements, new Date(now).toDateString()] as const;
+  const worldPicture = s.active.meta?.image_url;
+  const of = [entry, unsent, elements, worldPicture, new Date(now).toDateString()] as const;
   if (last && of.every((v, i) => v === last!.of[i])) return last.is;
   // Everything in it, a room's and what waits for a yes too: whatever somebody made here is theirs to lose.
-  last = { of, is: worldEmptyForPath() ? null : whereKept({ entry, unsent, elements, now }) };
+  last = { of, is: worldEmptyForPath() ? null : whereKept({ entry, unsent, elements, worldPicture, now }) };
   return last.is;
 }
 

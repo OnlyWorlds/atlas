@@ -45,6 +45,8 @@ export interface WhereKeptInput {
   unsent: 'pin' | 'other' | null;
   /** What is in it; null for a world that isn't open. */
   elements: readonly Element[] | null;
+  /** The world's own `image_url`, where it is open. */
+  worldPicture?: unknown;
   now: number;
 }
 
@@ -77,7 +79,7 @@ export function onDay(at: number, now: number): string {
   return `on ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...year })}`;
 }
 
-export function whereKept({ entry, unsent, elements, now }: WhereKeptInput): WhereKept | null {
+export function whereKept({ entry, unsent, elements, worldPicture, now }: WhereKeptInput): WhereKept | null {
   if (!saysWhere(entry)) return null;
   const linked = entry.state === 'api-linked' && !!entry.api;
   const folder = { folder: entry.folder?.folder_name || entry.name };
@@ -102,7 +104,7 @@ export function whereKept({ entry, unsent, elements, now }: WhereKeptInput): Whe
     };
   }
   if (linked) {
-    if (!keptBeside(entry, elements ?? [])) return { said: ['On onlyworlds.com.'], press: null };
+    if (!keptBeside(entry, elements ?? [], worldPicture)) return { said: ['On onlyworlds.com.'], press: null };
     if (saved) return { said: [`On onlyworlds.com, and ${saved}`], press: again };
     return { said: ['On onlyworlds.com, but part of it is only here.'], press: { act: 'copy', label: 'Save a copy' } };
   }

@@ -28,6 +28,7 @@ import { showMapTab } from '../tabs/right/map-index-tab';
 import type { WorldMap } from '../core/types';
 import { escapeText, escapeAttr } from '../core/dom-utils';
 import { missingLabel, missingWords, nameOrUnnamed, ownName } from '../core/type-words';
+import { isPictureAddress } from '../core/own-picture';
 
 /** Under the picture's file field. The file stays in the world until somebody puts it online (Make online, or the Map's page). */
 const LOCAL_IMAGE_HINT = 'Shown when there is no image URL. It stays with this world until you put it online.';
@@ -371,7 +372,7 @@ class MapCreateModal extends BaseModal {
             cancelBtn.hidden = false;
             return;
           }
-        } else if (url) initialDims = await readImageDimsFromUrl(url);
+        } else if (isPictureAddress(url)) initialDims = await readImageDimsFromUrl(url);
 
         const patch: Partial<WorldMap> = {
           name,
@@ -384,7 +385,7 @@ class MapCreateModal extends BaseModal {
         if (initialDims) {
           patch.width = initialDims.w;
           patch.height = initialDims.h;
-        } else if (!isConfigure && !url && !file) {
+        } else if (!isConfigure && !isPictureAddress(url) && !file) {
           // Imageless create → stamp the square flat-canvas dims so the
           // coordinate space is durable across devices (DESIGN_MAPS.md §4.2).
           patch.width = IMAGELESS_MAP_SIZE;

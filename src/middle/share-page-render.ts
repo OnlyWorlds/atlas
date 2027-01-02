@@ -38,6 +38,7 @@ import { freezeChartBlock } from '../visualization/timeline/chart-freeze';
 import { renderChartView } from '../visualization/timeline/chart-static';
 import type { ChartConfig } from '../visualization/timeline/types';
 import { nameOrUnnamed } from '../core/type-words';
+import { pictureAddress, webPicture } from '../core/own-picture';
 
 // The active world's saved charts — set by the share room so the BUILDER can
 // freeze chart blocks live for preview. The payload path carries pre-frozen
@@ -138,8 +139,7 @@ export function renderElementCard(block: ElementCardBlock, elements: Map<string,
   card.appendChild(head);
 
   // Image per showImage (absent = on): banner on full, head avatar on compact.
-  const rawImageUrl = (el as Record<string, unknown>).image_url;
-  const imageUrl = typeof rawImageUrl === 'string' ? rawImageUrl.trim() : '';
+  const imageUrl = pictureAddress((el as Record<string, unknown>).image_url);
   if (block.showImage !== false && imageUrl) {
     if (block.variant === 'full') {
       const img = document.createElement('img');
@@ -412,10 +412,10 @@ export function renderCollectionView(
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
       });
     }
-    if (entry.image_url && /^https?:\/\//i.test(entry.image_url)) {
+    if (webPicture(entry.image_url)) {
       const img = document.createElement('img');
       img.className = 'atlas-share-collection-avatar';
-      img.src = entry.image_url;
+      img.src = webPicture(entry.image_url);
       img.alt = '';
       img.loading = 'lazy';
       img.addEventListener('error', () => {
@@ -475,10 +475,11 @@ export function openPinModal(
   closeBtn.addEventListener('click', close);
   modal.appendChild(closeBtn);
 
-  if (entry.image_url) {
+  const pinPicture = pictureAddress(entry.image_url);
+  if (pinPicture) {
     const img = document.createElement('img');
     img.className = 'atlas-share-pin-modal-image';
-    img.src = entry.image_url;
+    img.src = pinPicture;
     img.alt = entry.name;
     img.addEventListener('error', () => img.remove(), { once: true });
     modal.appendChild(img);
@@ -780,11 +781,10 @@ function worldResolver(elements: Map<string, Element>) {
   return (id: string) => {
     const el = elements.get(id);
     if (!el) return null;
-    const raw = (el as Record<string, unknown>).image_url;
     return {
       name: nameOrUnnamed(el, { start: true }),
       type: el.type,
-      image_url: typeof raw === 'string' && raw.trim() ? raw.trim() : undefined,
+      image_url: pictureAddress((el as Record<string, unknown>).image_url) || undefined,
     };
   };
 }
@@ -1025,16 +1025,17 @@ export function renderPayloadCard(
   // Image per showImage (default on; absent on old payloads = on): banner on
   // full, head avatar on compact. The builder only ships image_url when some
   // card wants it, so this stays payload-true.
-  if (block.showImage !== false && entry.image_url) {
+  const entryPicture = pictureAddress(entry.image_url);
+  if (block.showImage !== false && entryPicture) {
     if (block.variant === 'full') {
       const img = document.createElement('img');
       img.className = 'atlas-share-card-image';
-      img.src = entry.image_url;
+      img.src = entryPicture;
       img.alt = entry.name;
       img.loading = 'lazy';
       card.appendChild(img);
     } else {
-      swapIconForAvatar(head, entry.image_url);
+      swapIconForAvatar(head, entryPicture);
     }
   }
 

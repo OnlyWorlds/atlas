@@ -19,8 +19,13 @@ import { persistFieldPatch } from './element-detail-fields';
 import type { Element, WorldRegistryEntry } from '../core/types';
 import { inText } from '../core/bidi';
 import { nameOrUnnamed } from '../core/type-words';
+import { isOwnPicture } from '../core/own-picture';
 
 export const PICTURE_PUBLIC_LINE = 'Anyone with its link can see an uploaded picture, even in a private world.';
+
+/** At the field of an online world whose picture is a file of this world's folder: it stays here, and gives way to one online (`core/own-picture.ts`). */
+export const ownPictureLine = (el: Element): string =>
+  `This picture is a file kept with this world, so onlyworlds.com doesn't have it. A picture that ${inText(nameOrUnnamed(el))} has there takes its place here.`;
 
 /** The open world's entry when it can take an uploaded picture, else null. */
 export function pictureWorld(): WorldRegistryEntry | null {
@@ -116,6 +121,14 @@ export function buildPictureUploadRow(el: Element, entry: WorldRegistryEntry, to
     remove.title = 'Deletes this picture from OnlyWorlds and clears every image URL here that shows it.';
     remove.addEventListener('click', () => { void removeFlow(el, entry, key, remove, toasts); });
     value.appendChild(remove);
+  }
+
+  if (isOwnPicture(el.image_url)) {
+    const own = document.createElement('span');
+    own.className = 'atlas-picture-upload-hint';
+    own.dataset.role = 'picture-own';
+    own.textContent = ownPictureLine(el);
+    value.appendChild(own);
   }
 
   const hint = document.createElement('span');

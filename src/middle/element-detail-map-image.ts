@@ -20,6 +20,7 @@ import { putMapPicturesOnline, picturesLeftLine, pictureUnderway } from '../sync
 import { PICTURE_PUBLIC_LINE, pictureWorld } from './element-detail-picture';
 import { unusedLine, unusedRow } from './unused-pictures';
 import type { WorldMap } from '../core/types';
+import { pickMapImageSource } from '../tabs/right/map-image-source';
 // view-only-ok: the element page builds this row only on a world that can change (element-detail.ts) (conv. 149).
 
 export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLElement {
@@ -27,6 +28,9 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
   wrap.className = 'atlas-field atlas-map-localimage';
   wrap.dataset.field = 'local_image';
   if (!m.image_media_id) wrap.classList.add('atlas-field-empty-row');
+
+  // Drawn from an address: a path of the folder is none, and the local file is what shows.
+  const byAddress = pickMapImageSource(m).kind === 'url';
 
   const label = document.createElement('div');
   label.className = 'atlas-field-label';
@@ -54,7 +58,7 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
       value.appendChild(actionBtn('Replace', () => input.click()));
       value.appendChild(actionBtn('Clear', () => clearImage()));
       // Online, a Map whose picture is only this file stands with none: the same file goes up, not picked again.
-      if (pictureWorld() && !m.image_url) {
+      if (pictureWorld() && !byAddress) {
         const up = actionBtn('Put it online', () => { void putOnline(up); });
         // This page was redrawn while its picture is on its way.
         if (pictureUnderway(m.id)) { up.disabled = true; up.textContent = 'Uploading…'; }
@@ -129,7 +133,7 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
     // meaning; absolute coords were only ever the arbitrary square). One
     // confirm states what will happen — no options fork (Titus's
     // call). Image→image swaps never scale (§4.1: coords are geography).
-    const wasImageless = !m.image_url && !m.image_media_id;
+    const wasImageless = pickMapImageSource(m).kind === 'flat';
     let spatialCounts: { pins: number; markers: number } | null = null;
     if (wasImageless) {
       spatialCounts = await countSpatialOnMap(store, m.id);
@@ -147,7 +151,7 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
       // create would stretch the file to the old canvas). URL-set maps skip:
       // dims track the URL image, the file is a hidden fallback.
       let dims: { w: number; h: number } | null = null;
-      if (!m.image_url) {
+      if (!byAddress) {
         dims = await readImageDimsFromFile(file);
         if (dims) {
           patch.width = dims.w;
@@ -165,7 +169,7 @@ export function buildMapLocalImageRow(m: WorldMap, toasts: ToastManager): HTMLEl
       }
       await refreshElementsAfterWrite(store);
       // An online picture wins over the file (DESIGN_MAPS.md §4), so nothing on screen changes: say why.
-      toasts.success(m.image_url ? `${file.name} is kept with this world. The Map goes on showing the picture at its image URL.` : `Map image set: ${file.name}`);
+      toasts.success(byAddress ? `${file.name} is kept with this world. The Map goes on showing the picture at its image URL.` : `Map image set: ${file.name}`);
       const hint = dims ? smallMapImageHint(dims) : null;
       if (hint) toasts.info(hint);
     } catch (err) {

@@ -9,13 +9,13 @@
  */
 
 import type { Element } from '../core/types';
+import { webPicture } from '../core/own-picture';
 
 export type ElementImageVariant = 'banner' | 'thumb';
 
 export function renderElementImage(el: Element, variant: ElementImageVariant): HTMLElement | null {
-  const raw = (el as Record<string, unknown>).image_url;
-  const url = typeof raw === 'string' ? raw.trim() : '';
-  if (!url || !/^https?:\/\//i.test(url)) return null;
+  const url = webPicture((el as Record<string, unknown>).image_url);
+  if (!url) return null;
   const img = document.createElement('img');
   img.className = `atlas-element-image is-${variant}`;
   img.src = url;

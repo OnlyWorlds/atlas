@@ -57,6 +57,11 @@ describe('the table', () => {
     for (const [entry, el] of [[online({ notes: 'The mill burned twice.' }), pulled()], [online(), pulled({ atlas_aliases: ['Jo'] })]] as const) {
       expect(says(entry, { elements: [el] })).toBe('On onlyworlds.com, but part of it is only here. [copy: Save a copy]');
     }
+    // A picture that is a file of the world's folder, an element's or the world's own; one with an address is there.
+    const partly = 'On onlyworlds.com, but part of it is only here. [copy: Save a copy]';
+    expect(says(online(), { elements: [pulled({ image_url: 'media/jost.png' })] })).toBe(partly);
+    expect(says(online(), { elements: [pulled()], worldPicture: 'media/shore.png' })).toBe(partly);
+    expect(says(online(), { elements: [pulled({ image_url: 'https://x.test/a.png' })], worldPicture: 'https://x.test/b.png' })).toBe('On onlyworlds.com.');
     // Whoever has saved one is told so, and not asked as if they hadn't.
     expect(says(online({ notes: 'x', kept_download_at: iso(at(2027, 1, 2)) }), { elements: [pulled()] })).toBe('On onlyworlds.com, and you saved a copy on 2 January. [again: Save a new one]');
   });
@@ -154,6 +159,13 @@ describe('as it is drawn', () => {
       expect(line(there)).toBe('On onlyworlds.com.');
       off.mockRestore();
     } finally { patchSlice('sync', sync); }
+  });
+
+  it('the world’s own picture, where it is a file of its folder, is only here, and said once it is set', () => {
+    open(online(), [pulled()]);
+    expect(home()!.textContent).toBe('On onlyworlds.com.');
+    patchSlice('active', { ...getState().active!, meta: { ...getState().active!.meta, image_url: 'media/shore.png' } } as never);
+    expect(home()!.textContent).toBe('On onlyworlds.com, but part of it is only here. Save a copy');
   });
 
   it('what waits online for its keeper’s yes is there, as it was proposed, and an edit after it is not', async () => {

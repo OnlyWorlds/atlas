@@ -74,6 +74,7 @@ import { onLeaveWorld } from '../core/leave-flush';
 import { isPartialSlice } from '../core/provenance';
 import { missingLabel, nameOrUnnamed, ownName, quotedName, typeNameStart } from '../core/type-words';
 import { appWords } from '../core/app-words';
+import { isPictureAddress } from '../core/own-picture';
 
 /** What a Full pin shares, in the words the rows of what a page shares use. A Full pin sends every filled-in field but
  * what `isCardSkipField` keeps back: the server's stamps and author fields, its marks, `known_of`, the profile keys
@@ -1115,11 +1116,11 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     bindRow.appendChild(variants);
     wrap.appendChild(bindRow);
 
-    // Image toggle — only offered when the element actually has an image_url.
+    // Image toggle — only offered when the element's image_url is an address: nothing else goes on the page.
     // Off keeps the image out of the payload entirely (when no other card
     // wants it); compact renders it as a head avatar, full as a banner.
     const cardImageUrl = el ? (el as unknown as Record<string, unknown>).image_url : undefined;
-    if (typeof cardImageUrl === 'string' && cardImageUrl.trim().length > 0) {
+    if (isPictureAddress(cardImageUrl)) {
       const imgRow = document.createElement('label');
       imgRow.className = 'atlas-share-card-edit-fieldrow atlas-share-card-edit-imgrow';
       const cb = document.createElement('input');
@@ -1782,8 +1783,7 @@ export function mountShareRoom(target: HTMLElement, toasts: ToastManager): () =>
     const circleCount = els.filter(e => e.type === 'collective'
       && String((e as Record<string, unknown>).subtype ?? '').toLowerCase() === 'circle').length;
     const mapCount = els.filter(e => e.type === 'map'
-      && typeof (e as Record<string, unknown>).image_url === 'string'
-      && ((e as Record<string, unknown>).image_url as string).trim()).length;
+      && isPictureAddress((e as Record<string, unknown>).image_url)).length;
     const chartCount = pageCharts.length;
     const parts: string[] = [];
     if (circleCount) parts.push(`${circleCount} circle${circleCount === 1 ? '' : 's'}`);

@@ -56,6 +56,8 @@ import { CALENDAR_WORD, resolveCalendarLens, type WorldCalendar } from '../core/
 import { formatStep, isMarkdownField, markdownToHtml, readOwHref } from '@onlyworlds/sdk';
 import { fieldHint } from '../editor/field-hint';
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
+import { isPictureAddress } from '../core/own-picture';
+import { pickMapImageSource } from '../tabs/right/map-image-source';
 
 /** Set of `${type}::${section}` keys currently collapsed. Module-level (survives re-render). */
 const collapsedSections = new Set<string>();
@@ -901,15 +903,16 @@ export async function persistFieldPatch(el: Element, fieldName: string, nextValu
     // canvas matches the new image. Without this, the stored dims stay
     // pinned to whatever the prior image was (or the 2000-default), and
     // pins end up off-image when image dimensions change.
-    if (el.type === 'map' && fieldName === 'image_url' && typeof nextValue === 'string' && nextValue.trim()) {
+    if (el.type === 'map' && fieldName === 'image_url' && isPictureAddress(nextValue)) {
       // Blank-canvas → image via the URL field: the write is already
       // committed (field popovers save-then-notify), so no veto here — the
       // sketch's pins/zone points scale onto the image once the URL's dims
       // decode (DESIGN_MAPS.md §4.2; the local-image row, which CAN veto
       // pre-write, confirms first). `el` is the pre-edit snapshot, so its
-      // empty image fields + old dims are exactly the blank-canvas state.
+      // empty image fields + old dims are exactly the blank-canvas state. So is a
+      // path of the folder, which the Map is not drawn on (`map-image-source.ts`).
       const prior = el as WorldMap;
-      const wasImageless = !prior.image_url && !prior.image_media_id;
+      const wasImageless = pickMapImageSource(prior).kind === 'flat';
       const fromDims = wasImageless
         ? {
             w: typeof prior.width === 'number' && prior.width > 0 ? prior.width : IMAGELESS_MAP_SIZE,

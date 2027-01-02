@@ -23,6 +23,7 @@ import type { Element } from '../core/types';
 import { escapeText } from '../core/dom-utils';
 import { lookupHeldId } from '../core/ow-links';
 import { isKnownOf, knownOfLine } from '../sync/known-of';
+import { pictureAddress } from '../core/own-picture';
 
 // A longer open delay (Titus) — the card popped a touch eagerly at
 // 220ms while reading past linked words; 480ms waits for a deliberate rest.
@@ -86,7 +87,7 @@ export function createChipPreview(_workspaceRoot: HTMLElement): ChipPreviewContr
       return;
     }
     const said = excerpt(el.description, 220) || opts.sentence?.() || '';
-    const imageUrl = el.image_url;
+    const imageUrl = pictureAddress(el.image_url);
     const worldId = getState().active?.worldId ?? '';
     const name = nameOrUnnamed(el);
 

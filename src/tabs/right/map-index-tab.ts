@@ -32,6 +32,7 @@ import { focusArrival } from '../../ui/focus-arrival';
 import { isMemoryWorldId } from '../../core/memory-world';
 import { showRightPane } from '../../layout/narrow-layout';
 import { capitalise, nameOrUnnamed, ownName, quotedName, theUnnamed, typeName } from '../../core/type-words';
+import { pickMapImageSource } from './map-image-source';
 
 // ---- Collapsed tree-node state ----
 
@@ -561,14 +562,15 @@ function renderRow(node: MapTreeNode, depth: number, parentId: string | null, ct
     row.appendChild(placeholder);
   }
 
-  const hasImage = !!(m.image_url || m.image_media_id);
+  const drawnFrom = pickMapImageSource(m).kind;
+  const hasImage = drawnFrom !== 'flat';
   const icon = document.createElement('span');
   icon.className = 'material-symbols-outlined' + (hasImage ? ' atlas-map-tree-icon-has-image' : '');
   icon.textContent = 'map';
   if (hasImage) {
-    if (m.image_url && m.image_media_id) {
+    if (drawnFrom === 'url' && m.image_media_id) {
       icon.title = 'Has image (URL shown, local file kept as fallback)';
-    } else if (m.image_url) {
+    } else if (drawnFrom === 'url') {
       icon.title = 'Has image (URL)';
     } else {
       icon.title = 'Has image (local file)';
