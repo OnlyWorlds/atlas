@@ -56,6 +56,45 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.181.0',
+    date: '2027-01-02',
+    theme: 'A copy that says what it is',
+    entries: [
+      {
+        id: 'v1-181-copy-says',
+        title: 'Copy JSON says what it is to the chat you give it to',
+        body: 'A chat that got your world as JSON had data and nothing else. Now the copy begins with a few words: that it is a world out of Atlas, how what is new comes back into it, and where to read about OnlyWorlds. Pasted back into Atlas it is your world, as before.',
+        tags: ['import'],
+      },
+    ],
+  },
+  {
+    version: '1.180.0',
+    date: '2027-01-02',
+    theme: 'Where it came from',
+    entries: [
+      {
+        id: 'v1-180-grew-from',
+        title: 'An element says what it grew from',
+        body: 'A Character out of somebody’s drawing, a song out of one question a Character asks: where an element carries that, its page now says it in one line under its text, and the source opens on a press. On the source’s own page stands what grew from it. Until now it was there as raw data.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
+    version: '1.179.0',
+    date: '2027-01-02',
+    theme: 'Two people, in the picture',
+    entries: [
+      {
+        id: 'v1-179-two-people',
+        title: 'Link two Characters from the picture on Home',
+        body: 'Press somebody, then the + on another Character, and finish the sentence: Rose is Ida Marl’s… sister, debtor, old friend. Enter draws the line between them with your word on it, and Undo takes it back.',
+        tags: ['home', 'characters'],
+      },
+    ],
+  },
+  {
     version: '1.178.0',
     date: '2027-01-02',
     theme: 'Your map, on a phone too',

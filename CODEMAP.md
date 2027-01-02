@@ -201,6 +201,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 ## src/tabs/right, src/visualization
 
 - `src/tabs/right/right-pane.ts`: tab bar + sync pill + popover retarget on tab switch.
+- `src/middle/home-grid-ask.ts`: the word between two people, asked over Home's squares (1.179.0, DESIGN_HOME).
 - `src/middle/home-map.ts`: the world's map, small, on a phone's Home (1.178.0, DESIGN_HOME): `mapForHome` which one, pure; `buildHomeMap` the sketch.
 - `src/tabs/right/front-tab.ts`: which tab is in front, pure: another world's map tab never is, and stands behind this world's own (1.177.0, DESIGN_MAPS §5).
 - `src/tabs/right/only-map-first.ts`: a world with a single Map begins on it, once in this browser (1.172.0, DESIGN_MAPS §5).
@@ -208,6 +209,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/tabs/right/map-tab.ts`: a Leaflet manager per mapId, camera restore, hotkeys, zone overlay. Concern-split into `src/tabs/right/map-tab-pins.ts`, `src/tabs/right/map-tab-backgrounds.ts`, `src/tabs/right/map-tab-zones.ts`, `src/tabs/right/map-tab-pin-drag.ts`, `src/tabs/right/map-tab-tooltip.ts`, `src/tabs/right/map-tab-cache.ts`, `src/tabs/right/map-tab-toolbar.ts`, `src/tabs/right/map-layer-switches.ts` (the offer, the eyes, what is hidden), `src/tabs/right/map-put-location.ts` (Locations laid out one after another), `src/tabs/right/map-left-to-put.ts` (which are not on the map yet, and the one alone left), `src/tabs/right/map-tab-interactions.ts`, `src/tabs/right/map-tab-stale.ts`.
 - `src/tabs/right/standing-pins.ts`: who stands at a Location's Pin, unasked: drawn, and room found for them after the names; the rule is `src/core/standing.ts`, pure (who, in which order, who was just put there); `src/tabs/right/ghost-pins.ts`: everybody else there, on a right-click; `src/tabs/right/map-open.ts`: a page opened from the map; DESIGN_MAPS §3.8, §3.8a.
 - `src/tabs/right/pin-steps.ts`: somebody beside a house is drawn a step beside it, pure, with its pass (DESIGN_MAPS §3.16).
+- `src/core/grew-from.ts`: what an element grew from (`x_grew_from`), as sentences, over the SDK's reader, and what grew from it, pure; `src/middle/element-detail-grew.ts` draws the line under the text (DESIGN_WRITING "Where it came from").
 - `src/core/written-of.ts`: who has written of somebody before their page was made, pure; `src/middle/element-detail-written.ts` draws it over a new page's first box (DESIGN_WRITING "Already mentioned").
 - `src/core/pins-by-name.ts`: which Pins are their name alone, pure (DESIGN_MAPS §3.15); `src/tabs/right/map-pins-by-name.ts` asks it at every sync and holds which Pins' names show; `src/visualization/leaflet-2d/name-pin.ts` is such a Pin, its name or its dot.
 - `src/tabs/right/map-label-density.ts`: THE DENSITY LAYER: collision-pruned labels + the icon-scale rule; DESIGN_MAPS §11.

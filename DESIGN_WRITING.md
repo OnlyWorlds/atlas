@@ -407,6 +407,12 @@ Subsequent mentions of "Drizzle" in the same narrative get NO underline (first-m
 - **First-mention only**: per-narrative rule, matches Loreteller's universal pattern from research. Re-decoration on every mention would be visual noise.
 - **`@` picker priority**: when the picker is open, Tab is owned by the suggestion list. The autolink's Tab handler checks `document.querySelector('.atlas-mention-popover')` and bails.
 
+### Where it came from (1.180.0)
+
+An element can carry `x_grew_from`, the standard's grew-from profile: what it was made out of, each seed an element of this world by its address, or something else in words. Its page says it in one quiet line under the text (`src/middle/element-detail-grew.ts`): "The one question she asks grew from Rose." The part is a piece of this element, so it stands first, as what grew; after the source it read as the source's. Whose the seed is stands in brackets, which holds for a drawing's maker and for a sentence's speaker. Two lines at most until somebody presses "more", and a long part is cut so that the source is not. What grew from an element stands at the foot of its page, over what links here, since it speaks of other pages and can become long.
+
+Which seeds count is the SDK's `grewFrom`. Atlas asks it for hidden and proposed ones too, as it shows their pages to whoever holds the world. Where it gives none the page says nothing, neither that there was something nor an offer to add it, and its page never shows the raw key: an entry left out may name something this person may not see. The key is a profile's (`PROFILE_FIELD_NAMES`), so no published page carries it. When elements get new ids, an `at` in the form a writer uses inside a world (`ow://character/<id>`) follows, and so does one on the World; one that names a world stays, this world's too, since an id being replaced may live on in the other (`rekeyGrewFrom`). A seed in another world opens at its page on onlyworlds.com. Guards: `tests/unit/grew-from.test.ts`.
+
 ### Already mentioned (1.173.0)
 
 Somebody is written about before they have a page: "Will not carry Bram Tolley." A new element's page, while it has little in it, begins with who has written of it already, each with the sentence and a press to their page (`src/middle/element-detail-written.ts`). Nothing is written into anybody's text, and no link is offered in it.

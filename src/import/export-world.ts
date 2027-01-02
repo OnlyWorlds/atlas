@@ -119,5 +119,23 @@ export async function buildWorldExport(
   };
 }
 
+/**
+ * The copy a chat is handed (1.181.0): the same world, and before it, in a key of its own, a few words that say what it
+ * is, how what is new comes back and where more stands. Alone in a chat it was bare data, and nobody there could say so.
+ * `parse.ts` reads an envelope's named keys only, so the copy pasted back is the world and nothing more. A file saved
+ * keeps without it. `part`: some types were left out, and a link may name somebody the chat can't see. `readOnly`: this
+ * person can bring nothing back into it.
+ */
+export function withWords<T extends Record<string, unknown>>(data: T, of: { part: boolean; readOnly: boolean }): T & { about: string } {
+  const about = [
+    `${of.part ? 'A part of a world' : 'A world'} copied out of Atlas (https://atlas.onlyworlds.com), for a chat to know it.`,
+    'Each element is of one of the 22 OnlyWorlds types, and a link names another element by its id.',
+    ...(of.part ? ['Some types were left out of this copy, so a link may name an element that exists and is not here.'] : []),
+    ...(of.readOnly ? [] : ['To keep what is new, the person pastes JSON of this shape back into Atlas, in the same world, under Data.']),
+    'What OnlyWorlds is, its tools and its docs: https://www.onlyworlds.com/llms.txt',
+  ].join(' ');
+  return { about, ...data };
+}
+
 /** The self-describing tag keel writes and `parse.ts` keys on. */
 export const EXPORT_FORMAT = 'onlyworlds-world-export';

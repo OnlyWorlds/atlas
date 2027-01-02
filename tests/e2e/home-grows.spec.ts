@@ -9,7 +9,7 @@
  *
  * Release (b): every pair the table offers is a target. A line pair (Mira
  * onto The Founding) by a drag, and by two presses (the first writes
- * nothing and says the promise), its Undo; two Characters cannot be linked;
+ * nothing and says the promise), its Undo; two Characters are asked for a word;
  * a contributor's own Mira and the owner's Event; a browse by presses writes
  * nothing. The plain + with its list by keys. Nothing above the squares
  * moves with an act, at 390 and 1440. The "just now" line names the latest
@@ -308,7 +308,7 @@ test('a name keeps 6 px of its column\'s edges clear, where a lane link climbs',
   }
 });
 
-test('a line pair: two Characters cannot be linked; Mira onto The Founding by two presses, then Undo, then by a drag', async ({ page }) => {
+test('a line pair: two Characters are asked for a word; Mira onto The Founding by two presses, then Undo, then by a drag', async ({ page }) => {
   await setupWorld(page);
   await createViaStore(page, 'character', { name: 'Mira' });
   await createViaStore(page, 'event', { name: 'The Founding' });
@@ -318,13 +318,42 @@ test('a line pair: two Characters cannot be linked; Mira onto The Founding by tw
   const before = { mira: await placeOf(page, 'Mira'), founding: await placeOf(page, 'The Founding') };
   const listed = async () => (await element(page, 'The Founding')).characters ?? [];
 
-  // Two Characters: no target, and a press says why nothing is written. (On 1.110.0 no line pair lit at all.)
+  // Two Characters (1.179.0): the + asks for their word. Escape lets it go, Enter writes it, and Undo takes it back.
+  const word = page.locator('[data-role="grid-ask"] textarea');
   await select(page, 'Mira');
   await expect(square(page, 'The Founding')).toHaveClass(/is-target/);
-  await expect(square(page, 'Ilse')).not.toHaveClass(/is-target/);
   await square(page, 'Ilse').click();
-  await expect(said(page)).toContainText('Mira and Ilse cannot be linked by placing');
+  await expect(said(page)).toContainText("Mira is Ilse's");
+  await expect(word).toBeFocused();
+  await expect(page.locator('.atlas-home-grid-offer')).toHaveCount(0);
+  await page.keyboard.type('sis');
+  await page.keyboard.press('Escape');
+  await expect(word).toHaveCount(0);
+  await expect(square(page, 'Ilse')).toBeFocused();
   await expect(just(page)).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(word).toBeFocused();
+  await page.keyboard.type('sister');
+  await page.keyboard.press('Enter');
+  await expect(just(page)).toContainText("Mira is Ilse's sister");
+  await expect(page.locator('[data-role="home-grid"] .atlas-home-grid-link')).toHaveCount(1);
+  await expect(square(page, 'Mira')).toBeFocused();
+  await just(page).locator('[data-action="grow-undo"]').click();
+  await expect(page.locator('[data-role="home-grid"] .atlas-home-grid-link')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.filter((e: any) => e.type === 'relation').length)).toBe(0);
+
+  // Dropped onto her, she is asked about too; a press elsewhere writes what stands there, and looks at whom it is made on.
+  await drag(page, 'Mira', 'Ilse');
+  await expect(word).toBeFocused();
+  await page.keyboard.type('old friend');
+  await square(page, 'The Founding').click();
+  await expect(square(page, 'The Founding')).toHaveClass(/is-selected/);
+  await expect(page.locator('[data-role="home-grid"] .atlas-home-grid-link')).toHaveCount(1);
+  expect(await listed()).toEqual([]);
+  await page.getByRole('heading', { name: 'Recent' }).click();
+  await expect(square(page, 'The Founding')).not.toHaveClass(/is-selected/);
+  await page.evaluate(async () => { const api = (window as any).__atlasTestApi, s = api.getActiveStore(); for (const r of await s.listElements('relation')) await s.deleteElement(r.id); api.patchData(await s.listElements()); });
+  await expect(page.locator('[data-role="home-grid"] .atlas-home-grid-link')).toHaveCount(0);
 
   // Two presses: the first writes nothing and says the promise with Place; the second writes.
   await select(page, 'Mira');
@@ -359,6 +388,72 @@ test('a line pair: two Characters cannot be linked; Mira onto The Founding by tw
     window.location.hash = `#/w/${s.active.worldId}/element/${id}`;
   }, founding);
   await expect(page.locator('.atlas-middle-content')).toContainText('Mira');
+});
+
+test('the word between two people is not lost to a mouse, a new width or a double press', async ({ page }) => {
+  await setupWorld(page);
+  await createViaStore(page, 'location', { name: 'The Harbour' });
+  for (const name of ['Mira', 'Ilse', 'Kit']) await createViaStore(page, 'character', { name });
+  await toPicture(page);
+  const word = page.locator('[data-role="grid-ask"] textarea');
+  const relations = () => page.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.filter((e: any) => e.type === 'relation').map((e: any) => e.subtype));
+  await select(page, 'Mira');
+  await square(page, 'Ilse').dblclick();
+  await expect(word).toBeFocused();
+  await page.keyboard.type('sis');
+  // Marked with the mouse, and let go over the squares.
+  const box = (await word.boundingBox())!, harbour = (await square(page, 'The Harbour').boundingBox())!;
+  await page.mouse.move(box.x + 60, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(harbour.x + harbour.width / 2, harbour.y + 30, { steps: 5 });
+  await page.mouse.up();
+  await expect(word).toHaveValue('sis');
+  // The window grows narrower under it.
+  await page.setViewportSize({ width: 900, height: 720 });
+  await page.waitForTimeout(400);
+  await expect(word).toHaveValue('sis');
+  await expect(word).toBeFocused();
+  expect(await relations()).toEqual([]);
+  // A press elsewhere lands on the square it was made on, and places nobody.
+  await square(page, 'The Harbour').click();
+  await expect(square(page, 'The Harbour')).toHaveClass(/is-selected/);
+  await expect.poll(relations).toEqual(['sis']);
+  expect((await element(page, 'Mira')).location ?? null).toBeNull();
+  // Another pair dragged together while a line stands: the first word is written, and the second line stays.
+  await page.getByRole('heading', { name: 'Recent' }).click();
+  await select(page, 'Ilse');
+  await square(page, 'Kit').click();
+  await expect(word).toBeFocused();
+  await page.keyboard.type('debtor');
+  await drag(page, 'Kit', 'Mira');
+  await expect(said(page)).toContainText("Kit is Mira's");
+  await page.waitForTimeout(500);
+  await expect(word).toBeFocused();
+  await page.keyboard.type('pal');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await relations()).sort()).toEqual(['debtor', 'pal', 'sis']);
+  await expect(square(page, 'The Harbour')).toBeVisible();
+});
+
+test.describe('by a finger', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test('a tap elsewhere leaves the word written, and lands on the square under it', async ({ page }) => {
+    await setupWorld(page);
+    await createViaStore(page, 'location', { name: 'The Harbour' });
+    for (const name of ['Mira', 'Ilse']) await createViaStore(page, 'character', { name });
+    await toPicture(page);
+    const word = page.locator('[data-role="grid-ask"] textarea');
+    await square(page, 'Mira').tap();
+    await expect(square(page, 'Mira')).toHaveClass(/is-selected/);
+    await square(page, 'Ilse').tap();
+    await expect(word).toBeFocused();
+    await page.keyboard.type('sister');
+    await square(page, 'The Harbour').tap();
+    await expect(square(page, 'The Harbour')).toHaveClass(/is-selected/);
+    await expect(word).toHaveCount(0);
+    await expect(page.locator('[data-role="home-grid"] .atlas-home-grid-link')).toHaveCount(1);
+    expect((await element(page, 'Mira')).location ?? null).toBeNull();
+  });
 });
 
 test('a story made by the plain +, then an Event made and dropped onto it: the story lists the Event', async ({ page }) => {
@@ -573,12 +668,21 @@ test('a selected square shows whom it is linked to, puts a + on where it can go,
   expect(await look('Cass')).toEqual([1, false]);
   const offer = (name: string) => square(page, name).locator('.atlas-home-grid-offer');
   await expect(offer('The Mill')).toHaveCount(0);
-  await expect(page.locator('[data-role="grid-tied"]')).toHaveText('Bram is tied to 2.');
+  await expect(page.locator('[data-role="grid-tied"]')).toHaveText('Bram is tied to 2. Press a + to link another.');
+  // Cass is a Character like him: her + asks for a word (1.179.0), and a second press on her looks at her instead.
+  await expect(offer('Cass')).toHaveCount(1);
+  await square(page, 'Cass').click();
+  await expect(page.locator('[data-role="grid-ask"] textarea')).toBeFocused();
+  // Later than a double press is quick.
+  await page.waitForTimeout(600);
+  await square(page, 'Cass').click();
+  await expect(page.locator('[data-role="grid-ask"]')).toHaveCount(0);
   expect((await page.locator('[data-role="grid-talk"]').boundingBox())!.y).toBeLessThan((await square(page, 'Ada').boundingBox())!.y);
-  await select(page, 'Cass');
+  await expect(square(page, 'Cass')).toHaveClass(/is-selected/);
   await expect(square(page, 'The Ford')).toHaveClass(/is-target/);
   await expect(offer('The Ford')).toBeVisible();
   await expect(page.locator('[data-role="grid-tied"]')).toHaveText("Cass isn't tied to anything yet. Press a + to link the two.");
+  await page.getByRole('heading', { name: 'Recent' }).click();
   await square(page, 'Ada').dblclick();
   await expect(page).toHaveURL(new RegExp(`/element/${ada}`));
 });

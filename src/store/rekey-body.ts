@@ -45,6 +45,7 @@
  * keys whose pages keep a re-key out (`x_identity_`, `x_packet_`, `x_review_`;
  * `REKEY_EXEMPT_PREFIXES`).
  */
+import { GREW_FROM } from '../core/grew-from';
 import type { Element, ElementType } from '../core/types';
 import { SERVER_AUTHOR_FIELDS, SERVER_SENT_BACK_FIELDS, isRekeyExemptField } from '../core/constants';
 import { DECLARED_LINKS } from '@onlyworlds/sdk';
@@ -287,6 +288,23 @@ function rekeyNested(value: unknown, map: IdMap, depth = 0): unknown {
   return value;
 }
 
+/**
+ * What an element grew from (`x_grew_from`): a seed of this world is named by its address, which follows it to a new id;
+ * one into another world names that world's element, and stays (the grew-from profile, "What a writer does").
+ */
+export function rekeyGrewFrom(value: unknown, map: IdMap): unknown {
+  if (!Array.isArray(value)) return value;
+  let changed = false;
+  const out = value.map(entry => {
+    const at = entry && typeof entry === 'object' ? (entry as Record<string, unknown>).at : undefined;
+    const next = typeof at === 'string' ? rekeyOwLinks(at, map) : at;
+    if (next === at) return entry;
+    changed = true;
+    return { ...entry, at: next };
+  });
+  return changed ? out : value;
+}
+
 /** Raw walk of `atlas_page_blocks`, by kind and named field only. */
 function rekeyBlocks(value: unknown, map: IdMap): unknown {
   if (!Array.isArray(value)) return value;
@@ -356,6 +374,7 @@ export function rekeyBody(body: Element, map: IdMap): { body: Element; changed: 
     if (key === SIDECAR) next = rekeySidecar(value, map);
     else if (key === BLOCKS) next = rekeyBlocks(value, map);
     else if (key === TOLD) next = rekeyTold(value, map);
+    else if (key === GREW_FROM) next = rekeyGrewFrom(value, map);
     else if (typeof value === 'string') {
       next = !prose.has(key) && map.has(value) ? map.get(value)! : rekeyOwLinks(value, map);
     } else if (key.startsWith('x_') && value !== null && typeof value === 'object') {

@@ -23,8 +23,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
 
-const SDK_VERSION = '4.294.1';
-const FIXTURE_SHA256 = 'f2293f8626d36e3a6f5455f549e218ef88edb4dd75c878298b96e9c10fcb6f4e';
+const SDK_VERSION = '4.301.0';
+const FIXTURE_SHA256 = '2f77682a7fa144a3b2b47a43b099cb5f5ecf42183ed8e5b3b874e75ef18e77a3';
 const read = (rel: string): Record<string, any> => JSON.parse(readFileSync(resolve(__dirname, '../..', rel), 'utf8'));
 
 describe(`@onlyworlds/sdk is pinned at exactly ${SDK_VERSION}, as the page viewer pins it`, () => {

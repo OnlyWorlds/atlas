@@ -2040,6 +2040,17 @@ button.atlas-map-tree-name {
 .atlas-short-lead > .atlas-detail-section-header { display: none; }
 .atlas-belong { display: grid; gap: 8px; max-width: 680px; margin: 8px 0 10px; }
 /* Who has written of somebody before their page was made (element-detail-written.ts). */
+/* Where it came from: quieter than the text it stands under, two lines at most until somebody wants the rest. */
+.atlas-grew { position: relative; max-width: 680px; margin: 4px 0 14px; color: var(--atlas-text-muted); font-size: 0.86rem; line-height: 1.5; }
+.atlas-grew p { margin: 0; outline: none; overflow-wrap: anywhere; }
+.atlas-grew:not(.is-whole) p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.atlas-grew a { color: var(--atlas-accent-text); text-decoration: none; }
+.atlas-grew a:hover, .atlas-grew a:focus-visible { text-decoration: underline; }
+/* At the end of the second line, over the last of what is cut: the card's own ground, which lets what is under it through. */
+.atlas-grew .atlas-grew-more { position: absolute; inset-inline-end: 0; bottom: 0; padding: 0; background: linear-gradient(var(--atlas-bg-panel), var(--atlas-bg-panel)), var(--atlas-bg); font-size: inherit; line-height: inherit; text-decoration: none; }
+.atlas-grew .atlas-grew-more:is(:hover, :focus-visible) { text-decoration: underline; }
+.atlas-grew .atlas-grew-more::before { content: '\2026\00a0'; color: var(--atlas-text-muted); }
+.atlas-grew .atlas-grew-more::after { content: ''; position: absolute; inset: -12px -8px; }
 .atlas-written-of { max-width: 680px; margin: 0 0 14px; }
 .atlas-written-of h3 { margin: 0 0 4px; font-size: 0.8rem; font-weight: 700; color: var(--atlas-text-muted); }
 .atlas-written-of ul { margin: 0; padding: 0; list-style: none; }
@@ -20017,6 +20028,18 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-grid-talk .atlas-home-grow-just > span:not(.atlas-home-grow-just-tag), .atlas-home-grid-talk [data-said] > span, .atlas-home-grid-talk .atlas-home-grid-tied { min-width: 0; line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .atlas-home-grid-talk :is(button, .atlas-home-grow-just-tag) { flex: none; }
 .atlas-home-grid-talk > * { margin: 0; min-width: 0; }
+/* The word between two people is asked where a promise is said: on a wide window no square moves for it; on a phone they make room once, as the press lands. */
+.atlas-home-grid-talk:has([data-said='ask']) { height: auto; min-height: max(40px, 2.9rem); }
+.atlas-home-grid-talk > [data-said='ask'] { flex: 1 1 100%; }
+.atlas-home-grid-ask { display: grid; flex: 1 1 100%; min-width: 0; }
+.atlas-home-grid-ask .atlas-tie-line { padding: 0; border: 0; gap: 4px 8px; }
+.atlas-home-grid-ask .atlas-tie-word { max-width: 380px; }
+.atlas-home-grid-ask > p { margin: 0; }
+.atlas-home-grid-ask > p:empty { display: none; }
+@media (max-width: 560px) { .atlas-home-grid-ask .atlas-tie-word { max-width: none; width: 100%; } }
+@media (pointer: coarse) {
+  .atlas-home-grid-ask .atlas-tie-word { font-size: 16px; }
+}
 .atlas-home-grid-tied { margin: 6px 0 0; color: var(--atlas-text-soft); font-size: 0.86rem; line-height: 1.35; }
 .atlas-home-grid-tied b { color: var(--atlas-text); font-weight: 700; }
 .atlas-home-grid-tied:empty, .atlas-home-grid-talk > .atlas-home-grid-tied:empty, .atlas-home-grid-talk:has([data-said]) > :not([data-said]), .atlas-home-grid-talk > .atlas-home-grid-tied:not(:empty) ~ .atlas-home-grow-just { display: none; }

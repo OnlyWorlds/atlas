@@ -26,7 +26,7 @@ import { requestPersistOnFirstBrowserWorld } from '../setup/world-parent';
 import { BRING_IN_HASH, homeHash, importHash, navigate, parseHash } from '../core/router';
 import { ALL_ELEMENT_TYPES, type Element, type ElementType, type PerElementFailure } from '../core/types';
 import { polymorphicPairFor, sectionsFor } from '../editor/field-schema';
-import { buildWorldExport } from '../import/export-world';
+import { buildWorldExport, withWords } from '../import/export-world';
 import { SEVERAL_BLOCKS_LINE, holdsSeveralBlocks, jsonFaultAdvice, jsonTextOf, parsePayload } from '../import/parse';
 import { reconcile } from '../import/reconcile';
 import { tickFor, type Differ, type Tick } from '../import/take-new';
@@ -1169,7 +1169,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       types: checked.length === all ? undefined : new Set(checked),
     }).then(data => {
       if (mine !== copies) throw new Error('another copy was asked for');
-      return JSON.stringify(data, null, 2);
+      return JSON.stringify(withWords(data, { part: checked.length !== all, readOnly: entryIsViewOnly(getState().registry.worlds.find(w => w.id === aw.worldId) ?? null) }), null, 2);
     });
     try {
       await copyWhenReady(json);

@@ -34,11 +34,14 @@ function inTurn<T>(write: () => Promise<T>): Promise<T> {
 
 const entryNow = (worldId: string) => getState().registry.worlds.find(w => w.id === worldId);
 
-/** `instead`: the Relation this word is put in the place of, as it was written; without one, or with it gone, a new one is made. */
-export const writeTie = (worldId: string, meId: string, otherId: string, word: string, instead: Element | null = null): Promise<TieOutcome> =>
-  inTurn(() => write(worldId, meId, otherId, word, instead));
+/**
+ * `instead`: the Relation this word is put in the place of, as it was written; without one, or with it gone, a new one is made.
+ * `wrote` runs once it is in the folder, before the page hears of it: the redraw that follows reads what it notes.
+ */
+export const writeTie = (worldId: string, meId: string, otherId: string, word: string, instead: Element | null = null, wrote: (made: Element) => void = () => {}): Promise<TieOutcome> =>
+  inTurn(() => write(worldId, meId, otherId, word, instead, wrote));
 
-async function write(worldId: string, meId: string, otherId: string, word: string, instead: Element | null): Promise<TieOutcome> {
+async function write(worldId: string, meId: string, otherId: string, word: string, instead: Element | null, wrote: (made: Element) => void): Promise<TieOutcome> {
   const store = storeFor(worldId);
   if (!store || !mayAdd(entryNow(worldId))) return { result: 'not', words: 'nothing can be added to this world now.' };
   let made: Element;
@@ -80,6 +83,7 @@ async function write(worldId: string, meId: string, otherId: string, word: strin
     showProblem(err, { doing: 'saving who they are to each other', worldId, toasts: toastManager });
     return { result: 'not', words: null };
   }
+  wrote(made);
   await refreshSaid(store, worldId);
   return { result: 'wrote', made };
 }

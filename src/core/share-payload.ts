@@ -23,7 +23,7 @@
  */
 
 import { ALL_ELEMENT_TYPES, type Element, type ElementType } from './types';
-import { SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS, SERVER_STAMP_FIELDS, isExtensionField, isProfileField } from './constants';
+import { SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS, SERVER_STAMP_FIELDS, SERVER_VISITOR_FIELDS, isExtensionField, isProfileField } from './constants';
 import { FIELD_SCHEMA, isMarkdownField, markdownLinkReading } from '@onlyworlds/sdk';
 import { relationFieldsFor } from '../editor/field-schema';
 import { isStraySpelling } from '../store/disk-link-names';
@@ -153,7 +153,7 @@ export interface PagePayload {
 const CARD_SKIP_FIELDS = new Set<string>([
   'id', 'type', 'name', 'local_updated_at', 'server_updated_at',
   'image_url',
-  ...SERVER_STAMP_FIELDS, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS, ...SERVER_DERIVED_FIELDS,
+  ...SERVER_STAMP_FIELDS, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_SENT_BACK_FIELDS, ...SERVER_DERIVED_FIELDS, ...SERVER_VISITOR_FIELDS,
   'known_of', '__proto__',
 ]);
 
@@ -173,7 +173,7 @@ export function isCardFieldOf(el: Element, name: string): boolean {
 const WORLD_FIELDS = new Map<string, Set<string>>();
 
 /** What the server says about an element (its stamps, authors and marks): never a field of the world, whatever its prefix (`x_served_trimmed`). */
-const SERVER_SAID: ReadonlySet<string> = new Set<string>([...SERVER_STAMP_FIELDS, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, 'type', 'known_of']);
+const SERVER_SAID: ReadonlySet<string> = new Set<string>([...SERVER_STAMP_FIELDS, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_VISITOR_FIELDS, 'type', 'known_of']);
 
 /**
  * Is this key a field of the world for an element of this type? Its `id`, the type's fields in the

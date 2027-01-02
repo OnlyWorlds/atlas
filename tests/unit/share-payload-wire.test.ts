@@ -18,7 +18,7 @@ import {
   buildPagePayload, isCardSkipField, isWorldFieldOf, leftOutPageLine, pageSharesOf, populatedFieldNames,
 } from '../../src/core/share-payload';
 import { populatedCardFields } from '../../src/middle/share-page-render';
-import { SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_STAMP_FIELDS } from '../../src/core/constants';
+import { SERVER_AUTHOR_FIELDS, SERVER_MARK_FIELDS, SERVER_STAMP_FIELDS, SERVER_VISITOR_FIELDS } from '../../src/core/constants';
 import type { Element } from '../../src/core/types';
 
 const WORLD_ID = '5e000000-0000-4000-8000-00000000000e';
@@ -69,7 +69,7 @@ const page = (blocks: unknown[]): Element => ({
   atlas_page_intent: 'reference', atlas_page_blocks: blocks, ...served,
 }) as unknown as Element;
 
-const SERVER_SAID = [...SERVER_STAMP_FIELDS, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, 'known_of'];
+const SERVER_SAID = [...SERVER_STAMP_FIELDS, ...SERVER_AUTHOR_FIELDS, ...SERVER_MARK_FIELDS, ...SERVER_VISITOR_FIELDS, 'known_of'];
 
 /**
  * The fields the SDK's own element type calls the server's: every property of

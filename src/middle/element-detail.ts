@@ -43,6 +43,7 @@ import {
   buildBelong, readWritten, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
 } from './element-detail-short';
 import { buildWritten } from './element-detail-written';
+import { buildGrewLine } from './element-detail-grew';
 import { buildTieWhole, leaveTie } from './element-detail-tie';
 import { leaveWant, wantSays } from './element-detail-want';
 import { buildWho, leaveWho, openWho, whoAsked, type WhoVisit } from './element-detail-who';
@@ -474,6 +475,16 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // A whole page has no place for what they want: a text in that box is left as with the page, written or told.
     if (!short && visit?.tie?.want) { leaveWant(visit.tie.want); visit.tie.want = null; }
     const here = short ? drawShort(detail, el, sections, short, offers, inRow) : drawWhole(detail, el, sections, touring, inRow);
+
+    // Where it came from: the sentence before the first one, so it stands by the text (`element-detail-grew.ts`).
+    const grew = touring ? null : buildGrewLine(el);
+    if (grew) {
+      // A message's text is its story.
+      const field = isMessage(el) ? 'story' : 'description';
+      const text = detail.querySelector<HTMLElement>(`.atlas-field[data-field="${field}"]`);
+      const first = detail.querySelector('.atlas-detail-section');
+      if (text) text.after(grew); else if (first) first.before(grew); else detail.appendChild(grew);
+    }
 
     // Map-specific: the "Local image" row, directly under the image_url row
     // (folder-stored file as map background).

@@ -8,6 +8,7 @@
  * each lit target carries its promise.
  */
 import { describe, it, expect, afterEach } from 'vitest';
+import type { AskEnd } from '../../src/middle/home-grid-ask';
 import { openedFromPicture, resetGridActsForTests, wireGridActs, type ActsOptions } from '../../src/middle/home-grid-acts';
 
 interface Sq { id: string; line: number; pos: number; row?: number }
@@ -152,6 +153,98 @@ describe('presses', () => {
     cell(host, 'Ilse').click();
     expect(a.drops).toEqual([]);
     expect(a.said[a.said.length - 1]).toBe('Mira and Ilse cannot be linked by placing');
+  });
+
+  describe('two people', () => {
+    const people = (over: Partial<ActsOptions> = {}) => {
+      const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Ilse', line: 0, pos: 1 }, { id: 'Harbour', line: 0, pos: 2 }]);
+      const asked: [string, string][] = [];
+      let end: (how: AskEnd) => void = () => {};
+      const a = acts(host, {
+        targetsOf: id => ['Mira', 'Ilse', 'Harbour'].filter(x => x !== id),
+        writeOf: (_, to) => (to === 'Harbour' ? { promise: 'x', holds: true } : { promise: 'Asks', holds: false, asks: true }),
+        ask: (from, to, _, ended) => { asked.push([from, to]); end = ended; return () => ended('left-word'); },
+        ...over,
+      });
+      return { host, asked, ...a, end: (how: AskEnd) => end(how) };
+    };
+    const offers = (host: HTMLElement) => host.querySelectorAll('.atlas-home-grid-offer').length;
+
+    it('the + asks for the word and writes nothing; the two stand lit and no other + meanwhile', () => {
+      const t = people();
+      cell(t.host, 'Mira').click();
+      expect(offers(t.host)).toBe(2);
+      cell(t.host, 'Ilse').click();
+      expect(t.asked).toEqual([['Mira', 'Ilse']]);
+      expect(t.drops).toEqual([]);
+      expect(offers(t.host)).toBe(0);
+      expect(cell(t.host, 'Mira').classList.contains('is-selected')).toBe(true);
+      expect(cell(t.host, 'Ilse').classList.contains('is-pending')).toBe(true);
+      t.end('let-go');
+      expect(offers(t.host)).toBe(2);
+      expect(document.activeElement).toBe(cell(t.host, 'Ilse'));
+    });
+
+    it('written, the press is let go; left by a press elsewhere, that press looks at whom it is made on and places nobody', () => {
+      const t = people();
+      cell(t.host, 'Mira').click();
+      cell(t.host, 'Ilse').click();
+      t.end('wrote');
+      expect(t.host.querySelector('.is-selected')).toBeNull();
+      cell(t.host, 'Mira').click();
+      cell(t.host, 'Ilse').click();
+      cell(t.host, 'Harbour').click();
+      expect(t.drops).toEqual([]);
+      expect(cell(t.host, 'Harbour').classList.contains('is-selected')).toBe(true);
+    });
+
+    it('a press with no pointer before it ends the line by its own road, and lights whom it is made on', () => {
+      let left = 0;
+      const t = people({ ask: (_, __, ___, ended) => () => { left++; ended('left-word'); } });
+      cell(t.host, 'Mira').click();
+      cell(t.host, 'Ilse').click();
+      cell(t.host, 'Harbour').click();
+      expect(left).toBe(1);
+      expect(t.drops).toEqual([]);
+      expect(cell(t.host, 'Harbour').classList.contains('is-selected')).toBe(true);
+    });
+
+    it('the second half of a double press on the + leaves the line standing', () => {
+      let left = 0;
+      let still: (t: Node) => boolean = () => false;
+      const t = people({ ask: (_, __, same, ended) => { still = same; return () => { left++; ended('left'); }; } });
+      cell(t.host, 'Mira').click();
+      cell(t.host, 'Ilse').click();
+      expect(still(cell(t.host, 'Ilse').firstElementChild!)).toBe(true);
+      expect(still(cell(t.host, 'Harbour'))).toBe(false);
+      cell(t.host, 'Ilse').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+      expect(left).toBe(0);
+    });
+
+    it('a click beside the squares while the line stands lets nothing go: it began in the box', () => {
+      const home = document.createElement('div');
+      home.className = 'atlas-world-home';
+      document.body.append(home);
+      const host = grid([{ id: 'Mira', line: 0, pos: 0 }, { id: 'Ilse', line: 0, pos: 1 }]);
+      home.append(host);
+      let left = 0;
+      acts(host, { targetsOf: () => ['Ilse'], writeOf: () => ({ promise: 'Asks', holds: false, asks: true }), ask: (_, __, ___, ended) => () => { left++; ended('left'); } });
+      cell(host, 'Mira').click();
+      cell(host, 'Ilse').click();
+      home.click();
+      expect(left).toBe(0);
+      expect(cell(host, 'Mira').classList.contains('is-selected')).toBe(true);
+    });
+
+    it('a picture taken away leaves the line, and the next one asks nobody', () => {
+      let left = 0;
+      const t = people({ ask: (_, __, ___, ended) => () => { left++; ended('left'); } });
+      cell(t.host, 'Mira').click();
+      cell(t.host, 'Ilse').click();
+      t.unwire();
+      expect(left).toBe(1);
+      expect(people().asked).toEqual([]);
+    });
   });
 
   it('a said line goes with Escape, another press or an act', () => {

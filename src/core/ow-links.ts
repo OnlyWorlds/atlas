@@ -28,7 +28,7 @@
  */
 
 // The SDK's finder and its found type share names with Atlas's own exports, so they come in aliased.
-import { findOwLinks as findAllAddresses, readOwLinkAt, type OwAddressReading } from '@onlyworlds/sdk';
+import { elementAddress, findOwLinks as findAllAddresses, parseOwLink, readOwLinkAt, type OwAddressReading } from '@onlyworlds/sdk';
 
 /** The text form's prefix, as the profile writes it. */
 const OW_TEXT_PREFIX = 'ow://';
@@ -363,4 +363,16 @@ export function pastedAddressIn(text: string): string | null {
   while (runEnd < text.length && !/\s/.test(text[runEnd])) runEnd++;
   const run = text.slice(i, runEnd);
   return run.slice(0, trimmedEnd(run, PASTE_CLOSERS));
+}
+
+/**
+ * Where a press on an address leads in a browser, which opens no text form: another world's to its page on the site, any
+ * other link as it is. Null for a text form that names no world, or is no address.
+ */
+export function pageOfAddress(at: string): string | null {
+  if (!at.toLowerCase().startsWith(OW_TEXT_PREFIX)) return at;
+  try {
+    const { world, type, id } = parseOwLink(at);
+    return world ? elementAddress({ form: 'human', world, type, id }) : null;
+  } catch { return null; }
 }
