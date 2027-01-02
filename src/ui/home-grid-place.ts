@@ -171,9 +171,9 @@ export async function undoJustNow(worldId: string): Promise<'wrote' | 'nothing' 
     const { made } = justTied!;
     const out = await takeTieAway(worldId, made);
     if (out === 'failed') return 'failed';
-    if (justTied?.made === made) justTied = null;
-    // Kept for a reason: said by it, and nothing was undone.
+    // Kept for a reason: it is said, as often as it is asked, and nothing was undone.
     if (out !== 'gone') { toastManager.info(`Not taken away: ${out.kept}`); return 'failed'; }
+    if (justTied?.made === made) justTied = null;
     return getState().active?.worldId === worldId ? 'wrote' : 'away';
   }
   const j = justNowIn(worldId);
