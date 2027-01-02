@@ -550,12 +550,18 @@ export function buildFindOutFoot(worldId: string): HTMLElement | null {
   const said = document.createElement('span');
   said.setAttribute('role', 'status');
   const say = (): void => {
-    const words = isStored(worldId, lineOf(worldId)) ? `${FIND_OUT_KEPT} ` : '';
+    const words = isStored(worldId, lineOf(worldId)) ? FIND_OUT_KEPT : '';
     // The same again is not said to somebody who listens.
-    if (said.textContent !== words) said.textContent = words;
+    if (said.textContent === words) return;
+    // Where the longer sentence takes two lines its room stays: the line under it is being typed in.
+    if (why.offsetHeight) why.style.minHeight = `${why.offsetHeight}px`;
+    said.textContent = words;
+    becomes.textContent = words ? '' : FIND_OUT_WHY;
   };
+  const becomes = document.createElement('span');
+  becomes.textContent = FIND_OUT_WHY;
+  why.append(said, becomes);
   say();
-  why.append(said, FIND_OUT_WHY);
   const box = buildBox(worldId, line?.text ?? '', 'foot', say, undefined, say);
   box.id = 'atlas-find-box';
   box.placeholder = FIND_OUT_EXAMPLE;

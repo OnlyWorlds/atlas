@@ -143,6 +143,7 @@ describe('the first evening', () => {
     await world();
     const words = () => q('#atlas-find-why')!.textContent;
     const WHY = 'When you come back to this world, it stands at the top.';
+    const KEPT = 'Kept. It stands at the top when you come back.';
     expect([words(), foot()!.placeholder, foot()!.value]).toEqual([WHY, 'Who is the stranger at the inn?', '']);
     const said = q('#atlas-find-why [role="status"]')!;
     let times = 0;
@@ -151,10 +152,10 @@ describe('the first evening', () => {
     foot()!.focus();
     await type(foot()!, 'Who is the guest');
     await new Promise(r => setTimeout(r, 120));
-    expect([words(), stored(), document.activeElement === foot()]).toEqual([`Kept. ${WHY}`, 'Who is the guest', true]);
+    expect([words(), stored(), document.activeElement === foot()]).toEqual([KEPT, 'Who is the guest', true]);
     await type(foot()!, 'Who is the guest at the inn?');
     await new Promise(r => setTimeout(r, 120));
-    expect([said.textContent, stored(), times], 'said once, not at every letter').toEqual(['Kept. ', 'Who is the guest at the inn?', 1]);
+    expect([said.textContent, stored(), times], 'said once, not at every letter').toEqual([KEPT, 'Who is the guest at the inn?', 1]);
     ear.disconnect();
     await typeAndLeave(foot()!, '  ');
     expect([words(), stored()]).toEqual([WHY, null]);
