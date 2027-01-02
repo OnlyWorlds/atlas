@@ -83,12 +83,20 @@ it('while a world is read its own map is not called missing, and a press on its 
 
 it("closing another world's tab changes nothing of what is on screen", () => {
   tabs([...FIXED, tab('k', 'b'), tab('m', 'a')], 4);
-  world('b', [map('k'), map('k2')]);
-  const search = pane.querySelector<HTMLInputElement>('input');
-  if (search) search.value = 'k2';
+  world('b', ['k', ...Array.from({ length: 13 }, (_, i) => `k${i}`)].map(map));
+  const search = () => pane.querySelector<HTMLInputElement>('input')!;
+  search().value = 'k2';
+  search().dispatchEvent(new Event('input', { bubbles: true }));
   bar.querySelector<HTMLElement>('[data-tab-map-id="m"]')!.click();
   expect(front()).toBe('map-index');
-  expect(pane.querySelector('input')).toBe(search);
+  expect(search().value).toBe('k2');
+});
+
+it("closing this world's own tab leaves another world's waiting one chosen", () => {
+  tabs([...FIXED, tab('k', 'b'), tab('m', 'a')], 4);
+  world('b', [map('k')]);
+  bar.querySelector<HTMLElement>('[data-tab-map-id="k"] [data-role="close"]')!.click();
+  expect([front(), getState().ui.rightTabs[getState().ui.rightActiveIndex]]).toEqual(['map-index', tab('m', 'a')]);
 });
 
 it("a map gone from this very world keeps its place and says so", () => {

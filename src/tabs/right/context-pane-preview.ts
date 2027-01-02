@@ -24,6 +24,7 @@
 import { excerpt } from '../../core/excerpt';
 import type { Element } from '../../core/types';
 import { ELEMENT_ICONS } from '../../core/constants';
+import { inText } from '../../core/bidi';
 import { nameOrUnnamed, typeName } from '../../core/type-words';
 import { getState } from '../../core/state';
 import { worldIsViewOnly } from '../../core/view-only';
@@ -232,13 +233,13 @@ function buildPreview(
     linkAll.className = 'atlas-btn-ghost atlas-context-preview-mentions-link';
     linkAll.dataset.action = 'link-mentions';
     linkAll.textContent = 'Link all';
-    linkAll.title = `Link every mention of ${nameOrUnnamed(el)} in ${mentions.narratives.length} ${word}${mentions.narratives.length === 1 ? '' : 's'}. Written to the files; only a ${word} open in the editor can be undone.`;
+    linkAll.title = `Link every mention of ${inText(nameOrUnnamed(el))} in ${mentions.narratives.length} ${word}${mentions.narratives.length === 1 ? '' : 's'}. Written to the files; only a ${word} open in the editor can be undone.`;
     linkAll.addEventListener('click', () => {
       linkAll.disabled = true;
       const ids = mentions.narratives.map(n => n.id);
       void bulkLinkSpans(ids, spans, { id: el.id, type: el.type }).then(({ changed, count, left }) => {
         toastManager.info((count > 0
-          ? `Linked ${count} mention${count === 1 ? '' : 's'} of ${nameOrUnnamed(el)} across ${changed} ${word}${changed === 1 ? '' : 's'}`
+          ? `Linked ${count} mention${count === 1 ? '' : 's'} of ${inText(nameOrUnnamed(el))} across ${changed} ${word}${changed === 1 ? '' : 's'}`
           : 'Nothing to link') + leftWords(left));
         // Rebuild from fresh state: the line is gone, the backlinks grew.
         const fresh = getState().data.elements.find(e => e.id === el.id) ?? el;

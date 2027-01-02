@@ -66,6 +66,7 @@ import { flightKey, memory, type StrandContext } from './home-strand-model';
 import { act, quietPanel, redrawAfter } from './home-strand-acts';
 import { fileStoryToWrite } from '../ui/strand-write';
 import { playNarrativeIds } from '../core/records';
+import { inText } from '../core/bidi';
 import { nameOrUnnamed } from '../core/type-words';
 import { mapsOfZones, zoneOf } from '../core/on-map';
 
@@ -169,7 +170,7 @@ export async function writeHere(el: Element, c: StrandContext, focusKey: string,
   const stayed = window.location.hash === at;
   if (stayed) memory.askFocus = { worldId: c.worldId, key: focusKey };
   const now = getState().data.elements.find(e => e.id === el.id);
-  if (out === 'moved') memory.said = { worldId: c.worldId, text: `${nameOrUnnamed(now ?? el, { start: true })} changed meanwhile. It was not put in the writing room.` };
+  if (out === 'moved') memory.said = { worldId: c.worldId, text: `${inText(nameOrUnnamed(now ?? el, { start: true }))} changed meanwhile. It was not put in the writing room.` };
   else if (out === 'wrote') {
     memory.said = null;
     if (stayed && now && writingRoomOf(now, c)) {

@@ -13,6 +13,7 @@ describe('inText', () => {
     ['Sammy Davis Jr.', 'Sammy Davis Jr'],
     ['灯台守。', '灯台守'],
     ['  .', '  .'],
+    ['वह घर में है।', 'वह घर में है'],
     ['شهر۔', '\u2068شهر\u2069'],
   ])('%s', (name, said) => expect(inText(name)).toBe(said));
   it.each(['Mara', 'J.R.', 'Simon P.', 'Jean-J.', 'Simon E\u0301.', 'And then...', 'And then…', 'Who is it?', 'Run!', '.', 'X.', 'St. Ives', 'No. 5'])('%s stays', name => expect(inText(name)).toBe(name));

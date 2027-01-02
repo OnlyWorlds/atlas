@@ -59,6 +59,9 @@ import type { ToastManager } from '../ui/toast-manager';
 /** What takes focus after the next draw, by a selector the new card answers to. */
 let focusAfter: string | null = null;
 
+/** The name as it is, to be cut before a sentence takes it. */
+const ownNameOf = (el: Element | undefined): string => (el ? nameOrUnnamed(el, { word: strandWord(el.type) }) : '');
+
 /** An element's own name, or its unnamed form ("the unnamed story" for a Narrative, as the strand says it); `start` at a line's start. */
 const nameOf = (el: Element | null | undefined, start = false): string =>
   (el ? inText(nameOrUnnamed(el, { start, word: strandWord(el.type) })) : '');
@@ -572,11 +575,11 @@ function paintTied(section: HTMLElement, worldId: string, id: string | null, inp
   if (!el || !input || !input.ids.includes(el.id)) { line.textContent = ''; return; }
   const tied = input.linkedTo(el.id).filter(x => input.ids.includes(x));
   const offers = targetsOf(el.id, input, worldId).some(x => !tied.includes(x));
-  const who = inText(drawnWord(nameOf(el, true)));
+  const who = inText(drawnWord(nameOrUnnamed(el, { start: true, word: strandWord(el.type) })));
   const first = document.createElement('b');
   // Tied to somebody hidden who found no room here: that is no "yet".
   first.textContent = tied.length === 0 ? (input.names.isLoose(el.id) ? `${who} isn't tied to anything yet.` : `Nothing ${who} is tied to is drawn here.`)
-    : `${who} is tied to ${tied.length === 1 ? inText(drawnWord(nameOf(getState().data.elements.find(e => e.id === tied[0])))) : tied.length}.`;
+    : `${who} is tied to ${tied.length === 1 ? inText(drawnWord(ownNameOf(getState().data.elements.find(e => e.id === tied[0])))) : tied.length}.`;
   line.replaceChildren(first, ...(offers ? [document.createTextNode(` Press a + to link ${tied.length === 0 ? 'the two' : 'another'}.`)] : []));
 }
 

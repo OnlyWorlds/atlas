@@ -10661,8 +10661,8 @@ a.atlas-writing-workspace-crumb-seg:hover {
 .atlas-writing-workspace-saved:empty { display: none; }
 
 /* Link-all corner — gentle icon inside the prose panel's top-right,
-   present only while unlinked mention candidates exist. Count badge names
-   the size of the batch; click links them all in one undoable transaction. */
+   present only while unlinked mention candidates exist. It names the one,
+   or how many; click links them all in one undoable transaction. */
 .atlas-writing-workspace-prose {
   position: relative; /* anchors the link-all pill */
 }

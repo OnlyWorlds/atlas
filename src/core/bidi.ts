@@ -32,5 +32,6 @@ function unstopped(name: string): string {
   const s = name.trimEnd();
   const before = s[s.length - 2];
   if (s.length < 3 || !STOPS.includes(s[s.length - 1]) || `${STOPS}…`.includes(before)) return name;
-  return /(?:^|[\s.-])\p{L}\p{M}*$/u.test(s.slice(-8, -1)) ? name : s.slice(0, -1).trimEnd() || name;
+  // Only after a ".": in Hindi a letter and its vowel is a whole word, and ends a sentence with "।".
+  return s.endsWith('.') && /(?:^|[\s.-])\p{L}\p{M}*$/u.test(s.slice(-8, -1)) ? name : s.slice(0, -1).trimEnd() || name;
 }
