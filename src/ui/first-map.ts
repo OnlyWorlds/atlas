@@ -103,7 +103,7 @@ async function readBack(read: () => Promise<unknown>): Promise<boolean> {
  * Draw its map. No push is asked for: a Map with nothing on it is no news to anybody, and the first Keep asks for it.
  * Throws what the store throws; the caller says it.
  */
-export async function drawItsMap(worldId: string): Promise<void> {
+export async function drawItsMap(worldId: string, of?: Element): Promise<void> {
   if (showShapeInHand(worldId)) return;
   const store = getActiveStore();
   if (!store || getState().active?.worldId !== worldId) return;
@@ -121,7 +121,7 @@ export async function drawItsMap(worldId: string): Promise<void> {
     const { canvasWidth: w, canvasHeight: h } = entry.manager.getConfig();
     // All of it in view, to the edge: what is outside the map can't be drawn on.
     if (map) withoutSnap(map, () => map.fitBounds(L.latLngBounds([0, 0], [h, w]), { padding: [EDGE_PX, EDGE_PX], animate: false }));
-    startDrawing(entry, 'polygon', toastManager, { trace: true });
+    startDrawing(entry, 'polygon', toastManager, { trace: true, ...(of ? { of: { id: of.id, name: of.name ?? '' } } : {}) });
   }).finally(quiet);
 }
 

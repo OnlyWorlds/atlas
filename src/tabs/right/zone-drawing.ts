@@ -31,7 +31,7 @@ import { sayQuietly } from '../../ui/say-quietly';
 import { openZoneCreateModal, type ZoneCreateValues } from '../../ui/zone-create-modal';
 import { clampToCanvas } from './map-tab-pin-drag';
 import type { MapTabCacheEntry } from './map-tab-cache';
-import { closeMapBar, mayGiveLook, showKeptBar } from './map-after-bar';
+import { closeMapBar, locationToPut, mayGiveLook, showKeptBar } from './map-after-bar';
 import { drawEmptyLines } from './map-empty-line';
 import { barSlotOf } from './map-bar-slot';
 import { fitAboveKeyboard, type KeyboardFit } from './map-keyboard-fit';
@@ -62,6 +62,8 @@ interface ActiveDraft {
   trace: Trace | null;
   /** The strip asks the shape's name. */
   asking: boolean;
+  /** The Location its map was begun from (Draw its map on its card). */
+  of?: { id: string; name: string };
   /** A Keep is writing: the map takes no points, and nothing ends the draft but its map's tab. */
   saving: boolean;
   /** What the form behind More was sent with, where its write failed. */
@@ -83,6 +85,8 @@ let keys: DraftKeys | null = null;
 export interface DrawOptions {
   /** Strokes from the start. A finger's drawing always has them. */
   trace?: boolean;
+  /** The Location whose map this begins. */
+  of?: { id: string; name: string };
 }
 
 export const isDrawing = (): boolean => active !== null;
@@ -131,6 +135,7 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
     onTrace: setTrace,
     onMode: setDrawMode,
     onKeep: () => { void keep(); },
+    onItIs: () => { if (!active?.of) return; active.overlay.field.value = active.of.name; void keep(); },
     onAgain: again,
     onMore: () => { void openMore(); },
     onClose: closeQuestion,
@@ -138,7 +143,7 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
   const draft: ActiveDraft = {
     mode, entry, mapId: entry.mapId, worldId: entry.worldId, points: [], layer,
     preview: buildPreview({ layer, size: () => sizeOf(draft), mode: () => draft.mode, points: () => draft.points }),
-    overlay, toasts, trace: null, asking: false, saving: false, more: { supertype: undefined, subtype: undefined }, left: [], store: null, finger: lastWasFinger(),
+    overlay, toasts, trace: null, asking: false, ...(opts.of ? { of: opts.of } : {}), saving: false, more: { supertype: undefined, subtype: undefined }, left: [], store: null, finger: lastWasFinger(),
     keyboard: null, invite: mapIsBare(entry.mapId, getState().data.elements) ? buildDrawInvite() : null, offs: [],
   };
   active = draft;
@@ -298,6 +303,8 @@ export function askName(): void {
     return;
   }
   d.asking = true;
+  // Begun from a Location's own card, an island's shore is that Location's, and round an inn it is not: one press says so.
+  d.overlay.itIs(d.of && d.mode === 'polygon' && locationToPut(d.worldId)?.el.id === d.of.id ? d.of.name : null);
   const map = d.entry.manager.getMap();
   if (map) d.keyboard = fitAboveKeyboard(map, d.overlay.field, d.overlay.root, () => (d.points.length ? L.latLngBounds(d.points.map(p => storageToLeaflet(p))) : null));
   refresh();
@@ -391,7 +398,7 @@ async function keep(): Promise<void> {
   // Not once its world left the screen: the zone is another world's.
   if (!here) return;
   setLayerHidden(d.entry, 'zones', false); // one just drawn is seen
-  showKeptBar(d.entry, d.toasts, { zoneId: kept.zone.id, name, mode: d.mode, trace: d.trace !== null, focus: hadFocus });
+  showKeptBar(d.entry, d.toasts, { zoneId: kept.zone.id, name, mode: d.mode, trace: d.trace !== null, focus: hadFocus, of: d.of?.id });
 }
 
 /** The drawing is over and nothing of it stays. */

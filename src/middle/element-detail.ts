@@ -37,7 +37,6 @@ import { buildMessageParties } from './element-detail-message';
 import { buildWorkPacket } from './element-detail-packet';
 import { buildRecordsSection } from './element-detail-records';
 import { drawElementLink, openDrawnElementLink, persistFieldPatch, renderSection } from './element-detail-fields';
-import { humanizeFieldName } from '../core/field-name';
 import { holdsSentence, sentenceWaits, takeSentence, withSentence } from '../core/sentence-to';
 import { openFieldEditPopover } from '../ui/field-edit-popover';
 import { markdownToHtml } from '@onlyworlds/sdk';

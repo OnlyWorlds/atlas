@@ -7991,6 +7991,8 @@ button.atlas-sync-pill-refresh[aria-disabled="true"]:focus-visible,
 .atlas-zone-draft-overlay .atlas-input { flex: 1 1 160px; min-width: 0; width: 180px; min-height: 30px; box-sizing: border-box; border-color: rgba(var(--atlas-ink-rgb), 0.32); background: rgba(var(--atlas-ink-rgb), 0.08); color: var(--atlas-text); text-overflow: ellipsis; }
 .atlas-zone-draft-overlay .atlas-input:focus { border-color: var(--atlas-cyan); }
 .atlas-zone-draft-ask-acts { display: inline-flex; gap: 6px; }
+.atlas-zone-draft-is { min-width: 0; max-width: 240px; }
+.atlas-zone-draft-is > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* A finger's strip: one row, everything on it a finger high. The first words may take two short lines of their own
    beside the buttons, and give way where Done needs the room. */
@@ -8011,6 +8013,8 @@ button.atlas-sync-pill-refresh[aria-disabled="true"]:focus-visible,
   /* The question: its field beside the words, the three presses in a row of their own. */
   .atlas-zone-draft-overlay.is-asking { width: calc(100% - 12px); border-radius: 18px; }
   .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-ask-acts { flex: 1 0 100%; }
+  .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-is:not([hidden]) ~ .atlas-input { flex: 1 0 100%; }
+  .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-is { flex: 1 1 0; max-width: none; }
   .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-ask-acts > button { flex: 1 1 0; justify-content: center; }
 }
 

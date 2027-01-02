@@ -10,7 +10,7 @@ import { ELEMENT_TYPE_COLORS } from '../core/constants';
 import { mapQuestion, mayBeginMap } from '../core/map-question';
 import { linesOf, noteStrandLine } from '../core/strand-lines';
 import { strandWhole } from '../core/strand-journey';
-import type { WorldMap } from '../core/types';
+import type { Element, WorldMap } from '../core/types';
 import { worldWasRead } from '../sync/sync-attach';
 import { bringPicture, choosePicture, drawItsMap, showShapeInHand } from '../ui/first-map';
 import { showProblem } from '../ui/problem-fixes';
@@ -75,8 +75,8 @@ async function press(worldId: string, back: string, redraw: () => void, run: () 
 }
 
 /** Draw its map: the first door, and the first link of the Location's line and ⋯. `back`: the control the focus comes back to. */
-export function pressDrawMap(worldId: string, redraw: () => void, back: string): void {
-  void press(worldId, back, redraw, async () => { await drawItsMap(worldId); return null; });
+export function pressDrawMap(worldId: string, redraw: () => void, back: string, of?: Element): void {
+  void press(worldId, back, redraw, async () => { await drawItsMap(worldId, of); return null; });
 }
 
 /** Bring a picture: the second. A shape drawn and not kept is shown first, before anything is chosen: the picture would take its map. */

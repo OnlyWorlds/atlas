@@ -103,15 +103,18 @@ export function closeMapBar(): void {
 }
 
 /** The bar for a shape just kept, by the name it was given: what somebody drew from "Draw its map" may be a forest. */
-export function showKeptBar(entry: MapTabCacheEntry, toasts: ToastManager, k: { zoneId: string; name: string; mode: DrawMode; trace: boolean; focus: boolean }): void {
+export function showKeptBar(entry: MapTabCacheEntry, toasts: ToastManager, k: { zoneId: string; name: string; mode: DrawMode; trace: boolean; focus: boolean; of?: string }): void {
   // Kept under the name of the strand's Location, which is on no map: "It is The inn" stands first, whoever else is in it.
   const put = locationToPut(entry.worldId);
   const asks = put?.zoneless && sameName(put.name, k.name) ? null : askedOn(entry, { area: k.zoneId });
-  showMapBar(entry, toasts, {
+  const facts: BarFacts = {
     says: onTheMap(k.name),
     page: k.zoneId, area: k.mode === 'polygon' ? { id: k.zoneId, name: k.name } : null, draw: { mode: k.mode, trace: k.trace }, asks,
     ...(k.mode === 'polygon' ? { ground: { zone: k.zoneId, made: null } } : {}),
-  }, k.focus);
+  };
+  showMapBar(entry, toasts, facts, k.focus);
+  // Its map was begun from this very Location and the shape kept under its name: that is the answer already, so it isn't asked again.
+  if (k.of && k.mode === 'polygon' && put?.zoneless && put.el.id === k.of && sameName(put.name, k.name)) void giveZone(entry, toasts, facts, k.of, k.zoneId);
 }
 
 /** `focus`: the press that brought it held the focus, so the bar takes it on. `said`: its words were heard already. */

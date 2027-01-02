@@ -453,6 +453,36 @@ test.describe('a finger', () => {
     await expect(page.locator('[data-slot="location"] .atlas-home-strand-line-text')).toHaveText('Pin it on a map.');
   });
 
+  test('its map begun from the Location\'s own card, "It is …" beside the question is the one press: kept, named and its own', async ({ page }) => {
+    const { w, inn } = await firstThree(page);
+    await page.evaluate(async ({ w, inn }) => {
+      const x_strand = { character: null, location: inn };
+      await (window as any).__atlasTestApi.getActiveStore().writeWorldMeta({ x_strand });
+      (await import('/src/core/state.ts' as string)).patchActiveMeta(w, { x_strand });
+    }, { w, inn });
+    const hand = await finger(page);
+    await hand.press(page.locator('[data-line-link="draw-map"]'));
+    await expect(strip(page)).toBeVisible();
+    await settled(page);
+    await hand.drag(await island(page));
+    await expect(field(page)).toBeVisible();
+    await expect(field(page)).toHaveValue('');
+    await settled(page);
+    const is = strip(page).locator('[data-action="it-is"]');
+    await expect(is).toHaveText('It is The inn');
+    expect((await is.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    if (process.env.ITIS_SHOT) await page.screenshot({ path: process.env.ITIS_SHOT });
+    await hand.press(is);
+    await expect(says(page)).toHaveText('The inn is on the map.');
+    await expect(bar(page).locator('[data-act="is"]'), 'not asked again').toHaveCount(0);
+    const [named, own] = await page.evaluate(async inn => {
+      const all = await (window as any).__atlasTestApi.getActiveStore().listElements();
+      const zone = all.find((e: any) => e.type === 'zone');
+      return [zone.name, all.find((e: any) => e.id === inn).zone === zone.id];
+    }, inn);
+    expect([named, own]).toEqual(['The inn', true]);
+  });
+
   test('an empty map says what to do, a finger high; a press on it is the last of the line', async ({ page }) => {
     const { w } = await firstThree(page);
     await page.evaluate(async w => {
