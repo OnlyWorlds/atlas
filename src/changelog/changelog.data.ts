@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.183.0',
+    date: '2027-01-02',
+    theme: 'Now you know',
+    entries: [
+      {
+        id: 'v1-183-the-answer',
+        title: 'Write the answer under your own question',
+        body: 'You left yourself a question on Home, and now you know. “I know now” opens a line right under it. What you write stays there, in this browser only, until you put it somewhere: at the end of the text of somebody it names, or with somebody new, in a small card that already has your sentence in it. If you only want the question gone, leave the line empty.',
+        tags: ['home', 'characters'],
+      },
+    ],
+  },
+  {
     version: '1.182.0',
     date: '2027-01-02',
     theme: 'Back where you left off',
