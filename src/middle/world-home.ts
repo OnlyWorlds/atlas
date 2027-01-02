@@ -79,6 +79,7 @@ import { homeScrollKeeper, type HomeDraw } from './home-scroll';
 import {
   buildFindOutFoot, buildFindOutTop, findOutFocusKey, justKnown, leaveFindOutBox, openFindOut, settleFindOutFocus, wireFindOut,
 } from './home-find-out';
+import { buildHomeMap } from './home-map';
 import { visitNumber, visitWaiting } from '../core/visit';
 import { appWords } from '../core/app-words';
 import { isNarrowSidebar, openDrawer } from '../layout/narrow-layout';
@@ -320,6 +321,8 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     if (demoLine) root.appendChild(demoLine);
     const landingLine = buildLandingLine(getState().registry.worlds.find(w => w.id === worldId), landingRoom);
     if (landingLine) root.appendChild(landingLine);
+    const homeMap = buildHomeMap(worldId);
+    if (homeMap) root.appendChild(homeMap);
     if (totalElements === 0 && getState().data.loading) {
       // Empty and still-loading are different truths: during activation the
       // cache is primed async from disk, and showing onboarding meanwhile

@@ -41,7 +41,7 @@ export function mapForHome(elements: readonly Element[], openIds: readonly strin
   const map = [...openIds].reverse().map(id => maps.find(m => m.id === id)).find(m => !!m) ?? maps.reduce((a, b) => (held(b) > held(a) ? b : a));
   const on = byMap.get(map.id) ?? { pins: [], markers: [] };
   const zones = new Map(elements.filter((e): e is Zone => e.type === 'zone').map(z => [z.id, [] as Marker[]]));
-  for (const m of on.markers) zones.get(m.zone_id)?.push(m);
+  for (const m of on.markers) zones.get(m.zone_id ?? '')?.push(m);
   const drawn = elements.filter((e): e is Zone => e.type === 'zone' && (zones.get(e.id)?.length ?? 0) > 1)
     .map(zone => ({ zone, points: zones.get(zone.id)!.sort((a, b) => (a.order ?? 0) - (b.order ?? 0)) }));
   return { map, pins: on.pins.slice(0, MOST_PINS), zones: drawn };
@@ -56,7 +56,8 @@ function cut({ map, pins, zones }: Sketch, picture: boolean): { x: number; y: nu
     [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
     for (const p of points) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
     const air = Math.max(x1 - x0, y1 - y0, frame.w / 8) * 0.12;
-    [x0, y0, x1, y1] = [x0 - air, y0 - air, x1 + air, y1 + air];
+    // More of it below, where the name stands.
+    [x0, y0, x1, y1] = [x0 - air, y0 - air, x1 + air, y1 + air + (y1 - y0) * 0.2];
   }
   let [w, h] = [x1 - x0, y1 - y0];
   const [cx, cy] = [x0 + w / 2, y0 + h / 2];
