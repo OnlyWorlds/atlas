@@ -19,6 +19,7 @@ import {
   elementHash, homeHash, knowledgeHash, knowledgeKnowerHash, mapHash, navigateInPlace, parseHash, shareHash, timelineHash, writingHash, type Route,
 } from './router';
 import type { Element, WorldRegistryEntry, WorldsRegistry } from './types';
+import { storedWorldEntry } from '../registry/registry';
 import { isTourFlagActive } from '../tour/tour-flag';
 
 const LAST_PLACE_KEY = 'atlas_last_place_v1';
@@ -51,6 +52,8 @@ let noted: string | null = null;
 /** Keep where somebody is. Nothing for the tour's world or one read from memory, which are gone when they come back. */
 export function noteLastPlace(entry: WorldRegistryEntry | undefined, hash: string = window.location.hash): void {
   if (!entry || entry.demo === true || isMemoryWorld(entry) || isTourFlagActive()) return;
+  // Forgotten here or in another tab, its room may still stand for a moment: nothing of it is written back.
+  if (!storedWorldEntry(entry.id)) return;
   const place = placeOf(parseHash(hash), entry.id);
   // Settings of a world just opened: that world, from its Home.
   const kept = place ?? (lastPlace()?.worldId === entry.id ? null : homeHash(entry.id));
@@ -100,12 +103,15 @@ export function returnToLastPlace(reg: WorldsRegistry): string | null {
 }
 
 /**
- * The world come back to is open, at the start or by the one press on the first screen: a page that is gone since gives
- * way to Home. An address somebody asked for keeps saying that what it names is not here.
+ * A world is open, by the start, the press on the first screen or its row in the list. The mark of an open that never
+ * ended goes. Was it the one come back to, a page that is gone since gives way to Home; an address somebody asked for
+ * keeps saying that what it names is not here.
  */
-export function homeIfPageGone(worldId: string, elements: readonly Pick<Element, 'id'>[]): void {
-  if (cameBackTo !== worldId) return;
+export function noteOpened(worldId: string, elements: readonly Pick<Element, 'id'>[]): void {
+  if (neverEnded(worldId)) unmark();
+  const back = cameBackTo === worldId;
   cameBackTo = null;
+  if (!back) return;
   const now = parseHash(window.location.hash);
   if (now.worldId === worldId && placeIsGone(now, elements)) navigateInPlace(homeHash(worldId));
 }
@@ -113,6 +119,7 @@ export function homeIfPageGone(worldId: string, elements: readonly Pick<Element,
 const OPENING_KEY = 'atlas_start_opening_v1';
 /** An open that ends before this is no reason to stop the next one: the tab was closed, or went on to another page. */
 const OPENING_SHORT_MS = 10_000;
+const unmark = (): void => { try { localStorage.removeItem(OPENING_KEY); } catch { /* none was written */ } };
 
 /**
  * The start opens a world by itself: a mark stands while it does, and is taken off by what this answers. Left standing
@@ -123,7 +130,7 @@ export function markOpening(worldId: string): () => void {
   const since = Date.now();
   const off = (): void => {
     window.removeEventListener('pagehide', left);
-    try { localStorage.removeItem(OPENING_KEY); } catch { /* none was written */ }
+    unmark();
   };
   const left = (): void => { if (Date.now() - since < OPENING_SHORT_MS) off(); };
   try { localStorage.setItem(OPENING_KEY, worldId); } catch { /* the open goes on unmarked */ }
@@ -131,15 +138,9 @@ export function markOpening(worldId: string): () => void {
   return off;
 }
 
-/** The last start's own open of this world never ended. Asked once. */
+/** The last start's own open of this world never ended, and it has not been opened since. */
 export function neverEnded(worldId: string): boolean {
-  try {
-    const was = localStorage.getItem(OPENING_KEY) === worldId;
-    if (was) localStorage.removeItem(OPENING_KEY);
-    return was;
-  } catch {
-    return false;
-  }
+  try { return localStorage.getItem(OPENING_KEY) === worldId; } catch { return false; }
 }
 
 /** The tab is left: where it is counts as the last place, though another tab has moved since. */

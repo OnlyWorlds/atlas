@@ -8,7 +8,9 @@
 import { test, expect, Page } from '@playwright/test';
 
 async function boot(page: Page) {
-  await page.goto('/');
+  // No world open: the bare address would open the last one, whose files then cannot be cleared.
+  await page.goto('about:blank');
+  await page.goto('/#/settings');
   await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
   await page.evaluate(async () => { await (window as any).__atlasTestApi.resetAll().catch(() => {}); });
   await page.goto('/');

@@ -1,9 +1,10 @@
 /** Coming back by the bare address (Atlas 1.182.0): where it leads, and what is no place to come back to. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  homeIfPageGone, isBareAddress, lastPlace, markOpening, neverEnded, noteAgain, noteLastPlace, placeIsGone, placeOf, placeToReturnTo, resetLastPlaceForTests, returnToLastPlace,
+  isBareAddress, lastPlace, markOpening, neverEnded, noteAgain, noteLastPlace, noteOpened, placeIsGone, placeOf, placeToReturnTo, resetLastPlaceForTests, returnToLastPlace,
 } from '../../src/core/last-place';
 import { captureOpenWorld, takePendingOpen } from '../../src/core/open-capture';
+import { REGISTRY_STORAGE_KEY } from '../../src/core/constants';
 import { parseHash } from '../../src/core/router';
 import type { WorldRegistryEntry, WorldsRegistry } from '../../src/core/types';
 
@@ -12,7 +13,10 @@ const row = (id: string, more: Partial<WorldRegistryEntry> = {}): WorldRegistryE
 const reg = (worlds: WorldRegistryEntry[], open?: string): WorldsRegistry => ({ worlds, active_world_id: open }) as unknown as WorldsRegistry;
 const at = (worldId: string, rest = ''): { worldId: string; hash: string } => ({ worldId, hash: `#/w/${worldId}${rest}` });
 
-beforeEach(() => { localStorage.clear(); resetLastPlaceForTests(); history.replaceState(null, '', '#/'); takePendingOpen(); });
+/** The list as this browser keeps it: a world that is not on it has no place. */
+const listed = (): void => localStorage.setItem(REGISTRY_STORAGE_KEY, JSON.stringify({ worlds: [row('a'), row('b'), row('t')] }));
+
+beforeEach(() => { localStorage.clear(); listed(); resetLastPlaceForTests(); history.replaceState(null, '', '#/'); takePendingOpen(); });
 
 describe('where the bare address leads', () => {
   it('goes to the page somebody left off on', () => {
@@ -95,16 +99,20 @@ describe('after the start', () => {
   it('a page gone since gives way to Home where one came back to it, and stays where somebody asked for it', () => {
     noteLastPlace(row('a'), '#/w/a/element/gone');
     returnToLastPlace(r);
-    homeIfPageGone('a', []);
+    noteOpened('a', []);
     expect(window.location.hash).toBe('#/w/a');
     history.replaceState(null, '', '#/w/a/element/asked');
     returnToLastPlace(r);
-    homeIfPageGone('a', []);
+    noteOpened('a', []);
     expect(window.location.hash).toBe('#/w/a/element/asked');
   });
   it('an open that never ended is not begun again by itself, and a tab soon closed is no such open', () => {
     markOpening('a');
-    expect([neverEnded('b'), neverEnded('a'), neverEnded('a')]).toEqual([false, true, false]);
+    expect([neverEnded('b'), neverEnded('a'), neverEnded('a')]).toEqual([false, true, true]);
+    noteOpened('b', []);
+    expect(neverEnded('a')).toBe(true);
+    noteOpened('a', []);
+    expect(neverEnded('a')).toBe(false);
     markOpening('a')();
     expect(neverEnded('a')).toBe(false);
     markOpening('a');
@@ -125,5 +133,11 @@ describe('after the start', () => {
     expect(lastPlace()).toEqual(at('b'));
     noteAgain(row('a'));
     expect(lastPlace()).toEqual(at('a'));
+  });
+  it('a world forgotten meanwhile is not written back by the tab it stood in', () => {
+    noteLastPlace(row('a'), '#/w/a');
+    localStorage.clear();
+    noteAgain(row('a'));
+    expect(localStorage.length).toBe(0);
   });
 });

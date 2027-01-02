@@ -21,10 +21,10 @@ const putFolder = (page: Page, name = 'Marshland'): Promise<void> => page.evalua
 const takeFolderAway = (page: Page): Promise<void> => page.evaluate(async () => {
   await (await navigator.storage.getDirectory()).removeEntry('Marshland', { recursive: true });
 });
-/** The first page again, with no world open. */
+/** Atlas again with no world open: by the bare address it would open the last one (1.182.0). */
 const startAgain = async (page: Page): Promise<void> => {
   await page.goto('about:blank');
-  await page.goto('/');
+  await page.goto('/#/settings');
   await page.waitForFunction(() => Boolean((window as any).__atlasTestApi));
 };
 
