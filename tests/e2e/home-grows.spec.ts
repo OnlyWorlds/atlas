@@ -393,7 +393,7 @@ test('a line pair: two Characters are asked for a word; Mira onto The Founding b
 test('the word between two people is not lost to a mouse, a new width or a double press', async ({ page }) => {
   await setupWorld(page);
   await createViaStore(page, 'location', { name: 'The Harbour' });
-  for (const name of ['Mira', 'Ilse']) await createViaStore(page, 'character', { name });
+  for (const name of ['Mira', 'Ilse', 'Kit']) await createViaStore(page, 'character', { name });
   await toPicture(page);
   const word = page.locator('[data-role="grid-ask"] textarea');
   const relations = () => page.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.filter((e: any) => e.type === 'relation').map((e: any) => e.subtype));
@@ -419,6 +419,19 @@ test('the word between two people is not lost to a mouse, a new width or a doubl
   await expect(square(page, 'The Harbour')).toHaveClass(/is-selected/);
   await expect.poll(relations).toEqual(['sis']);
   expect((await element(page, 'Mira')).location ?? null).toBeNull();
+  // Another pair dragged together while a line stands: the first word is written, and the second line stays.
+  await page.getByRole('heading', { name: 'Recent' }).click();
+  await select(page, 'Ilse');
+  await square(page, 'Kit').click();
+  await expect(word).toBeFocused();
+  await page.keyboard.type('debtor');
+  await drag(page, 'Kit', 'Mira');
+  await expect(said(page)).toContainText("Kit is Mira's");
+  await page.waitForTimeout(500);
+  await expect(word).toBeFocused();
+  await page.keyboard.type('pal');
+  await page.keyboard.press('Enter');
+  await expect.poll(async () => (await relations()).sort()).toEqual(['debtor', 'pal', 'sis']);
   await expect(square(page, 'The Harbour')).toBeVisible();
 });
 

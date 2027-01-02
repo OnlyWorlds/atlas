@@ -37,7 +37,6 @@
 import { GRID_WORDS, tieWords } from './home-grid-ties';
 import { markEscapeOwned } from '../core/escape-mark';
 import type { AskEnd } from './home-grid-ask';
-import { afterPress } from '../ui/press';
 
 export interface ActsOptions {
   worldId: string;
@@ -256,6 +255,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   };
   /** A quick pair is one press: its second half is no press elsewhere. */
   let askedAt = 0;
+  let samePress = false;
   const sameAsk = (t: Node, to = pending?.asks ? pending.to : ''): boolean => performance.now() - askedAt < DOUBLE_MS && !!byId.get(to)?.el.contains(t);
   /** Two people: the line that asks for their word, the press kept while it stands. */
   const ask = (from: string, to: string): void => {
@@ -268,11 +268,9 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     const leave = opts.ask(from, to, t => sameAsk(t, to), how => {
       over = true;
       leaveAsk = null;
-      // A press elsewhere is still on its way: it finds the line as it was, and looks at whom it is made on.
-      if (how === 'press') { afterPress(() => { if (!leaveAsk && pending?.asks) { pending = null; paint(); } }); return; }
       pending = null;
-      // The press is let go, so that what was written is said, with its Undo.
-      if (how === 'wrote' || how === 'left-word') { selected = null; opts.onSelect(null); }
+      // The press is let go: what was written is said, with its Undo, and a press beside the squares lets go as ever.
+      if (how === 'wrote' || how === 'left-word' || how === 'press') { selected = null; opts.onSelect(null); }
       paint();
       if (how === 'let-go') { focusId = to; roving(); byId.get(to)?.el.focus({ preventScroll: true }); }
     });
@@ -321,6 +319,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   // The rest of the press that asked leaves the caret in the box.
   const onMouseDown = (e: MouseEvent): void => { if (leaveAsk && sameAsk(e.target as Node)) e.preventDefault(); };
   const onPointerDown = (e: PointerEvent): void => {
+    samePress = !!leaveAsk && sameAsk(e.target as Node);
     if (e.pointerType === 'touch' || e.button !== 0) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-grid-id]');
     if (!el || !host.contains(el)) return;
@@ -375,7 +374,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     if (!el || !host.contains(el)) { if (selectedIn(opts.worldId)) select(null); return; }
     const id = el.getAttribute('data-grid-id')!;
     focusId = id;
-    if (leaveAsk && sameAsk(el)) return;
+    if (leaveAsk && (samePress || sameAsk(el))) return;
     if (e.detail <= 1) opened = tookBack = false; else if (opened || tookBack) return;
     if (e.ctrlKey || e.metaKey) { opts.open(id); return; }
     press(id);
@@ -454,7 +453,8 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   const home = host.closest<HTMLElement>('.atlas-world-home');
   const onBeside = (e: MouseEvent): void => {
     const t = e.target as Element;
-    // A press begun in the box and let go beside it (its word marked with the mouse) is none elsewhere.
+    // Begun in the box and let go beside it, its word marked with the mouse, a press is none elsewhere; one that is ends the
+    // line by itself, once it has landed.
     if (leaveAsk) return;
     if (host.contains(t) || !t.isConnected || t.closest('[data-role="grid-ask"]') || !selectedIn(opts.worldId) || (t.closest(CONTROLS) && !t.closest('h1, h2'))) return;
     select(null);

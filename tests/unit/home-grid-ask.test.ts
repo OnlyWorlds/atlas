@@ -10,6 +10,7 @@ import { flushBeforeLeavingWorld } from '../../src/core/leave-flush';
 import { defaultRegistry, type Element } from '../../src/core/types';
 import { askWho, type AskEnd } from '../../src/middle/home-grid-ask';
 import { justSaidIn, resetJustNowForTests, undoJustNow } from '../../src/ui/home-grid-place';
+import { watchPresses } from '../../src/ui/press';
 import { toastManager } from '../../src/ui/toast-manager';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
 
@@ -28,6 +29,14 @@ const relations = async () => (await store.listElements()).filter(e => e.type ==
 const ask = () => askWho(slot, W, R, I, () => false, end => { ends.push(end); });
 const typeIn = (text: string): void => { box().value = text; box().dispatchEvent(new Event('input', { bubbles: true })); };
 const key = (k: string): void => { box().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); };
+
+/** Down, up, and the moment in which a click would come. */
+const pressElsewhere = async (): Promise<void> => {
+  elsewhere.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+  window.dispatchEvent(new Event('pointerup'));
+  await new Promise(r => setTimeout(r, 350));
+  await settle();
+};
 
 beforeEach(async () => {
   store = new MockFolderStore();
@@ -81,12 +90,28 @@ describe('asking', () => {
     for (const word of ['', 'old friend']) {
       ask();
       typeIn(word);
-      if (how === 'press') elsewhere.dispatchEvent(new Event('pointerdown', { bubbles: true })); else elsewhere.focus();
+      if (how === 'press') await pressElsewhere(); else elsewhere.focus();
       await settle();
     }
     expect(ends).toEqual([how, withWord]);
     expect(justSaidIn(W)).toBe("Rose is Ida Marl's old friend");
     expect((await relations()).map(r => r.subtype)).toEqual(['old friend']);
+  });
+
+  it('a press elsewhere ends it once it has landed, and a finger that goes on to scroll ends nothing', async () => {
+    watchPresses();
+    ask();
+    typeIn('sis');
+    elsewhere.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    await settle();
+    expect(box().value).toBe('sis');
+    window.dispatchEvent(new Event('pointercancel'));
+    await settle();
+    expect(box().value).toBe('sis');
+    expect(ends).toEqual([]);
+    await pressElsewhere();
+    expect(ends).toEqual(['press']);
+    expect((await relations()).map(r => r.subtype)).toEqual(['sis']);
   });
 
   it("a press on the line's own words leaves the caret in the box", () => {
@@ -125,8 +150,7 @@ describe('a word that is not written', () => {
     expect(box().value).toBe('sister');
     expect(box().readOnly).toBe(false);
     expect(slot.textContent).toContain('Not saved: the other Character is not in this world any more.');
-    elsewhere.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    await settle();
+    await pressElsewhere();
     expect(String(shown.mock.calls[shown.mock.calls.length - 1]?.[0])).toBe("Not saved, Rose is Ida Marl's sister: the other Character is not in this world any more.");
   });
 });

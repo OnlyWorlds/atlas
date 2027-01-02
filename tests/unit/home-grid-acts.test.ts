@@ -8,7 +8,6 @@
  * each lit target carries its promise.
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { watchPresses } from '../../src/ui/press';
 import type { AskEnd } from '../../src/middle/home-grid-ask';
 import { openedFromPicture, resetGridActsForTests, wireGridActs, type ActsOptions } from '../../src/middle/home-grid-acts';
 
@@ -186,7 +185,7 @@ describe('presses', () => {
       expect(document.activeElement).toBe(cell(t.host, 'Ilse'));
     });
 
-    it('written, the press is let go; left by a press elsewhere, that press looks at whom it is made on and places nobody', async () => {
+    it('written, the press is let go; left by a press elsewhere, that press looks at whom it is made on and places nobody', () => {
       const t = people();
       cell(t.host, 'Mira').click();
       cell(t.host, 'Ilse').click();
@@ -194,12 +193,6 @@ describe('presses', () => {
       expect(t.host.querySelector('.is-selected')).toBeNull();
       cell(t.host, 'Mira').click();
       cell(t.host, 'Ilse').click();
-      // The press is down when it leaves the line, and its click may come a turn after the release.
-      watchPresses();
-      window.dispatchEvent(new Event('pointerdown'));
-      t.end('press');
-      window.dispatchEvent(new Event('pointerup'));
-      await new Promise(r => setTimeout(r, 30));
       cell(t.host, 'Harbour').click();
       expect(t.drops).toEqual([]);
       expect(cell(t.host, 'Harbour').classList.contains('is-selected')).toBe(true);

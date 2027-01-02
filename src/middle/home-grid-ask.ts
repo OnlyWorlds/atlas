@@ -19,6 +19,7 @@ import { tidyWord } from '../core/tie-word';
 import type { Element } from '../core/types';
 import { noteTie } from '../ui/home-grid-place';
 import { keepInSight } from '../ui/in-sight';
+import { afterPress, pressHeld } from '../ui/press';
 import { writeTie } from '../ui/tie-write';
 import { toastManager } from '../ui/toast-manager';
 import { GRID_OPEN_ATTR, watchLeave } from './home-grid-kinds';
@@ -26,8 +27,8 @@ import { buildTieLine } from './tie-line-parts';
 
 /**
  * How the line went: `wrote`, by Enter; `let-go`, by Escape, an empty Enter or a word the world had already; `press`, by
- * a press elsewhere, which goes on to what it was made on; `left`, another way, with nothing typed, or `left-word`, with
- * a word that is being written.
+ * a press elsewhere that no square took; `left`, another way, with nothing typed, or `left-word`, with a word that is
+ * being written.
  */
 export type AskEnd = 'wrote' | 'let-go' | 'press' | 'left' | 'left-word';
 
@@ -46,9 +47,9 @@ const byId = (id: string): Element | undefined => getState().data.elements.find(
 
 /**
  * Ask in `slot` who `from` is to `to`. `still`: a press there is the rest of the one that asked. `ended` runs once, with
- * the line gone from the page, but for a press elsewhere: then it stands, and holds its room, until that press has
- * landed, or the squares would move under the hand; whoever asked takes it away. Returns leaving it, for whoever takes
- * the picture away.
+ * the line gone from the page. A press elsewhere leaves it only once it has landed: until then the squares stand where
+ * the hand saw them, and a finger that goes on to scroll has left nothing. Returns leaving it, for the square that press
+ * is made on and for whoever takes the picture away.
  */
 export function askWho(slot: HTMLElement, worldId: string, from: string, to: string, still: (t: Node) => boolean, ended: (end: AskEnd) => void): () => void {
   const me = byId(from), other = byId(to);
@@ -85,7 +86,7 @@ export function askWho(slot: HTMLElement, worldId: string, from: string, to: str
     if (leaveOpen === leave) leaveOpen = null;
     unwatch();
     letScroll();
-    if (how === 'press') box.readOnly = true; else root.remove();
+    root.remove();
     ended(how);
   };
   const write = (word: string): Promise<Awaited<ReturnType<typeof writeTie>>> => {
@@ -127,6 +128,22 @@ export function askWho(slot: HTMLElement, worldId: string, from: string, to: str
     end(how === 'press' ? how : word === '' ? 'left' : 'left-word');
   };
   const leave = (): void => left('left');
+  /** A press is down elsewhere, or the focus went with it. */
+  let waits = false;
+  const scrolled = (): void => { waits = false; };
+  const away = (how: 'press' | 'left'): void => {
+    if (!pressHeld()) { left(how); return; }
+    if (waits) return;
+    waits = true;
+    window.addEventListener('pointercancel', scrolled, { capture: true, once: true });
+    // A turn later: a press that became a scroll lands too, and is told apart by then.
+    afterPress(() => setTimeout(() => {
+      window.removeEventListener('pointercancel', scrolled, { capture: true });
+      if (!waits) return;
+      waits = false;
+      left('press');
+    }, 0));
+  };
 
   // A press on the line's own words is none elsewhere: the caret stays.
   root.addEventListener('mousedown', e => { if (e.target !== box) e.preventDefault(); });
@@ -140,7 +157,7 @@ export function askWho(slot: HTMLElement, worldId: string, from: string, to: str
   slot.replaceChildren(root);
   slot.setAttribute('data-said', 'ask');
   fit();
-  const unwatch = watchLeave(root, t => root.contains(t) || still(t), how => left(how === 'press' ? 'press' : 'left'));
+  const unwatch = watchLeave(root, t => root.contains(t) || still(t), how => away(how === 'press' ? 'press' : 'left'));
   box.focus({ preventScroll: true });
   const letScroll = keepInSight(root, slot.closest<HTMLElement>('.atlas-world-home'));
   leaveOpen = leave;
