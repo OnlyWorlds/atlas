@@ -1,7 +1,7 @@
 /** Coming back by the bare address (Atlas 1.182.0): where it leads, and what is no place to come back to. */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  isBareAddress, lastPlace, noteLastPlace, placeIsGone, placeOf, placeToReturnTo, resetLastPlaceForTests, returnToLastPlace,
+  homeIfPageGone, isBareAddress, lastPlace, markOpening, neverEnded, noteAgain, noteLastPlace, placeIsGone, placeOf, placeToReturnTo, resetLastPlaceForTests, returnToLastPlace,
 } from '../../src/core/last-place';
 import { captureOpenWorld, takePendingOpen } from '../../src/core/open-capture';
 import { parseHash } from '../../src/core/router';
@@ -88,4 +88,42 @@ it('a page whose element is gone is told from one that is there', () => {
   expect(placeIsGone(parseHash('#/w/a/map/m/element/e'), have)).toBe(false);
   expect(placeIsGone(parseHash('#/w/a/map/m/element/x'), have)).toBe(true);
   expect(placeIsGone(parseHash('#/w/a'), [])).toBe(false);
+});
+
+describe('after the start', () => {
+  const r = reg([row('a')], 'a');
+  it('a page gone since gives way to Home where one came back to it, and stays where somebody asked for it', () => {
+    noteLastPlace(row('a'), '#/w/a/element/gone');
+    returnToLastPlace(r);
+    homeIfPageGone('a', []);
+    expect(window.location.hash).toBe('#/w/a');
+    history.replaceState(null, '', '#/w/a/element/asked');
+    returnToLastPlace(r);
+    homeIfPageGone('a', []);
+    expect(window.location.hash).toBe('#/w/a/element/asked');
+  });
+  it('an open that never ended is not begun again by itself, and a tab soon closed is no such open', () => {
+    markOpening('a');
+    expect([neverEnded('b'), neverEnded('a'), neverEnded('a')]).toEqual([false, true, false]);
+    markOpening('a')();
+    expect(neverEnded('a')).toBe(false);
+    markOpening('a');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(neverEnded('a')).toBe(false);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    markOpening('a');
+    vi.setSystemTime(Date.now() + 11_000);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(neverEnded('a')).toBe(true);
+    vi.useRealTimers();
+  });
+  it('of two tabs the one left last says where one was', () => {
+    noteLastPlace(row('a'), '#/w/a');
+    localStorage.setItem('atlas_last_place_v1', JSON.stringify(at('b')));
+    history.replaceState(null, '', '#/w/a');
+    noteLastPlace(row('a'));
+    expect(lastPlace()).toEqual(at('b'));
+    noteAgain(row('a'));
+    expect(lastPlace()).toEqual(at('a'));
+  });
 });

@@ -75,7 +75,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'v1-182-let-go',
         title: 'Every window can be closed by a press you can see',
-        body: 'Help, Notes, search and the list an element is picked from had no Cancel and no cross. They do now, and Back on a phone closes the window first and leaves the page under it, in browsers that allow it.',
+        body: 'Add a world, Help, Notes, search and the list an element is picked from had no Cancel and no cross. They do now. And once you have gone from one page of Atlas to another, Back closes the window first and leaves the page under it, in browsers that allow it; where you have typed something, the first Back says so and the second closes.',
         tags: ['editor'],
       },
       {

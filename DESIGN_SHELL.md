@@ -151,7 +151,9 @@ The bare address, at the start of Atlas, opens the world somebody was in last, w
 - **A question left for next time** (DESIGN_HOME "The second evening") stands on Home, so Home comes first then.
 - **Every link outranks it**: an address that says anything, and a `#/join`, `#/open` or `#/take` link already taken out of the address. So does the way back from a sign-in.
 - **It changes the address before anything reads it**, and the boot's ordinary silent open does the rest. A page that is gone since gives way to Home; a world the browser cleared gives way to the list, whose first line says so.
-- **A world that did not open by itself** (a folder the browser asks about again, another tab that has it) is one press on the first screen, by its name, and opens where one left off. The same after a reload.
+- **A world that did not open by itself** (a folder the browser asks about again, another tab that has it) is one press on the first screen, by its name, and opens where one left off, a page gone since giving way to Home there too. The same after a reload.
+- **An open that never ends is not begun again by itself** (`markOpening`, `neverEnded`): a mark stands while the start opens a world, and where the last one was left standing for ten seconds or more the first screen offers the world instead, so the bare address never becomes a way to nothing but that.
+- **Of two tabs** the one left last says where somebody was (`noteAgain`, as the page is hidden).
 - **The way to the list** is the sidebar's Worlds at a desk, and on a phone the arrow beside the name on Home (`src/sidebar/worlds-list.ts`).
 - The desktop app restores its own last address (`desktop/bridge/adapter.js`), so there this finds nothing to do.
 

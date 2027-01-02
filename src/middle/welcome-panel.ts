@@ -14,7 +14,7 @@ import { getActiveStore } from '../core/active-store';
 import { BROWSER_STORAGE_FULL_LINE, browserStorageDoorOpen, hasFolderMode, opfsStatus, NO_BROWSER_STORAGE_LINE } from '../core/capabilities';
 import { escapeText } from '../core/dom-utils';
 import { navigate, parseHash, settingsHash, timelineHash } from '../core/router';
-import { lastPlace, lastWorld } from '../core/last-place';
+import { homeIfPageGone, lastPlace, lastWorld } from '../core/last-place';
 import { openWorldsList } from '../sidebar/worlds-list';
 import { activateWorld, clearedWorldLine } from '../sidebar/worlds-sidebar';
 import { isBrowserWorld } from '../core/browser-worlds';
@@ -43,7 +43,7 @@ import { openAccountWorld, refreshAccountWorlds, remoteAccountWorlds } from '../
  */
 let sidebarShownForNoWorld = false;
 
-/** The list, one press under a screen that is about one world. */
+/** The list, one press under a screen that is about one world; none where the list stands beside it. */
 const ALL_WORLDS = '<p class="atlas-landing-more"><button type="button" class="atlas-btn-link atlas-landing-more-link" data-action="all-worlds">All your worlds</button></p>';
 
 /** A '1' flag in localStorage; false where storage refuses (private mode). */
@@ -137,6 +137,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
     drawn = { html, el: root.firstElementChild };
     wire?.();
   };
+  const wireList = (): void => { root.querySelector('[data-action="all-worlds"]')?.addEventListener('click', () => openWorldsList()); };
   // The list of the account's worlds, once drawn, takes down the line after a sign-in that points at it.
   const listDrawn = (): void => {
     if (landingWorldsListShown()) toastManager.dismiss(ACCOUNT_WORLDS_LISTED);
@@ -426,28 +427,30 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
     // super clear what the intent is here"); with worlds, it's just a picker.
     if (!active) {
       // The world an address names, or the last one, is being opened by the start: its name, and no list over it.
-      const opening = state.returning !== null ? state.registry.worlds.find(w => w.id === state.returning) : undefined;
+      const named = parseHash(window.location.hash).worldId;
+      const list = isNarrowSidebar() || state.ui.sidebarMode !== 'worlds' ? ALL_WORLDS : '';
+      const openingId = state.data.loading === true && named !== null ? named : state.returning;
+      const opening = openingId !== null ? state.registry.worlds.find(w => w.id === openingId) : undefined;
       if (opening && state.waitingDrive === null) {
-        drawOnce(`<div class="atlas-landing atlas-grounded"><div class="atlas-landing-hero"><p class="atlas-landing-tag" data-role="returning-line">Opening ${escapeText(opening.name)}…</p></div></div>`);
+        drawOnce(`<div class="atlas-landing atlas-grounded"><div class="atlas-landing-hero"><p class="atlas-landing-tag" data-role="returning-line">Opening ${escapeText(opening.name)}…</p>${list}</div></div>`, wireList);
         return;
       }
       // It is there and did not open by itself (a folder the browser asks about again, another tab that has it): one press.
-      const named = parseHash(window.location.hash).worldId;
       const closed = named === null || state.waitingDrive !== null ? undefined : state.registry.worlds.find(w => w.id === named && !w.cleared_at);
       if (closed) {
         drawOnce(`
           <div class="atlas-landing atlas-grounded">
             <div class="atlas-landing-hero">
               <div class="atlas-landing-mark atlas-landing-mark-sm">Atlas</div>
-              <div class="atlas-landing-actions"><button type="button" class="atlas-btn-entry" data-action="open-closed">Open ${escapeText(closed.name)}</button></div>
+              <div class="atlas-landing-actions"><button type="button" class="atlas-btn-entry" data-action="open-closed" data-world-id="${escapeText(closed.id)}">Open ${escapeText(closed.name)}</button></div>
               ${!isBrowserWorld(closed) && BROWSER_WILL_ASK ? '<p class="atlas-welcome-hint">Your browser may ask whether Atlas can edit its folder. Choose Allow.</p>' : ''}
-              ${ALL_WORLDS}
+              ${list}
             </div>
           </div>`, () => {
           root.querySelector('[data-action="open-closed"]')!.addEventListener('click', () => {
-            void activateWorld(closed.id, toastManager, { preserveSelection: true });
+            void activateWorld(closed.id, toastManager, { preserveSelection: true }).then(open => { if (open) homeIfPageGone(closed.id, getState().data.elements); });
           });
-          root.querySelector('[data-action="all-worlds"]')!.addEventListener('click', () => openWorldsList());
+          wireList();
         });
         return;
       }
@@ -560,11 +563,11 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
                 ? `${escapeText(held[0].world_name || 'Untitled world')} waits in the sidebar, not downloaded yet. Press it there to download it.`
                 : `${held.length} worlds wait in the sidebar, not downloaded yet. Press one there to download it.`}</p>
             ${pathLine}
-            ${gone ? ALL_WORLDS : ''}
+            ${gone ? list : ''}
           </div>
         </div>
       `;
-      root.querySelector('[data-action="all-worlds"]')?.addEventListener('click', () => openWorldsList());
+      wireList();
       return;
     }
     // Stats from the active store, if open.

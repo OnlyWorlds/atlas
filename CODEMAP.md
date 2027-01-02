@@ -227,7 +227,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 
 ## src/ui
 
-- `src/ui/modal-base.ts`: `BaseModal.buildModalShell` (every modal uses it; `cross` for one with no press of its own that lets it go); `installBackClosesModal`, Back closes the window on top and the page stays (the Navigation API); `dismissLocked` for long flows; topmost-only Escape via `isTopmost()`; what sits behind the topmost modal is `inert` (`syncInertBehindModals`, conv. 162).
+- `src/ui/modal-base.ts`: `BaseModal.buildModalShell` (every modal uses it; `cross` for one with no press of its own that lets it go); `installBackClosesModal`, Back closes the window on top and the page stays (the Navigation API), the second Back where it holds something typed or shown only once (`holdsSomething`; `data-let-go` on a search, `data-shown-once`); `dismissLocked` for long flows; topmost-only Escape via `isTopmost()`; what sits behind the topmost modal is `inert` (`syncInertBehindModals`, conv. 162).
 - `src/ui/problem-fixes.ts`: `showProblem(err, {doing, retry, dedupeKey, savedLocally, folder})`: sentence + fix buttons + Details (conv. 125, 127).
 - `src/ui/toast-manager.ts`: queue, max 3, XSS-safe; opts {actions, details, sticky} + Dismiss.
 - `src/ui/where-choice.ts`: THE WHERE-QUESTION (1.17, conv. 129): the rows, `takeWhereInClick` (persist in the gesture), `readyWhere`, `askWhere` for doors without a dialog.

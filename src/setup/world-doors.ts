@@ -334,7 +334,7 @@ class AddWorldChooser extends BaseModal {
   constructor(private readonly toasts: ToastManager) { super(); }
 
   open(at?: AddWorldAction): void {
-    const { overlay, body } = this.buildModalShell({ title: 'Add a world', dataModal: 'add-world' });
+    const { overlay, body } = this.buildModalShell({ title: 'Add a world', dataModal: 'add-world', cross: true });
     const needsStorage = (a: AddWorldAction): boolean => a === 'open-file' || a === 'try-demo';
     // Bring in can make its world in a folder too, so it shows like Create (#856).
     const rows = CHOICES.filter(c => (c.action !== 'open-folder' || hasFolderMode()) && (!needsStorage(c.action) || browserStorageDoorOpen())
