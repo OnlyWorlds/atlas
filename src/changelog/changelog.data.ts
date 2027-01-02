@@ -86,8 +86,8 @@ export const CHANGELOG: ChangelogRelease[] = [
       },
       {
         id: 'v1-187-clock-ahead',
-        title: 'Saved is saved, with a clock that runs ahead',
-        body: 'On a device whose clock ran some seconds ahead, something you had changed in an online world was sent to onlyworlds.com again and again, and looked unsent here. Now it counts as sent once the answer is in.',
+        title: 'Saved is saved, whatever your clock says',
+        body: 'In an online world, on a device whose clock ran some seconds behind, the second of two quick changes to the same element could stay unsent, and a later refresh could write over it. No longer. And where the clock ran ahead, a change was sent again and again and looked unsent here. Now it counts as sent once the answer is in.',
         tags: ['sync', 'fix'],
       },
       {

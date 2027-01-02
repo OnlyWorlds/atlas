@@ -99,8 +99,8 @@ export function editedBody(existing: Element, patch: Partial<Element>, now: stri
   const server_updated_at = patch.server_updated_at ?? existing.server_updated_at;
   return changedFrom(existing, dropLastWriter({
     ...existing, ...patch, id: existing.id, type: existing.type,
-    // An edit sorts past the baseline it was made on, whatever this clock says.
-    local_updated_at: editStamp(now, server_updated_at), server_updated_at,
+    // An edit sorts past the baseline it was made on and past the edit before it, whatever this clock says.
+    local_updated_at: editStamp(now, server_updated_at, existing.local_updated_at), server_updated_at,
   }));
 }
 
@@ -109,7 +109,7 @@ export interface LaidStory { story: string; theirs: string; at: string; seal?: s
 
 /** The body of a page with both texts: OnlyWorlds' copy is the baseline, and what is laid over it is still to be sent. */
 export function laidBody(existing: Element, laid: LaidStory, now: string): Element {
-  const next = dropLastWriter({ ...existing, story: laid.story, server_updated_at: laid.at, local_updated_at: editStamp(now, laid.at) } as Element);
+  const next = dropLastWriter({ ...existing, story: laid.story, server_updated_at: laid.at, local_updated_at: editStamp(now, laid.at, existing.local_updated_at) } as Element);
   const rec = next as Record<string, unknown>;
   if (laid.seal) rec[LEFT_OUT_SEAL] = laid.seal; else delete rec[LEFT_OUT_SEAL];
   return standsOn(next, laid.theirs);
@@ -215,9 +215,12 @@ export function dropLastWriter(next: Element): Element {
   return next;
 }
 
-export function editStamp(now: string, serverUpdatedAt: unknown): string {
+export function editStamp(now: string, serverUpdatedAt: unknown, before?: unknown): string {
   // After keel's instant already: now. Otherwise just past it (R4a), the comparison an
   // instant's (keel's `.089500` is after a `.089Z` now); an unreadable baseline lifts nothing.
-  if (stampOrder(now, serverUpdatedAt) === 1) return now;
-  return stampJustAfter(serverUpdatedAt) ?? now;
+  const at = stampOrder(now, serverUpdatedAt) === 1 ? now : stampJustAfter(serverUpdatedAt) ?? now;
+  // `before`: the stamp of the copy this edit was made on (1.187.0). Two edits never carry the same one: a push that took
+  // the first would find it on the second and call it sent. On a clock behind keel's both had been lifted to one place.
+  const o = stampOrder(at, before);
+  return o === 0 || o === -1 ? stampJustAfter(before) ?? at : at;
 }
