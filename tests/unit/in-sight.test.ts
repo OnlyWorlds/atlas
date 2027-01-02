@@ -5,6 +5,8 @@ import { keepDialogInSight, keepInSight, scrollToShow } from '../../src/ui/in-si
 
 let landing: { state: string; progress: { done: number; total: number }; landed: Promise<void>; onProgress(f: (p: { done: number; total: number }) => void): () => void } | undefined;
 vi.mock('../../src/store/land-behind', async real => ({ ...(await real<object>()), liveLanding: () => landing }));
+let phone = false;
+vi.mock('../../src/layout/narrow-layout', async real => ({ ...(await real<object>()), isNarrow: () => phone }));
 const { buildLandingLine } = await import('../../src/middle/home-landing');
 
 const box = (el: HTMLElement, at: () => { top: number; bottom: number }) => { el.getBoundingClientRect = () => ({ ...at(), left: 0, right: 300, width: 300, height: at().bottom - at().top, x: 0, y: at().top, toJSON() {} }) as DOMRect; };
@@ -69,17 +71,17 @@ describe('the line of a landing world', () => {
   it('keeps its room once it is over, through a redraw, as tall as it ever was; another world has none', async () => {
     let say: (p: { done: number; total: number }) => void = () => {};
     let land: () => void = () => {};
-    landing = { state: 'landing', progress: { done: 1, total: 52 }, landed: new Promise<void>(r => { land = r; }), onProgress: f => { say = f; return () => {}; } };
+    landing = { state: 'landing', progress: { done: 1, total: 520 }, landed: new Promise<void>(r => { land = r; }), onProgress: f => { say = f; return () => {}; } };
     const room = { worldId: null, height: 0 };
     const line = document.body.appendChild(buildLandingLine(entry, room)!);
     let tall = 20;
     Object.defineProperty(line, 'offsetHeight', { get: () => tall });
     await Promise.resolve();
-    expect(line.textContent).toContain('1 of 52 files');
+    expect(line.textContent).toContain('1 of 520 files');
     tall = 40;
-    say({ done: 24, total: 52 });
+    say({ done: 24, total: 520 });
     tall = 20;
-    say({ done: 25, total: 52 });
+    say({ done: 25, total: 520 });
     expect(line.style.minHeight).toBe('40px');
     landing.state = 'landed';
     land();
@@ -90,5 +92,34 @@ describe('the line of a landing world', () => {
     expect(buildLandingLine({ ...entry, id: 'other' } as WorldRegistryEntry, room)).toBeNull();
     // Home opened again: nothing stands there.
     expect(buildLandingLine(entry)).toBeNull();
+  });
+  it('on a phone the page closes over it once it is over', async () => {
+    phone = true;
+    try {
+      let land: () => void = () => {};
+      landing = { state: 'landing', progress: { done: 1, total: 520 }, landed: new Promise<void>(r => { land = r; }), onProgress: () => () => {} };
+      const room = { worldId: null, height: 0 };
+      const line = document.body.appendChild(buildLandingLine(entry, room)!);
+      Object.defineProperty(line, 'offsetHeight', { get: () => 40 });
+      await Promise.resolve();
+      expect([line.hidden, room.height]).toEqual([false, 40]);
+      land();
+      await new Promise(r => setTimeout(r, 0));
+      expect([line.isConnected, room.height]).toEqual([false, 0]);
+    } finally { phone = false; }
+  });
+  it('a world of a few files says nothing and leaves no gap', async () => {
+    let say: (p: { done: number; total: number }) => void = () => {}, land: () => void = () => {};
+    landing = { state: 'landing', progress: { done: 0, total: 0 }, landed: new Promise<void>(r => { land = r; }), onProgress: f => { say = f; return () => {}; } };
+    const room = { worldId: null, height: 0 };
+    const line = document.body.appendChild(buildLandingLine(entry, room)!);
+    Object.defineProperty(line, 'offsetHeight', { get: () => (line.hidden ? 0 : 20) });
+    await Promise.resolve();
+    expect(line.hidden).toBe(true);
+    say({ done: 3, total: 40 });
+    expect(line.hidden).toBe(true);
+    land();
+    await new Promise(r => setTimeout(r, 0));
+    expect([line.isConnected, room.height]).toEqual([false, 0]);
   });
 });

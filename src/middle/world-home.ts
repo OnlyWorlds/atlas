@@ -79,9 +79,10 @@ import { homeScrollKeeper, type HomeDraw } from './home-scroll';
 import {
   buildFindOutFoot, buildFindOutTop, findOutFocusKey, justKnown, leaveFindOutBox, openFindOut, settleFindOutFocus, wireFindOut,
 } from './home-find-out';
+import { buildHomeMap, openMaps } from './home-map';
 import { visitNumber, visitWaiting } from '../core/visit';
 import { appWords } from '../core/app-words';
-import { isNarrowSidebar, openDrawer } from '../layout/narrow-layout';
+import { isNarrow, isNarrowSidebar, onNarrowChange, openDrawer } from '../layout/narrow-layout';
 
 const CONTENT_ELEMENT_TYPES: ElementType[] = [
   'character', 'location', 'institution', 'object', 'event', 'narrative',
@@ -262,7 +263,9 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     const inputs = [s.active, elementsSaid(s.data.elements), s.ui.hideRoom, aidsHidden(), s.data.loading, s.data.loadingProgress?.done, s.registry,
       savedCharts, isTourFlagActive(), s.active ? doorOf(s.active.worldId) : undefined, s.active ? keptSetOf(s.active.worldId) : undefined,
       // A first round read this world from OnlyWorlds: what waits for the whole world may be asked now.
-      s.active ? worldWasRead(s.active.worldId) : false];
+      s.active ? worldWasRead(s.active.worldId) : false,
+      // The small map of a phone: its colours, its width, and which map was looked at last.
+      isNarrow(), isNarrow() ? s.styles.rules : null, isNarrow() ? openMaps().join() : ''];
     if (lastInputs && inputs.every((v, i) => v === lastInputs![i])) return { drew: false };
     if (root.querySelector(`[${GRID_OPEN_ATTR}]`) || waymarkOpenIn(root)) { owed = true; return { drew: false }; }
     if (root.hasChildNodes() && pressHeld()) { afterPress(render); return { drew: false }; }
@@ -313,6 +316,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       else if (pathWasOpen === worldId) closedHere = worldId;
     }
     const doors: CoverDoors = pathOpen ? 'held' : closedHere === worldId ? 'below' : 'above';
+    const onMap = document.activeElement instanceof HTMLElement && document.activeElement.dataset.role === 'home-map' && root.contains(document.activeElement);
     root.innerHTML = '';
     let cover = buildCover(meta, worldId, totalElements, counts, toasts, doors, onMark, onGridClosed, findOutTop());
     root.appendChild(cover);
@@ -320,6 +324,9 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     if (demoLine) root.appendChild(demoLine);
     const landingLine = buildLandingLine(getState().registry.worlds.find(w => w.id === worldId), landingRoom);
     if (landingLine) root.appendChild(landingLine);
+    const homeMap = buildHomeMap(worldId);
+    if (homeMap) root.appendChild(homeMap);
+    if (onMap) homeMap?.focus({ preventScroll: true });
     if (totalElements === 0 && getState().data.loading) {
       // Empty and still-loading are different truths: during activation the
       // cache is primed async from disk, and showing onboarding meanwhile
@@ -485,6 +492,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
   window.addEventListener('atlas:charts-changed', onChartsChanged);
   refreshSavedCharts();
   const unsub = subscribe(render);
+  const unsubNarrow = onNarrowChange(render);
   // A door's press is memory, not state: it redraws through its own listener (#964).
   const unsubDoor = onDoorChange(render);
   render();
@@ -500,6 +508,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     dropMarks(true);
     window.removeEventListener('atlas:charts-changed', onChartsChanged);
     unsub();
+    unsubNarrow();
     unsubDoor();
     picture?.destroy();
     picture = null;

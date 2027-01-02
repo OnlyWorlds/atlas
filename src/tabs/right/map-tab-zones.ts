@@ -20,7 +20,7 @@ import {
 import { mapTabCache, type MapTabCacheEntry } from './map-tab-cache';
 import { scheduleLabelDensity } from './map-label-density';
 import { resolveStyle, groupByKind } from '../../core/world-styles';
-import { mapStyleOf, overPicture, zoneKindOf, PLAIN_ZONE_LAYER, MAP_STYLE_IDS, type MapStylePreset, type InkTreatment } from '../../core/map-ink';
+import { kindTreatment, mapStyleOf, overPicture, PLAIN_ZONE_LAYER, MAP_STYLE_IDS, type MapStylePreset, type InkTreatment } from '../../core/map-ink';
 import { renderZonePanel, wireZonePanel } from './map-zone-panel';
 import type { Zone, WorldMap } from '../../core/types';
 import { nameOrUnnamed, quotedName } from '../../core/type-words';
@@ -169,11 +169,6 @@ function applyZoneVisibility(entry: MapTabCacheEntry, onThisMap: Zone[]): void {
 export function refreshZoneDates(entry: MapTabCacheEntry): void {
   const { zones, markers } = partitionZonesAndMarkers(getState().data.elements);
   applyZoneVisibility(entry, listZonesOnMap(entry.mapId, markers, zones));
-}
-
-function kindTreatment(preset: MapStylePreset, zone: Zone): InkTreatment | undefined {
-  const kind = zoneKindOf(zone.subtype);
-  return kind ? preset.kinds[kind] : undefined;
 }
 
 function zoneEffectiveOpacity(zone: Zone, mapDefault: number): number {
