@@ -9726,6 +9726,14 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 .atlas-find-name:hover { color: var(--atlas-accent-text); }
 .atlas-find-away { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font-size: 15px; color: var(--atlas-text-muted); }
 .atlas-find-away .atlas-find-press > * { border-bottom-color: var(--atlas-text-muted); }
+/* What they know now: their question small, the open line under it in the size the question had. */
+.atlas-find-known, .atlas-find-found { margin-top: 6px; max-width: 720px; }
+.atlas-find-asked { margin: 0; font-size: 15px; line-height: 1.4; color: var(--atlas-text-soft); overflow-wrap: anywhere; }
+.atlas-find-answer { margin: 0; font-size: 16px; line-height: 1.4; color: var(--atlas-text); overflow-wrap: anywhere; }
+.atlas-find-known .atlas-find-box { margin-top: 4px; }
+.atlas-find-put { font-size: 15px; color: var(--atlas-text-muted); }
+.atlas-find-found { display: grid; gap: 10px; margin-top: 12px; }
+.atlas-create-along { margin: 0; font-size: 14px; line-height: 1.4; color: var(--atlas-text); overflow-wrap: anywhere; }
 /* At the foot, over Recent. */
 .atlas-find-why { margin: 0; color: var(--atlas-text-soft); font-size: 0.86rem; }
 .atlas-home-map { position: relative; flex: 0 0 auto; display: none; width: 100%; padding: 0; overflow: hidden; border: 1px solid var(--atlas-divider-strong); border-radius: 8px; background: var(--atlas-bg-panel); cursor: pointer; }

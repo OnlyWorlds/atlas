@@ -139,3 +139,57 @@ test('long and right to left: whole, inside the window, and the names beside it 
   expect(await page.locator('.atlas-world-home').evaluate(h => h.scrollWidth - h.clientWidth)).toBe(0);
   await expect(page.locator('.atlas-home-world-description + [data-role="find-out-top"]')).toBeVisible();
 });
+
+test('whoever knows now writes it under their question, and a press puts it at the end of somebody\'s text', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await inn(page);
+  await page.evaluate(async () => {
+    const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+    await store.createElement('character', { name: 'Aagje Dorn', description: 'She keeps the light.' });
+    api.patchData(await store.listElements());
+  });
+  await box(page).fill('Who was the fourth one in the boat?');
+  await nextEvening(page);
+  await page.getByRole('button', { name: 'I know now' }).click();
+  const known = page.locator('[data-role="find-out-known"]');
+  await expect(known.locator('textarea')).toBeFocused();
+  await page.keyboard.type("Aagje's own brother");
+  await page.keyboard.press('Enter');
+  await expect(known.locator('.atlas-find-press')).toHaveText(['Aagje Dorn', 'Somebody new']);
+
+  // The next evening both lines stand there, and her name leads to her text with the answer at its end.
+  await nextEvening(page);
+  const found = page.locator('[data-role="find-out-found"]');
+  await expect(found).toContainText('Who was the fourth one in the boat?');
+  await found.getByRole('link', { name: 'Aagje Dorn' }).click();
+  const text = page.locator('.atlas-edit-popover textarea, .atlas-field-inline-textarea');
+  await expect(text).toHaveValue("She keeps the light.\n\nAagje's own brother");
+  await page.keyboard.press('Escape');
+  await page.goBack();
+  await expect(found, 'nothing is gone before it is kept there').toContainText("Aagje's own brother");
+  await found.getByRole('link', { name: 'Aagje Dorn' }).click();
+  await expect(text).toBeVisible();
+  await text.press('Control+Enter');
+  await expect(page.locator('.atlas-field[data-field="description"]')).toContainText("Aagje's own brother");
+  await page.goBack();
+  await expect(page.locator('.atlas-world-home')).toBeVisible();
+  await expect(found).toHaveCount(0);
+});
+
+test('somebody new in the answer is made with it as their text', async ({ page }) => {
+  await inn(page);
+  await box(page).fill('Who was the fourth one in the boat?');
+  await nextEvening(page);
+  await page.getByRole('button', { name: 'I know now' }).click();
+  await page.keyboard.type('a brother nobody spoke of');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Somebody new' }).click();
+  const dialog = page.locator('[data-modal="create-element"]');
+  await expect(dialog).toContainText('a brother nobody spoke of');
+  await dialog.locator('input[name="element-name"]').fill('Wim');
+  await dialog.locator('input[name="element-name"]').press('Enter');
+  await expect(page.locator('.atlas-field[data-field="description"]')).toContainText('a brother nobody spoke of');
+  await page.evaluate(() => { location.hash = location.hash.replace(/\/element\/.*/, ''); });
+  await expect(page.locator('.atlas-world-home')).toBeVisible();
+  await expect(page.locator('[data-role="find-out-found"]')).toHaveCount(0);
+});

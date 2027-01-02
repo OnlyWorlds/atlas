@@ -4,7 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REGISTRY_STORAGE_KEY } from '../../src/core/constants';
-import { findOutOf } from '../../src/core/find-out';
+import { findOutOf, foundOf } from '../../src/core/find-out';
+import { takeSentence } from '../../src/core/sentence-to';
 import { setActiveStore } from '../../src/core/active-store';
 import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry, type Element, type WorldRegistryEntry, type WorldsRegistry } from '../../src/core/types';
@@ -254,7 +255,7 @@ describe('the next time', () => {
     expect(stored()).toBeNull();
     expect(foot()!.value).toBe('');
     expect(home().textContent, 'no other task where their question stood').not.toContain('Describe your world');
-    expect(document.activeElement).toBe(key('undo'));
+    expect(document.activeElement, 'the open line under their question').toBe(key('answer'));
     key('undo')!.click();
     expect(line()).toBe('Who is the guest at the inn?');
     expect(top()!.querySelector('.atlas-find-said')!.textContent).toBe('You left this here on Thursday.');
@@ -379,5 +380,60 @@ describe('the next time', () => {
     home().scrollTop = 300;
     patchSlice('data', { ...getState().data, elements: [...getState().data.elements, { id: 'y', type: 'character', name: 'Ann' } as unknown as Element] } as never);
     expect(home().scrollTop).toBe(300);
+  });
+
+  describe('what they know now (1.183.0)', () => {
+    const AAGJE = '0192a000-0000-7000-8000-000000000c11';
+    const box = () => q<HTMLTextAreaElement>('[data-role="find-out-known"] textarea');
+    const found = () => foundOf((JSON.parse(localStorage.getItem(REGISTRY_STORAGE_KEY)!) as WorldsRegistry).worlds.find(w => w.id === W)).map(f => [f.asked, f.text]);
+    const presses = (role: string) => [...target.querySelectorAll(`[data-role="${role}"] .atlas-find-press`)].map(b => b.textContent);
+    const ASKED = 'Who was the fourth one in the boat?';
+    const KNOWN = "Aagje's own brother";
+    const start = () => world({ find_out: { text: ASKED, at: '2026-12-31T20:00:00.000Z' } }, [['location', INN, 'The inn'], ['character', AAGJE, 'Aagje Dorn']]);
+
+    it('opens a line under their question with the caret in it; left empty, the question is put away and nothing is kept', async () => {
+      await start();
+      key('know')!.click();
+      expect(document.activeElement).toBe(box());
+      expect(q('.atlas-find-asked')!.textContent).toBe(ASKED);
+      expect(stored()).toBeNull();
+      expect(presses('find-out-known')).toEqual(['Undo']);
+      box()!.blur();
+      await settle();
+      expect(found()).toEqual([]);
+      reload();
+      expect(q('[data-role="find-out-found"]')).toBeNull();
+    });
+
+    it('keeps the answer beside its question, offers whom it is about by a first name, and is there the next time', async () => {
+      await start();
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      expect(found()).toEqual([[ASKED, KNOWN]]);
+      expect(presses('find-out-known')).toEqual(['Aagje Dorn', 'Somebody new']);
+      await typeAndLeave(foot()!, 'And where is the boat?');
+      reload();
+      expect(line()).toBe('And where is the boat?');
+      expect([...target.querySelectorAll('[data-role="find-out-found"] bdi')].slice(0, 2).map(b => b.textContent)).toEqual([ASKED, KNOWN]);
+      expect(presses('find-out-found')).toEqual(['Aagje Dorn', 'Somebody new', 'Put away']);
+      q<HTMLButtonElement>('[data-find-key^="drop:"]')!.click();
+      expect(found()).toEqual([]);
+      key('undrop')!.click();
+      expect(found()).toEqual([[ASKED, KNOWN]]);
+    });
+
+    it('a press on a name opens their page for it, and it is gone from here only once their text has it', async () => {
+      await start();
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      q<HTMLAnchorElement>('[data-find-key^="to:"]')!.click();
+      expect(location.hash).toContain(AAGJE);
+      expect(takeSentence(AAGJE, 'name')).toBeNull();
+      const s = takeSentence(AAGJE, 'description')!;
+      expect(s.text).toBe(KNOWN);
+      expect(found(), 'nothing is taken away by the press').toEqual([[ASKED, KNOWN]]);
+      s.kept();
+      expect(found()).toEqual([]);
+    });
   });
 });

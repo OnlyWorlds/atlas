@@ -973,6 +973,11 @@ export interface WorldRegistryEntry {
    */
   find_out?: { text: string; at: string };
   /**
+   * What they have found out and not put anywhere yet, each answer with the question it belongs to (1.183.0). Kept as
+   * `find_out` is, in this browser alone: the answer is the bigger secret of the two.
+   */
+  found_out?: { asked: string; text: string; at: string }[];
+  /**
    * Per-world freeform notes — atlas-local (never synced). Accessed via the
    * notes overlay (src/ui/notes-overlay.ts). Lives in the registry so it
    * survives reloads without depending on the world's folder being granted
