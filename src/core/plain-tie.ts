@@ -21,6 +21,7 @@ import { linkIdsOf } from './link-ids';
 import { isRoomElement } from './parlor-room';
 import { proposedMarkOf } from './review-mark';
 import { isSentence, kinShapeOf, leadsOnItself, needsOf, trueBothWays } from './tie-word';
+import { inText } from './bidi';
 import { capitalise, nameOrUnnamed, ownName } from './type-words';
 import { incomingOf, linksOf } from './world-links';
 import { relationFieldsFor } from '../editor/field-schema';
@@ -285,5 +286,5 @@ export function tieSaid(t: PlainTie, nameOf: (id: string, start?: boolean) => st
 /** The names `tieSaid` takes, off a world's elements. */
 export const nameWithin = (byId: ReadonlyMap<string, Element>) => (id: string, start = false): string => {
   const el = byId.get(id);
-  return el ? nameOrUnnamed(el, { start }) : '';
+  return el ? inText(nameOrUnnamed(el, { start })) : '';
 };

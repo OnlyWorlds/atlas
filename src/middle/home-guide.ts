@@ -29,6 +29,7 @@ import { advancePath, setDoor, startPath, type Door } from '../core/guide-path';
 import { hasFolderMode } from '../core/capabilities';
 import { isPartialSlice } from '../core/provenance';
 import { linkIdsOf } from '../core/link-ids';
+import { inText } from '../core/bidi';
 import { missingWords, nameOrUnnamed } from '../core/type-words';
 import { strandWord } from '../core/strand-journey';
 import { isStoryNarrative } from '../core/narrative-kind';
@@ -353,7 +354,7 @@ interface CardAction {
  */
 function nameOf(el: Element | null | undefined, type: string, start = false): string {
   const word = strandWord(type);
-  return el ? nameOrUnnamed(el, { start, word }) : missingWords(type, { start, word });
+  return el ? inText(nameOrUnnamed(el, { start, word })) : missingWords(type, { start, word });
 }
 
 const STEP_LABEL: Record<DotId, string> = Object.fromEntries(DOTS.map(d => [d.id, d.label])) as Record<DotId, string>;

@@ -46,6 +46,9 @@ export function findOutOf(entry: Pick<WorldRegistryEntry, 'find_out'> | undefine
   return line === '' ? null : { text: line, at: typeof at === 'string' ? at : '' };
 }
 
+/** Does the browser hold this very line for the world? What could not be stored is not kept. */
+export const isStored = (worldId: string, line: FindOut | null): boolean => line !== null && findOutOf(storedWorldEntry(worldId))?.text === line.text;
+
 /** A world this may stand in: one this person may write in, and neither the tour's nor the demo. */
 export function mayFindOut(entry: WorldRegistryEntry | undefined, now: { touring: boolean; demo: boolean }): boolean {
   return !!entry && !now.touring && !now.demo && entry.demo !== true && !entry.cleared_at && mayAdd(entry);

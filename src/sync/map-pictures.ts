@@ -13,6 +13,7 @@
 import { PlainError } from '../core/plain-error';
 import { problemFor } from '../core/problems';
 import { getState } from '../core/state';
+import { inText } from '../core/bidi';
 import { nameOrUnnamed } from '../core/type-words';
 import type { Element, WorldMap, WorldRegistryEntry } from '../core/types';
 import type { FolderStore } from '../store/folder-store';
@@ -98,7 +99,7 @@ export async function putMapPicturesOnline(
 
 /** Names in a row, a long row cut: "Skerry, Hollin, Wren and 3 more". `all`: every name, where somebody says yes to each of them. */
 export function mapNames(maps: readonly WorldMap[], all = false): string {
-  const names = maps.map((m) => nameOrUnnamed(m)), shown = names.length > 4 && !all ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+  const names = maps.map((m) => inText(nameOrUnnamed(m))), shown = names.length > 4 && !all ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
   return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
 }
 
@@ -108,7 +109,7 @@ export function picturesLeftLine({ left, unset }: Pick<PicturesPut, 'left' | 'un
   for (const { map, why } of left) byWhy.set(why, [...(byWhy.get(why) ?? []), map]);
   return [
     ...[...byWhy].map(([why, maps]) => `The picture${maps.length === 1 ? '' : 's'} of ${mapNames(maps)} did not go online. ${why}`),
-    ...unset.map(({ map, url, why }) => `The picture of ${nameOrUnnamed(map)} is online at ${url}, but the Map does not show it yet. ${why} To use it, put that address into the Map's image URL.`),
+    ...unset.map(({ map, url, why }) => `The picture of ${inText(nameOrUnnamed(map))} is online at ${url}, but the Map does not show it yet. ${why} To use it, put that address into the Map's image URL.`),
   ].join(' ');
 }
 

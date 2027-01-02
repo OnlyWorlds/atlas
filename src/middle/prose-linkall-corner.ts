@@ -81,7 +81,7 @@ export function createLinkAllCorner(deps: {
     const words = btn.querySelector<HTMLElement>('.atlas-writing-linkall-words')!;
     // Asked at every key: written only where it changes, so no press is lost under it.
     if (words.textContent !== say) words.textContent = say;
-    btn.title = names.length === 1 ? 'It stands in this text and is not linked yet' : `${names.slice(0, 12).join(', ')}${names.length > 12 ? ', and more' : ''}`;
+    btn.title = names.length === 1 ? `${names[0]}: written here, not linked yet` : `${names.slice(0, 12).join(', ')}${names.length > 12 ? ', and more' : ''}`;
   }
 
   function deactivate(): void {

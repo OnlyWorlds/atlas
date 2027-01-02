@@ -41,6 +41,7 @@ import { getState, patchSlice, subscribe } from '../core/state';
 import { saveRegistry, updateWorldEntry } from '../registry/registry';
 import { getActiveStore } from '../core/active-store';
 import { elementHash, navigate, parseHash, timelineHash, writingHash } from '../core/router';
+import { inText } from '../core/bidi';
 import { missingWords, nameOrUnnamed } from '../core/type-words';
 import { countedElements, strandWord } from '../core/strand-journey';
 import { worldIsViewOnly } from '../core/view-only';
@@ -478,7 +479,7 @@ const elementOf = (id: string | undefined): Element | undefined =>
 function nameOf(id: string | undefined, type: string, start = false): string {
   const el = elementOf(id);
   const word = strandWord(type);
-  return el ? nameOrUnnamed(el, { start, word }) : missingWords(type, { start, word });
+  return el ? inText(nameOrUnnamed(el, { start, word })) : missingWords(type, { start, word });
 }
 
 /** Whether what the note is about still holds; it leaves when not. */

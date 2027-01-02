@@ -10284,7 +10284,7 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 }
 
 /* Sticky bar directly below the 36px element header. Single horizontal row:
-   [crumb › crumb › current  · date]                    [focus][read][open]
+   [crumb › crumb  · date]                              [focus][read][open]
    Always visible. Brighter text than the prior muted gray for legibility. */
 .atlas-writing-workspace-crumb {
   display: flex;
@@ -10689,7 +10689,7 @@ a.atlas-writing-workspace-crumb-seg:hover {
   transition: color 120ms ease, border-color 120ms ease;
 }
 .atlas-writing-linkall-words { min-width: 0; padding: 1px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (pointer: coarse) { .atlas-writing-linkall-corner::before { content: ''; position: absolute; inset: -12px -4px; } }
+@media (pointer: coarse) { .atlas-writing-linkall-corner::before { content: ''; position: absolute; inset: -14px -4px -1px; } } /* never into the first line of the text */
 .atlas-writing-linkall-corner[data-active='true'] {
   display: inline-flex;
 }

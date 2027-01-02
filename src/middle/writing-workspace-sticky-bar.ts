@@ -40,7 +40,7 @@ export function createStickyBar(deps: {
 
   function render(el: Element): HTMLElement {
     // Sticky bar below the 36px element header. Single horizontal row:
-    //   [crumb › crumb › current  📅 dates]              [focus][read][open]
+    //   [crumb › crumb  📅 dates]                        [focus][read][open]
     // Crumbs + date on the left (ellipsize as needed), action icons on right.
     // position: sticky in CSS so it pins to the top of the scrollable body.
     const wrap = document.createElement('div');

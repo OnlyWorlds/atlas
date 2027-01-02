@@ -13,6 +13,7 @@ import { getState } from '../core/state';
 import { getActiveStore } from '../core/active-store';
 import { pairWrite, patchFor, undoPatchFor, type PairWrite } from '../core/home-grid-pair';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
+import { inText } from '../core/bidi';
 import { missingWords, nameOrUnnamed } from '../core/type-words';
 import { strandWord } from '../core/strand-journey';
 import { showProblem } from './problem-fixes';
@@ -57,7 +58,7 @@ export function justNowIn(worldId: string): JustNow | null {
  * in the world says it is missing. `start` at a line's start.
  */
 const nameOf = (el: Element | undefined, start = false): string =>
-  (el ? nameOrUnnamed(el, { start, word: strandWord(el.type) }) : missingWords('element', { start }));
+  (el ? inText(nameOrUnnamed(el, { start, word: strandWord(el.type) })) : missingWords('element', { start }));
 
 const recordOf = (el: Element): Record<string, unknown> => el as unknown as Record<string, unknown>;
 

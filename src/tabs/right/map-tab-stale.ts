@@ -1,11 +1,13 @@
 /**
  * The pane of a map tab whose map is gone from the world it belongs to: deleted in another window, or by a sync.
- * Another world's map is never in front (`front-tab.ts`), so it has no pane.
+ * Another world's map is never in front (`front-tab.ts`), so it has no pane. While the world is still read nobody knows
+ * yet, and nothing is said; the right pane draws this again once it is (`right-pane.ts`, `frontMapIs`).
  */
 
 import { getState, patchSlice } from '../../core/state';
 
 export function renderStaleMapPane(pane: HTMLElement, mapId: string): void {
+  if (getState().data.loading) { pane.innerHTML = ''; return; }
   pane.innerHTML = `
     <div class="atlas-empty-state atlas-map-stale-pane" data-role="map-stale-pane">
       <div class="material-symbols-outlined atlas-map-stale-icon" aria-hidden="true">cloud_off</div>

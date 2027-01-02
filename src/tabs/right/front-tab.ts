@@ -1,7 +1,7 @@
 /**
  * The right pane's tab in front (DESIGN_MAPS §5). A map tab stays open when another world is opened, and waits for its
  * own world: in any other it is never the one in front, and it stands behind that world's own tabs. Asked at the
- * drawing, never written, so whoever goes back to its world finds it in front as they left it.
+ * drawing, never written, so whoever goes back to its world having chosen nothing else finds it in front.
  */
 import type { Element, RightTabRef } from '../../core/types';
 

@@ -63,7 +63,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'v1-177-own-maps-first',
         title: 'The map of another world no longer stands in front in this one',
-        body: 'Whoever had a map open and then began a new world met that map first, as a pane that said it belonged elsewhere. Now a world opens on its own map list, and its own maps come first among the tabs. Your open maps of other worlds stay behind them, and wait in front again in their own world.',
+        body: 'Whoever had a map open and then began a new world met that map first, as a pane that said it belonged elsewhere. Now a world shows its own maps, and they come first among the tabs. Your open maps of other worlds stay open behind them, for when you go back.',
         tags: ['maps'],
       },
       {

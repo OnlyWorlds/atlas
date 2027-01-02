@@ -17,9 +17,11 @@ const TURNS = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E8
  * turns nothing in a left-to-right line. Without one full stop at its end. For a name standing alone (a title, a
  * list row) it is not needed, and the name itself is never changed.
  */
-export function inText(name: string): string {
-  const said = unstopped(name);
-  return TURNS.test(said) ? `\u2068${said.replace(BIDI_CONTROLS, '')}\u2069` : said;
+export const inText = (name: string): string => apart(unstopped(name));
+
+/** A name beside others, or alone in a row of words, as it is written: only its direction is kept to itself. */
+export function apart(name: string): string {
+  return TURNS.test(name) ? `\u2068${name.replace(BIDI_CONTROLS, '')}\u2069` : name;
 }
 
 /** Full stops, as the scripts write them. */
@@ -30,5 +32,5 @@ function unstopped(name: string): string {
   const s = name.trimEnd();
   const before = s[s.length - 2];
   if (s.length < 3 || !STOPS.includes(s[s.length - 1]) || `${STOPS}…`.includes(before)) return name;
-  return /(?:^|[\s.])\p{L}$/u.test(s.slice(-4, -1)) ? name : s.slice(0, -1).trimEnd();
+  return /(?:^|[\s.-])\p{L}\p{M}*$/u.test(s.slice(-8, -1)) ? name : s.slice(0, -1).trimEnd() || name;
 }

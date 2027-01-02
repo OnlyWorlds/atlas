@@ -69,6 +69,28 @@ describe('a map tab of another world', () => {
   });
 });
 
+it('while a world is read its own map is not called missing, and a press on its tab closes nothing', () => {
+  tabs([...FIXED, tab('m', 'b')], 3);
+  patchSlice('data', { elements: [], loading: true, loadingProgress: null } as never);
+  patchSlice('active', { worldId: 'b', meta: { id: 'b', name: 'Ember' } } as never);
+  const own = () => bar.querySelector<HTMLElement>('[data-tab-map-id="m"]')!;
+  expect([front(), pane.textContent, own().classList.contains('atlas-tab-stale')]).toEqual(['m', '', false]);
+  own().click();
+  expect(front()).toBe('m');
+  patchSlice('data', { elements: [], loading: false, loadingProgress: null } as never);
+  expect([pane.textContent?.includes('no longer in this world'), own().classList.contains('atlas-tab-stale')]).toEqual([true, true]);
+});
+
+it("closing another world's tab changes nothing of what is on screen", () => {
+  tabs([...FIXED, tab('k', 'b'), tab('m', 'a')], 4);
+  world('b', [map('k'), map('k2')]);
+  const search = pane.querySelector<HTMLInputElement>('input');
+  if (search) search.value = 'k2';
+  bar.querySelector<HTMLElement>('[data-tab-map-id="m"]')!.click();
+  expect(front()).toBe('map-index');
+  expect(pane.querySelector('input')).toBe(search);
+});
+
 it("a map gone from this very world keeps its place and says so", () => {
   tabs([...FIXED, tab('m', 'b')], 3);
   world('b', []);

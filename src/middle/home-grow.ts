@@ -61,7 +61,7 @@ let focusAfter: string | null = null;
 
 /** An element's own name, or its unnamed form ("the unnamed story" for a Narrative, as the strand says it); `start` at a line's start. */
 const nameOf = (el: Element | null | undefined, start = false): string =>
-  (el ? nameOrUnnamed(el, { start, word: strandWord(el.type) }) : '');
+  (el ? inText(nameOrUnnamed(el, { start, word: strandWord(el.type) })) : '');
 
 /** The plain + square: no kind named, a list of kinds on a press. */
 const PLAIN_PLUS: PlusSquare = { type: null, word: 'add' };

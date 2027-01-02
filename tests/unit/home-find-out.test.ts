@@ -151,6 +151,13 @@ describe('the first evening', () => {
     expect([words(), stored()]).toEqual([WHY, null]);
   });
 
+  it('a line the browser could not store is not called kept', async () => {
+    await world();
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    try { await typeAndLeave(foot()!, 'Who is the guest at the inn?'); } finally { set.mockRestore(); }
+    expect(q('#atlas-find-why')!.textContent).toBe('When you come back to this world, it stands at the top.');
+  });
+
   it('a page that goes at once keeps the last letter too', async () => {
     await world();
     await type(foot()!, 'Who is the guest at the inn?');

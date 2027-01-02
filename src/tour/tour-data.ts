@@ -580,7 +580,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
         when: (w) => w.chipCount(TOUR_CHAPTER_REF) >= 1,
         // Points at the LINK-ALL corner button (top-right of the prose panel,
         // `refreshLinkAllWidget`), not the tree’s right-click menu: it is in
-        // the page the user is already looking at and it carries the count.
+        // the page the user is already looking at and it says what it links.
         body:
           'The link button in the top right of the page catches all at once.' +
           '\nYou can create new elements by selecting text and right-clicking.' ,

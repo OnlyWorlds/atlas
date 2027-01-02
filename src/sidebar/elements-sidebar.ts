@@ -16,6 +16,7 @@ import { onHashChange, navigate, elementHash } from '../core/router';
 import { getEditorSettings } from '../registry/registry';
 import { CONTENT_ELEMENT_TYPES, type ElementType, type Element } from '../core/types';
 import { ELEMENT_ICONS } from '../core/constants';
+import { inText } from '../core/bidi';
 import { nameOrUnnamed, typeName, typeNameStart, typeWordsKey, supertypeWord } from '../core/type-words';
 import { lensKnownSet } from '../core/knowledge';
 import { reservedRowHint } from '../core/taxonomy';
@@ -864,7 +865,7 @@ export function mountElementsBody(mount: ElementsBodyMount): () => void {
     const knower = lens ? elements.find(e => e.id === lens.knowerId) : undefined;
     const knownSet = lens && knower ? lensKnownSet(lens.knowerId, elements) : null;
     lensBanner.setAttribute('data-active', knownSet ? 'true' : 'false');
-    if (knownSet) lensLabel.textContent = `World as ${nameOrUnnamed(knower!)} knows it`;
+    if (knownSet) lensLabel.textContent = `World as ${inText(nameOrUnnamed(knower!))} knows it`;
 
     // Pins + markers are map artifacts, created from map interactions and
     // reached through their map; they used to be excluded from this list
