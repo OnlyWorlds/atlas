@@ -20205,6 +20205,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-strand-cell.is-left { grid-column: 1; margin-top: 16px; }
 .atlas-home-strand-cell.is-right { grid-column: 3; margin-top: 16px; }
 .atlas-home-strand-cell.is-left.is-empty, .atlas-home-strand-cell.is-right.is-empty { margin-top: 0; min-height: 0; }
+.atlas-home-strand-cell.is-alone { grid-column: 1 / -1; }
 @container (max-width: 560px) { .atlas-home-strand-cell.is-left, .atlas-home-strand-cell.is-right { grid-column: 1; } }
 /* The three ways to begin: three doors of one size, side by side, under each other on a phone; one open, a row of small
    buttons in the same columns, so the open one stands where its door stood. */

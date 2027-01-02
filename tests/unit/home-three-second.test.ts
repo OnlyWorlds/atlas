@@ -609,3 +609,21 @@ describe('what is written about the others (1.172.0)', () => {
     expect(window.location.hash).toContain(`/element/${id(1)}`);
   });
 });
+
+describe('the lower two (1.178.0)', () => {
+  const cells = () => [...host.querySelectorAll<HTMLElement>('.atlas-home-strand-cell')].map(c => `${c.dataset.slot}${c.classList.contains('is-alone') ? '*' : ''}`);
+  const shut = (slot: string) => q<HTMLButtonElement>(`[data-strand-key="card:${slot}:skip"]`)!.click();
+  it('a card with nothing beside it takes the whole width; what was skipped stands under it, and two skipped side by side', async () => {
+    await open();
+    expect(cells()).toEqual(['character', 'opener*', 'location*']);
+    shut('opener');
+    expect(cells()).toEqual(['character', 'location*', 'opener*']);
+    shut('location');
+    expect(cells()).toEqual(['character', 'opener', 'location']);
+  });
+  it('a box and the card beside it stand side by side', async () => {
+    await put('narrative', S, 'The ferry');
+    await open({ character: O, narrative: S });
+    expect(cells().join(' ')).not.toContain('*');
+  });
+});

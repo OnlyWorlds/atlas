@@ -58,6 +58,18 @@ function heldOffer(c: StrandContext, opts: StrandPanelOptions): HTMLElement | nu
   return wrap;
 }
 
+/**
+ * A card or a box of the lower two with nothing beside it takes the whole width. The quiet press that brings back what
+ * was skipped is nothing to stand beside: it goes under it, in its order on the page too.
+ */
+function standAlone(grid: HTMLElement): void {
+  const lower = [...grid.children].slice(1);
+  const quiet = lower.filter(li => li.classList.contains('is-empty') || li.classList.contains('is-add'));
+  if (quiet.length !== 1) return;
+  for (const li of lower) li.classList.add('is-alone');
+  grid.appendChild(quiet[0]);
+}
+
 /** The panel's body for a three, into `section`. */
 export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: StrandPanelOptions, level: 2 | 3): void {
   const { worldId } = c;
@@ -123,6 +135,7 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
     }
     grid.appendChild(li);
   });
+  standAlone(grid);
   if (begun || !keeper || asked) section.appendChild(grid);
   if (!begun) {
     // Under the doors and the card: it may come late, once a first round has read the world, and moves neither.
