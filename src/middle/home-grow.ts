@@ -42,6 +42,7 @@ import { labelStoryFromCard, stampPathNotesSeen } from '../ui/guide-note';
 import { makeFromSquare } from '../ui/home-grid-make';
 import { justSaidIn, placeIn, promiseFor, undoJustNow, writeBetween } from '../ui/home-grid-place';
 import { askWho } from './home-grid-ask';
+import { afterPress as pressLanded } from '../ui/press';
 import { othersOf } from '../core/tie-line';
 import { isKeptHere } from '../sync/sync-attach';
 import { isKnownOf } from '../sync/known-of';
@@ -472,8 +473,9 @@ function wireActs(host: HTMLElement, worldId: string, input: Input, section: HTM
       if (end === 'wrote') focusAfter = `[data-grid-id="${from}"]`;
       say(null);
       ended(end);
-      // What waited while the line stood is drawn a turn later: the press that ended it may still be at work on these squares.
-      setTimeout(() => gridClosed(host), 0);
+      // What waited while the line stood is drawn a turn later, and after a press that is down by then: the one that ended it
+      // may still be at work on these squares, or carry one of them.
+      setTimeout(() => pressLanded(() => gridClosed(host)), 0);
     }),
     drop: (from, to) => void drop(worldId, from, to),
     open: id => navigate(elementHash(worldId, id)),
