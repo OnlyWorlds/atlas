@@ -17,6 +17,7 @@ import type { Element, ElementType, WorldMeta } from '../core/types';
 import { isHiddenMark } from '../core/hidden-mark';
 import { handsOnAsProposed } from '../core/review-mark';
 import { isKnownOf } from '../sync/known-of';
+import { isOwnPicture, isPictureAddress } from '../core/own-picture';
 import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 import { bothTexts, FOLLOWS, fitsField, holdsText, isEmptyValue, isMark, same, togetherOf, type LeftField } from './add-to';
 import type { LeftAsYours, RawRecord } from './types';
@@ -246,7 +247,7 @@ const PAGE = ['atlas_page_blocks', 'atlas_page_refs', ...STORY] as const;
  * what the import says, or what this import wrote there before (`wrote`). One that came since stays, a list of links
  * whole; one statement stays or goes as one (`togetherOf`, a story with its formatting, a page with its text, a field
  * with the one it only goes with), and what is named is the part that changed. An element no review read takes what is
- * empty in it.
+ * empty in it. A picture of the folder never takes the place of an address (`core/own-picture.ts`), nor what goes with it.
  */
 export function overwriteInto(now: Element, patch: RawRecord, read?: RawRecord, wrote: RawRecord = {}): { patch: RawRecord; stayed: LeftField[] } {
   const held = now as unknown as RawRecord;
@@ -265,8 +266,10 @@ export function overwriteInto(now: Element, patch: RawRecord, read?: RawRecord, 
   };
   const out: { patch: RawRecord; stayed: LeftField[] } = { patch: {}, stayed: [] };
   const named = new Set<string>();
+  const keepsAddress = isOwnPicture(patch.image_url) && isPictureAddress(held.image_url);
   for (const [field, value] of Object.entries(patch)) {
     const statement = statementOf(field);
+    if (keepsAddress && statement.includes('image_url')) continue;
     const changed = statement.filter(cameSince);
     if (changed.length === 0) { out.patch[field] = value; continue; }
     if (alike(held[field], value)) continue;

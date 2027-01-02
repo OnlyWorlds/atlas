@@ -21,6 +21,9 @@
  * mine is a sentence nobody wrote. Nor is one of them filled when another was lost on the way here
  * (`lost`): a word where a date belongs, a link that stays out.
  *
+ * A picture that is a file of the folder never stands against an address of mine (`core/own-picture.ts`):
+ * it is no difference, so nothing offers it.
+ *
  * The review counts with this and the applier writes with it, against the element as it is on disk at
  * the write, so an edit made in between stays too. What a person ticks of `left` is taken after it, by a
  * rule of its own (`take-new.ts`); nothing here knows of a tick.
@@ -31,6 +34,7 @@ import { GREW_FROM } from '../core/grew-from';
 import type { Element, ElementType, WorldMeta } from '../core/types';
 import { relationFieldsFor, scalarKindsFor } from '../editor/field-schema';
 import { isKnownOf } from '../sync/known-of';
+import { isOwnPicture, isPictureAddress } from '../core/own-picture';
 import { deepEqual } from '../sync/sync-engine';
 import { parseTemporalValue, TEMPORAL_TYPE_FIELDS } from '../visualization/timeline/temporal-fields';
 import { normName } from './normalize';
@@ -135,6 +139,8 @@ export function addTo(mine: Element, theirs: RawRecord, lost: readonly string[] 
   const closed = isKnownOf(mine);
   const leave = (field: string, value: unknown): void => { out.left.push({ field, text: bothTexts(mine, field, value) }); };
 
+  /** What keeps the statement it belongs to as mine, and is not named for it. */
+  const stays = [...lost];
   for (const [field, value] of Object.entries(theirs)) {
     if (field === 'id' || field === 'type' || field === 'x_served_trimmed' || field in FOLLOWS) continue;
     if (isEmptyValue(value)) continue;
@@ -162,6 +168,7 @@ export function addTo(mine: Element, theirs: RawRecord, lost: readonly string[] 
       out.joined.push({ field, ids });
       continue;
     }
+    if (field === 'image_url' && isOwnPicture(value) && isPictureAddress(own)) { stays.push(field); continue; }
     const empty = isEmptyValue(own) && !(field === 'story' && holdsText(held.atlas_richtext_json));
     if (!empty) {
       if (!same(own, value)) leave(field, value);
@@ -173,7 +180,7 @@ export function addTo(mine: Element, theirs: RawRecord, lost: readonly string[] 
   }
 
   for (const { type: only, fields } of TOGETHER) {
-    if ((only && only !== type) || !fields.some(f => lost.includes(f) || out.left.some(l => l.field === f))) continue;
+    if ((only && only !== type) || !fields.some(f => stays.includes(f) || out.left.some(l => l.field === f))) continue;
     for (const f of fields) {
       if (!(f in out.patch)) continue;
       delete out.patch[f];
@@ -229,6 +236,7 @@ export function addToWorld(mine: Partial<WorldMeta>, theirs: Partial<WorldMeta>,
   const out: WorldAdded = { patch: patch as Partial<WorldMeta>, filled: [], left: [] };
   for (const f of WORLD_FIELDS) {
     if (isEmptyValue(inc[f])) continue;
+    if (f === 'image_url' && isOwnPicture(inc[f]) && isPictureAddress(own[f])) continue;
     if (isEmptyValue(own[f])) { patch[f] = inc[f]; out.filled.push(f); }
     else if (!same(own[f], inc[f])) out.left.push({ field: f, text: true });
   }

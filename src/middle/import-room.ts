@@ -35,6 +35,7 @@ import { generateFixPrompt, validatePayload } from '../import/validate';
 import { findWorldByOwIdentity, saveRegistry, updateWorldEntry } from '../registry/registry';
 import { entryIsViewOnly } from '../core/view-only';
 import { mayChange, mayChangeWorld } from '../core/may-change';
+import { isOwnPicture } from '../core/own-picture';
 import { forAChat, namesHeld, type HeldNames } from '../import/held-names';
 import { copyWhenReady } from '../ui/copy-text';
 import { nearNames, type NearNames } from '../import/near-names';
@@ -61,7 +62,7 @@ import { bringUrl, exportLine, fileText, foreignFile, foreignJson, foreignText, 
 import { mountImportNames, namesById, nothingOpen, type NamesOpen } from './import-names';
 import { mountPairs, noPairsOpen, type PairsOpen, type PairsView } from './import-pairs';
 import { addToHtml, worldsToAddTo } from './import-into';
-import { conflictHtml, countsHtml, countsRowHtml, createdLines, droppedLines, droppedWords, FIRST_NAMES, FIRST_SAID, mergedWords, saidHtml, saidLines, takeWords, type CountsOpen } from './import-review';
+import { conflictHtml, countsHtml, countsRowHtml, createdLines, droppedLines, FIRST_NAMES, FIRST_SAID, mergedWords, saidHtml, saidLines, stayedOutWords, takeWords, type CountsOpen } from './import-review';
 
 type Mode = 'new' | 'merge';
 const NO_ELEMENTS: Element[] = [];
@@ -692,6 +693,29 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
   /** A world that is not open has shown nothing to choose from: what it holds stays as it is. */
   const choiceNow = (): ConflictResolution => (openIsTarget() ? conflict : 'skip');
 
+  /** The files under the open world's `media/`, for this import alone. */
+  let pictures: { of: ParseResult; world: string | undefined; files: ReadonlySet<string> } | null = null;
+  let readingPictures: Promise<void> | null = null;
+  /** The pictures of this import that are a file of a world's folder (`core/own-picture.ts`). */
+  const picturesNamed = (p: ParseResult): string[] => [...p.byType.values()].flat().concat(p.world ?? []).map(r => r.image_url).filter(isOwnPicture);
+  async function readPictures(): Promise<void> {
+    const of = parsed!;
+    const world = activeWorld()?.worldId;
+    const named = picturesNamed(of);
+    const files = named.length === 0 ? [] : await getActiveStore()?.listMediaFiles().catch(err => { console.warn('[import] media/ could not be listed', err); return named; }) ?? [];
+    pictures = { of, world, files: new Set(files) };
+  }
+  /** What of them the world holds. Until that is read none is said to be missing, and the review is drawn again once it is. */
+  function filesHere(): ReadonlySet<string> {
+    const of = parsed!;
+    if (pictures?.of === of && pictures.world === activeWorld()?.worldId) return pictures.files;
+    const named = picturesNamed(of);
+    if (named.length > 0 && openIsTarget()) {
+      readingPictures ??= readPictures().finally(() => { readingPictures = null; }).then(() => { if (parsed === of && !importing) renderReview(); });
+    }
+    return new Set(named);
+  }
+
   function buildPlan(onConflictNow: ConflictResolution = choiceNow()): ImportPlan {
     // A world that is not open is measured once it is: until then the plan is of the import alone.
     const existing = mode === 'merge' && openIsTarget() ? activeElements() : NO_ELEMENTS;
@@ -700,7 +724,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
     const entry = getState().registry.worlds.find(w => w.id === activeWorld()?.worldId);
     // A view-only world takes no merge at all, and the review says that by itself.
     const seat = mode === 'merge' && !entryIsViewOnly(entry ?? null) ? { mayChange: (held: Element) => mayChange(entry, held), mayChangeWorld: mayChangeWorld(entry) } : { viewOnly: mode === 'merge' };
-    const plan = reconcile(parsed!, existing, { onConflict: onConflictNow, matchByName: true, sameWorld, existingWorld: mode === 'merge' ? activeWorld()?.meta ?? undefined : undefined, ticks, firstRead: firstRead ?? undefined, ...seat });
+    const plan = reconcile(parsed!, existing, { onConflict: onConflictNow, matchByName: true, sameWorld, existingWorld: mode === 'merge' ? activeWorld()?.meta ?? undefined : undefined, ticks, firstRead: firstRead ?? undefined, ...(mode === 'merge' ? { pictures: filesHere() } : {}), ...seat });
     if (mode === 'new') {
       // The editable world name wins over the file's.
       plan.worldMeta = { ...(plan.worldMeta ?? {}), name: worldName.trim() || 'Imported world' };
@@ -935,7 +959,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
         // elements and a reload opened the old one again.
         navigate(fromWorldless ? homeHash(entry.id) : importHash(entry.id));
         toasts.success(`Created "${plan.worldMeta?.name ?? 'world'}" · ${applied.created} element${applied.created === 1 ? '' : 's'}`);
-        reportFailures(applied.failures, droppedWords(plan.report.droppedLinks));
+        reportFailures(applied.failures, stayedOutWords(plan.report));
         // The file carried API credentials — guide to the (separate, consent-gated) sync link.
         if (hadCreds) toasts.info('Imported as a local world. To sync it, use "Make online" in this world\'s settings.');
         if (stillMine()) {
@@ -964,11 +988,12 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
           const ok = await activateWorld(targetId, toasts);
           if (!ok) throw new PlainError(`Atlas could not open "${targetName}", so nothing was imported.`);
         }
+        await readPictures();
         const plan = buildPlan(choice); // existing = the now-active target's elements
         const applied = await importIntoActiveWorld(plan, { onProgress });
         // Names are read more slowly than counts.
         toasts.success(`Merged into ${targetName} · ${mergedWords(plan.report, applied)}`, applied.leftSince.length ? 12_000 : undefined);
-        reportFailures(applied.failures, droppedWords(plan.report.droppedLinks), applied.unlinked);
+        reportFailures(applied.failures, stayedOutWords(plan.report), applied.unlinked);
         if (reviewMount.isConnected && stillMine()) {
           // The press goes with the review: the keyboard stands where the next thing comes in.
           const lost = !document.activeElement || document.activeElement === document.body || reviewMount.contains(document.activeElement);

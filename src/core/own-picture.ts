@@ -45,3 +45,36 @@ export function pictureKeptOf(answer: unknown): { image_url: string } | undefine
   const served = answer && typeof answer === 'object' ? (answer as Record<string, unknown>).image_url : undefined;
   return isPictureAddress(served) ? { image_url: served } : undefined;
 }
+
+function decoded(path: string): string | null {
+  try { return decodeURIComponent(path); } catch { return null; }
+}
+
+/**
+ * A path into an element's own folder, `media/<id>/…`, where the folder takes the id `map` gives the element: the
+ * files move with it, so every value that names one follows. Any other value comes back as it is.
+ */
+export function movedPicture(value: unknown, map: ReadonlyMap<string, string>): unknown {
+  if (!isOwnPicture(value)) return value;
+  const end = value.indexOf('/', START.length);
+  if (end < 0) return value;
+  const id = value.slice(START.length, end);
+  const to = map.get(id) ?? map.get(id.toLowerCase()) ?? map.get(decoded(id) ?? id);
+  return to === undefined ? value : START + to + value.slice(end);
+}
+
+/**
+ * The file a value names among `files` (their paths from the world's folder), as the folder spec reads it (§4): as it
+ * is written, then percent-decoded, letter case and all; where neither is a file, once more with both sides in one
+ * Unicode form, if that is one file and not two. A path with an empty part, `.`, `..` or a `\` names nothing.
+ */
+export function ownPictureFile(value: unknown, files: ReadonlySet<string>): string | null {
+  if (!isOwnPicture(value)) return null;
+  const read = [value, decoded(value)].filter((p): p is string =>
+    p !== null && !p.includes('\\') && p.split('/').every(part => part !== '' && part !== '.' && part !== '..'));
+  const exact = read.find(p => files.has(p));
+  if (exact !== undefined) return exact;
+  const forms = new Set(read.map(p => p.normalize('NFC')));
+  const alike = [...files].filter(f => forms.has(f.normalize('NFC')));
+  return alike.length === 1 ? alike[0] : null;
+}

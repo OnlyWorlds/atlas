@@ -86,6 +86,19 @@ describe('a world with nothing of the person\'s in its folder', () => {
   });
 });
 
+describe('a picture the world names in its media folder', () => {
+  it('is counted as the world\'s and goes with it; the one beside it stays', async () => {
+    dir.put('elements/character/ada--1.json', '{"id":"ada","type":"character","name":"Ada","image_url":"media/ada.png"}');
+    dir.put('media/ada.png', 'PNG');
+    dir.put('media/holiday.jpg', 'JPG');
+    await open();
+    expect([...document.querySelectorAll('[data-role="own-list"] li')].map(l => l.textContent)).toEqual(['media/holiday.jpg']);
+    press();
+    await gone();
+    expect(dir.list()).toEqual(['media/holiday.jpg']);
+  });
+});
+
 describe('a world whose folder holds the person\'s own files', () => {
   beforeEach(() => { dir.put('notes.md', 'mine'); dir.put('drafts/a.md', 'mine'); dir.put('drafts/b.md', 'mine'); });
 

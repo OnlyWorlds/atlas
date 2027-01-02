@@ -425,6 +425,10 @@ export class MockFolderStore implements FolderStore {
     return key ? this.mediaBlobs.get(key) ?? null : null;
   }
 
+  /** The files under `media/` as a test lays them: the mock has no directories. */
+  mediaFiles: string[] = [];
+  async listMediaFiles(): Promise<string[]> { return [...this.mediaFiles]; }
+
   async listUnusedMedia(elementId?: string): Promise<MediaItem[]> {
     const named = new Set((await this.listElements()).map(e => (e as { image_media_id?: unknown }).image_media_id));
     return Array.from(this.mediaItems.values()).filter(m => (elementId === undefined || m.element_id === elementId) && !named.has(m.id)).map(m => ({ ...m }));

@@ -68,7 +68,7 @@ import { ALL_ELEMENT_TYPES } from '../core/types';
 import { findDuplicatePin, DuplicatePinError } from '../core/pin-uniqueness';
 import { codePointCompare } from './code-point-order';
 import { FileIndex } from './file-index';
-import { keptBy, namesInNotes, removeUnusedFrom, unusedIn } from './unused-media';
+import { filesUnder, keptBy, namesInNotes, removeUnusedFrom, unusedIn, unusedPath, type InUse } from './unused-media';
 import { peekFile } from './memory-dir';
 import type {
   Element,
@@ -138,7 +138,7 @@ import { isKnownOf, KNOWN_OF_DROPS_LOCAL, KNOWN_OF_REFUSAL, stubShape } from '..
 import { withoutSeatSecret } from '../core/seat';
 import { HIDDEN_SHOWN_ONLINE } from '../core/hidden-mark';
 import { BASELINE_UNKNOWN, isBaselineUnknown } from '../core/baseline-unknown';
-import { pictureAfter } from '../core/own-picture';
+import { isOwnPicture, ownPictureFile, pictureAfter } from '../core/own-picture';
 import {
   createdOnDisk,
   elementDirSegmentsIn,
@@ -2550,7 +2550,7 @@ export class FsFolderStore implements FolderStore {
 
   async listUnusedMedia(elementId?: string): Promise<MediaItem[]> {
     await this.listElements();
-    const inUse = this.mediaInUse();
+    const inUse = await this.mediaInUse();
     const mediaRoot = await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
     return mediaRoot ? unusedIn(mediaRoot, inUse, elementId) : [];
   }
@@ -2560,22 +2560,30 @@ export class FsFolderStore implements FolderStore {
     // In the element's own chain: a write of Atlas's that names this picture is either seen here or comes after.
     return this.writeChain.run(elementId, async () => {
       // The list is drawn from what Atlas last read. This is for good, so it asks the files themselves, every one.
-      const kept = await keptBy(this.requireRoot(), mediaId);
-      if (kept) return { deleted: false, ...kept };
       const mediaRoot = await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
-      if (!mediaRoot || this.mediaInUse()(mediaId)) return { deleted: false };
+      const path = mediaRoot ? await unusedPath(mediaRoot, elementId, mediaId) : null;
+      const kept = await keptBy(this.requireRoot(), mediaId, path);
+      if (kept) return { deleted: false, ...kept };
+      if (!mediaRoot || path === null || (await this.mediaInUse())(mediaId, path)) return { deleted: false };
       return { deleted: await removeUnusedFrom(mediaRoot, elementId, mediaId) };
     });
   }
 
-  /** Which pictures an element names, as far as Atlas has read, or is about to: put here in this session, its element not written yet. */
-  private mediaInUse(): (mediaId: string) => boolean {
+  /** Which pictures an element or the world names, by id or by path, as far as Atlas has read, or is about to: put here in this session, its element not written yet. */
+  private async mediaInUse(): Promise<InUse> {
     const named = new Set<string>();
-    for (const body of this.bodyCache.values()) {
-      const media = (body as { image_media_id?: unknown }).image_media_id;
-      if (typeof media === 'string') named.add(foldName(media));
+    const paths: string[] = [];
+    for (const body of [...this.bodyCache.values(), await this.readWorldMeta()] as Array<{ image_media_id?: unknown; image_url?: unknown }>) {
+      if (typeof body.image_media_id === 'string') named.add(foldName(body.image_media_id));
+      if (isOwnPicture(body.image_url)) paths.push(body.image_url);
     }
-    return id => named.has(foldName(id)) || this.mediaUnnamedYet.has(id);
+    return (id, path) => named.has(foldName(id)) || this.mediaUnnamedYet.has(id)
+      || paths.some(p => ownPictureFile(p, new Set([path])) !== null);
+  }
+
+  async listMediaFiles(): Promise<string[]> {
+    const mediaRoot = await tryGetDir(this.requireRoot(), [MEDIA_DIR]);
+    return mediaRoot ? filesUnder(mediaRoot) : [];
   }
 
   async copyMediaDir(fromElementId: string, toElementId: string): Promise<number> {

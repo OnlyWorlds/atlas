@@ -1,6 +1,6 @@
 /** Whose a file in a world's folder is, told by where it lies; and a delete that takes the world's and leaves the person's. */
 import { describe, expect, it } from 'vitest';
-import { cameSince, clearLeftFolder, OWN_COUNT_STOP, ownEntries, ownEntryWords, ownFilesCount, removeOwn, removeWorldFiles, whoseEntry } from '../../src/store/own-files';
+import { cameSince, clearLeftFolder, namedPictures, OWN_COUNT_STOP, ownEntries, ownEntryWords, ownFilesCount, removeOwn, removeWorldFiles, whoseEntry } from '../../src/store/own-files';
 import { ALL_ELEMENT_TYPES } from '../../src/core/types';
 import { FakeDirHandle } from '../fixtures/fake-fs';
 
@@ -189,6 +189,40 @@ describe('removeWorldFiles', () => {
     d.removeEntry = async (name, o) => { if (name === 'world.json' && busy-- > 0) throw Object.assign(new Error('busy'), { name: 'NoModificationAllowedError' }); return real(name, o); };
     await removeWorldFiles(as(d), noWait);
     expect(d.list()).toEqual([]);
+  });
+});
+
+describe('a picture in media/ that an element or the world names', () => {
+  const MARA = '{"id":"m","type":"character","name":"Mara","image_url":"media/mara%20old.png"}';
+  function shore(): FakeDirHandle {
+    const d = world();
+    d.put('world.json', '{"image_url":"media/shore/at-dusk.png"}');
+    d.put('elements/character/mara--1.json', MARA);
+    d.put('elements/character/torn--1.json', '<<<<<<< {"image_url":"media/torn.png"}');
+    for (const p of ['media/mara old.png', 'media/shore/at-dusk.png', 'media/shore/at-dawn.png', 'media/torn.png', 'media/holiday.jpg', 'media/quay/boat.png']) d.put(p, 'PNG');
+    return d;
+  }
+
+  it('is the world\'s for a delete; the others stay the person\'s, and so does one a file that can\'t be read may name', async () => {
+    const d = shore();
+    const named = await namedPictures(as(d));
+    expect([...named].sort()).toEqual(['media/mara old.png', 'media/shore/at-dusk.png']);
+    expect((await ownEntries(as(d), '', named)).map(e => e.path)).toEqual(['media/holiday.jpg', 'media/quay', 'media/shore/at-dawn.png', 'media/torn.png']);
+    // Without a delete in hand nothing is read, and a file the world names is named like any other.
+    expect((await ownEntries(as(d))).map(e => e.path)).toEqual(['media/holiday.jpg', 'media/mara old.png', 'media/quay', 'media/shore', 'media/torn.png']);
+  });
+
+  it('goes with the world, and nothing of the person\'s with it', async () => {
+    const d = shore();
+    await removeWorldFiles(as(d), noWait, '', await namedPictures(as(d)));
+    expect(d.list().sort()).toEqual(['media/holiday.jpg', 'media/quay/boat.png', 'media/shore/at-dawn.png', 'media/torn.png']);
+  });
+
+  it('no element is read where media/ holds nothing but the world\'s', async () => {
+    const d = world();
+    const characters = (d.children.get('elements') as FakeDirHandle);
+    characters.entries = () => { throw new Error('read'); };
+    expect([...await namedPictures(as(d))]).toEqual([]);
   });
 });
 

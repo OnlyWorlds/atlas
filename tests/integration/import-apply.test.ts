@@ -161,6 +161,7 @@ describe('applyImportPlan — idempotency + resilience', () => {
         otherCalendar: false,
         skippedNew: 0,
         invalidRecords: 0,
+        picturesOut: [],
         unknownFieldsDropped: 0,
         droppedLinks: [],
         ambiguousNames: [],

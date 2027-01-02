@@ -39,6 +39,8 @@
  *     `seats`) says "a carrier that knows this profile re-keys them with the
  *     Event's `characters` when it re-keys a world". A key in the map is
  *     renamed in place, its value and the key order kept (`rekeyRecordSeats`).
+ *   - an `image_url` that is a file in an element's own folder, `media/<old id>/…`
+ *     (`core/own-picture.ts`): the kernel moves that folder to the new id.
  * Never touched: `id`, `type`, `name`, stamps, `image_media_id` (a media id),
  * `atlas_page_pub` (the published page's own id), `atlas_calendar`,
  * `atlas_page_theme`, `atlas_page_intent`, `atlas_aliases`, and the profile
@@ -50,6 +52,7 @@ import type { Element, ElementType } from '../core/types';
 import { SERVER_AUTHOR_FIELDS, SERVER_SENT_BACK_FIELDS, isRekeyExemptField } from '../core/constants';
 import { DECLARED_LINKS } from '@onlyworlds/sdk';
 import { namedId, rewriteOwLinks } from '../core/ow-links';
+import { isOwnPicture, movedPicture } from '../core/own-picture';
 import { isKeptBlock, isPicture } from '../core/kept-as-typed';
 import { knownFieldsFor, numberFieldsFor, relationFieldsFor } from '../editor/field-schema';
 
@@ -375,6 +378,7 @@ export function rekeyBody(body: Element, map: IdMap): { body: Element; changed: 
     else if (key === BLOCKS) next = rekeyBlocks(value, map);
     else if (key === TOLD) next = rekeyTold(value, map);
     else if (key === GREW_FROM) next = rekeyGrewFrom(value, map);
+    else if (key === 'image_url' && isOwnPicture(value)) next = movedPicture(value, map);
     else if (typeof value === 'string') {
       next = !prose.has(key) && map.has(value) ? map.get(value)! : rekeyOwLinks(value, map);
     } else if (key.startsWith('x_') && value !== null && typeof value === 'object') {

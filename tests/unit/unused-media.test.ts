@@ -239,3 +239,47 @@ describe('pictures nothing uses any more', () => {
     await again.close();
   });
 });
+
+describe('a picture named by its path', () => {
+  const path = `media/${id(1)}/base-image/old é.png`;
+  const mara = (image_url: string) => ({ path: 'elements/character/mara--00000007.json', data: json({ id: id(7), type: 'character', name: 'Mara', image_url }) });
+  const old = [map(1, null), note(1, A, 'old é.png'), pic(1, 'old é.png')];
+
+  it('is in use by an element, however it is spelled, and a like one is not', async () => {
+    for (const as of [path, encodeURI(path), path.normalize('NFD')]) {
+      const { store, left } = await open([...old, mara(as)]);
+      expect(await left(), as).toEqual([]);
+      expect(await store.removeUnusedMedia(id(1), A)).toMatchObject({ deleted: false, namedIn: 'elements/character/mara--00000007.json' });
+      await store.close();
+    }
+    const { store, left } = await open([...old, mara(`media/${id(1)}/base-image/new.png`)]);
+    expect(await left()).toEqual(['old é.png']);
+    expect(await store.removeUnusedMedia(id(1), A)).toEqual({ deleted: true });
+    await store.close();
+  });
+
+  it('is in use by the world', async () => {
+    const dir = await memoryDirectoryWith([{ path: 'world.json', data: json({ id: id(900), name: 'W', image_url: path }) }, ...old]);
+    const store = new FsFolderStore({ disableHeartbeat: true });
+    await store.open(dir);
+    expect(await store.listUnusedMedia()).toEqual([]);
+    expect(await store.removeUnusedMedia(id(1), A)).toMatchObject({ deleted: false, namedIn: 'world.json' });
+    await store.close();
+  });
+
+  it('named since Atlas last read the files, in letters JSON escapes: the files are asked, and it stays', async () => {
+    const { dir, store, left, disk } = await open(old);
+    await put(dir, 'elements/character/mara--00000007.json', bytes(`{"id":"${id(7)}","type":"character","name":"Mara","image_url":"media\\/${id(1)}\\/base-image\\/old \\u00e9.png"}`));
+    expect(await left()).toEqual(['old é.png']);
+    expect(await store.removeUnusedMedia(id(1), A)).toEqual({ deleted: false, namedIn: 'elements/character/mara--00000007.json' });
+    expect(await disk(1)).toContain('old é.png');
+    await store.close();
+  });
+
+  it('a world.json that cannot be read just now may name it', async () => {
+    const { dir, store } = await open(old);
+    await put(dir, 'world.json', bytes('{"id": '));
+    expect(await store.removeUnusedMedia(id(1), A)).toEqual({ deleted: false, unread: 'world.json' });
+    await store.close();
+  });
+});

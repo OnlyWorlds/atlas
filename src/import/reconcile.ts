@@ -43,6 +43,10 @@
  * go through resolveRelations; ow:// prose, sidecar and page blocks through
  * remapProse (the re-key kernel's rekeyBody).
  *
+ * A picture that is a file of a world's folder (`core/own-picture.ts`): an import
+ * brings no files, so its path comes in only where that file is in this world,
+ * and never over an address. One that stays out is reported (`picturesOut`).
+ *
  * Id case (the address profile's writer rule): a new element's id is the
  * incoming id trimmed and lowercased, and every reference to it in the same
  * import follows (the remap holds the id as written → the final id whenever
@@ -61,7 +65,8 @@ import { newElementId } from '../store/folder-store';
 import { ALL_ELEMENT_TYPES, type Element, type ElementType, type WorldMeta } from '../core/types';
 import { isUuid, keyNT, normName, normalizeRecord } from './normalize';
 import { metaList } from '../core/meta-list';
-import { addTo, addToWorld, countsOtherwise, holdsDates, isEmptyValue, newThings, type LeftField } from './add-to';
+import { isOwnPicture, ownPictureFile } from '../core/own-picture';
+import { addTo, addToWorld, countsOtherwise, holdsDates, isEmptyValue, newThings, togetherOf, type LeftField } from './add-to';
 import { parentsGivenUp } from './parent-loops';
 import { differsOf, isTicked, takesOf, worldDiffers, type LeavingRecord } from './take-new';
 import type { DroppedLink, ImportPlan, ImportReport, LinkFate, ParseResult, RawRecord, ReconcileOptions } from './types';
@@ -80,6 +85,7 @@ interface Incoming {
   action: 'insert' | 'update' | 'skip' | 'add' | 'unsure';
   targetId: string; // existing id if matched, else finalId
   twins?: Element[]; // several held elements answer to its name: targetId is only one of them
+  noPicture?: string; // the path of a picture whose file is not in this world, taken out of `record`
 }
 
 export function reconcile(
@@ -109,6 +115,7 @@ export function reconcile(
     otherCalendar: false,
     skippedNew: 0,
     invalidRecords: 0,
+    picturesOut: [],
     unknownFieldsDropped: 0,
     droppedLinks: [],
     ambiguousNames: [],
@@ -223,6 +230,16 @@ export function reconcile(
     return sure.length > 0 ? sure : there.length > 0 ? there : undefined;
   };
 
+  /** A picture's path, where no such file is in this world. */
+  const pictureOut = (value: unknown): string | undefined =>
+    (isOwnPicture(value) && ownPictureFile(value, opts.pictures ?? new Set()) === null ? value : undefined);
+  /** Said once an element, and only where the picture would have come in: one that is here, or the same path, has nothing to miss. */
+  const sayPictureOut = (inc: Incoming, held?: Element): void => {
+    if (inc.noPicture === undefined || !isEmptyValue(held?.image_url)) return;
+    if (report.picturesOut.some(p => p.path === inc.noPicture && p.type === inc.type && p.name === inc.name)) return;
+    report.picturesOut.push({ type: inc.type, name: inc.name, path: inc.noPicture });
+  };
+
   const take = (type: ElementType, records: RawRecord[]): void => {
     const claimed = new Map<string, Set<string>>(); // held ids matched already in this type → the ids those records carried
     for (const raw of records) {
@@ -237,6 +254,8 @@ export function reconcile(
       }
       const { record, droppedUnknown } = normalizeRecord(raw, type, { keepUnknown: parsed.envelope === true });
       report.unknownFieldsDropped += droppedUnknown;
+      const noPicture = pictureOut(record.image_url);
+      if (noPicture !== undefined) delete record.image_url;
 
       const rawId = typeof record.id === 'string' && isUuid(record.id) ? record.id : undefined;
       // The writer's spelling of a new id: trimmed and lowercase.
@@ -267,7 +286,7 @@ export function reconcile(
           for (const as of [rawId!, rawId!.trim(), newId]) if (as !== one.id) incomingIdRemap.set(as, one.id);
         }
         if (newId) seenLower.add(newId);
-        incoming.push({ type, raw, record, name, finalId: one.id, action: onConflict === 'skip' ? 'skip' : 'unsure', targetId: one.id, twins });
+        incoming.push({ type, raw, record, name, finalId: one.id, action: onConflict === 'skip' ? 'skip' : 'unsure', targetId: one.id, twins, noPicture });
         continue;
       }
 
@@ -312,7 +331,7 @@ export function reconcile(
         if (rawId && rawId !== refId) incomingIdRemap.set(rawId, refId);
         if (rawId && rawId.trim() !== rawId && rawId.trim() !== refId) incomingIdRemap.set(rawId.trim(), refId);
         if (newId && newId !== refId && !incomingIdRemap.has(newId) && !lowerRemap.has(newId) && !assignedIds.has(newId)) lowerRemap.set(newId, refId);
-        incoming.push({ type, raw, record, name, finalId, action, targetId });
+        incoming.push({ type, raw, record, name, finalId, action, targetId, noPicture });
         continue;
       }
       if (firstOfId) {
@@ -323,7 +342,7 @@ export function reconcile(
         // record holds (assignedIds) never becomes one, here or after (below).
         if (newId && newId !== finalId && !incomingIdRemap.has(newId) && !lowerRemap.has(newId) && !assignedIds.has(newId)) lowerRemap.set(newId, finalId);
       }
-      incoming.push({ type, raw, record, name, finalId, action, targetId });
+      incoming.push({ type, raw, record, name, finalId, action, targetId, noPicture });
     }
   };
   // An id by which a held element was matched names that element, also where a record of another name
@@ -502,7 +521,7 @@ export function reconcile(
         continue;
       }
       // The links of a record that is skipped, closed or marked stay out with it, so they are not counted.
-      if (adding && !closed) drop(inc.targetId, dropped, ids);
+      if (adding && !closed) { drop(inc.targetId, dropped, ids); sayPictureOut(inc, held); }
       plan.outcomes.set(inc.raw, { action: inc.action, id: inc.targetId, added });
       if (news > 0) grown.set(inc.targetId, { ...held, ...patch } as Element);
       if (!adding) {
@@ -530,6 +549,7 @@ export function reconcile(
 
     const { out, dropped, ids } = resolveRelations(inc, fateOf, typeById);
     drop(inc.targetId, dropped, ids);
+    sayPictureOut(inc, mine);
     const resolved = remapProse(inc.type, out, inc.action === 'insert' ? proseRemap : heldProseRemap);
     datesComeIn ||= holdsDates([{ ...resolved, type: inc.type } as unknown as Element]);
 
@@ -539,6 +559,8 @@ export function reconcile(
     } else {
       const patch: RawRecord = { ...resolved };
       delete patch.id;
+      // What says one thing with a picture that stays out (a Map's size) stays out with it.
+      if (inc.noPicture !== undefined) for (const f of togetherOf(inc.type, 'image_url') ?? []) delete patch[f];
       const finalPatch = mergeMultiLinks
         ? unionMultiLinks(patch, existingById.get(inc.targetId), inc.type)
         : patch;
@@ -605,6 +627,12 @@ export function reconcile(
     const meta = plan.worldMeta as Record<string, unknown>;
     const strand = remapStrandMark(meta[STRAND_KEY], incomingIdRemap);
     if (strand.changed) meta[STRAND_KEY] = strand.value;
+    const noPicture = pictureOut(meta.image_url);
+    if (noPicture !== undefined) {
+      delete meta.image_url;
+      // Into a world that is here the block goes only as an add, where that world has no picture.
+      if (!opts.existingWorld || (onConflict === 'add' && opts.mayChangeWorld !== false && isEmptyValue(opts.existingWorld.image_url))) report.picturesOut.push({ type: 'world', name: plan.worldMeta.name ?? '', path: noPicture });
+    }
   }
   if (parsed.envelope === true) plan.envelope = true;
   if (opts.existingWorld && plan.worldMeta) {
@@ -708,7 +736,8 @@ function remapProse(type: ElementType, resolved: RawRecord, map: Map<string, str
   const rel = new Set<string>();
   for (const r of relationFieldsFor(type)) { rel.add(r.schemaField); rel.add(r.diskField); }
   const body: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(resolved)) if (!rel.has(k)) body[k] = v;
+  // Nor a picture of the folder: an import brings no files, so the one it names lies where it lay.
+  for (const [k, v] of Object.entries(resolved)) if (!rel.has(k) && k !== 'image_url') body[k] = v;
   body.type = type;
   const { body: next, changed } = rekeyBody(body as unknown as Element, map);
   if (!changed) return resolved;

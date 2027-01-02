@@ -4,6 +4,7 @@
  */
 import { humanizeFieldName } from '../core/field-name';
 import { escapeText } from '../core/dom-utils';
+import { inText } from '../core/bidi';
 import { nameOrUnnamed, typeNameStart } from '../core/type-words';
 import type { Element, ElementType } from '../core/types';
 import type { ApplyResult } from '../import/apply-import-plan';
@@ -77,6 +78,22 @@ export function droppedWords(dropped: readonly DroppedLink[]): string {
   return `${n} link${s} left out, to elements that ${why.length < 2 ? why[0] : `${why.slice(0, -1).join(', ')} or ${why[why.length - 1]}`}`;
 }
 
+/** So many owners of a picture are named; of a big world's the rest are counted. */
+const OWNERS_NAMED = 4;
+
+/** Pictures whose file is not in this world, in one line however many they are; '' for none. `name` draws a name for where the line stands. */
+export function picturesOutLine(out: ImportReport['picturesOut'], name: (s: string) => string): string {
+  if (out.length === 0) return '';
+  const owners = out.map(p => (p.type === 'world' ? 'the world' : name(nameOrUnnamed({ type: p.type, name: p.name }))));
+  const shown = owners.length > OWNERS_NAMED ? [...owners.slice(0, OWNERS_NAMED - 1), `${owners.length - OWNERS_NAMED + 1} more`] : owners;
+  return out.length === 1
+    ? `The picture of ${andList(shown)} is a file that did not come with this import, so it stays out`
+    : `The pictures of ${andList(shown)} are files that did not come with this import, so they stay out`;
+}
+
+/** What did not come in, for the line after the import. */
+export const stayedOutWords = (r: ImportReport): string => [droppedWords(r.droppedLinks), picturesOutLine(r.picturesOut, inText)].filter(Boolean).join('. ');
+
 const NUMBER_WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 export const countWord = (n: number): string => NUMBER_WORDS[n] ?? String(n);
 
@@ -96,6 +113,7 @@ export function saidLines(r: ImportReport, choice: ConflictResolution): string[]
     ]),
     ...r.marked.map(m => `<bdi>${escapeText(m.name.trim())}</bdi> is ${m.mark} in ${m.elsewhere ? 'one record of this import, so nothing is added from it' : 'this import, so nothing is added'}`),
     ...(r.otherCalendar ? ["Their dates are counted in another calendar than this world's"] : []),
+    ...(r.picturesOut.length ? [picturesOutLine(r.picturesOut, s => `<bdi>${escapeText(s)}</bdi>`)] : []),
     ...(r.worldClosed ? ["Only the world's owner may change its own details, so they stay as they are"] : []),
     ...r.ambiguousNames.map(a => `<bdi>${escapeText(a.name)}</bdi> stands ${a.times} times in this import`),
   ];

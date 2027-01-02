@@ -202,7 +202,9 @@ export interface FolderStore {
   addMedia(elementId: string, file: File, folder?: string): Promise<MediaItem>;
   listMedia(elementId: string): Promise<MediaItem[]>;
   getMediaBlob(mediaId: string): Promise<Blob | null>;
-  /** Pictures in `media/` (of one element, or of all) that no element names any more, as far as Atlas has read. */
+  /** Every file under `media/`, by its path from the world's folder: what an own picture can name (`core/own-picture.ts`). */
+  listMediaFiles(): Promise<string[]>;
+  /** Pictures in `media/` (of one element, or of all) that no element and not the world names any more, as far as Atlas has read. */
   listUnusedMedia(elementId?: string): Promise<MediaItem[]>;
   /** Deletes one of them for good, once every element's file was read from the disk and none names it. */
   removeUnusedMedia(elementId: string, mediaId: string): Promise<MediaRemoval>;

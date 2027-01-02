@@ -15,6 +15,7 @@ import { OwV2ClientAdapter } from '../../src/sync/ow-v2-client-adapter';
 import { SharingClient } from '../../src/sync/sharing-client';
 import { SyncEngine } from '../../src/sync/sync-engine';
 import { mergeLocalIntoApi } from '../../src/sync/make-online';
+import { startRekey } from '../../src/store/rekey';
 import { buildPagePayload } from '../../src/core/share-payload';
 import type { Element } from '../../src/core/types';
 
@@ -129,6 +130,17 @@ describe('elements', () => {
     expect(roads().sort()).toEqual(['PATCH /character/<id>', 'POST /character']);
     expect(online()).toMatchObject({ image_url: A, description: 'Mine' });
   });
+});
+
+it('an element given a new id, and what names a picture in its folder', async () => {
+  await make(MARA, 'Mara', { image_url: `media/${MARA}/mara.png` });
+  await make(ODA, 'Oda', { image_url: `media/${MARA}/oda.png` });
+  const NEW = '00000000-0000-4000-8000-00000000b001';
+  await startRekey(folder, { worldId: 'w', ids: [MARA], mintId: () => NEW });
+  clean(await engineOf().pushOnce());
+  expect((await folder.getElement(NEW))!.image_url).toBe(`media/${NEW}/mara.png`);
+  expect((await folder.getElement(ODA))!.image_url).toBe(`media/${NEW}/oda.png`);
+  expect([...server.state.get('character')!.keys()].sort()).toEqual([ODA, NEW].sort());
 });
 
 describe('the world', () => {

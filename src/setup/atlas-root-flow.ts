@@ -37,7 +37,7 @@ import { isBrowserWorld, isGoneError } from '../core/browser-worlds';
 import { isSeatSecret, seatFromFile } from '../core/seat';
 import { FsFolderStore } from '../store/folder-store-fs';
 import { refuseMisnamedFolder } from '../store/fixed-names';
-import { clearLeftFolder, ownEntries, removeOwn, removeWorldFiles, type OwnEntry } from '../store/own-files';
+import { clearLeftFolder, namedPictures, ownEntries, removeOwn, removeWorldFiles, type OwnEntry } from '../store/own-files';
 import { newId } from '../store/folder-store';
 import { writeJsonAtomic, readJson, readJsonStrict, tryGetDir, isNotFound, isUnreachableError, listFiles, CorruptFileError, createdOnDisk } from '../store/fs-utils';
 import { FILE_MAX_DEPTH } from '../store/json-depth';
@@ -1514,10 +1514,12 @@ export async function deleteWorldFolderUnderRoot(
     for await (const _ of (rootHandle as unknown as { keys(): AsyncIterable<string> }).keys()) break;
     return { own: [], folder: false };
   }
-  await removeWorldFiles(dir, opts.wait);
+  // Asked while the elements that name them are still there.
+  const pictures = await namedPictures(dir);
+  await removeWorldFiles(dir, opts.wait, '', pictures);
   try {
     // Once more: a write that was under way as the store closed can have landed behind the first pass.
-    await removeWorldFiles(dir, opts.wait);
+    await removeWorldFiles(dir, opts.wait, '', pictures);
     if (opts.take?.length) await removeOwn(dir, opts.take, opts.wait);
     // A drive can take a moment to let go of what was just removed: the whole of it is asked again, not each folder.
     for (const ms of [0, 300, 700]) {

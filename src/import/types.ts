@@ -80,6 +80,8 @@ export interface ReconcileOptions {
   viewOnly?: boolean;
   /** `overwrite`: the held elements as the review first read them, by id; without it, as `existing` has them. */
   firstRead?: ReadonlyMap<string, Element>;
+  /** The files under the world's `media/`, by path: an import brings none, so a picture that names another stays out. Left out: there are none. */
+  pictures?: ReadonlySet<string>;
 }
 
 /** Something an `add` leaves as it is, because the import says something else there. */
@@ -170,6 +172,8 @@ export interface ImportReport {
   skippedNew: number;
   /** Records dropped for being structurally invalid (no usable name). */
   invalidRecords: number;
+  /** Pictures that stay out: each is the path of a file in a world's folder (`core/own-picture.ts`), and no such file is in this one. */
+  picturesOut: Array<{ type: ElementType | 'world'; name: string; path: string }>;
   /** Count of unknown fields stripped across all records. */
   unknownFieldsDropped: number;
   /** Relation values that couldn't be resolved to an id (name not found). */

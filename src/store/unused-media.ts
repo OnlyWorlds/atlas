@@ -2,13 +2,15 @@
  * Pictures Atlas put into a world's `media/` that no element names any more: a Map's picture replaced or cleared, and
  * those of a Map that was deleted. They stay until somebody deletes them, so they have to be found.
  *
+ * An element names one by its id (`image_media_id`) or, as the world itself may, by its path (`core/own-picture.ts`).
+ *
  * Only what is plainly Atlas's own and plainly nobody's is offered: a file with its own note (`<id>.meta.json`) in the
  * folder of the element the note names. A file two notes name is another's too and is left alone, and so is a loose
  * file, which is the person's.
  */
 
 import { foldName } from '@onlyworlds/sdk/folder';
-import { ELEMENTS_DIR, SPATIAL_DIR } from '../core/constants';
+import { ELEMENTS_DIR, MEDIA_DIR, SPATIAL_DIR, WORLD_META_FILE } from '../core/constants';
 import type { MediaItem } from '../core/types';
 import { isNotFound, readJson, removeFile } from './fs-utils';
 
@@ -60,12 +62,28 @@ export async function namesInNotes(dir: FileSystemDirectoryHandle): Promise<stri
   return out;
 }
 
-/** Every such file under `media/`, or under one element's folder, to be offered: whether it may go is asked again (`keptBy`). `inUse`: an element names it, or is about to. */
-export async function unusedIn(mediaRoot: FileSystemDirectoryHandle, inUse: (mediaId: string) => boolean, elementId?: string): Promise<MediaItem[]> {
+/** Whether a picture is used: by its id, and by its path from the world's folder. */
+export type InUse = (mediaId: string, path: string) => boolean;
+
+/** Where a picture of an element's folder lies, from the world's folder. */
+const pathOf = (elementId: string, item: MediaItem): string => [MEDIA_DIR, elementId, item.folder, item.filename].join('/');
+
+/** Every file with a path under `media/`, as the folder names it. */
+export async function filesUnder(dir: FileSystemDirectoryHandle, prefix: string = MEDIA_DIR): Promise<string[]> {
+  const out: string[] = [];
+  for await (const [name, h] of entriesOf(dir)) {
+    if (h.kind === 'directory') out.push(...await filesUnder(h as FileSystemDirectoryHandle, `${prefix}/${name}`));
+    else out.push(`${prefix}/${name}`);
+  }
+  return out;
+}
+
+/** Every such file under `media/`, or under one element's folder, to be offered: whether it may go is asked again (`keptBy`). `inUse`: an element or the world names it, or is about to. */
+export async function unusedIn(mediaRoot: FileSystemDirectoryHandle, inUse: InUse, elementId?: string): Promise<MediaItem[]> {
   const out: MediaItem[] = [];
   for await (const [name, h] of entriesOf(mediaRoot)) {
     if (h.kind !== 'directory' || (elementId !== undefined && name !== elementId)) continue;
-    for (const k of await keptIn(h as FileSystemDirectoryHandle, name)) if (!inUse(k.item.id)) out.push(k.item);
+    for (const k of await keptIn(h as FileSystemDirectoryHandle, name)) if (!inUse(k.item.id, pathOf(name, k.item))) out.push(k.item);
   }
   return out.sort((a, b) => (a.filename < b.filename ? -1 : a.filename > b.filename ? 1 : 0));
 }
@@ -78,16 +96,37 @@ const PICTURED = 'map';
 /** Is this the whole text of an element's file? One being written just now is empty or cut short, and one in another encoding holds zero bytes: what they name can't be told. */
 const isWhole = (text: string): boolean => text.trimEnd().endsWith('}') && !text.includes('\0');
 
+/** The path of one such picture, or null where it isn't there to be taken. */
+export async function unusedPath(mediaRoot: FileSystemDirectoryHandle, elementId: string, mediaId: string): Promise<string | null> {
+  let elementDir: FileSystemDirectoryHandle;
+  try { elementDir = await mediaRoot.getDirectoryHandle(elementId); } catch (err) { if (isNotFound(err)) return null; throw err; }
+  const k = (await keptIn(elementDir, elementId)).find(x => x.item.id === mediaId);
+  return k ? pathOf(elementId, k.item) : null;
+}
+
+/** Whether a file's text holds the path in any spelling JSON and the folder spec leave open: escaped, percent-encoded, in another Unicode form. Letter case is passed over, which keeps more. */
+function spells(text: string, path: string): boolean {
+  if (!/media|\\u/i.test(text)) return false;
+  const plain = (s: string): string => s.normalize('NFC').toLowerCase();
+  const want = plain(path);
+  const read = text.replace(/\\u([0-9a-f]{4})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))).replace(/\\([/"])/g, '$1');
+  if (plain(read).includes(want)) return true;
+  return plain(read.replace(/(?:%[0-9a-f]{2})+/gi, run => { try { return decodeURIComponent(run); } catch { return run; } })).includes(want);
+}
+
 /**
- * Why a picture may not go: a file of an element that holds its id, or one that can't be read just now and so may hold
- * it. Null: every file was read whole, and none does. It reads the text and not what it means, so it holds for a file
+ * Why a picture may not go: a file of an element, or `world.json`, that holds its id or its path, or one that can't be
+ * read just now and so may hold it. Null: every file was read whole, and none does. It reads the text and not what it means, so it holds for a file
  * Atlas doesn't serve too: a second copy, a `.JSON`, one with conflict markers, one another program wrote a moment ago.
  */
-export async function keptBy(root: FileSystemDirectoryHandle, mediaId: string): Promise<{ namedIn: string } | { unread: string } | null> {
+export async function keptBy(root: FileSystemDirectoryHandle, mediaId: string, picture: string | null): Promise<{ namedIn: string } | { unread: string } | null> {
   const id = mediaId.toLowerCase();
   let unread: string | null = null;
   for (const last of [false, true]) {
     const files: Array<{ path: string; h: FileSystemFileHandle }> = [];
+    if (last) {
+      try { files.push({ path: WORLD_META_FILE, h: await root.getFileHandle(WORLD_META_FILE) }); } catch (err) { if (!isNotFound(err)) throw err; }
+    }
     for (const top of [ELEMENTS_DIR, SPATIAL_DIR]) {
       let dir: FileSystemDirectoryHandle;
       try { dir = await root.getDirectoryHandle(top); } catch (err) { if (isNotFound(err)) continue; throw err; }
@@ -101,7 +140,7 @@ export async function keptBy(root: FileSystemDirectoryHandle, mediaId: string): 
     for (let i = 0; i < files.length; i += AT_ONCE) {
       const found = await Promise.all(files.slice(i, i + AT_ONCE).map(async ({ path, h }) => {
         const text = await h.getFile().then(f => f.text()).catch(() => '');
-        if (text.toLowerCase().includes(id)) return path;
+        if (text.toLowerCase().includes(id) || (picture !== null && spells(text, picture))) return path;
         if (!isWhole(text)) unread ??= path;
         return null;
       }));

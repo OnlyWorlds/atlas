@@ -17,7 +17,7 @@ import { flushBeforeLeavingWorld } from '../core/leave-flush';
 import { deleteWorldEntry, saveRegistry } from '../registry/registry';
 import { registryCopyLanded } from '../registry/registry-copy';
 import { deleteHandle } from '../store/handle-vault';
-import { cameSince, ownEntries, type OwnEntry } from '../store/own-files';
+import { cameSince, namedPictures, ownEntries, type OwnEntry } from '../store/own-files';
 import { detachSyncEngine, getCurrentSyncWorldId } from '../sync/sync-attach';
 import { clearSyncIssues } from '../sync/sync-issues';
 import { deleteWorldFolderUnderRoot, worldFolderToDelete, type FolderLeft } from './atlas-root-flow';
@@ -33,7 +33,8 @@ export type FolderDeleteResult =
 /** What of the person's own lies in this world's folder. Throws a `PlainError` where the folder may not be deleted from here. */
 export async function ownInWorldFolder(world: WorldRegistryEntry): Promise<OwnEntry[]> {
   const root = await worldFolderToDelete(world);
-  return ownEntries(await root.getDirectoryHandle(world.folder.folder_name));
+  const dir = await root.getDirectoryHandle(world.folder.folder_name);
+  return ownEntries(dir, '', await namedPictures(dir));
 }
 
 /** `takeOwn`: the person's files go too, as many as `shown` named and no other. */

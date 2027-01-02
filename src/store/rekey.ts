@@ -18,7 +18,7 @@
  *   4  referrers    every other element, pre-filtered in memory, rewritten in its own chain
  *   5  charts       .atlas/charts.json scopes
  *   5b prefs        .atlas/world-prefs.json cast + calendar lens
- *   5c strand       world.json's x_strand ids
+ *   5c world.json   its x_strand ids, and its own picture where that lies in an element's folder
  *   6p browser      persisted UI state (a caller hook), BEFORE O disappears
  *   6  remove O     silent (O never reached this server), then media/O; O leaves `foreign`
  *                   and joins `rekeyed` (the finished map, so links in files that could not
@@ -44,6 +44,7 @@ import { newElementId, nowIso } from './folder-store';
 import { arrivalOf } from '../core/home-grid';
 import { rekeyBody, rekeyGrewFrom, type IdMap } from './rekey-body';
 import { GREW_FROM } from '../core/grew-from';
+import { movedPicture } from '../core/own-picture';
 import { CorruptFileError } from './fs-utils';
 import { PlainError } from '../core/plain-error';
 import { rewriteChartScopeIds } from '../visualization/timeline/charts-store';
@@ -226,12 +227,13 @@ async function remapWorldPrefsFile(store: FolderStore, map: ReadonlyMap<string, 
 }
 
 /**
- * world.json's strand mark (`x_strand`, profiles/strand.md) through `map`: its three ids name elements,
- * so a re-key that left them behind would empty the strand here and push dead ids to the server.
+ * What world.json says of elements, through `map`. Its strand mark (`x_strand`, profiles/strand.md): three ids,
+ * so a re-key that left them behind would empty the strand here and push dead ids to the server. Its own picture,
+ * where that is a file in an element's folder, which moves with the id.
  * Idempotent (an id already moved is no longer in the map's keys). A world.json that will not parse is
  * left alone, as the prefs file is.
  */
-async function remapWorldStrand(store: FolderStore, map: ReadonlyMap<string, string>): Promise<void> {
+async function remapWorldFile(store: FolderStore, map: ReadonlyMap<string, string>): Promise<void> {
   if (map.size === 0) return;
   try {
     await store.writeWorldMetaWith(cur => {
@@ -239,7 +241,8 @@ async function remapWorldStrand(store: FolderStore, map: ReadonlyMap<string, str
       const r = remapStrandMark(its[STRAND_KEY], map);
       // What the whole world grew from may be one of its elements.
       const grew = rekeyGrewFrom(its[GREW_FROM], map);
-      const moved = { ...(r.changed ? { [STRAND_KEY]: r.value } : {}), ...(grew !== its[GREW_FROM] ? { [GREW_FROM]: grew } : {}) };
+      const picture = movedPicture(its.image_url, map);
+      const moved = { ...(picture !== its.image_url ? { image_url: picture } : {}), ...(r.changed ? { [STRAND_KEY]: r.value } : {}), ...(grew !== its[GREW_FROM] ? { [GREW_FROM]: grew } : {}) };
       return Object.keys(moved).length > 0 ? (moved as Partial<WorldMeta>) : null;
     });
   } catch (err) {
@@ -330,8 +333,8 @@ async function runRekey(store: FolderStore, journal: RekeyJournal, hooks: RekeyH
   // the file in THIS browser, but a folder that travels (git, a shared drive)
   // opens elsewhere with the file's ids winning, so the file moves here.
   await remapWorldPrefsFile(store, map);
-  // 5c. world.json's strand mark names elements too (profiles/strand.md).
-  await remapWorldStrand(store, map);
+  // 5c. world.json names elements too: its strand mark (profiles/strand.md), and its own picture by its folder.
+  await remapWorldFile(store, map);
 
   // 6p. Browser state that names old ids moves while both ids still exist.
   await hooks.rekeyPersistedState?.(journal.world_id, map);
@@ -404,7 +407,7 @@ export async function rollbackRekey(store: FolderStore, hooks: RekeyHooks = {}):
   }
   if (chartsChanged) await store.writeCharts(charts);
   await remapWorldPrefsFile(store, back);
-  await remapWorldStrand(store, back);
+  await remapWorldFile(store, back);
   await hooks.rekeyPersistedState?.(journal.world_id, back);
   for (const [n] of back) {
     await store.deleteElement(n, { silent: true, cascade: false });

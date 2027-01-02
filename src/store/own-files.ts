@@ -4,14 +4,15 @@
  * A world folder is an ordinary folder: notes, a picture, a repository's
  * `.git` may lie in it, and Atlas neither shows nor writes them. A delete used
  * to take the whole folder and name only elements, maps and media. Here the
- * two are told apart by where a file lies, never by reading it, and a doubt
- * goes to the person: whatever is not plainly the world's is theirs, is named,
+ * two are told apart by where a file lies, never by reading it (but for the
+ * pictures of `namedPictures`), and a doubt goes to the person: whatever is not plainly the world's is theirs, is named,
  * and stays unless they say otherwise.
  *
  * The world's: `world.json`, `.atlas/`, a `.json` directly in one of the type
  * folders of `elements/` and `spatial/`, an element's folder in `media/`, and
  * in `records/` every tool's folder where the list stands, its `.json` where it
- * doesn't. No one's: the few files Windows and macOS write by themselves, and
+ * doesn't. For a delete also a file in `media/` that an element or the world
+ * names as its picture (`namedPictures`). No one's: the few files Windows and macOS write by themselves, and
  * what a cut-off write of the world's own files leaves.
  *
  * A browser does not list every file: Chromium leaves out shortcuts (`.url`,
@@ -24,6 +25,7 @@
 
 import { ALL_ELEMENT_TYPES } from '../core/types';
 import { ATLAS_INTERNAL_DIR, ELEMENTS_DIR, MEDIA_DIR, SPATIAL_DIR, WORLD_META_FILE } from '../core/constants';
+import { isOwnPicture, ownPictureFile } from '../core/own-picture';
 
 const RECORDS_DIR = 'records';
 const RECORDS_LIST = 'RECORDS.json';
@@ -89,8 +91,45 @@ async function holdsMediaNotes(dir: FileSystemDirectoryHandle): Promise<boolean>
   return false;
 }
 
-/** A folder's entries, each with whose it is; the few that need their neighbours or their inside to be told are told here. */
-async function lookThrough(dir: FileSystemDirectoryHandle, prefix: string): Promise<Found[]> {
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * The files in `media/` that are not the world's by where they lie, and that an element or the world names as its
+ * picture (`core/own-picture.ts`): they are the world's all the same. The elements are read for it, and only where
+ * there is such a file; one that can't be read names nothing, so what it may name stays the person's. Asked before a
+ * delete begins, since the elements go first.
+ */
+export async function namedPictures(dir: FileSystemDirectoryHandle): Promise<ReadonlySet<string>> {
+  const loose = new Set<string>();
+  for (const { name, path, h, whose } of await lookThrough(dir, '')) {
+    if (name !== MEDIA_DIR || whose !== 'look') continue;
+    for (const e of await ownEntries(h as FileSystemDirectoryHandle, path)) {
+      for (const f of e.folder ? await filesInside(dir, e.path) : ['']) loose.add(f ? `${e.path}/${f}` : e.path);
+    }
+  }
+  if (loose.size === 0) return NONE;
+  const out = new Set<string>();
+  const read = async (h: FileSystemHandle): Promise<void> => {
+    try {
+      const body = JSON.parse(await (await (h as FileSystemFileHandle).getFile()).text()) as { image_url?: unknown } | null;
+      const file = isOwnPicture(body?.image_url) ? ownPictureFile(body.image_url, loose) : null;
+      if (file !== null) out.add(file);
+    } catch { /* what can't be read names nothing */ }
+  };
+  const through = async (at: FileSystemDirectoryHandle, prefix: string): Promise<void> => {
+    const files: FileSystemHandle[] = [];
+    for (const { path, h, whose } of await lookThrough(at, prefix)) {
+      if (whose === 'look' && path !== MEDIA_DIR && path !== RECORDS_DIR) await through(h as FileSystemDirectoryHandle, path);
+      else if (whose === 'world' && h.kind === 'file') files.push(h);
+    }
+    for (let i = 0; i < files.length; i += AT_ONCE) await Promise.all(files.slice(i, i + AT_ONCE).map(read));
+  };
+  await through(dir, '');
+  return out;
+}
+
+/** A folder's entries, each with whose it is; the few that need their neighbours or their inside to be told are told here. `named`: the person's pictures that are the world's (`namedPictures`). */
+async function lookThrough(dir: FileSystemDirectoryHandle, prefix: string, named: ReadonlySet<string> = NONE): Promise<Found[]> {
   const found: Array<[string, FileSystemHandle]> = [];
   for await (const e of entriesOf(dir)) found.push(e);
   const files = new Set(found.filter(([, h]) => h.kind === 'file').map(([n]) => n));
@@ -104,6 +143,11 @@ async function lookThrough(dir: FileSystemDirectoryHandle, prefix: string): Prom
     // macOS keeps `._x` beside an `x` on some drives; on its own such a name is the person's.
     else if (whose === 'own' && h.kind === 'file' && name.startsWith('._') && files.has(name.slice(2))) whose = 'nobody';
     else if (whose === 'own' && prefix === MEDIA_DIR && h.kind === 'directory' && await holdsMediaNotes(h as FileSystemDirectoryHandle)) whose = 'world';
+    if (whose === 'own' && named.size > 0) {
+      if (h.kind === 'file') { if (named.has(path)) whose = 'world'; }
+      // A folder of the person's with such a picture in it is looked into: the rest of it stays theirs, file by file.
+      else if ([...named].some(p => p.startsWith(`${path}/`))) whose = 'look';
+    }
     out.push({ name, path, h, whose });
   }
   return out;
@@ -130,10 +174,10 @@ export async function filesInside(dir: FileSystemDirectoryHandle, path: string):
  * The person's own files in a world's folder, by path. A folder that is wholly
  * theirs is one entry; an empty one is none, since nothing in it can be lost.
  */
-export async function ownEntries(dir: FileSystemDirectoryHandle, prefix = ''): Promise<OwnEntry[]> {
+export async function ownEntries(dir: FileSystemDirectoryHandle, prefix = '', named: ReadonlySet<string> = NONE): Promise<OwnEntry[]> {
   const out: OwnEntry[] = [];
-  for (const { path, h, whose } of await lookThrough(dir, prefix)) {
-    if (whose === 'look') out.push(...await ownEntries(h as FileSystemDirectoryHandle, path));
+  for (const { path, h, whose } of await lookThrough(dir, prefix, named)) {
+    if (whose === 'look') out.push(...await ownEntries(h as FileSystemDirectoryHandle, path, named));
     else if (whose !== 'own') continue;
     else if (h.kind === 'file') out.push({ path, files: 1, folder: false });
     else {
@@ -213,8 +257,8 @@ const ORDER = [ATLAS_INTERNAL_DIR, ELEMENTS_DIR, SPATIAL_DIR, MEDIA_DIR, RECORDS
 const AT_ONCE = 16;
 
 /** Take the world's own files out of its folder, by name, and nothing else. Throws on the first that will not go. */
-export async function removeWorldFiles(dir: FileSystemDirectoryHandle, wait: Wait = sleep, prefix = ''): Promise<void> {
-  const found = await lookThrough(dir, prefix);
+export async function removeWorldFiles(dir: FileSystemDirectoryHandle, wait: Wait = sleep, prefix = '', named: ReadonlySet<string> = NONE): Promise<void> {
+  const found = await lookThrough(dir, prefix, named);
   const at = ({ name }: Found): number => (prefix ? Number(name === RECORDS_LIST) : ORDER.indexOf(name));
   found.sort((a, b) => at(a) - at(b));
   // A type's folder can hold thousands of files, and no order among them matters: several at a time, and all of
@@ -229,7 +273,7 @@ export async function removeWorldFiles(dir: FileSystemDirectoryHandle, wait: Wai
   }
   for (const { name, path, h, whose } of found) {
     if (whose === 'world' && !prefix.includes('/')) await removeTried(dir, name, wait);
-    else if (whose === 'look') await removeWorldFiles(h as FileSystemDirectoryHandle, wait, path);
+    else if (whose === 'look') await removeWorldFiles(h as FileSystemDirectoryHandle, wait, path, named);
   }
 }
 
