@@ -22,6 +22,7 @@
 
 import { getState, patchSlice, subscribe, type RightTabRef } from '../../core/state';
 import type { Element, ElementType, WorldRegistryEntry } from '../../core/types';
+import { inText } from '../../core/bidi';
 import { nameOrUnnamed } from '../../core/type-words';
 import { ToastManager } from '../../ui/toast-manager';
 import { elementHash, navigate, onHashChange, parseHash, type Route } from '../../core/router';
@@ -339,8 +340,8 @@ export function mountContextTab(opts: MountContextTabOpts): () => void {
       if (kept && stillHere()) {
         setWebLens(worldId, kept.id);
         toasts.success(kept.made
-          ? `${kept.name} is a lens now. The Web is reading it.`
-          : `${kept.name} already reads ${name}. The Web is reading it.`);
+          ? `${inText(kept.name)} is a lens now. The Web is reading it.`
+          : `${inText(kept.name)} already reads ${inText(name)}. The Web is reading it.`);
       }
     } catch (err) {
       showProblem(err, { doing: 'keeping the lens', toasts });

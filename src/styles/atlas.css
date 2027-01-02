@@ -9676,6 +9676,7 @@ svg .atlas-zone-ink.atlas-zone-hovered {
   field-sizing: content;
 }
 .atlas-find-box.is-at-top { width: calc(100% + 7px); border-color: var(--atlas-divider-strong); }
+.atlas-find-box::placeholder { color: var(--atlas-text-muted); opacity: 1; }
 .atlas-find-box:focus { outline: none; border-color: var(--atlas-cyan); background: var(--atlas-input-bg-focus); }
 .atlas-find-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; }
 /* "I know now" and "Something else", on one line whatever the names take. */

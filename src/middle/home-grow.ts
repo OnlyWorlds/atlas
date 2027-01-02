@@ -51,6 +51,7 @@ import { bringInWays } from './home-guide';
 import { homeCentre } from './home-picture';
 import { openWebOn } from '../ui/open-web';
 import { keepInSight } from '../ui/in-sight';
+import { inText } from '../core/bidi';
 import { nameOrUnnamed } from '../core/type-words';
 import { strandWord } from '../core/strand-journey';
 import type { ToastManager } from '../ui/toast-manager';
@@ -571,11 +572,11 @@ function paintTied(section: HTMLElement, worldId: string, id: string | null, inp
   if (!el || !input || !input.ids.includes(el.id)) { line.textContent = ''; return; }
   const tied = input.linkedTo(el.id).filter(x => input.ids.includes(x));
   const offers = targetsOf(el.id, input, worldId).some(x => !tied.includes(x));
-  const who = drawnWord(nameOf(el, true));
+  const who = inText(drawnWord(nameOf(el, true)));
   const first = document.createElement('b');
   // Tied to somebody hidden who found no room here: that is no "yet".
   first.textContent = tied.length === 0 ? (input.names.isLoose(el.id) ? `${who} isn't tied to anything yet.` : `Nothing ${who} is tied to is drawn here.`)
-    : `${who} is tied to ${tied.length === 1 ? drawnWord(nameOf(getState().data.elements.find(e => e.id === tied[0]))) : tied.length}.`;
+    : `${who} is tied to ${tied.length === 1 ? inText(drawnWord(nameOf(getState().data.elements.find(e => e.id === tied[0])))) : tied.length}.`;
   line.replaceChildren(first, ...(offers ? [document.createTextNode(` Press a + to link ${tied.length === 0 ? 'the two' : 'another'}.`)] : []));
 }
 

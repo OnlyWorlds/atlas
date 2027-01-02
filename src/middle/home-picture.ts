@@ -30,6 +30,7 @@ import { getState } from '../core/state';
 import { currentLore, loreSwitches } from '../core/parlor-room';
 import { buildWebLinks, mountContextGraph, ringOneOf, type GraphHandle } from '../tabs/right/context-pane-graph';
 import { openWebOn } from '../ui/open-web';
+import { inText } from '../core/bidi';
 import { nameOrUnnamed } from '../core/type-words';
 import { elementHash } from '../core/router';
 import { strandWord } from '../core/strand-journey';
@@ -136,7 +137,7 @@ export function buildHomePicture(worldId: string, said: string): HomePicture | n
   const speakOf = (id: string): void => {
     const el = id !== centre.id ? getState().data.elements.find(e => e.id === id) : undefined;
     const said = el ?? centre;
-    title.textContent = `${nameOrUnnamed(said, { start: true, word: strandWord(said.type) })} and what it touches`;
+    title.textContent = `${inText(nameOrUnnamed(said, { start: true, word: strandWord(said.type) }))} and what it touches`;
     open.textContent = el ? `Open ${nameOrUnnamed(el)}` : '';
     if (el) open.href = elementHash(worldId, el.id); else open.removeAttribute('href');
     open.hidden = !el;

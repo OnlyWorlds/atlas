@@ -136,7 +136,7 @@ function holdsWords(slot: StrandSlot, c: StrandContext): string {
  */
 export function promiseLine(slot: StrandSlot, c: StrandContext, o: Pick<Opened, 'name' | 'pick'>): string {
   const next = o.name ?? nameOf((o.pick ? c.byId.get(o.pick) : undefined) ?? { type: SLOT_TYPE[slot] }, { start: true });
-  if (slot !== 'narrative') return `${next} will be ${SLOT_PHRASE[slot]} in place of ${holdsWords(slot, c)}.`;
+  if (slot !== 'narrative') return `${inText(next)} will be ${SLOT_PHRASE[slot]} in place of ${inText(holdsWords(slot, c))}.`;
   const line = `${inText(next)} will be ${SLOT_PHRASE[slot]} in place of ${inText(holdsWords(slot, c))}.`;
   return [line, ...fiveToThreeWords(c.strand, storedMark(c.meta), o.pick ?? '', c.byId, c.whole)].join(' ');
 }

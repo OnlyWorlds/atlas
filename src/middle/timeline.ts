@@ -27,6 +27,7 @@ import { defaultChartName, upsertChart, removeChart, renameChart, sameScope } fr
 import { getActiveStore } from '../core/active-store';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
 import { ELEMENT_ICONS } from '../core/constants';
+import { inText } from '../core/bidi';
 import { capitalise, nameOrUnnamed, ownName, quotedName, typeName } from '../core/type-words';
 import type { Element, ElementType } from '../core/types';
 import { escapeText } from '../core/dom-utils';
@@ -274,7 +275,7 @@ export function mountTimeline(target: HTMLElement, toasts: ToastManager): () => 
     calChip.className = 'atlas-cal-chip' + (lensEarly ? ' active' : '');
     calChip.dataset.action = 'calendar-menu';
     calChip.title = lensEarly
-      ? `Dates read in ${nameOrUnnamed(lensEarly, { word: CALENDAR_WORD })}. Click to switch or edit`
+      ? `Dates read in ${inText(nameOrUnnamed(lensEarly, { word: CALENDAR_WORD }))}. Click to switch or edit`
       : 'These numbers could have names. Create a calendar';
     calChip.innerHTML =
       `<span class="material-symbols-outlined">calendar_month</span>` +

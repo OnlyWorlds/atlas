@@ -25,6 +25,7 @@ import { handPut, isSmallWorld, MOST_STANDING, newlyPut, placesOf, standsAt, who
 import { proposedMarkOf, proposedTitle, proposedWord } from '../../core/review-mark';
 import { zoneOf } from '../../core/on-map';
 import { getState } from '../../core/state';
+import { inText } from '../../core/bidi';
 import { nameOrUnnamed } from '../../core/type-words';
 import { elementSpan, isDatedSpan } from '../../core/zone-dates';
 import { isZoneGestureActive } from '../../core/zone-gesture';
@@ -186,7 +187,7 @@ export function refreshStanding(entry: MapTabCacheEntry): void {
       const word = row.querySelector<HTMLElement>('.atlas-standing-word')!;
       word.textContent = mark ? proposedWord(mark) : '';
       word.hidden = !mark;
-      row.title = mark ? `${name} is in ${where}. ${proposedTitle(mark)}` : `${name} is in ${where}`;
+      row.title = `${inText(name)} is in ${inText(where)}${mark ? `. ${proposedTitle(mark)}` : ''}`;
       rows.set(el.id, row);
     }
     g.rows = rows;

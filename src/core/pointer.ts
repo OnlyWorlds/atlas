@@ -4,6 +4,7 @@
  * picks its touch line here. CSS swaps static copy with `(pointer: coarse)`;
  * this is the same query for strings built in code.
  */
+import { inText } from './bidi';
 
 /** True when the primary pointer is a finger (phones, most tablets). */
 export function isCoarsePointer(): boolean {
@@ -32,7 +33,7 @@ export function pinPlacedLine(): string {
 
 /** The same of a Location put down by its name; null for a mouse, which can drag a Pin at once. */
 export function putDownLine(name: string): string | null {
-  return forPointer(null, `${name} is on the map. To move its Pin, hold it until a ring shows.`);
+  return forPointer(null, `${inText(name)} is on the map. To move its Pin, hold it until a ring shows.`);
 }
 
 /** The mouse line, or the touch line on a touch screen. */
