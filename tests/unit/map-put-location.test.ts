@@ -247,7 +247,9 @@ describe('one Location left', () => {
     expect(document.querySelector('.atlas-picker-empty')!.textContent).toBe('Every Location is on this map already. Type a new name.');
     enter(type('The mill hill')); await wait();
     expect(pins(s)).toEqual([]);
-    enter(type('The bakery')); await p;
+    const typed = type('The bakery');
+    expect(document.querySelector('.atlas-picker-empty')!.textContent).toBe('“The bakery” is a new name here. Press New Location to use it.');
+    enter(typed); await p;
     expect(pins(s)).toHaveLength(1);
     // Drawn on another map it is still to be put on this one; and with two left the drawn one isn't among them.
     now([MAP, HILL, SHORE, mark(22, 'elsewhere')]); togglePutting(M); togglePutting(M);

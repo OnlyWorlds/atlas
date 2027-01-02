@@ -140,7 +140,7 @@ test('the marriage search makes somebody who is not there yet, under the name ty
   await page.getByRole('button', { name: 'Add a marriage' }).click();
   const picker = page.locator('[data-modal="pick-element"]');
   await picker.locator('[data-role="picker-search"]').fill('Ellen Tarn');
-  await expect(picker.locator('.atlas-picker-list')).toContainText('No matching elements');
+  await expect(picker.locator('.atlas-picker-list')).toContainText('“Ellen Tarn” is a new name here. Press New Character to use it.');
   await picker.getByRole('button', { name: 'New Character' }).click();
   const dialog = page.locator('[data-modal="create-element"]');
   await expect(dialog.locator('input[name="element-name"]')).toHaveValue('Ellen Tarn');

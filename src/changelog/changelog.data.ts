@@ -72,6 +72,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'You made Mattis on Antje’s card and wrote that he is Wiebke’s son. The card then showed him by name alone, as if that had been lost. Now it says so: “Mattis is Wiebke’s son”. A press on the words opens what is between the two.',
         tags: ['home', 'strand'],
       },
+      {
+        id: 'v1-189-new-name',
+        title: 'A new name is no mistake',
+        body: 'Put a Location here, type a name your world doesn’t have yet, and the search said “No matching elements”. It now says that the name is new, and that New Location uses it. The same when you look for somebody in the family.',
+        tags: ['maps'],
+      },
     ],
   },
   {
