@@ -249,11 +249,11 @@ describe('the next time', () => {
     expect(top()!.querySelector('img')).toBeNull();
   });
 
-  it('"I know now" puts it away and asks anew at the foot; Undo puts it back where it stood, with its day', async () => {
+  it('"I know now" asks anew at the foot, the question kept until it is answered; "Not yet" puts it back where it stood, with its day', async () => {
     await second();
     key('know')!.click();
     expect(top()).toBeNull();
-    expect(stored()).toBeNull();
+    expect(stored()).toBe('Who is the guest at the inn?');
     expect(foot()!.value).toBe('');
     expect(home().textContent, 'no other task where their question stood').not.toContain('Describe your world');
     expect(document.activeElement, 'the open line under their question').toBe(key('answer'));
@@ -267,6 +267,7 @@ describe('the next time', () => {
   it('after "I know now" nobody is asked to describe the world for the rest of that visit, and in the next one they are', async () => {
     await second();
     key('know')!.click();
+    key('done')!.click();
     leaveHome();
     openHome();
     expect(home().textContent).not.toContain('Describe your world');
@@ -392,18 +393,37 @@ describe('the next time', () => {
     const KNOWN = "Aagje's own brother";
     const start = () => world({ find_out: { text: ASKED, at: '2026-12-31T20:00:00.000Z' } }, [['location', INN, 'The inn'], ['character', AAGJE, 'Aagje Dorn']]);
 
-    it('opens a line under their question with the caret in it; left empty, the question is put away and nothing is kept', async () => {
+    it('opens a line under their question with the caret in it; left empty, the question is there again the next time', async () => {
       await start();
       key('know')!.click();
       expect(document.activeElement).toBe(box());
       expect(q('.atlas-find-asked')!.textContent).toBe(ASKED);
-      expect(stored()).toBeNull();
-      expect(presses('find-out-known')).toEqual(['Not yet']);
+      expect(presses('find-out-known')).toEqual(['Not yet', 'Done']);
+      expect(foot()!.value, 'no question to go on with at the foot').toBe('');
       box()!.blur();
       await settle();
       expect(found()).toEqual([]);
       reload();
       expect(q('[data-role="find-out-found"]')).toBeNull();
+      expect(line()).toBe(ASKED);
+    });
+
+    it('"Done" over an empty line puts the question away and says so; an answer taken out again brings it back', async () => {
+      await start();
+      key('know')!.click();
+      key('done')!.click();
+      await settle();
+      expect(q('[data-role="find-out-away"]')!.textContent).toBe('Put away.Undo');
+      expect(stored()).toBeNull();
+      key('undo')!.click();
+      expect(line()).toBe(ASKED);
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      expect(stored(), 'answered').toBeNull();
+      await typeAndLeave(box()!, '');
+      expect(found()).toEqual([]);
+      reload();
+      expect(line()).toBe(ASKED);
     });
 
     it('keeps the answer beside its question, offers whom it is about by a first name, and is there the next time', async () => {
@@ -474,7 +494,7 @@ describe('the next time', () => {
       await typeAndLeave(box()!, KNOWN);
       q('[data-find-key^="new:"]')!.click();
       await typeAndLeave(box()!, '');
-      expect([q('[data-role="find-out-new"]'), presses('find-out-known')]).toEqual([null, ['Not yet']]);
+      expect([q('[data-role="find-out-new"]'), presses('find-out-known')]).toEqual([null, ['Not yet', 'Done']]);
       await typeAndLeave(box()!, KNOWN);
       expect(presses('find-out-known')).toEqual(['Aagje Dorn', 'Somebody new']);
       expect(q('[data-role="find-out-known"] .atlas-find-row')!.style.visibility).toBe('');

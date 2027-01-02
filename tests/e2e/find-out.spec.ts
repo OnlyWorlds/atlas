@@ -120,7 +120,13 @@ for (const face of [
     await nextEvening(page);
     await expect(top(page).locator('.atlas-find-line')).toHaveText('Who keeps the inn?');
 
+    // Nothing written and the page closed: it is there again. Ended with Done, it is gone, and that is said.
     await press(page.getByRole('button', { name: 'I know now' }));
+    await nextEvening(page);
+    await expect(top(page).locator('.atlas-find-line')).toHaveText('Who keeps the inn?');
+    await press(page.getByRole('button', { name: 'I know now' }));
+    await press(page.getByRole('button', { name: 'Done' }));
+    await expect(page.getByText('Put away.')).toBeVisible();
     await nextEvening(page);
     await expect(foot(page)).toBeVisible();
     await expect(top(page)).toHaveCount(0);

@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'v1-186-done',
         title: 'Done, where you write what you know now',
-        body: 'Under your own question “I know now” opens a line for the answer. Beneath it stood “Put away. Undo”, and nobody could tell what had been put away. Now it says “Not yet”, and as soon as you write, “Done”.',
+        body: 'Under your own question “I know now” opens a line for the answer. Beneath it stood “Put away. Undo”, and nobody could tell what had been put away. Now “Not yet” and “Done” stand there. And if you write nothing and close the page, your question is there again the next time.',
         tags: ['home'],
       },
       {
