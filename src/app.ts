@@ -34,7 +34,7 @@ import { sayWhenBrowserAsks } from './ui/browser-asks';
 import { loadRegistry, adoptStoredRegistry, saveRegistry } from './registry/registry';
 import { enqueueActivationTask } from './core/activation-chain';
 import { installBackClosesModal } from './ui/modal-base';
-import { homeIfPageGone, markOpening, neverEnded, noteAgain, noteLastPlace, returnToLastPlace } from './core/last-place';
+import { markOpening, neverEnded, noteAgain, noteLastPlace, returnToLastPlace } from './core/last-place';
 import { hasOpfsMode, STORAGE_ANSWER_WAIT_MS } from './core/capabilities';
 import { opfsRoot } from './core/browser-worlds';
 import { beginBootReconciliation, reconcileAtBoot } from './core/browser-home';
@@ -685,9 +685,8 @@ async function tryAutoActivateFromUrl(toasts: ToastManager, comingBack: boolean)
       permissionMode: 'query',
       sayLockHeld: true,
     });
-    if (open) homeIfPageGone(entry.id, getState().data.elements);
     // A world the browser has cleared since gives way to the list, which says so.
-    else if (comingBack && parseHash(window.location.hash).worldId === entry.id && getState().registry.worlds.find(w => w.id === entry.id)?.cleared_at) navigateInPlace('#/');
+    if (!open && comingBack && parseHash(window.location.hash).worldId === entry.id && getState().registry.worlds.find(w => w.id === entry.id)?.cleared_at) navigateInPlace('#/');
   } catch (err) {
     // Errors here would be surprising — log and move on. The user can always
     // click the world card to retry with a gesture.

@@ -13,8 +13,8 @@ import { isCodeLoadError } from '../core/reload-offer';
 import { getActiveStore } from '../core/active-store';
 import { BROWSER_STORAGE_FULL_LINE, browserStorageDoorOpen, hasFolderMode, opfsStatus, NO_BROWSER_STORAGE_LINE } from '../core/capabilities';
 import { escapeText } from '../core/dom-utils';
-import { navigate, parseHash, settingsHash, timelineHash } from '../core/router';
-import { homeIfPageGone, lastPlace, lastWorld } from '../core/last-place';
+import { navigate, onHashChange, parseHash, settingsHash, timelineHash } from '../core/router';
+import { lastPlace, lastWorld } from '../core/last-place';
 import { openWorldsList } from '../sidebar/worlds-list';
 import { activateWorld, clearedWorldLine } from '../sidebar/worlds-sidebar';
 import { isBrowserWorld } from '../core/browser-worlds';
@@ -428,7 +428,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
     if (!active) {
       // The world an address names, or the last one, is being opened by the start: its name, and no list over it.
       const named = parseHash(window.location.hash).worldId;
-      const list = isNarrowSidebar() || state.ui.sidebarMode !== 'worlds' ? ALL_WORLDS : '';
+      const list = isNarrowSidebar() || state.ui.sidebarMode !== 'worlds' || (parseHash(window.location.hash).mode === 'writing' && !state.ui.sidebarWritingOverride) ? ALL_WORLDS : '';
       const openingId = state.data.loading === true && named !== null ? named : state.returning;
       const opening = openingId !== null ? state.registry.worlds.find(w => w.id === openingId) : undefined;
       if (opening && state.waitingDrive === null) {
@@ -448,7 +448,7 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
             </div>
           </div>`, () => {
           root.querySelector('[data-action="open-closed"]')!.addEventListener('click', () => {
-            void activateWorld(closed.id, toastManager, { preserveSelection: true }).then(open => { if (open) homeIfPageGone(closed.id, getState().data.elements); });
+            void activateWorld(closed.id, toastManager, { preserveSelection: true });
           });
           wireList();
         });
@@ -604,8 +604,10 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
   }
 
   const unsub = subscribe(() => { render().catch(console.error); });
-  render().catch(console.error);
+  // The address says which world is being opened, and it changes after the state that says one is. Draws the first time too.
+  const unsubHash = onHashChange(() => { render().catch(console.error); });
   return () => {
+    unsubHash();
     hoverCleanup?.();
     hoverCleanup = null;
     dropSigil();

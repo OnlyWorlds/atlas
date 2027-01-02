@@ -43,6 +43,7 @@ import { CreateWorldModal } from '../ui/create-world-modal';
 import { appWords } from '../core/app-words';
 // setupAtlasRoot/recoverAtlasRoot are wired in the welcome panel only (W2).
 import type { WorldRegistryEntry, WorldsRegistry } from '../core/types';
+import { noteOpened } from '../core/last-place';
 import { resetElementDetailScrollMemory } from '../middle/element-detail';
 import { openAccountWorld, refreshAccountWorlds, remoteAccountWorlds } from '../sync/account-worlds';
 import { signInEndedMark } from '../sync/sign-in-ended';
@@ -883,7 +884,9 @@ export async function activateWorld(
     // The open's own way back to the prior world, set once it has begun to leave it (1.125.9).
     const exits: OpenExits = {};
     try {
-      return await doActivateWorld(worldId, toasts, opts, gen, startHash, exits);
+      const open = await doActivateWorld(worldId, toasts, opts, gen, startHash, exits);
+      if (open) noteOpened(worldId, getState().data.elements);
+      return open;
     } catch (err) {
       // Whatever escaped, the prior world is given back as a failed pick gives it (a no-op once the new
       // world's store is the active one).

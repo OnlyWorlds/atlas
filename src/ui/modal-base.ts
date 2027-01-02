@@ -125,6 +125,7 @@ export function installBackClosesModal(say: (words: string) => void = () => {}, 
             e.preventDefault();
             held = { modal: top, at: Date.now() };
             say(BACK_AGAIN);
+            top.sayInside(BACK_AGAIN);
             return;
         }
         held = null;
@@ -164,6 +165,22 @@ export class BaseModal {
     }
 
     private typedIn = false;
+
+    /** For whoever hears the page: everything beside the top window is inert, the toasts too, so it is said in here as well. */
+    sayInside(words: string): void {
+        const panel = this.modal?.querySelector('.atlas-modal-panel');
+        if (!panel) return;
+        let said = panel.querySelector<HTMLElement>('.atlas-modal-said');
+        if (!said) {
+            said = document.createElement('p');
+            said.className = 'atlas-modal-said';
+            said.setAttribute('role', 'status');
+            panel.appendChild(said);
+        }
+        const at = said;
+        at.textContent = '';
+        setTimeout(() => { at.textContent = words; }, 50);
+    }
 
     /** Something somebody typed here, or a link shown only now, goes with this window. A search, or a text that saves itself (`data-let-go`), is nothing to lose. */
     holdsSomething(): boolean {

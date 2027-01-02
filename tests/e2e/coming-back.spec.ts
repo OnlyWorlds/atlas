@@ -111,6 +111,22 @@ test('a window closes by Cancel and by Back, the page under it standing', async 
   await page.goBack({ timeout: 2000 }).catch(() => {}); // held: no navigation comes of it
   await expect(picker).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/element/${C}$`));
+
+  // Something typed: the first Back keeps the window and says so, the second closes it, and the page stands through both.
+  await page.evaluate(async () => {
+    const m = await import('/src/ui/element-create-modal.ts'), t = await import('/src/ui/toast-manager.ts');
+    new m.ElementCreateModal(t.toastManager, { initialType: 'character' }).open();
+  });
+  const dialog = page.locator('[data-modal="create-element"]');
+  await dialog.locator('input[name="element-name"]').click();
+  await page.keyboard.type('Wim Dorn');
+  await page.goBack({ timeout: 1500 }).catch(() => {});
+  await expect(page.locator('.ow-toast', { hasText: 'Back again closes this window.' })).toBeVisible();
+  await expect(dialog.locator('input[name="element-name"]')).toHaveValue('Wim Dorn');
+  await dialog.locator('input[name="element-name"]').click();
+  await page.goBack({ timeout: 1500 }).catch(() => {});
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/element/${C}$`));
   await page.goBack();
   await expect(page.locator('.atlas-world-home')).toBeVisible();
 });
