@@ -66,6 +66,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Two small lines on it named an AI, though you need none to begin and nothing in Atlas runs one. They say the same without it. In the Data room, where notes become a world, you still find how an AI can help.',
         tags: ['home'],
       },
+      {
+        id: 'v1-189-whose-son',
+        title: 'Whose son somebody is, on any card',
+        body: 'You made Mattis on Antje’s card and wrote that he is Wiebke’s son. The card then showed him by name alone, as if that had been lost. Now it says so: “Mattis is Wiebke’s son”. A press on the words opens what is between the two.',
+        tags: ['home', 'strand'],
+      },
     ],
   },
   {
