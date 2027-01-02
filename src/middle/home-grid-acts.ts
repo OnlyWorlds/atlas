@@ -317,7 +317,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   let swallowClick = false;
 
   // The rest of the press that asked leaves the caret in the box.
-  const onMouseDown = (e: MouseEvent): void => { if (leaveAsk && sameAsk(e.target as Node)) e.preventDefault(); };
+  const onMouseDown = (e: MouseEvent): void => { if (leaveAsk && (samePress || sameAsk(e.target as Node))) e.preventDefault(); };
   const onPointerDown = (e: PointerEvent): void => {
     samePress = !!leaveAsk && sameAsk(e.target as Node);
     if (e.pointerType === 'touch' || e.button !== 0) return;
