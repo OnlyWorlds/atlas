@@ -8,18 +8,20 @@
  * It says what was done, with its day, and never that all is well: whether a file is still there nobody can see. Once
  * there is a copy, "Only in this browser" is gone for good, and "Save a new one" stands there instead.
  *
- * "On onlyworlds.com" is said only where nothing holds its changes back: with the PIN missing, sync paused, offline or
- * refused, what was changed is only here, and that is what the line says.
+ * "On onlyworlds.com" is read from what is here, never from how sync is: where an element isn't there as it stands, its
+ * change is only here, whatever keeps it (a missing PIN, a pause, no line, a refusal, an answer that is waited for). Two
+ * outside reads each found more ways to be stopped than a list of them had. A change just made has `ON_ITS_WAY_MS` to
+ * get there before the line says so, unless nothing goes up at all.
  *
  * Named limits. "Changed" is the newest `local_updated_at` of the elements in hand, which notes, charts, styles and the
  * world's name don't move; so the press goes only on the day of the copy itself. Saved charts beside an online world
- * aren't counted. Of a world that isn't open nothing is in hand: one that is online says that it is there, and not what
- * of it is only here; one whose changes may be held back says nothing of it; and an empty one has the line.
+ * aren't counted. Of a world that isn't open nothing is in hand, so the line says nothing about onlyworlds.com, and its row
+ * shows that it is linked; and an empty one has the line.
  */
 import type { Element, WorldRegistryEntry } from './types';
 import { appWords } from './app-words';
 import { filesWhereOf } from './browser-worlds';
-import { changedHere, keptBeside } from './changed-here';
+import { keptBeside } from './changed-here';
 import { isMemoryWorld } from './memory-world';
 import { DEMO_WORLD_ID } from './moppetopia';
 import { entryIsViewOnly } from './view-only';
@@ -39,10 +41,8 @@ export interface WhereKept {
 
 export interface WhereKeptInput {
   entry: WorldRegistryEntry | undefined;
-  /** Linked, and its changes don't go up now: what stops them. `pin`: the account PIN isn't given, and can be asked for. */
-  held: 'pin' | 'other' | null;
-  /** Something of it was refused there, or waits on an answer: that part is only here. */
-  refused?: boolean;
+  /** What of it isn't on onlyworlds.com, where it is linked: `pin`, and the account PIN would send it. */
+  unsent: 'pin' | 'other' | null;
   /** What is in it; null for a world that isn't open. */
   elements: readonly Element[] | null;
   now: number;
@@ -52,6 +52,9 @@ export interface WhereKeptInput {
 export function saysWhere(entry: WorldRegistryEntry | undefined): entry is WorldRegistryEntry {
   return !!entry && entry.demo !== true && entry.folder?.handle_key !== `world-${DEMO_WORLD_ID}` && !entry.cleared_at && !isMemoryWorld(entry) && !entryIsViewOnly(entry);
 }
+
+/** How long a change may be on its way before the line says that it is only here: a save waits a few seconds, and a round takes a few. */
+export const ON_ITS_WAY_MS = 30_000;
 
 export function newestChangeAt(elements: readonly Element[]): number {
   let max = 0;
@@ -74,16 +77,15 @@ export function onDay(at: number, now: number): string {
   return `on ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...year })}`;
 }
 
-export function whereKept({ entry, held, refused = false, elements, now }: WhereKeptInput): WhereKept | null {
+export function whereKept({ entry, unsent, elements, now }: WhereKeptInput): WhereKept | null {
   if (!saysWhere(entry)) return null;
   const linked = entry.state === 'api-linked' && !!entry.api;
   const folder = { folder: entry.folder?.folder_name || entry.name };
-  /** Of a world that isn't open: whether anything waits nobody knows, so the line leaves onlyworlds.com out. */
-  const unknown = linked && held !== null && elements === null;
-  const unsent = linked && held !== null && elements !== null && changedHere(elements);
+  /** Of a world that isn't open nobody knows whether all of it is there. */
+  const unknown = linked && elements === null;
   const online = { act: 'online', label: 'Put them online' } as const;
   if (filesWhereOf(entry) === 'folder') {
-    if (unsent) return { said: ['Your changes are only in your folder ', folder], press: held === 'pin' ? online : null };
+    if (linked && unsent) return { said: ['Your changes are only in your folder ', folder], press: unsent === 'pin' ? online : null };
     return { said: [linked && !unknown ? 'On onlyworlds.com, and in your folder ' : 'In your folder ', folder], press: null };
   }
   if (unknown) return null;
@@ -92,15 +94,15 @@ export function whereKept({ entry, held, refused = false, elements, now }: Where
   const after = saved !== null && elements !== null && newestChangeAt(elements) > savedAt;
   const again = saved !== null && !after && dayOf(savedAt) === dayOf(now) ? null : { act: 'again', label: 'Save a new one' } as const;
   const start = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
-  if (unsent) {
-    if (saved && !after) return { said: [`Your changes aren't online. ${start(saved)}`], press: held === 'pin' ? online : again };
+  if (linked && unsent) {
+    if (saved && !after) return { said: [`Your changes aren't online. ${start(saved)}`], press: unsent === 'pin' ? online : again };
     return {
       said: [import.meta.env.VITE_ATLAS_SHELL ? appWords('where.changesInside') : 'Your changes are only in this browser.'],
-      press: held === 'pin' ? online : { act: 'unsent', label: 'Save a copy' },
+      press: unsent === 'pin' ? online : { act: 'unsent', label: 'Save a copy' },
     };
   }
   if (linked) {
-    if (!refused && !keptBeside(entry, elements ?? [])) return { said: ['On onlyworlds.com.'], press: null };
+    if (!keptBeside(entry, elements ?? [])) return { said: ['On onlyworlds.com.'], press: null };
     if (saved) return { said: [`On onlyworlds.com, and ${saved}`], press: again };
     return { said: ['On onlyworlds.com, but part of it is only here.'], press: { act: 'copy', label: 'Save a copy' } };
   }

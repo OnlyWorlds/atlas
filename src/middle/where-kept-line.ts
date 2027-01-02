@@ -2,48 +2,72 @@
  * The line that says where a world is kept (`core/where-kept.ts`), as it is drawn: under its name on Home and under each
  * name in the list of worlds. One reading of the state for both, so the two never say different things.
  */
-import type { SyncEngineState, WorldRegistryEntry } from '../core/types';
+import type { Element, WorldRegistryEntry } from '../core/types';
 import type { ToastManager } from '../ui/toast-manager';
+import { waitingSince } from '../core/changed-here';
 import { escapeAttr, escapeText } from '../core/dom-utils';
 import { worldEmptyForPath } from '../core/guide-path';
 import { isMoppetopiaOpen } from '../core/moppetopia';
 import { waitsOnPin } from '../core/saves-online';
 import { isSeatWorld } from '../core/seat';
-import { getState } from '../core/state';
+import { getState, patchSlice } from '../core/state';
 import { effectiveSyncPaused } from '../registry/registry';
-import { issuesFor } from '../sync/sync-issues';
-import { saysWhere, whereKept, type KeepAct, type WhereKept } from '../core/where-kept';
+import { isProposedHere } from '../sync/sync-attach';
+import { ON_ITS_WAY_MS, saysWhere, whereKept, type KeepAct, type WhereKept } from '../core/where-kept';
 
-/** What keeps this world's changes from going up now, if anything does. `engine`: the open world's, null for another. */
-function heldBack(entry: WorldRegistryEntry, engine: SyncEngineState | null): 'pin' | 'other' | null {
+/** Nothing of it goes up before somebody does something: then no change is on its way. */
+function goesNowhere(entry: WorldRegistryEntry): boolean {
   const { registry } = getState();
-  if (waitsOnPin(entry, registry)) return isSeatWorld(entry) ? 'other' : 'pin';
-  if (effectiveSyncPaused(entry, registry) || entry.review_first_sync) return 'other';
-  // A hold is over in a moment: the world is being moved, or saved as a file.
-  return engine?.kind === 'error' || (engine?.kind === 'paused' && engine.reason !== 'held') ? 'other' : null;
+  return waitsOnPin(entry, registry) || effectiveSyncPaused(entry, registry) || navigator.onLine === false;
 }
 
 /** The open world's last reading: every change of the state asks the list again, and a large world is read through for it. */
 let last: { of: readonly unknown[]; is: WhereKept | null } | null = null;
+let waiting: { of: readonly Element[]; since: number | null } | null = null;
+/** Looked at again when a change has been on its way for too long: nothing else may happen until then. */
+let again: ReturnType<typeof setTimeout> | null = null;
 
 /** What the line says over this world now; null where none stands, over one with nothing in it yet too. */
 export function whereKeptNow(entry: WorldRegistryEntry, now = Date.now()): WhereKept | null {
   const s = getState();
-  if (s.active?.worldId !== entry.id) return whereKept({ entry, held: heldBack(entry, null), elements: null, now });
+  if (s.active?.worldId !== entry.id) return whereKept({ entry, unsent: null, elements: null, now });
   if (isMoppetopiaOpen(entry.id) || s.data.loading) return null;
   const { elements } = s.data;
-  const held = heldBack(entry, s.sync.activeSync), refused = issuesFor(entry.id).some(i => i.kind !== 'file_busy');
-  const of = [entry, held, refused, elements, new Date(now).toDateString()] as const;
+  let unsent: 'pin' | 'other' | null = null;
+  if (entry.state === 'api-linked') {
+    // One that waits there for its keeper's yes is there.
+    if (waiting?.of !== elements) waiting = { of: elements, since: waitingSince(elements, id => isProposedHere(entry.id, id)) };
+    const { since } = waiting, left = since === null ? 0 : since + ON_ITS_WAY_MS - now;
+    // A time far ahead of this clock says nothing about how long it has waited.
+    if (since !== null && (left <= 0 || left > 2 * ON_ITS_WAY_MS || goesNowhere(entry))) unsent = waitsOnPin(entry, s.registry) && !isSeatWorld(entry) ? 'pin' : 'other';
+    if (again) clearTimeout(again);
+    again = since !== null && unsent === null ? setTimeout(() => { again = null; patchSlice('ui', { ...getState().ui }); }, Math.min(left, ON_ITS_WAY_MS) + 50) : null;
+  }
+  const of = [entry, unsent, elements, new Date(now).toDateString()] as const;
   if (last && of.every((v, i) => v === last!.of[i])) return last.is;
   // Everything in it, a room's and what waits for a yes too: whatever somebody made here is theirs to lose.
-  last = { of, is: worldEmptyForPath() ? null : whereKept({ entry, held, refused, elements, now }) };
+  last = { of, is: worldEmptyForPath() ? null : whereKept({ entry, unsent, elements, now }) };
   return last.is;
 }
+
+/** The worlds a file is being made of: one at a time, and its press says so wherever it is drawn meanwhile. */
+const saving = new Set<string>();
+export const isSaving = (worldId: string): boolean => saving.has(worldId);
+export function setSaving(worldId: string, on: boolean): void {
+  if (on) saving.add(worldId); else saving.delete(worldId);
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-keep="again"]')) {
+    if (btn.getAttribute('data-keep-world') !== worldId) continue;
+    btn.disabled = on;
+    btn.textContent = on ? SAVING : btn.getAttribute('data-says');
+  }
+}
+const SAVING = 'Saving…';
 
 export function whereKeptHtml(w: WhereKept, worldId: string): string {
   const said = w.said.map(part => (typeof part === 'string' ? escapeText(part)
     : `<span class="atlas-where-folder">“<span>${escapeText(part.folder)}</span>”.</span>`)).join('');
-  const press = w.press ? ` <button type="button" class="atlas-where-press" data-keep="${w.press.act}" data-keep-world="${escapeAttr(worldId)}">${w.press.label}</button>` : '';
+  const busy = w.press?.act === 'again' && isSaving(worldId);
+  const press = w.press ? ` <button type="button" class="atlas-where-press" data-keep="${w.press.act}" data-keep-world="${escapeAttr(worldId)}" data-says="${w.press.label}"${busy ? ' disabled' : ''}>${busy ? SAVING : w.press.label}</button>` : '';
   return `<span class="atlas-where-said">${said}</span>${press}`;
 }
 

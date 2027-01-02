@@ -15,6 +15,7 @@ import { isSeatWorld, SEAT_SECRET_MISSING_LINE } from '../core/seat';
 import { waitsOnPin } from '../core/saves-online';
 import { getState } from '../core/state';
 import type { KeepAct } from '../core/where-kept';
+import { isSaving, setSaving } from '../middle/where-kept-line';
 import { downloadWorldFromClick } from './download-world';
 
 const entryOf = (worldId: string): WorldRegistryEntry | undefined => getState().registry.worlds.find(w => w.id === worldId);
@@ -26,12 +27,10 @@ async function opened(worldId: string, toasts: ToastManager): Promise<boolean> {
   return !!await activateWorld(worldId, toasts);
 }
 
-/** One file at a time: Home is drawn anew while one is written, and its press with it. */
-const saving = new Set<string>();
-async function saveOnce(world: WorldRegistryEntry, toasts: ToastManager, busy: (on: boolean) => void): Promise<boolean | null> {
-  if (saving.has(world.id)) return null;
-  saving.add(world.id);
-  try { return await downloadWorldFromClick(world, toasts, busy); } finally { saving.delete(world.id); }
+async function saveOnce(world: WorldRegistryEntry, toasts: ToastManager, busy: (on: boolean) => void = () => {}): Promise<boolean | null> {
+  if (isSaving(world.id)) return null;
+  setSaving(world.id, true);
+  try { return await downloadWorldFromClick(world, toasts, busy); } finally { setSaving(world.id, false); }
 }
 
 export async function keepWorld(worldId: string, act: KeepAct, toasts: ToastManager, from: HTMLButtonElement): Promise<void> {
@@ -47,8 +46,7 @@ export async function keepWorld(worldId: string, act: KeepAct, toasts: ToastMana
     return;
   }
   if (act === 'again' && here) {
-    const words = from.textContent;
-    await saveOnce(world, toasts, on => { from.disabled = on; from.textContent = on ? 'Saving…' : words; });
+    await saveOnce(world, toasts);
     // The line is drawn anew once the file is there, and by keys one stood on its press.
     requestAnimationFrame(() => { if (document.activeElement === document.body) placeOf(worldId, onHome)?.focus({ preventScroll: true }); });
     return;

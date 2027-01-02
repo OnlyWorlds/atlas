@@ -254,6 +254,9 @@ describe('one Location left', () => {
     expect(line()![0]).toBe('Click where The mill hill stands');
     now([MAP, HILL, SHORE, mark(22, M), BELL]);
     expect(line()).toEqual(BELLS);
+    // An area two of them have is no one's own.
+    now([MAP, HILL, SHORE, mark(22, M), { ...KELD, zone: SHORE.id }, pinOf(3, KELD)]);
+    expect(line()![0]).toBe('Click where The mill hill stands');
   });
   it('the line follows the world while the map waits, and keeps the focus on its press: a second one comes, it goes, the named one is renamed, put or deleted', () => {
     arm([MAP, BELL]);
