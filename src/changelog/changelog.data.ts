@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.184.0',
+    date: '2027-01-02',
+    theme: 'Asked once',
+    entries: [
+      {
+        id: 'v1-184-it-is-roggeplaat',
+        title: 'Your island’s own shore, in one press',
+        body: 'Press Draw its map on a Location’s card, draw, and beside “What is this?” stands “It is Roggeplaat”. One press keeps the shape, names it and makes it that Location’s own. Before, you typed the name again and were then asked whether it was the same.',
+        tags: ['maps'],
+      },
+      {
+        id: 'v1-184-what-they-want',
+        title: 'What somebody wants says that it is kept',
+        body: 'The line “What does Aagje want?” has no Save, and said nothing while you typed. Now it says that it is kept as you leave it. And the next time, your answer stands under that question, no longer under “Motivations”.',
+        tags: ['characters'],
+      },
+    ],
+  },
+  {
     version: '1.183.0',
     date: '2027-01-02',
     theme: 'Now you know',

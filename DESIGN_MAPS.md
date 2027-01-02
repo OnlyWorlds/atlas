@@ -459,6 +459,8 @@ A Map with no picture and nothing on it shows one quiet line in its middle: "Not
 
 **Guards**: `tests/unit/zone-draw-by-hand.test.ts`, `tests/e2e/where-is-it.spec.ts`.
 
+- **Begun from a Location's own card** (Draw its map on Home, 1.184.0): beside "What is this?" stands "It is Roggeplaat", one press that keeps the area under that name and makes it the Location's Zone, and nothing asks again (`of` in `startDrawing` and `showKeptBar`). Offered, never filled in: round an island the first shore is that Location, round an inn it is not. Begun from anywhere else it asks as before.
+
 ### 3.10 What is The island? (1.159.0)
 
 **Why**: two strangers drew the island round their inn, and on Home's Picture the two stood joined to nothing. What one draws is a Zone, an area that means something; a Pin inside its outline is only where two things are drawn. An island is somewhere one can stand, a Location, and its shore is what the Zone is good for. Only the person can say which of the two they drew.
