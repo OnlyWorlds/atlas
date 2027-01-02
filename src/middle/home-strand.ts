@@ -34,6 +34,7 @@ import {
 import { act, holdActs, stampOf as stampNow, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard, buildMakeCard } from './home-strand-card';
 import { buildFilledBox, buildSameLine, buildWholeLine } from './home-strand-box';
+import { resetSameOne } from './home-same-one';
 import { buildStrandLine, withLine, holdStrandLines, resetLineHold } from './home-strand-room';
 import { buildThreePanel } from './home-three';
 import { buildThreeCard } from './home-three-card';
@@ -104,6 +105,7 @@ export function openHeadLatch(onReveal: () => void): StrandHeadLatch {
   memory.threeTop = null;
   resetLineHold();
   resetMapQuestion();
+  resetSameOne();
   return currentLatch;
 }
 
@@ -205,7 +207,8 @@ export function settleStrandFocus(root: HTMLElement, kept: string | null): void 
     return cell ? cell.querySelector<HTMLElement>('[data-strand-key]') ?? null : null;
   };
   let target: HTMLElement | null;
-  if (key.startsWith('next:')) target = nextStop(root, key.slice(5));
+  // What was just made is asked about first (1.185.0): on a phone the next card would take its question out of sight.
+  if (key.startsWith('next:')) target = (ask ? slotCell(root, key.slice(5))?.querySelector<HTMLElement>('[data-role="same-one"][role="group"]') : null) ?? nextStop(root, key.slice(5));
   else if (key.startsWith('box:')) target = firstIn(key.slice(4));
   else target = root.querySelector<HTMLElement>(`[data-strand-key="${cssEscape(key)}"]`);
   // A line's link whose line has gone (its page or room opened): the box's first control (1.122.0).

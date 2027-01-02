@@ -29,6 +29,7 @@ import { clearStrand, STRAND_MOVED_UNSAVED } from '../ui/strand-write';
 import { openCreateDoor } from '../ui/create-element-door';
 import { openWebOn } from '../ui/open-web';
 import { toastManager } from '../ui/toast-manager';
+import { buildSameOne } from './home-same-one';
 import { bornOrFounded, buildBoxText, moreMenu, wholeLink } from './home-strand-box';
 import { buildBoxDoors, type MenuItem } from './home-strand-room';
 import { buildMapQuestion } from './home-map-question';
@@ -216,6 +217,8 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
   };
   const text = buildBoxText(el, c.worldId);
   if (text) box.appendChild(text);
+  const same = text && el ? buildSameOne(el, c, opts, `box:${slot}`) : null;
+  if (same) box.appendChild(same);
   p('atlas-home-strand-box-date', el ? bornOrFounded(el, c) : null, 'strand-box-date');
   const ties = buildTies(slot, c, order, opts);
   if (ties) box.appendChild(ties);

@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.185.0',
+    date: '2027-01-02',
+    theme: 'You wrote it already',
+    entries: [
+      {
+        id: 'v1-185-the-one-you-have',
+        title: 'Home asks whether it is the one you already have',
+        body: 'You have The West Light, and write of Aagje: “Keeps the West Light.” Under her text Home now asks: Is “the West Light” the one you already have? Yes ties the two, your words stay as they are, and your world’s picture draws the line between them. After No it is not asked again. It asks in a small world, one at a time, and only where the name fits no more than one.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.184.0',
     date: '2027-01-02',
     theme: 'Asked once',

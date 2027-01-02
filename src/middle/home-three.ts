@@ -17,6 +17,7 @@ import {
 } from '../core/strand-ties';
 import { act, holdActs, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard } from './home-strand-card';
+import { readSameOne } from './home-same-one';
 import { buildStrandLine, withLine } from './home-strand-room';
 import {
   askSlot, caretKey, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, holdsDraft, isSkipped, memory, putSecondAway, reopenStory, startOf, topFor, type StrandContext,
@@ -25,7 +26,7 @@ import { firstIds, heldFirst, isKeeper, runThree } from './home-three-acts';
 import { buildThreeCard } from './home-three-card';
 import { buildThreeBox, buildThreeWhole } from './home-three-box';
 import { buildDoors, buildElse, keepCaretFromSecondPress } from './home-three-doors';
-import { buildSecondCard, secondStands } from './home-three-second';
+import { buildSecondCard, peopleStanding, secondStands } from './home-three-second';
 
 const ADD_WORDS: Record<ThreeSlot, string> = { opener: 'Add a story, or something that happened', character: 'Add a Character', location: 'Add a Location' };
 
@@ -107,6 +108,12 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
   const under = begun ? level : level === 2 ? 3 : 4;
   const first = top ?? asked ?? 'opener';
   const order = threeOrder(first);
+  // Whose text is asked about: of those whose boxes are drawn below, not the one a card stands over.
+  const drawn = order.flatMap(slot => {
+    const f = threeSlot(c.strand, slot);
+    return !f || memory.another?.slot === slot || memory.editing?.slot === f.type ? [] : [{ slot, el: c.byId.get(f.id) }];
+  });
+  readSameOne(c, drawn.flatMap(d => (d.slot === 'character' ? [d.el, ...peopleStanding(c)] : [d.el])));
   const grid = document.createElement('ol');
   grid.className = 'atlas-home-strand-grid is-three';
   order.forEach((slot, i) => {

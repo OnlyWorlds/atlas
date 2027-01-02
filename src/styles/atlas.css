@@ -20231,6 +20231,11 @@ body.atlas-narrow-sidebar .atlas-home-worlds-btn { display: inline-flex; align-i
 .atlas-home-strand-box-text { margin: 0; color: var(--atlas-text-soft); font-size: 0.9rem; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .atlas-home-strand-box-text.is-press { cursor: pointer; }
 .atlas-home-strand-box-text.is-press:hover { color: var(--atlas-text); }
+/* What a text on Home names that the world has already (1.185.0): the question and its two presses, a line of its own under the text. */
+.atlas-home-same-one { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; box-sizing: border-box; color: var(--atlas-text); font-size: 0.9rem; line-height: 1.45; }
+.atlas-home-same-one:focus { outline: none; }
+.atlas-home-same-one p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.atlas-home-same-one-acts { display: flex; gap: 8px; }
 .atlas-home-strand-box-date { margin: 0; color: var(--atlas-text-soft); font-size: 0.86rem; }
 .atlas-home-strand-lines { margin: 2px 0 0; padding: 8px 0 0; border-top: 1px solid var(--atlas-divider-strong); display: flex; flex-direction: column; gap: 4px; color: var(--atlas-text); font-size: 0.92rem; }
 .atlas-home-strand-lines p { margin: 0; line-height: 1.9; overflow-wrap: anywhere; }
@@ -20423,6 +20428,9 @@ body.atlas-narrow-sidebar .atlas-home-worlds-btn { display: inline-flex; align-i
   /* A name alone is pressed by its whole line. Beside a tie each has its own: the name stands over the words where their room meets. */
   .atlas-home-strand-people > ul { gap: 12px; margin-bottom: 6px; }
   .atlas-home-strand-people li { align-items: center; min-height: 44px; }
+  .atlas-home-same-one { position: relative; z-index: 3; }
+  .atlas-home-strand .atlas-home-same-one-acts .atlas-home-strand-act { min-height: 44px; min-width: 44px; }
+  .atlas-home-strand .atlas-home-same-one-acts .atlas-btn-ghost { min-width: 64px; }
   .atlas-home-strand-people li:not(.has-tie) .atlas-home-strand-person::after { content: ''; position: absolute; inset: 0; }
   .atlas-home-strand-people li.has-tie .atlas-home-strand-person { position: relative; z-index: 2; min-height: 44px; }
   .atlas-home-strand-people .atlas-home-strand-between { position: relative; z-index: 1; padding: 14px 0; }

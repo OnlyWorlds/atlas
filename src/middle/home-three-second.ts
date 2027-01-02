@@ -33,6 +33,7 @@ import { toastManager } from '../ui/toast-manager';
 import { act, holdActs, quietPanel, redrawAfter, type StrandPanelOptions } from './home-strand-acts';
 import { field, holdWhileFocused, textInput } from './home-strand-card';
 import { clearSecond, flightKey, flying, keepSecond, memory, secondOf, strandContext, type SecondDraft, type StrandContext } from './home-strand-model';
+import { buildSameOne } from './home-same-one';
 import { wordsPress } from './home-strand-box';
 import { wayGroup, wayRow } from './home-three-card';
 import { buildTieLine } from './tie-line-parts';
@@ -97,6 +98,18 @@ function tiePress(p: LinePiece, worldId: string): HTMLElement {
   return a;
 }
 
+function linesFor(c: StrandContext, me: Element, people: readonly Element[]): { lines: ReturnType<typeof peopleLines>; shown: ReturnType<typeof peopleLines> } {
+  const lines = peopleLines(me, people as Element[], [...c.byId.values()]);
+  return { lines, shown: memory.peopleAll === c.worldId ? lines : lines.slice(0, PEOPLE_SHOWN) };
+}
+
+/** The other Characters whose lines, and so whose texts, stand in the Character's box. */
+export function peopleStanding(c: StrandContext): Element[] {
+  const me = boxed(c);
+  const people = others(c);
+  return me && people ? linesFor(c, me, people).shown.flatMap(l => c.byId.get(l.id) ?? []) : [];
+}
+
 /** The foot of the Character's box: the others, and the press that begins one more; null where there is nothing to show. */
 export function buildSecondFoot(c: StrandContext, opts: StrandPanelOptions): HTMLElement | null {
   const me = boxed(c);
@@ -106,8 +119,7 @@ export function buildSecondFoot(c: StrandContext, opts: StrandPanelOptions): HTM
   const foot = document.createElement('div');
   foot.className = 'atlas-home-strand-people';
   foot.setAttribute('data-role', 'strand-people');
-  const lines = peopleLines(me, people, [...c.byId.values()]);
-  const shown = memory.peopleAll === worldId ? lines : lines.slice(0, PEOPLE_SHOWN);
+  const { lines, shown } = linesFor(c, me, people);
   if (shown.length > 0) {
     const list = document.createElement('ul');
     list.setAttribute('aria-label', 'Other Characters');
@@ -132,6 +144,8 @@ export function buildSecondFoot(c: StrandContext, opts: StrandPanelOptions): HTM
         says.textContent = said;
         wordsPress(says, () => openElementTarget(el, worldId));
         li.appendChild(says);
+        const same = buildSameOne(el, c, opts, `second:open:${el.id}`);
+        if (same) li.appendChild(same);
       }
       return li;
     }));
