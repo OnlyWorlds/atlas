@@ -48,7 +48,8 @@ import { buildTieWhole, leaveTie } from './element-detail-tie';
 import { leaveWant, wantSays } from './element-detail-want';
 import { buildWho, leaveWho, openWho, whoAsked, type WhoVisit } from './element-detail-who';
 import { emptyAway, mayOpenShort, rememberWhole, splitSections, stillAsked } from '../core/short-page';
-import { WANT_FIELD } from '../core/want-line';
+import { humanizeFieldName } from '../core/field-name';
+import { WANT_FIELD, wantQuestion } from '../core/want-line';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack, shortenTitle } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
 import { keptSetOf, proposedSetOf } from '../sync/sync-attach';
@@ -604,6 +605,19 @@ export function mountElementDetail(target: HTMLElement): () => void {
   const emptyIn = (sections: readonly SectionLayout[], el: Element): number =>
     sections.reduce((n, s) => n + s.fields.filter(f => !isFieldFilled(el, f.name)).length, 0);
 
+  /** On a short page what a Character wants stands under the question it was asked by; the whole page calls the field by its name. */
+  function askOver(box: HTMLElement, el: Element): void {
+    const row = box.querySelector<HTMLElement>(`.atlas-field[data-field="${WANT_FIELD}"]`);
+    const label = row?.querySelector<HTMLElement>('.atlas-field-label');
+    if (!row || !label) return;
+    const was = humanizeFieldName(WANT_FIELD);
+    const question = wantQuestion(el);
+    const words = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+    for (let n = words.nextNode(); n; n = words.nextNode()) if (n.textContent?.trim() === was) n.textContent = question;
+    // Its text is drawn, so the label is the button that opens it.
+    if (label.hasAttribute('aria-label')) label.setAttribute('aria-label', `${question} Press to edit`);
+  }
+
   /**
    * A page with little in it (`element-detail-short.ts`): what it holds and Description, how it belongs, and
    * Show all fields at the foot. Pressed, the rest stands under the press, with the page's own switch over it,
@@ -632,7 +646,10 @@ export function mountElementDetail(target: HTMLElement): () => void {
     for (const section of lead) {
       const sectionEl = renderSection(section, el, true);
       // The first box needs no word over it, and stood under the same word twice once the rest was open.
-      if (section === lead[0]) sectionEl?.classList.add('atlas-short-lead');
+      // Nor does the box that holds what they want alone: the question stands over the answer, as it was asked.
+      const wants = el.type === 'character' && section.fields.some(f => f.name === WANT_FIELD && isFieldFilled(el, f.name));
+      if (section === lead[0] || (wants && section.fields.every(f => f.name === WANT_FIELD))) sectionEl?.classList.add('atlas-short-lead');
+      if (wants && sectionEl) askOver(sectionEl, el);
       if (sectionEl) detail.appendChild(sectionEl);
     }
     const description = detail.querySelector<HTMLElement>('.atlas-field[data-field="description"]');
