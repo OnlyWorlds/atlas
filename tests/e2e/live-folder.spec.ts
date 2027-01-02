@@ -6,6 +6,7 @@
  * AI agent or a text editor would reach the files.
  */
 import { test, expect, Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 async function boot(page: Page): Promise<void> {
   await page.goto('/');
@@ -23,7 +24,7 @@ async function setupWorld(page: Page, name: string): Promise<void> {
     (window as any).__atlasTestApi.setNextDirectory(sub);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', name);
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

@@ -101,8 +101,7 @@ test('a new world: the where-question is not shown, the home folder is asked for
   await freshAtlas(app.page);
   const page = app.page;
   // the first screen with no home folder yet: its Create a world button
-  await page.waitForSelector('[data-action="start-world"], [data-action="create-local"]');
-  await page.locator('[data-action="start-world"], [data-action="create-local"]').first().click();
+  await page.click('[data-action="start-world"]');
   await noWhereQuestion(page);
   await page.fill('input[name="world-name"]', 'Folder Only');
   await page.click('[data-modal="create-world"] [data-action="pick"]');

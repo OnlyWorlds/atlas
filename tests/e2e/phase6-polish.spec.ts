@@ -6,6 +6,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -26,18 +27,18 @@ async function setupAtlasRoot(page: Page, dirName: string = 'polish-test-root') 
   // The setup-atlas button moved off the sidebar — welcome panel
   // is the single CTA. Drop the .atlas-sidebar prefix to find the button.
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
 }
 
 async function createWorld(page: Page, name: string) {
   // Creating a world flips the sidebar to elements mode. If a prior
   // world was already created in this test, switch back to worlds mode first
-  // so the create-local button (worlds-mode only) is reachable again.
+  // so the Add a world button (worlds-mode only) is reachable again.
   const worldsModeBtn = page.locator('.atlas-mode-btn[data-action="mode-worlds"]');
   if (await worldsModeBtn.isVisible().catch(() => false)) {
     await worldsModeBtn.click();
   }
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', name);
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

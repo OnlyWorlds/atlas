@@ -8,6 +8,7 @@
  * no tour bar, or (when the world cannot be opened) change nothing.
  */
 import { test, expect, Page } from './engine';
+import { ADD_WORLD } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -22,7 +23,7 @@ async function freshBoot(page: Page) {
 async function toFinale(page: Page) {
   await page.click('[data-action="start-tour"]');
   await page.locator('.atlas-tour-controls button', { hasText: /^Start$/ }).click();
-  await page.locator('.atlas-worlds-header [data-action="create-local"]').click();
+  await page.locator(ADD_WORLD).click();
   await page.locator('[data-modal="create-world"] [data-action="pick"]').click();
   await expect(page.locator('.atlas-tour-bar')).toHaveAttribute('data-tour-step', '3');
   await page.evaluate(async () => {
@@ -247,7 +248,7 @@ test('a second tour after a keep: its ids never meet the kept world\'s, and Star
     await launchTour();
   });
   await page.locator('.atlas-tour-controls button', { hasText: /^Start$/ }).click();
-  await page.locator('.atlas-worlds-header [data-action="create-local"]').click();
+  await page.locator(ADD_WORLD).click();
   await page.locator('[data-modal="create-world"] [data-action="pick"]').click();
   await expect(page.locator('.atlas-tour-bar')).toHaveAttribute('data-tour-step', '3');
   await page.evaluate(async () => {

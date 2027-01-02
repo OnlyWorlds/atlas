@@ -9,6 +9,7 @@
  */
 
 import { test, expect, type Page } from './engine';
+import { ADD_WORLD, addWorld } from './add-world';
 
 const WORLD_ID = '00000000-0000-4000-8000-00000000f00d';
 
@@ -164,7 +165,7 @@ test('the first NEW world asks where worlds live, then creates it there', async 
   await page.waitForSelector('.atlas-shell');
   // 1.17: the create dialog asks where first; the folder row asks for a home
   // folder inside the Create click, then makes the world there.
-  await page.locator('[data-action="create-local"]').click();
+  await addWorld(page, 'create-local');
   const dialog = page.locator('[data-modal="create-world"]');
   await dialog.locator('input[name="where"][value="folder"]').check();
   await dialog.locator('input[name="world-name"]').fill('Folder World');
@@ -195,7 +196,7 @@ test('cancelling the home-folder question creates nothing', async ({ page }) => 
   await expect(page.locator('h1', { hasText: 'Agent World' })).toBeVisible();
   await page.goto('/#/');
   await page.waitForSelector('.atlas-shell');
-  await page.locator('[data-action="create-local"]').click();
+  await addWorld(page, 'create-local');
   const dialog = page.locator('[data-modal="create-world"]');
   await dialog.locator('input[name="where"][value="folder"]').check();
   await dialog.locator('[data-action="pick"]').click();
@@ -211,19 +212,19 @@ test('cancelling the home-folder question creates nothing', async ({ page }) => 
   expect(after.worlds).toBe(1); // only the world opened in place above
 });
 
-// The sidebar rebuilt its add-a-world buttons on every state change and
+// The sidebar rebuilt its add-a-world button on every state change and
 // hashchange, so a press on the old button and a release on its twin sent the
 // click to their common ancestor, and the click was lost. A route to `#/` sets
 // off a burst of those rebuilds: the race `cancelling the home-folder
 // question` lost 5 of 20 runs to. Here the rebuild lands between the
 // press and the release on purpose.
-test('a click on Start a world survives a sidebar re-render between press and release', async ({ page }) => {
+test('a click on Add a world survives a sidebar re-render between press and release', async ({ page }) => {
   await freshBoot(page);
   await seedWorldFolderForPicker(page, 'agent-world-8');
   await openWorldFolderDoor(page);
   await expect(page.locator('h1', { hasText: 'Agent World' })).toBeVisible();
   await page.goto('/#/');
-  const button = page.locator('[data-action="create-local"]');
+  const button = page.locator(ADD_WORLD);
   await expect(button).toBeVisible();
   await page.waitForTimeout(500); // the route's own re-renders settle; only ours lands inside the click
   const box = (await button.boundingBox())!;
@@ -231,7 +232,7 @@ test('a click on Start a world survives a sidebar re-render between press and re
   await page.mouse.down();
   await page.evaluate(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
   await page.mouse.up();
-  await expect(page.locator('[data-modal="create-world"]')).toBeVisible();
+  await expect(page.locator('[data-modal="add-world"]')).toBeVisible();
 });
 
 // The family of the test above: the worlds list was rebuilt the same way.
@@ -457,7 +458,7 @@ for (const tag of ['', ' @firefox']) {
       (window as any).__atlasTestApi.setNextDirectory(await root.getDirectoryHandle('pill-keys-root', { create: true }));
     });
     await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-    await page.click('[data-action="create-local"]');
+    await addWorld(page, 'create-local');
     await page.fill('input[name="world-name"]', 'pillworld');
     await page.click('[data-modal="create-world"] [data-action="pick"]');
     await expect(page.locator('[data-role="elements-search"]')).toBeVisible();
@@ -506,7 +507,7 @@ for (const tag of ['', ' @firefox']) {
       (window as any).__atlasTestApi.setNextDirectory(await root.getDirectoryHandle('pill-names-root', { create: true }));
     });
     await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-    await page.click('[data-action="create-local"]');
+    await addWorld(page, 'create-local');
     await page.fill('input[name="world-name"]', 'pillnames');
     await page.click('[data-modal="create-world"] [data-action="pick"]');
     await expect(page.locator('[data-role="elements-search"]')).toBeVisible();
@@ -597,7 +598,7 @@ test('"add a world" opens the chooser; its open-a-world row opens a picked world
     await w.close();
     (window as any).__atlasTestApi.setNextDirectory(dir);
   });
-  await page.locator('[data-action="add-world"]').click();
+  await page.locator(ADD_WORLD).click();
   const chooser = page.locator('[data-modal="add-world"]');
   // Six ways in since 1.17 (the sixth opens a world file, contract §5.2); the
   // seventh since 1.18 is the demo world (#113); the eighth brings in a file, notes or JSON (#856).
@@ -607,27 +608,28 @@ test('"add a world" opens the chooser; its open-a-world row opens a picked world
   await expect(page.locator('h1', { hasText: 'Second World' })).toBeVisible();
 });
 
-test('Settings can hide the add-world icons; "add a world" stays, across a reload', async ({ page }) => {
+test('above the list stands one button, and a list whose icons were once hidden opens the same', async ({ page }) => {
   await freshBoot(page);
   await seedWorldFolderForPicker(page, 'agent-world-8');
   await openWorldFolderDoor(page);
   await expect(page.locator('h1', { hasText: 'Agent World' })).toBeVisible();
-  await expect(page.locator('.atlas-worlds-header [data-action="create-local"]')).toBeVisible();
+  const buttons = page.locator('.atlas-worlds-header button');
+  await expect(buttons).toHaveCount(1);
+  await expect(buttons).toHaveAccessibleName('Add a world');
 
-  // Through the real toggle (the old test patched state).
-  const worldId = await page.evaluate(() => (window as any).__atlasTestApi.getState().active.worldId);
-  await page.evaluate((id) => { window.location.hash = `#/w/${id}/settings/general`; }, worldId);
-  const toggle = page.locator('input[name="worlds-add-icons"]');
-  await expect(toggle).toBeChecked();
-  await toggle.uncheck();
-  await page.evaluate((id) => { window.location.hash = `#/w/${id}`; }, worldId);
-  await expect(page.locator('.atlas-worlds-header [data-action="create-local"]')).toHaveCount(0);
-  await expect(page.locator('.atlas-worlds-header [data-action="add-world"]')).toBeVisible();
-
+  // The Settings switch that hid the icons is gone; the key it left in a stored list is not read.
+  await page.evaluate(() => {
+    const reg = JSON.parse(localStorage.getItem('atlas_worlds_registry')!);
+    localStorage.setItem('atlas_worlds_registry', JSON.stringify({ ...reg, worlds_add_icons: false }));
+  });
   await page.reload();
   await page.waitForSelector('.atlas-shell');
-  await expect(page.locator('.atlas-worlds-header [data-action="add-world"]')).toBeVisible();
-  await expect(page.locator('.atlas-worlds-header [data-action="create-local"]')).toHaveCount(0);
+  await expect(buttons).toHaveCount(1);
+  await expect(buttons).toHaveAccessibleName('Add a world');
+  await expect(page.locator('.atlas-row[data-world-id]')).toHaveCount(1);
+  await page.goto('/#/settings/general');
+  await expect(page.locator('input[name="app-theme"]').first()).toBeVisible();
+  await expect(page.locator('input[name="worlds-add-icons"]')).toHaveCount(0);
 });
 
 test('the open-a-world door does not switch an existing home folder', async ({ page }) => {
@@ -651,7 +653,7 @@ test('the open-a-world door does not switch an existing home folder', async ({ p
     await w.write('{"version":1}'); await w.close();
     (window as any).__atlasTestApi.setNextDirectory(other);
   });
-  await page.locator('.atlas-worlds-header [data-action="open-folder"]').click();
+  await addWorld(page, 'open-folder');
   await expect(page.locator('.ow-toast', { hasText: 'Settings, then Storage' })).toBeVisible();
   const after = await page.evaluate(() => (window as any).__atlasTestApi.getState().atlasRoot);
   expect(after.folderName).toBe(before);

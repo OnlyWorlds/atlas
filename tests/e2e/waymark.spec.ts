@@ -7,6 +7,7 @@
  * reads answer, writes are refused, nothing reaches a real server.
  */
 import { test, expect, type Page } from './engine';
+import { addWorld } from './add-world';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const SERVER_WORLD = '44444444-5555-4666-8777-888888888755';
@@ -44,7 +45,7 @@ async function setupWorld(page: Page) {
     api.setNextDirectory(await root.getDirectoryHandle('waymark-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Harbour');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

@@ -12,6 +12,7 @@
  * until the installed SDK does.
  */
 import { test, expect, type Page } from './engine';
+import { addWorld } from './add-world';
 
 const AT = '2026-10-31T00:00:00.000Z';
 const N1 = '0192a000-0000-7000-8000-000000700001';
@@ -49,7 +50,7 @@ async function setupWorld(page: Page, name = 'strandworld'): Promise<string> {
     api.setNextDirectory(await root.getDirectoryHandle('strand-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', name);
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   // The world is open (on a phone the sidebar is a drawer, so its search is not in view).

@@ -12,6 +12,7 @@
  */
 
 import { test, expect, Page, type Route } from '@playwright/test';
+import { ADD_WORLD } from './add-world';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const TOKEN = 'ow_a_e2e0worldkey0token0000000000000000000000';
@@ -41,7 +42,7 @@ async function boot(page: Page) {
     api.setNextDirectory(await root.getDirectoryHandle('world-key-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
 }
 
 async function mockKeel(page: Page): Promise<Keel> {

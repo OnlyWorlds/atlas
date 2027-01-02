@@ -17,8 +17,8 @@ export async function freshAtlas(page: Page): Promise<void> {
  */
 export async function makeFolderWorld(page: Page, name: string): Promise<{ worldId: string; folder: string }> {
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.click('[data-action="add-world"]');
+  await page.click('[data-modal="add-world"] [data-choice="create-local"]');
   await page.fill('input[name="world-name"]', name);
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   // The new world's first screen, in either of Atlas's layouts (the runner's fourth run, R8): the

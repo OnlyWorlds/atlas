@@ -254,7 +254,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
       id: 'a',
       body:
         'How do you create a world for something as big or as small as a single sentence?\nAtlas uses a folder per world, that contains elements as text files.' +
-        '\n\nClick the **start a world** icon in the top left. Call it Hyperion after the novel.',
+        '\n\nClick **Add a world** in the top left. Call it Hyperion after the novel.',
       meta: import.meta.env.VITE_ATLAS_SHELL ? appWords('tour.firstMeta') : 'The tour world lives in this browser, not in a folder on your drive. At the end of the tour you can keep it.',
     }],
     handsOn: 'create-world',

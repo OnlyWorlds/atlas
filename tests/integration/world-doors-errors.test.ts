@@ -7,8 +7,7 @@
  * - a refused folder permission is a disk-permission problem with Allow access;
  * - a key check names a refused key, an unknown world and no connection, and
  *   hands every other error back for the caller to word;
- * - the sign-in line keeps its written branches and never reads raw text;
- * - the add-a-world icons carry a title and an aria-label each.
+ * - the sign-in line keeps its written branches and never reads raw text.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { patchSlice } from '../../src/core/state';
@@ -33,7 +32,7 @@ vi.mock('../../src/store/handle-vault', () => ({
   listHandleKeys: async () => [...vault.handles.keys()],
 }));
 
-import { activateWorld, mountWorldsBody } from '../../src/sidebar/worlds-sidebar';
+import { activateWorld } from '../../src/sidebar/worlds-sidebar';
 import { openWorldFolder } from '../../src/setup/atlas-root-flow';
 import { keyCheckError, CANNOT_REACH_LINE } from '../../src/setup/key-check-errors';
 import { signInErrorLine } from '../../src/middle/settings-account';
@@ -181,43 +180,5 @@ describe('signInErrorLine (B6)', () => {
     expect(signInErrorLine(new TypeError('Failed to fetch'))).toBe(CANNOT_REACH_LINE);
     const html = signInErrorLine(new Error('account response was not JSON (GET /account): <!DOCTYPE html>'));
     expect(html).not.toMatch(/DOCTYPE|not JSON/);
-  });
-});
-
-describe('add-a-world icons (1g)', () => {
-  it('every icon button has a title and an aria-label; the glyphs are hidden', () => {
-    (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker = () => Promise.resolve(null);
-    patchSlice('atlasRoot', { folderName: 'onlyworlds-atlas', pathHint: 'Docs/onlyworlds-atlas' });
-    const content = document.createElement('div');
-    document.body.appendChild(content);
-    const unmount = mountWorldsBody({ content, toasts: fakeToasts([]) });
-    const icons = [...content.querySelectorAll<HTMLButtonElement>('.atlas-create-icon-btn')];
-    expect(icons).toHaveLength(5);
-    for (const b of icons) {
-      expect(b.getAttribute('title')).toBeTruthy();
-      expect(b.getAttribute('aria-label')).toBeTruthy();
-      for (const g of b.querySelectorAll('.material-symbols-outlined')) expect(g.getAttribute('aria-hidden')).toBe('true');
-    }
-    expect(icons.map(b => b.getAttribute('aria-label'))).toEqual([
-      'Create a world', 'Open a world folder', 'New world on OnlyWorlds',
-      'Download a world from OnlyWorlds', 'View a shared world',
-    ]);
-    unmount();
-    content.remove();
-    patchSlice('atlasRoot', null);
-    delete (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker;
-  });
-
-  it('without a folder picker the open-folder icon is not offered (1.17, conv. 129)', () => {
-    patchSlice('atlasRoot', { folderName: 'onlyworlds-atlas', pathHint: 'Docs/onlyworlds-atlas' });
-    const content = document.createElement('div');
-    document.body.appendChild(content);
-    const unmount = mountWorldsBody({ content, toasts: fakeToasts([]) });
-    const labels = [...content.querySelectorAll<HTMLButtonElement>('.atlas-create-icon-btn')].map(b => b.getAttribute('aria-label'));
-    expect(labels).not.toContain('Open a world folder');
-    expect(labels).toHaveLength(4);
-    unmount();
-    content.remove();
-    patchSlice('atlasRoot', null);
   });
 });

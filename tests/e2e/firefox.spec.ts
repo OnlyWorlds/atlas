@@ -13,6 +13,7 @@
  *             and stopped at its first create with the raw error.
  */
 import { test, expect, Page } from './engine';
+import { ADD_WORLD } from './add-world';
 
 async function boot(page: Page) {
   await page.goto('/');
@@ -33,7 +34,7 @@ test('@firefox the landing offers the tour, and the tour builds its world in bro
   await page.locator('.atlas-tour-controls button', { hasText: /^Start$/ }).click();
   const bar = page.locator('.atlas-tour-bar');
   await expect(bar).toHaveAttribute('data-tour-step', '2');
-  await page.locator('.atlas-worlds-header [data-action="create-local"]').click();
+  await page.locator(ADD_WORLD).click();
   await page.locator('[data-modal="create-world"] [data-action="pick"]').click();
   await expect(bar).toHaveAttribute('data-tour-step', '3');
   await page.locator('[data-action="create-element"]').click();

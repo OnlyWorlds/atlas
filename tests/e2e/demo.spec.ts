@@ -9,6 +9,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 // The payload is the single source for counts: the demo copy derives
 // its numbers from it at render, and so do these assertions.
 import demoData from '../../src/demo/demo-page.json';
@@ -36,8 +37,8 @@ test('the share room no longer links to the demo; #/demo still renders map, pins
     api.setNextDirectory(sub);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Demo Entry World');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   // Creating a world flips the sidebar into elements mode — sync on

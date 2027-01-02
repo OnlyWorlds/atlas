@@ -6,6 +6,7 @@
  * what it holds; a strand of five, half and whole; and a view-only world begun with an Event.
  */
 import { test, expect, type Page } from './engine';
+import { ADD_WORLD, addWorld } from './add-world';
 import { doors, expectDoorsShut, openDoor } from './strand-door';
 
 const AT = '2026-12-26T00:00:00.000Z';
@@ -32,8 +33,8 @@ async function setupWorld(page: Page): Promise<string> {
     api.setNextDirectory(await root.getDirectoryHandle('strand-three-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   const dialog = page.locator('[data-modal="create-world"]');
   await page.locator('input[name="world-name"]').waitFor();
   // Firefox has no folder mode, so its dialog draws no choice: a browser world is the only kind there.

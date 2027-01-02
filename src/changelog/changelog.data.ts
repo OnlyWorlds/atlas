@@ -66,6 +66,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Two small lines on it named an AI, though you need none to begin and nothing in Atlas runs one. They say the same without it. In the Data room, where notes become a world, you still find how an AI can help.',
         tags: ['home'],
       },
+      {
+        id: 'v1-189-one-button',
+        title: 'One button to add a world',
+        body: 'Above the list of worlds stood five small signs with a plus, and under them “Add a world”, which shows the same five in words. The signs are gone. Whoever pressed the little cloud to keep their world got a second one; that is what “Keep it safe” under its name is for.',
+        tags: ['worlds'],
+      },
     ],
   },
   {

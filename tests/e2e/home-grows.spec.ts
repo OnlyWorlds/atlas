@@ -20,6 +20,7 @@
  */
 
 import { test, expect, Page } from './engine';
+import { ADD_WORLD, addWorld } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -40,8 +41,8 @@ async function setupWorld(page: Page, name = 'Growworld') {
     api.setNextDirectory(sub);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   const dialog = page.locator('[data-modal="create-world"]');
   // A browser world, always: the copy step's keep ways are a browser world's. Counted before the
   // dialog drew its choice, the check was skipped and a folder world made (1 run in 5). Firefox

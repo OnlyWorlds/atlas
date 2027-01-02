@@ -10,6 +10,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -29,8 +30,8 @@ async function setupWorld(page: Page, name = 'Barovia') {
     api.setNextDirectory(sub);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', name);
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   // Creating a local world flips the sidebar to elements mode; use
@@ -314,7 +315,7 @@ test('export downloads an ow.com-compatible JSON', async ({ page }) => {
 test('a loaded payload survives switching worlds in the Data room, not leaving the room', async ({ page }) => {
   await setupWorld(page, 'alpha');
   await page.click('.atlas-mode-btn[data-action="mode-worlds"]');
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'beta');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

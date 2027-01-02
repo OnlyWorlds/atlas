@@ -4,6 +4,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -22,7 +23,7 @@ test('Home lists the dates to check, and each name opens its element (#281)', as
     api.setNextDirectory(await root.getDirectoryHandle('dates-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'contradictions');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

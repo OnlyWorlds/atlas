@@ -2,7 +2,7 @@
  * Worlds-mode sidebar body.
  *
  * Lists the registry. Clicking a world activates it (re-grants FS permission,
- * opens the FolderStore). "+ Create Local" launches the create-world modal.
+ * opens the FolderStore). "Add a world" above it opens the chooser.
  *
  * Body-only — the parent sidebar driver owns the mode toggle (in shell.sidebarToggle)
  * and the footer gear (in shell.sidebarFooter).
@@ -10,7 +10,7 @@
 
 import { hasFolderMode } from '../core/capabilities';
 import { isAtlasGrounded } from '../core/grounded';
-import { addWorldLabel, newWorldGlyph, openAddWorldChooser, runAddWorldAction, type AddWorldAction } from '../setup/world-doors';
+import { openAddWorldChooser, runAddWorldAction } from '../setup/world-doors';
 import { currentActivationGen, enqueueActivation, pickPending } from '../core/activation-chain';
 import { waitForDrive, type DriveWait } from '../core/drive-first';
 import { awaitEviction, evictParkedStore, getActiveStore, parkStore, patchElementsFrom, setActiveStore, takeParkedStore } from '../core/active-store';
@@ -56,7 +56,7 @@ import { showProblem } from '../ui/problem-fixes';
 import { ToastManager } from '../ui/toast-manager';
 import { rightTabHashFor } from './sidebar';
 
-/** One-time "start here" tour tag on +folder — dismissed forever on first hover. */
+/** One-time "Start here" tag under "Add a world": dismissed forever on first hover. */
 const TOUR_CREATE_SEEN_KEY = 'atlas_tour_create_seen';
 
 import { isTourFlagActive } from '../tour/tour-flag';
@@ -77,7 +77,7 @@ import { BROWSER_WILL_ASK } from '../ui/directory-picker';
  * modal with no `overrideCreate`, while `tour-bar` gates the create-world
  * step on `tourWorldExists()` and renders no forward control until it passes.
  * No Next, no scripted create: hard stuck at step 1. Worse, pressing the live
- * +folder built a REAL world in their own root and left them stuck anyway.
+ * create button built a REAL world in their own root and left them stuck anyway.
  */
 function isTouring(): boolean {
   return isTourFlagActive();
@@ -126,55 +126,22 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
     // root (finishing the tour is what sets one), and the root branch's create
     // button carries no tour override — see `isTouring`.
     if (root && !isTouring()) {
-      // Uniform compound-icon-button row. Each button
-      // reads "+target" via a small `add` glyph + a target glyph, with the
-      // full action surfaced in the tooltip. Matches the [+map] / [+pin]
-      // pattern in element-detail headers for visual coherence.
-      // The icon row is Titus's and stays the default; the labelled
-      // "add a world" button under it opens the same five as plain rows, and
-      // Settings → General can hide the icons.
-      // Each icon names its action twice: `title` for the pointer,
-      // `aria-label` (the chooser's own row title) for a screen reader, which
-      // would otherwise read the glyphs' ligature text ("add folder_open").
-      const icons = state.registry.worlds_add_icons === false ? '' : `<div class="atlas-worlds-add-icons">
-        ${addIconButton('create-local', newWorldGlyph(), hasFolderMode() ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.createFolder') : 'Create a world: in a folder on your drive or in this browser') : (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.createInside') : 'Create a world: kept in this browser'))}
-        ${hasFolderMode() ? addIconButton('open-folder', 'folder_open', `Open a world folder you already have. It opens where it is; nothing is copied.${BROWSER_WILL_ASK && ` ${BROWSER_WILL_ASK}`}`) : ''}
-        ${addIconButton('new-api', 'cloud_upload', hasFolderMode() ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.onlineFolder') : 'New world on OnlyWorlds: made on onlyworlds.com and on your drive or in this browser') : (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.onlineInside') : 'New world on OnlyWorlds: made on onlyworlds.com and in this browser'))}
-        ${addIconButton('link-api', 'link', 'Download a world from OnlyWorlds with its API key')}
-        ${addIconButton('view-api', 'visibility', 'View a shared world with a read key, view only')}
-        </div>`;
-      const html = `${icons}
-        <button type="button" class="atlas-worlds-add-btn" data-action="add-world">
-          <span class="material-symbols-outlined" aria-hidden="true">add</span>Add a world
-        </button>
-      `;
+      // One button; it opens the chooser, which lists every way in with a line
+      // of words each. Five icons stood above it until 1.189: two newcomers
+      // read the cloud as "save this world" and made a second one.
+      const html = addWorldButton();
       // The zero-worlds highlight below is part of what the header shows.
       if (headerUnchanged(`root|${nothingYet(state.registry)}|${html}`)) return;
       header.innerHTML = html;
     } else if (isTouring()) {
-      // Guided tour, stage 1: the sidebar shows its TRUE
-      // final structure — all five action icons in their real places — with
-      // only create-world live and the rest greyed (Titus's call: the
-      // landscape appears once, in its exact geometry; nothing jumps into
-      // existence later).
-      // Same geometry as the real header: the icon wrapper and the labelled
-      // button, locked, so nothing appears after the tour.
-      const html = `
-        <div class="atlas-worlds-add-icons">
-        ${addIconButton('create-local', newWorldGlyph(), 'Create a world. This one is the tour’s: Hyperion.', { pulse: true })}
-        ${hasFolderMode() ? addIconButton('open-folder', 'folder_open', 'Open a world folder already on your drive. Yours to use after the tour.', { locked: true }) : ''}
-        ${addIconButton('new-api', 'cloud_upload', hasFolderMode() ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.tourOnlineFolder') : 'Create a world that lives on onlyworlds.com as well as on your drive or in this browser. Yours to use after the tour.') : (import.meta.env.VITE_ATLAS_SHELL ? appWords('add.tourOnlineInside') : 'Create a world that lives on onlyworlds.com as well as in this browser. Yours to use after the tour.'), { locked: true })}
-        ${addIconButton('link-api', 'link', 'Bring in a world you already keep on onlyworlds.com. Yours to use after the tour.', { locked: true })}
-        ${addIconButton('view-api', 'visibility', 'Open someone else\'s world with a read key, look but do not touch. Yours to use after the tour.', { locked: true })}
-        </div>
-        <button type="button" class="atlas-worlds-add-btn atlas-tour-locked" aria-disabled="true" title="Every way to add a world. Yours to use after the tour.">
-          <span class="material-symbols-outlined" aria-hidden="true">add</span>Add a world
-        </button>
-      `;
+      // Guided tour, stage 1: the sidebar shows its true final structure, so
+      // nothing jumps into existence after the tour. The same button, live:
+      // here it opens the tour's own Create a world, never the chooser.
+      const html = addWorldButton({ tour: true });
       if (headerUnchanged(`tour|${html}`)) return;
       header.innerHTML = html;
-      header.querySelector<HTMLButtonElement>('[data-action="create-local"]')
-        ?.addEventListener('click', () => {
+      header.querySelector<HTMLButtonElement>('[data-action="add-world"]')!
+        .addEventListener('click', () => {
           void import('../tour/tour-engine').then(async (engine) => {
             new CreateWorldModal(toasts, undefined, {
               lockedName: 'Hyperion',
@@ -188,69 +155,43 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
       // No atlas root (recoverable or first-launch): the sidebar header has
       // no actions. The welcome panel in the middle pane is the single CTA
       // for both "+ Set up atlas folder" and "↻ Recover atlas folder."
-      // Titus's read: the sidebar's lone single-glyph button felt
-      // orphaned against the column of compound-icon create buttons that
-      // appear when a root IS set. Dropping it removes the visual mismatch
-      // and consolidates the first-launch path to one place.
+      // That keeps the first-launch path in one place.
       if (headerUnchanged('empty')) return;
       header.innerHTML = '';
+      return;
     }
-    const createBtn = header.querySelector<HTMLButtonElement>('[data-action="create-local"]');
-    const newApiBtn = header.querySelector<HTMLButtonElement>('[data-action="new-api"]');
-    const linkBtn = header.querySelector<HTMLButtonElement>('[data-action="link-api"]');
-    const viewBtn = header.querySelector<HTMLButtonElement>('[data-action="view-api"]');
-    const openFolderBtn = header.querySelector<HTMLButtonElement>('[data-action="open-folder"]');
-    // One runner for the icon row, the chooser and Ctrl+K (in
-    // setup/world-doors.ts): the four that make a world folder ask for the
-    // home folder first when there is none; open-folder opens a world in
-    // place, or recognises a folder that keeps worlds.
-    for (const btn of [createBtn, newApiBtn, linkBtn, viewBtn, openFolderBtn]) {
-      const action = btn?.getAttribute('data-action') as AddWorldAction | null;
-      if (btn && action) btn.addEventListener('click', () => { void runAddWorldAction(action, toasts); });
-    }
-    header.querySelector<HTMLButtonElement>('[data-action="add-world"]')
-      ?.addEventListener('click', () => openAddWorldChooser(toasts));
+    const addWorldBtn = header.querySelector<HTMLButtonElement>('[data-action="add-world"]')!;
+    addWorldBtn.addEventListener('click', () => openAddWorldChooser(toasts));
 
-    // Hover trail: hovering a create button paints its explanation
-    // into the grounded welcome's detail zone. The welcome panel listens for
-    // this event; when it isn't mounted the dispatch is a no-op.
-    const dispatchHover = (path: string | null): void => {
-      window.dispatchEvent(new CustomEvent('atlas:worlds-path-hover', { detail: { path } }));
+    // Hover trail: hovering the button, or reaching it by keyboard, paints its
+    // explanation into the grounded welcome's detail zone. The welcome panel
+    // listens for this event; when it isn't mounted the dispatch is a no-op.
+    const dispatchHover = (on: boolean): void => {
+      window.dispatchEvent(new CustomEvent('atlas:add-world-hover', { detail: { on } }));
     };
-    // Focus teaches too: a keyboard user tabbing the row gets the same
-    // trail — and open-folder joins the loop, which had NO teaching on any
-    // input path (its DETAILS entry lives with the welcome panel's map).
-    const addWorldBtn = header.querySelector<HTMLButtonElement>('[data-action="add-world"]');
-    for (const btn of [createBtn, newApiBtn, linkBtn, viewBtn, openFolderBtn, addWorldBtn]) {
-      if (!btn) continue;
-      const path = btn.getAttribute('data-action');
-      btn.addEventListener('mouseenter', () => dispatchHover(path));
-      btn.addEventListener('mouseleave', () => dispatchHover(null));
-      btn.addEventListener('focus', () => dispatchHover(path));
-      btn.addEventListener('blur', () => dispatchHover(null));
-    }
+    addWorldBtn.addEventListener('mouseenter', () => dispatchHover(true));
+    addWorldBtn.addEventListener('mouseleave', () => dispatchHover(false));
+    addWorldBtn.addEventListener('focus', () => dispatchHover(true));
+    addWorldBtn.addEventListener('blur', () => dispatchHover(false));
 
-    // ZERO WORLDS: the create action is highlighted for as long as the state
-    // lasts (Titus). This used to be a one-time tag dismissed FOREVER
-    // on first hover — so a user who set up a folder, brushed the button with
-    // the cursor and came back the next day found an unexplained row of five
-    // icons and the largest pane on screen saying only "your folder is ready".
-    // The state it teaches ("you have nowhere to put anything yet") does not
-    // expire on hover, so neither should the signal.
+    // ZERO WORLDS: the button is highlighted for as long as the state lasts
+    // (Titus). This used to be a one-time tag dismissed FOREVER on first hover,
+    // so a user who set up a folder, brushed the button with the cursor and
+    // came back the next day found nothing pointing at it. The state it teaches
+    // ("you have nowhere to put anything yet") does not expire on hover, so
+    // neither should the signal.
     //
-    // The floating "start here" tag KEEPS its one-time behaviour — a label that
+    // The floating "Start here" tag KEEPS its one-time behaviour: a label that
     // reappears every session reads as nagging. The persistent half is the
     // quiet highlight on the button; the loud half still fires once.
-    // With the icon row hidden in Settings, the signal goes on "add a world".
-    const startBtn = createBtn ?? addWorldBtn;
-    if (root && nothingYet(getState().registry) && startBtn) {
-      startBtn.classList.add('atlas-tour-target');
+    if (nothingYet(getState().registry)) {
+      addWorldBtn.classList.add('atlas-tour-target');
       if (!localStorage.getItem(TOUR_CREATE_SEEN_KEY)) {
         const tag = document.createElement('span');
         tag.className = 'atlas-tour-tag';
         tag.textContent = 'Start here';
         header.appendChild(tag);
-        startBtn.addEventListener('mouseenter', () => {
+        addWorldBtn.addEventListener('mouseenter', () => {
           localStorage.setItem(TOUR_CREATE_SEEN_KEY, '1');
           tag.remove();
         }, { once: true });
@@ -538,24 +479,10 @@ export function mountWorldsBody(mount: WorldsBodyMount): () => void {
   return () => { unsubState(); unsubHash(); rows.stop(); };
 }
 
-/**
- * One "+target" icon button of the add-a-world row. `title` explains it on
- * hover; `aria-label` names it in the chooser's words; the two glyphs are
- * hidden from assistive tech. A tour-locked button carries no `data-action`
- * (nothing may wire it while the tour runs).
- */
-function addIconButton(
-  action: AddWorldAction,
-  glyph: string,
-  title: string,
-  opts: { locked?: boolean; pulse?: boolean } = {},
-): string {
-  const cls = ['atlas-create-icon-btn', 'atlas-header-add-glyph', opts.pulse ? 'atlas-create-pulse' : '', opts.locked ? 'atlas-tour-locked' : '']
-    .filter(Boolean).join(' ');
-  const wiring = opts.locked ? 'aria-disabled="true"' : `data-action="${action}"`;
-  return `<button type="button" class="${cls}" ${wiring} title="${escapeAttr(title)}" aria-label="${escapeAttr(addWorldLabel(action))}">
-          <span class="material-symbols-outlined atlas-add-glyph-plus" aria-hidden="true">add</span>
-          <span class="material-symbols-outlined atlas-add-glyph-main" aria-hidden="true">${glyph}</span>
+/** "Add a world", the one door above the list. The tour's pulses, and its `title` says which world it makes. */
+function addWorldButton(opts: { tour?: boolean } = {}): string {
+  return `<button type="button" class="atlas-worlds-add-btn${opts.tour ? ' atlas-create-pulse' : ''}" data-action="add-world"${opts.tour ? ' title="Create a world. This one is the tour’s: Hyperion."' : ''}>
+          <span class="material-symbols-outlined" aria-hidden="true">add</span>Add a world
         </button>`;
 }
 
@@ -1159,7 +1086,7 @@ async function doActivateWorld(
     // browser's handle to them is gone (cleared storage, another profile, a
     // moved folder). "Delete + recreate to recover" (the old wording)
     // pointed at the one action that actually loses the world, while the real
-    // one-click fix is the [+folder_open] button in this very header.
+    // one-click fix is Open a world folder, behind Add a world in this very header.
     // The toast carries that fix itself: picking the folder again
     // restores this entry's handle (`openWorldFolder` re-stores a missing one).
     if (!silent) {

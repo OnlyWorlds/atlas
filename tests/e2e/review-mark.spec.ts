@@ -7,6 +7,7 @@
  * on disk: the mark is the element's own data, shown in every world state.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 const AT = '2026-10-22T00:00:00.000Z';
 const SEAT = '19e1c2e5-5e8e-4d46-8382-e5ad445d13a0';
@@ -26,7 +27,7 @@ async function setupWorld(page: Page) {
     api.setNextDirectory(await root.getDirectoryHandle('review-mark-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'reviewed');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

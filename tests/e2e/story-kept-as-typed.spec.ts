@@ -5,6 +5,7 @@
  * width, and says so. No picture is fetched. At a desk and on a phone; the phone's in the other engines too.
  */
 import { test, expect, type Page } from './engine';
+import { ADD_WORLD } from './add-world';
 
 const TABLE = '| who | *where* | what was said there, at some length |\n|:----|--:|---|\n| Kira | the_mill  | "Nobody has ground corn here since the flood." |';
 const STORY = `Kira came home.\n\n${TABLE}\n\n<!-- check the year -->\n\nSee ![the mill](https://example.com/m_1.png "At dusk") from the road.\n\n- [ ] ask her\n- [x] cross the river\n\nIt rained.`;
@@ -23,8 +24,9 @@ async function openStory(page: Page): Promise<string> {
     api.setNextDirectory(await root.getDirectoryHandle('kept-as-typed-root', { create: true }));
     await api.setupHomeFolder();
   });
-  await page.locator('[data-action="create-local"]').first().waitFor({ state: 'attached' });
-  await page.evaluate(() => (document.querySelector('[data-action="create-local"]') as HTMLElement).click());
+  await page.locator(ADD_WORLD).waitFor({ state: 'attached' });
+  await page.locator(ADD_WORLD).evaluate((b: HTMLElement) => b.click());
+  await page.locator('[data-modal="add-world"] [data-choice="create-local"]').click();
   await page.fill('input[name="world-name"]', 'kept as typed');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await page.waitForFunction(() => Boolean((window as any).__atlasTestApi.getActiveStore()));

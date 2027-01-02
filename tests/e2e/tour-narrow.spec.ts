@@ -12,6 +12,7 @@
  * the topmost element there is the control itself (not a scrim or a drawer).
  */
 import { test, expect, Page, Locator } from '@playwright/test';
+import { ADD_WORLD } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -57,8 +58,8 @@ for (const width of [1000, 800]) {
     const bar = page.locator('.atlas-tour-bar');
     await expect(bar).toHaveAttribute('data-tour-step', '2');
 
-    // Step 2: the icon the copy names is on screen and clickable.
-    const create = page.locator('.atlas-worlds-header [data-action="create-local"]');
+    // Step 2: the button the copy names is on screen and clickable.
+    const create = page.locator(ADD_WORLD);
     await expectReachable(page, create);
     await create.click();
     await page.locator('[data-modal="create-world"] [data-action="pick"]').click();
@@ -101,7 +102,7 @@ test('at 800 the swamps map, every objects mint, back to the map, and the-rest s
   await freshBoot(page);
   await page.click('[data-action="start-tour"]');
   await page.locator('.atlas-tour-controls button', { hasText: /^Start$/ }).click();
-  await page.locator('.atlas-worlds-header [data-action="create-local"]').click();
+  await page.locator(ADD_WORLD).click();
   await page.locator('[data-modal="create-world"] [data-action="pick"]').click();
   await page.locator('[data-action="create-element"]').click();
   await page.locator('.atlas-modal-overlay button', { hasText: /^Create$/ }).click();
@@ -166,7 +167,7 @@ test('at 760 the finale’s keep lands with the sidebar in reach', async ({ page
   await freshBoot(page);
   await page.click('[data-action="start-tour"]');
   await page.locator('.atlas-tour-controls button', { hasText: /^Start$/ }).click();
-  await page.locator('.atlas-worlds-header [data-action="create-local"]').click();
+  await page.locator(ADD_WORLD).click();
   await page.locator('[data-modal="create-world"] [data-action="pick"]').click();
   await expect(page.locator('.atlas-tour-bar')).toHaveAttribute('data-tour-step', '3');
   await page.evaluate(async () => { const e = await import('/src/tour/tour-engine.ts'); await (e as any).enterStep(15); });
@@ -182,7 +183,7 @@ test('a drawer closed by hand during the tour can be reopened from its toggle', 
   await page.click('[data-action="start-tour"]');
   await page.locator('.atlas-tour-controls button', { hasText: /^Start$/ }).click();
   await expect(page.locator('.atlas-tour-bar')).toHaveAttribute('data-tour-step', '2');
-  const create = page.locator('.atlas-worlds-header [data-action="create-local"]');
+  const create = page.locator(ADD_WORLD);
   await expectReachable(page, create);
   // Dismiss the drawer through its scrim, as a user would.
   await page.locator('.atlas-drawer-scrim').click({ position: { x: 700, y: 200 } });

@@ -3,6 +3,7 @@
  * a press on it while a Location is being placed places one there.
  */
 import { test, expect, type Page } from './engine';
+import { addWorld } from './add-world';
 
 const MILL = { x: 1000, y: 1000 };
 
@@ -18,7 +19,7 @@ async function mill(page: Page, withZone: boolean): Promise<string> {
     api.setNextDirectory(await root.getDirectoryHandle('pin-name-root', { create: true }));
     await api.setupHomeFolder();
   });
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Skerrow');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

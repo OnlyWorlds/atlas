@@ -9,6 +9,7 @@
  * lists are routed (the mint follows keel's rule, as account-mode.spec.ts).
  */
 import { test, expect, type Page, type Route } from './engine';
+import { ADD_WORLD, addWorld } from './add-world';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const TOKEN = 'ow_a_e2e0open00token0000000000000000000000000';
@@ -31,7 +32,7 @@ async function setupAtlasRoot(page: Page) {
     api.setNextDirectory(await root.getDirectoryHandle('open-door-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
 }
 
 interface Keel { mints: number; lists: number }
@@ -145,7 +146,7 @@ async function opensAndReopens(page: Page, folder: boolean) {
   if (folder) {
     // In another world, a link never moves the person out of it without
     // their click (2026-10-16): it asks, and Open it opens.
-    await page.click('[data-action="create-local"]');
+    await addWorld(page, 'create-local');
     await page.fill('input[name="world-name"]', 'Other Desk');
     await page.click('[data-modal="create-world"] [data-action="pick"]');
     await expect.poll(async () => (await entryFor(page)).active).not.toBe(entry.localId);
@@ -226,7 +227,7 @@ test('signed out, a card holds the sign-in, never Settings by itself; its Email 
 test('signed out with a world open, the card focuses Not now, and Not now drops the link (2026-11-22)', async ({ page }) => {
   await setupAtlasRoot(page);
   const keel = await mockKeel(page);
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Typing Desk');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect.poll(async () => (await entryFor(page)).active).not.toBeNull();
@@ -275,7 +276,7 @@ for (const tag of ['', ' @firefox']) {
 test('with a world open, the card gives focus back to what held it when it came up', async ({ page }) => {
   await setupAtlasRoot(page);
   await mockKeel(page);
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Typing Desk');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect.poll(async () => (await entryFor(page)).active).not.toBeNull();
@@ -336,8 +337,8 @@ test('the palette opens a pasted address by the same door, and a field keeps its
   const keel = await mockKeel(page);
   await seedSignIn(page);
   await arriveAt(page, '#/');
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Paste Desk');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect.poll(async () => (await entryFor(page)).active).not.toBeNull();
