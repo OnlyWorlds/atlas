@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.189.0',
+    date: '2027-01-02',
+    theme: 'Your own world, first',
+    entries: [
+      {
+        id: 'v1-189-no-ai-on-page-one',
+        title: 'A new world’s first page speaks of your world alone',
+        body: 'Two small lines on it named an AI, though you need none to begin and nothing in Atlas runs one. They say the same without it. In the Data room, where notes become a world, you still find how an AI can help.',
+        tags: ['home'],
+      },
+    ],
+  },
+  {
     version: '1.188.0',
     date: '2027-01-02',
     theme: 'What you drew stays in sight',
