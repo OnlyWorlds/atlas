@@ -92,6 +92,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['home'],
       },
       {
+        id: 'v1-190-private-records',
+        title: 'Private records stay home when their list is misspelled',
+        body: 'A tool can keep notes in your world’s folder and mark them private in the list records/RECORDS.json. When that list was written in small letters, Atlas didn’t find it, and a downloaded world carried the private notes along. Atlas now says what the list is called, and makes a file only if you ask for every record.',
+        tags: ['worlds'],
+      },
+      {
         id: 'v1-190-a-shore-by-its-name',
         title: 'A shore you name as your Location is that Location',
         body: 'Your island is called Eilersand, you press Draw its map, draw the shore and write Eilersand. Atlas then asked you with a button, “It is Eilersand”. Now it simply is: one name, one island.',
