@@ -523,6 +523,23 @@ describe('the bar after it', () => {
     startDrawing(entry, 'line', toasts); await keepIt();
     expect(acts()).toEqual(['Put The inn on it', 'Draw more', 'Open its page']);
   });
+  it('begun from the whole world\'s question: nothing offers the Location\'s name, and a shore somebody gives that name is it, unasked', async () => {
+    const id = await withInn();
+    const zoneOf = async (): Promise<unknown> => (await store.getElement(id) as unknown as { zone?: unknown }).zone ?? null;
+    const from = { of: { id, unsaid: true as const } };
+    startDrawing(entry, 'polygon', toasts, from);
+    stroke(island());
+    expect(($(act('it-is')) as HTMLElement).hidden).toBe(true);
+    field().value = 'The island'; press(act('keep'));
+    await vi.waitFor(() => expect(bar()).toBe('The island is on the map.'));
+    expect([acts()[0], await zoneOf()]).toEqual(['Put The inn on it', null]);
+    closeMapBar();
+    startDrawing(entry, 'polygon', toasts, from);
+    stroke(island());
+    field().value = 'the inn'; press(act('keep'));
+    await vi.waitFor(async () => expect(await zoneOf()).not.toBeNull());
+    await vi.waitFor(() => expect(acts()).not.toContain('It is The inn'));
+  });
   it('an area kept under the Location\'s own name is that Location: "It is" comes first; under another name, or where it can\'t be, Put does', async () => {
     const keepAs = async (name: string): Promise<string[]> => { stroke(island()); field().value = name; press(act('keep')); await vi.waitFor(() => expect(bar()).not.toBeNull()); const a = acts(); closeMapBar(); return a; };
     await withInn();

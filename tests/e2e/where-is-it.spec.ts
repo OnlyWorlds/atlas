@@ -453,6 +453,27 @@ test.describe('a finger', () => {
     await expect(page.locator('[data-slot="location"] .atlas-home-strand-line-text')).toHaveText('Pin it on a map.');
   });
 
+  test('its map begun from "Where is it all?": a shore named as the Location is that Location, and nothing asks', async ({ page }) => {
+    const { inn } = await firstThree(page);
+    const hand = await finger(page);
+    await hand.press(question(page).locator('[data-act="draw"]'));
+    await expect(strip(page)).toBeVisible();
+    await settled(page);
+    await hand.drag(await island(page));
+    await expect(field(page)).toBeVisible();
+    await expect(strip(page).locator('[data-action="it-is"]')).toBeHidden();
+    await settled(page);
+    await field(page).fill('The inn');
+    await hand.press(strip(page).locator('[data-action="keep"]'));
+    await expect(says(page)).toHaveText('The inn is on the map.');
+    await expect(bar(page).locator('[data-act="draw"]')).toBeEnabled();
+    await expect(bar(page).locator('[data-act="is"]')).toHaveCount(0);
+    expect(await page.evaluate(async inn => {
+      const all = await (window as any).__atlasTestApi.getActiveStore().listElements();
+      return all.find((e: any) => e.id === inn).zone === all.find((e: any) => e.type === 'zone').id;
+    }, inn)).toBe(true);
+  });
+
   test('its map begun from the Location\'s own card, "Keep it as …" over the question is the one press: kept, named and its own', async ({ page }) => {
     const { w, inn } = await firstThree(page);
     await page.evaluate(async ({ w, inn }) => {

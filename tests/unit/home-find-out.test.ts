@@ -139,16 +139,23 @@ describe('the first evening', () => {
     expect(top()).toBeNull();
   });
 
-  it('says so once it is left, and no longer while it is typed in or empty; an empty line shows an example', async () => {
+  it('says so as soon as it is written down, the caret still in it, and no longer once it is empty; an empty line shows an example', async () => {
     await world();
     const words = () => q('#atlas-find-why')!.textContent;
     const WHY = 'When you come back to this world, it stands at the top.';
     expect([words(), foot()!.placeholder, foot()!.value]).toEqual([WHY, 'Who is the stranger at the inn?', '']);
-    await typeAndLeave(foot()!, 'Who is the guest at the inn?');
-    expect(words()).toBe(`Kept. ${WHY}`);
-    expect(q('#atlas-find-why [role="status"]')!.textContent).toBe('Kept. ');
-    await type(foot()!, 'Who is');
-    expect(words()).toBe(WHY);
+    const said = q('#atlas-find-why [role="status"]')!;
+    let times = 0;
+    const ear = new MutationObserver(all => { times += all.length; });
+    ear.observe(said, { childList: true, characterData: true, subtree: true });
+    foot()!.focus();
+    await type(foot()!, 'Who is the guest');
+    await new Promise(r => setTimeout(r, 120));
+    expect([words(), stored(), document.activeElement === foot()]).toEqual([`Kept. ${WHY}`, 'Who is the guest', true]);
+    await type(foot()!, 'Who is the guest at the inn?');
+    await new Promise(r => setTimeout(r, 120));
+    expect([said.textContent, stored(), times], 'said once, not at every letter').toEqual(['Kept. ', 'Who is the guest at the inn?', 1]);
+    ear.disconnect();
     await typeAndLeave(foot()!, '  ');
     expect([words(), stored()]).toEqual([WHY, null]);
   });

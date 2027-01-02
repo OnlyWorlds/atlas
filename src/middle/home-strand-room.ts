@@ -294,7 +294,7 @@ type MapAct = 'draw-map' | 'bring-picture' | 'pin-map';
  * place has none on it; it writes nothing. `back`: the control pressed, which gets the focus back.
  */
 function mapAct(kind: MapAct, el: Element, c: StrandContext, back: string, redraw: () => void): void {
-  if (kind === 'draw-map') { pressDrawMap(c.worldId, redraw, back, el); return; }
+  if (kind === 'draw-map') { pressDrawMap(c.worldId, redraw, back, { id: el.id }); return; }
   if (kind === 'bring-picture') { pressBringPicture(c.worldId, redraw, back); return; }
   const map = mapFor(el.id, c.byId.values());
   if (!map) return;

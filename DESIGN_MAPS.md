@@ -459,7 +459,7 @@ A Map with no picture and nothing on it shows one quiet line in its middle: "Not
 
 **Guards**: `tests/unit/zone-draw-by-hand.test.ts`, `tests/e2e/where-is-it.spec.ts`.
 
-- **Begun from a Location's own card** (Draw its map on Home, 1.184.0): over "What is this?" stands "Keep it as Roggeplaat", lit until a letter is typed (then "Keep" is), one press that keeps the area under that name and makes it the Location's Zone, and nothing asks again (`of` in `startDrawing` and `showKeptBar`). Offered, never filled in: round an island the first shore is that Location, round an inn it is not. Begun from anywhere else it asks as before.
+- **Begun from a Location's own card** (Draw its map on Home, 1.184.0): over "What is this?" stands "Keep it as Roggeplaat", lit until a letter is typed (then "Keep" is), one press that keeps the area under that name and makes it the Location's Zone, and nothing asks again (`of` in `startDrawing` and `showKeptBar`). Offered, never filled in: round an island the first shore is that Location, round an inn it is not. Begun from "Where is it all?" nothing offers the name, since a first shore round an inn is no inn, but a shore somebody gives the Location's own name is that Location, unasked (`unsaid`, 1.190.0: two newcomers read the lit "It is Eilersand" as a question they had just answered). Begun from anywhere else it asks as before.
 
 ### 3.10 What is The island? (1.159.0)
 

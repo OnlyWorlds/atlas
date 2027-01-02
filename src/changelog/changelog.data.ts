@@ -66,6 +66,18 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Beside the Picture on Home stood “Strand”, and two of the last three newcomers took it for a beach. It now says “How it began”: the story, the Character and the Location your world starts from. “Clear the strand” became “Put nothing first”, and wherever something else is put first, Atlas says what your world then begins with and that everything stays in it.',
         tags: ['home', 'strand'],
       },
+      {
+        id: 'v1-190-kept-as-you-type',
+        title: 'Your question for next time says that it’s kept',
+        body: 'The line at the foot of Home has no button, and whoever had typed a question there went looking for it at the top. “Kept.” now stands over the line while you are still in it. At the top it stands when you come back.',
+        tags: ['home'],
+      },
+      {
+        id: 'v1-190-a-shore-by-its-name',
+        title: 'A shore you name as your Location is that Location',
+        body: 'Your island is called Eilersand, you press Draw its map, draw the shore and write Eilersand. Atlas then asked you with a button, “It is Eilersand”. Now it simply is: one name, one island.',
+        tags: ['maps'],
+      },
     ],
   },
   {

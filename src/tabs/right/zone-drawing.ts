@@ -62,8 +62,8 @@ interface ActiveDraft {
   trace: Trace | null;
   /** The strip asks the shape's name. */
   asking: boolean;
-  /** The Location its map was begun from (Draw its map on its card). */
-  of?: { id: string };
+  /** The Location its map was begun from (Draw its map). `unsaid`: no press offers its name, and a shape given that name is it all the same. */
+  of?: { id: string; unsaid?: true };
   /** A Keep is writing: the map takes no points, and nothing ends the draft but its map's tab. */
   saving: boolean;
   /** What the form behind More was sent with, where its write failed. */
@@ -86,7 +86,7 @@ export interface DrawOptions {
   /** Strokes from the start. A finger's drawing always has them. */
   trace?: boolean;
   /** The Location whose map this begins. */
-  of?: { id: string };
+  of?: { id: string; unsaid?: true };
 }
 
 export const isDrawing = (): boolean => active !== null;
@@ -296,7 +296,7 @@ function caretInName(d: ActiveDraft): void {
 
 /** The name this area may be kept under as the very Location its map was begun from, as it is called now; null where it may not. */
 function ownName(d: ActiveDraft): string | null {
-  const put = d.of && d.mode === 'polygon' ? locationToPut(d.worldId) : null;
+  const put = d.of && !d.of.unsaid && d.mode === 'polygon' ? locationToPut(d.worldId) : null;
   return put?.zoneless && put.el.id === d.of!.id ? put.name.trim() || null : null;
 }
 
