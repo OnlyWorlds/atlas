@@ -483,15 +483,11 @@ function renderSyncIndicator(state: ReturnType<typeof getState>, toasts: ToastMa
     pill.removeAttribute('data-clickable');
     return;
   }
+  // Where it is stands under its name, on Home and in the list (1.187.0); there is nothing to sync.
   if (!linked) {
-    pill.dataset.state = 'local';
-    pill.title = filesWhereOf(entry) === 'browser'
-      ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('pill.localInside') : 'Local world: kept in this browser')
-      : 'Local world: the folder is the source of truth';
-    writePill(pill, `
-      <span class="atlas-sync-pill-dot"></span>
-      <span>Local</span>
-    `, active.worldId);
+    pill.dataset.state = 'none';
+    pill.removeAttribute('title');
+    writePill(pill, '', active.worldId);
     pill.removeAttribute('data-clickable');
     return;
   }

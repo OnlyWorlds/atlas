@@ -1138,7 +1138,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       const date = new Date().toISOString().slice(0, 10);
       downloadJson(data, `onlyworlds_${slug}_${date}.json`);
       // A whole-world export is a copy of its elements outside this browser:
-      // the keep-safe card goes to its reduced form (1.17, contract §6.1).
+      // the line under its name says that it has only part of it (`core/where-kept.ts`).
       if (checked.length === all) {
         const next = updateWorldEntry(getState().registry, aw.worldId, { kept_export_at: new Date().toISOString() });
         saveRegistry(next);

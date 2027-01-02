@@ -35,12 +35,8 @@ import type { Element, ElementType, WorldMap } from '../core/types';
 import { isWritingNarrative } from './writing-helpers';
 import { openWorldsList } from '../sidebar/worlds-list';
 import { escapeText, installRowKeydownActivation, relativeTime } from '../core/dom-utils';
-import { dismissTourCard, saveRegistry, updateWorldEntry } from '../registry/registry';
-import { keepSafeCard, snoozeUntil } from './home-keepsafe';
-import { waitsOnPin } from '../core/saves-online';
-import { isSeatWorld, SEAT_SECRET_MISSING_LINE } from '../core/seat';
+import { dismissTourCard, saveRegistry } from '../registry/registry';
 import { buildLandingLine, type LandingRoom } from './home-landing';
-import { downloadWorldFromClick } from '../ui/download-world';
 import { hasFolderMode } from '../core/capabilities';
 import { currentStep, newestEditFirst } from '../core/guide';
 import { doorOf, onDoorChange, pathDots, pathShowing, startPath, worldEmptyForPath } from '../core/guide-path';
@@ -59,7 +55,7 @@ import { extractTemporalNodes } from '../visualization/timeline/data-normalizer'
 import { freezeChartBlock } from '../visualization/timeline/chart-freeze';
 import { renderChartView } from '../visualization/timeline/chart-static';
 import type { ChartConfig } from '../visualization/timeline/types';
-import { downloadLabel, isPartialSlice, partialSliceNote } from '../core/provenance';
+import { partialSliceNote } from '../core/provenance';
 import { copyLine, worldIsCopiedBy } from '../core/world-copy';
 import { MEMORY_WORLD_LINE, isMemoryWorld } from '../core/memory-world';
 import { aidsHidden, currentLore, loreWithAids, roomCount, toggleAids } from '../core/parlor-room';
@@ -75,7 +71,7 @@ import {
 } from './home-strand';
 import { guideNoteFocus, setGuideHomeSeat } from '../ui/guide-note';
 import { keptSetOf, worldWasRead } from '../sync/sync-attach';
-import { keepSafeStrand } from './keepsafe-strand';
+import { buildWhereKept, type WhereRoom } from './where-kept-line';
 import { homeScrollKeeper, type HomeDraw } from './home-scroll';
 import {
   buildFindOutFoot, buildFindOutTop, findOutFocusKey, justKnown, leaveFindOutBox, openFindOut, settleFindOutFocus, wireFindOut,
@@ -189,6 +185,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
 
   // The room a landing's line took, kept for this opening (`home-landing.ts`).
   const landingRoom: LandingRoom = { worldId: null, height: 0 };
+  const whereRoom: WhereRoom = { worldId: null, width: 0, height: 0 };
 
   // Every redraw keeps Home's scroll (1.122.1; 1.122.0 kept it for a tab's press only): read before the
   // draw empties Home, put back once all of it is built and the rows are held, then the draw's focus
@@ -321,7 +318,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     // By keys one stands on a square: the draw gives the focus back to it, unless the act that drew asked for another.
     const onSquare = root.contains(document.activeElement) ? document.activeElement!.closest('[data-role="home-grid"] [data-grid-id]')?.getAttribute('data-grid-id') : null;
     root.innerHTML = '';
-    let cover = buildCover(meta, worldId, totalElements, counts, toasts, doors, onMark, onGridClosed, findOutTop());
+    let cover = buildCover(meta, worldId, totalElements, counts, toasts, doors, onMark, onGridClosed, findOutTop(), buildWhereKept(worldId, whereRoom, toasts));
     root.appendChild(cover);
     const demoLine = buildDemoLine(worldId, toasts);
     if (demoLine) root.appendChild(demoLine);
@@ -405,11 +402,6 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     // for a built-out (or dismissed-out) world — and never on a VIEW-ONLY
     // world (inviting creates that can only toast is noise, not teaching).
     const viewOnly = worldIsViewOnly(worldId);
-    // The keep-safe card (1.17, contract §6.1), last on Home since 1.176.0, in the guide's
-    // chrome; a world kept only in this browser asks for a copy. Built first:
-    // while it asks, the guide's copy dot stays dark, so the two never disagree.
-    // The keep-safe card counts every change since the last copy, the reading aids' too, whatever the switch (the code gate's C4).
-    const keep = buildKeepSafe(worldId, settledOf(loreWithAids()), toasts);
     // The card's grid gave way (decided at its mount, before a paint): with no squares to keep still,
     // the cover draws its doors above the card again, as on a world past its first steps.
     const handOver = (): void => {
@@ -418,7 +410,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
         // lastInputs is cleared so that redraw draws, though none of Home's inputs moved (the second code gate's D3).
         if (waymarkOpenIn(cover)) { lastInputs = null; owed = true; centred(() => tour?.section ?? null)(); return; }
         markHadFocus = marks.some(waymarkHasFocus);
-        const full = buildCover(meta, worldId, totalElements, counts, toasts, 'above', onMark, onGridClosed, findOutTop());
+        const full = buildCover(meta, worldId, totalElements, counts, toasts, 'above', onMark, onGridClosed, findOutTop(), buildWhereKept(worldId, whereRoom, toasts));
         cover.replaceWith(full);
         cover = full;
         dropMarks(false);
@@ -427,9 +419,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     };
     const tour: GrowBlock | null = viewOnly ? null : buildTour(worldId, toasts, handOver);
     // While the path shows, the picture draws below the block, so the card never moves down mid-path (G7),
-    // and nothing moves at a first press either (the gate's C10). The keep-safe card stands last
-    // of all, its warning never held back for a path someone may not finish (C2), except while the card itself
-    // carries its ways (the copy step, not yet done): one voice for a copy.
+    // and nothing moves at a first press either (the gate's C10).
     // The card carries the grid while the path shows; Home's own picture draws only without it.
     const pathUp = !!tour;
     let bringIn: HTMLElement | null = null;
@@ -468,8 +458,6 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       if (under) root.appendChild(under);
     }
     if (totalElements > 0) drawLower(settled, elements, worldId);
-    // Last of all: it is about where the world is kept, and stood in the middle of the world.
-    if (keep && !tour?.section.hasAttribute('data-holds-copy')) root.appendChild(keep);
     // The strand's rows held at their tallest this visit (W5), on the whole draw, so the scroll put back
     // after it is never clamped short; the focus settles after that, its own scroll then moving the page
     // only to bring a control into view (1.122.1).
@@ -618,6 +606,8 @@ function buildCover(
   onMarkClose?: () => void,
   /** What somebody left here to find out, or the way back to it. */
   findOut: ReturnType<typeof buildFindOutTop> = null,
+  /** Where the world is kept, right under its name. */
+  where: HTMLElement | null = null,
 ): HTMLElement {
   const cover = document.createElement('section');
   cover.className = 'atlas-home-identity';
@@ -675,6 +665,7 @@ function buildCover(
     const written = meta.description ? identity.querySelector('.atlas-home-world-description') : null;
     (written ?? identity.querySelector('.atlas-home-name-row') ?? heading)?.after(findOut.el);
   }
+  if (where) (identity.querySelector('.atlas-home-name-row') ?? heading)?.after(where);
   // A copy that is one Character's view, or the public one (folder spec §4.2, R1).
   const sliceNote = partialSliceNote(meta);
   if (sliceNote) identity.insertAdjacentHTML('beforeend', `<p class="atlas-home-slice-note" data-role="slice-note">${escapeText(sliceNote)}</p>`);
@@ -1113,70 +1104,6 @@ function persistDismiss(worldId: string, cardId: string): void {
   const next = dismissTourCard(getState().registry, worldId, cardId);
   saveRegistry(next);
   patchSlice('registry', next);
-}
-
-/** The keep-safe band (contract §6.1): what `keepSafeCard` answers, with its three ways out and ×. */
-export function buildKeepSafe(worldId: string, elements: Element[], toasts: ToastManager): HTMLElement | null {
-  const s = getState();
-  const entry = s.registry.worlds.find(w => w.id === worldId);
-  // A linked world waiting on the account PIN is there as it came, and what is changed here is not: Add PIN comes first (1.170.1).
-  const pinWaits = waitsOnPin(entry, s.registry);
-  const card = keepSafeCard({ entry, elements, loading: !!s.data.loading, now: Date.now(), strand: keepSafeStrand(worldId), waitsOnPin: pinWaits });
-  if (!card || !entry) return null;
-  const line = card.reduced === 'pin'
-    ? `${import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.changesInside') : 'What you change here stays in this browser for now.'} ${isSeatWorld(entry) ? SEAT_SECRET_MISSING_LINE : 'Add your account PIN, and the elements you change go there too.'} A download holds everything.`
-    : card.reduced === 'online'
-    ? 'Its elements are there. What Atlas keeps beside them is only here: how its pages are laid out, aliases, notes, writing formatting, saved charts and images. A download holds all of it.'
-    : card.reduced
-    ? `Your JSON file holds this world's elements, but not its pages, aliases, notes, writing formatting, saved charts or images kept in Atlas. A download holds all of it.`
-    : hasFolderMode()
-      ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.lossFolder') : 'If the browser clears its storage, the world goes with it. Download a copy, or move it to a folder on your drive.')
-      : (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.lossFile') : 'If the browser clears its storage, the world goes with it. Download a copy you can open again anywhere.');
-  const addPin = pinWaits && !isSeatWorld(entry);
-  const section = document.createElement('section');
-  section.className = 'atlas-home-onboarding atlas-home-keepsafe';
-  section.setAttribute('data-role', 'keepsafe');
-  section.innerHTML = `
-    <div class="atlas-home-keepsafe-head">
-      <h2 class="atlas-home-section-title">${card.reduced === 'pin' || card.reduced === 'online' ? 'This world is on onlyworlds.com' : card.reduced ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.titlePart') : 'Part of this world lives only in this browser') : (import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.title') : 'This world lives only in this browser')}</h2>
-      <button type="button" class="atlas-icon-btn-sm" data-action="keepsafe-hide" title="Hide for a week" aria-label="Hide for a week">
-        <span class="material-symbols-outlined" aria-hidden="true">close</span>
-      </button>
-    </div>
-    <p class="atlas-home-onboarding-copy"></p>
-    <div class="atlas-home-keepsafe-actions">
-      ${addPin ? '<button type="button" class="atlas-btn-primary" data-action="keepsafe-add-pin">Add PIN</button>' : ''}
-      <button type="button" class="${addPin ? 'atlas-btn-ghost' : 'atlas-btn-primary'}" data-action="keepsafe-download">${downloadLabel(getState().active?.meta)}</button>
-      ${hasFolderMode() ? '<button type="button" class="atlas-btn-ghost" data-action="keepsafe-move">Move to a folder</button>' : ''}
-      ${entry.state !== 'api-linked' && !entry.copy_of && !isPartialSlice(getState().active?.meta) ? '<button type="button" class="atlas-btn-ghost" data-action="keepsafe-online">Make online</button>' : ''}
-    </div>`;
-  section.querySelector<HTMLElement>('.atlas-home-onboarding-copy')!.textContent = line;
-  section.querySelector<HTMLButtonElement>('[data-action="keepsafe-hide"]')!.addEventListener('click', () => {
-    // A gesture, never a render, sets the week (contract §6.1).
-    const next = updateWorldEntry(getState().registry, worldId, { keep_nudge_snoozed_until: snoozeUntil(Date.now()) });
-    saveRegistry(next);
-    patchSlice('registry', next);
-  });
-  const download = section.querySelector<HTMLButtonElement>('[data-action="keepsafe-download"]')!;
-  download.addEventListener('click', () => {
-    const now = getState().registry.worlds.find(w => w.id === worldId);
-    if (now) void downloadWorldFromClick(now, toasts, on => { download.disabled = on; download.textContent = on ? 'Saving…' : downloadLabel(getState().active?.meta); });
-  });
-  section.querySelector<HTMLButtonElement>('[data-action="keepsafe-move"]')?.addEventListener('click', async () => {
-    const now = getState().registry.worlds.find(w => w.id === worldId);
-    if (!now) return;
-    const { MoveBrowserWorldModal } = await import('../ui/move-browser-world-modal');
-    new MoveBrowserWorldModal(now, toasts).open();
-  });
-  section.querySelector<HTMLButtonElement>('[data-action="keepsafe-online"]')?.addEventListener('click', async () => {
-    const { MakeOnlineModal } = await import('../ui/make-online-modal');
-    new MakeOnlineModal(toasts).open();
-  });
-  section.querySelector<HTMLButtonElement>('[data-action="keepsafe-add-pin"]')?.addEventListener('click', async () => {
-    const { askWorldPin } = await import('../ui/world-pin-modal');
-    askWorldPin(toasts);
-  });
-  return section;
 }
 
 function buildTour(worldId: string, toasts: ToastManager, onHandOver: () => void): GrowBlock | null {

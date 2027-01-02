@@ -4679,7 +4679,7 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   border: 1px solid var(--atlas-divider-strong);
   border-radius: 6px;
   padding: 16px 18px;
-  min-width: 360px;
+  min-width: min(360px, calc(100vw - 54px)); /* with its padding and a little of the page: a small phone cut it at both sides */
   max-width: 640px;
   color: var(--atlas-text);
   font-family: inherit;
@@ -9668,6 +9668,25 @@ svg .atlas-zone-ink.atlas-zone-hovered {
   max-width: 720px;
   white-space: pre-line; /* a description's own paragraphs */
 }
+/* Where the world is kept, and the one press that would keep it (1.187.0, where-kept-line.ts): under the name on Home and
+   under each name in the list. Its room is there from the start, so the first thing made moves nothing. */
+.atlas-where { margin: 0; min-height: 20px; max-width: 720px; font-size: 13px; line-height: 20px; color: var(--atlas-text-muted); }
+.atlas-where-folder { display: inline-flex; max-width: calc(100% - 4em); /* "folder" and a little of the name on one row */ vertical-align: bottom; white-space: nowrap; }
+.atlas-where-said:has(+ .atlas-where-press) > .atlas-where-folder { max-width: calc(100% - 8em); } /* and its press beside it */
+.atlas-where-folder > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.atlas-where-press { position: relative; padding: 0; border: 0; background: none; font: inherit; color: var(--atlas-accent-text); cursor: pointer; white-space: nowrap; }
+.atlas-where-press:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 2px; }
+.atlas-where-press:disabled { color: inherit; cursor: default; }
+.atlas-where-press:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 2px; border-radius: 2px; }
+.atlas-world-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.atlas-world-row-text .atlas-where { min-height: 0; font-size: 11px; line-height: 16px; }
+/* A finger's width, by room the press takes and nobody sees. */
+@media (pointer: coarse) {
+  .atlas-where { min-height: 24px; line-height: 24px; }
+  .atlas-where-press::after { content: ''; position: absolute; inset: -8px -8px -12px; }
+  .atlas-world-row-text .atlas-where { font-size: 12px; line-height: 20px; }
+  .atlas-world-row-text .atlas-where-press::after { inset: -2px -8px -12px; }
+}
 /* What somebody would like to find out next (1.174.0, home-find-out.ts). Under the name it is their own words, nearly as
    large as the name and no title; opened for typing it keeps its size and its spot, so nothing under it moves. */
 .atlas-find-top { margin-top: 6px; max-width: 720px; }
@@ -9883,19 +9902,6 @@ body.atlas-narrow .atlas-home-map { display: block; }
   /* Headings are white; cyan is for accents and links (two-tier rule). */
   color: var(--atlas-text);
   margin-bottom: 8px;
-}
-
-/* The keep-safe card (1.17, contract §6.1): the intro cards' chrome, a title row with ×, a row of ways out. */
-.atlas-home-keepsafe-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-.atlas-home-keepsafe-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .atlas-home-onboarding-copy {

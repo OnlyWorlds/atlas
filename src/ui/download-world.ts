@@ -1,6 +1,6 @@
 /**
  * "Download the whole world", from a click (1.17, contract §5.1): one
- * path for every door (Settings, This world; the keep-safe card). A world with
+ * path for every door (Settings, This world; the line under its name). A world with
  * hidden elements says so first. The save picker opens inside the click, before
  * any work; the toast says honestly
  * what happened (a picked file is saved; a Blob is only handed to the

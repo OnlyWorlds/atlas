@@ -170,8 +170,6 @@ export function buildGuideBlock(
   section.setAttribute('data-state', state.kind);
   if (state.kind === 'path') {
     section.setAttribute('data-step', state.step);
-    // The card carries the keep-safe ways: the home holds its keep-safe card back (one voice for a copy).
-    if (state.step === 'copy' && !dots.copy) section.setAttribute('data-holds-copy', '');
   }
   const back = state.kind === 'bring' || (state.kind === 'path' && state.back);
   const title = state.kind === 'path' ? 'Grow your world' : 'What do you have?';
@@ -503,7 +501,7 @@ function card(step: DotId, dots: Dots, worldId: string, toasts: ToastManager): H
           const now = getState().registry.worlds.find(w => w.id === worldId);
           if (!now || button.disabled) return;
           const { downloadWorldFromClick } = await import('../ui/download-world');
-          // Busy while it saves, as the keep-safe card's: a second press starts no second download.
+          // Busy while it saves: a second press starts no second download.
           await downloadWorldFromClick(now, toasts, on => { button.disabled = on; button.textContent = on ? 'Saving…' : 'Download'; });
         },
       });

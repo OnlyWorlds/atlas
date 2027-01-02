@@ -17,9 +17,6 @@ import { isMoppetopiaOpen } from './moppetopia';
 import { isTourFlagActive } from '../tour/tour-flag';
 import { currentLore, loreWithAids } from './parlor-room';
 import { settledOf } from './review-mark';
-import { waitsOnPin } from './saves-online';
-import { keepSafeCard } from '../middle/home-keepsafe';
-import { keepSafeStrand } from '../middle/keepsafe-strand';
 import {
   DOTS, guideDots, laterStep, worldIsEmptyForGuide, type DotId, type Dots, type StepId,
 } from './guide';
@@ -47,16 +44,9 @@ export function onDoorChange(fn: () => void): () => void {
 
 const entryOf = (worldId: string) => getState().registry.worlds.find(w => w.id === worldId);
 
-/** Whether the keep-safe card would ask in this world, by the home's own inputs. */
-export function keepSafeWouldShow(worldId: string): boolean {
-  const s = getState();
-  return !!keepSafeCard({ entry: entryOf(worldId), elements: settledOf(loreWithAids()), loading: !!s.data.loading, now: Date.now(), strand: keepSafeStrand(worldId), waitsOnPin: waitsOnPin(entryOf(worldId), s.registry) });
-}
-
 /**
  * The dots the path reads: the home's lore, the copy lit by any copy outside this browser.
- * The keep-safe card's ask for a fresher copy is its own voice, drawn below the block
- * (the code gate's C7: a world online or exported is not "kept only in this browser").
+ * That a fresher one could be saved is the line's under the world's name (`core/where-kept.ts`).
  */
 export function pathDots(worldId: string): Dots {
   return guideDots(currentLore(), entryOf(worldId));
@@ -88,8 +78,7 @@ export const FIRST_STEPS_ON = false;
  * Whether the path shows in this world: the one predicate the home's block
  * and the notes' silence read. An empty world shows it unless it was closed.
  * A world with a pointer shows it until `done`; one without (imported,
- * older) shows it while some dot is unlit, the copy left to the keep-safe card
- * while that card asks.
+ * older) shows it while some dot is unlit.
  */
 export function pathShowing(worldId: string): boolean {
   if (!FIRST_STEPS_ON || !blockCanShow(worldId)) return false;
@@ -97,9 +86,8 @@ export function pathShowing(worldId: string): boolean {
   // An empty world opens on the path (the home that grows: no doors), unless its path was closed.
   if (worldEmptyForPath()) return pointer !== 'done';
   if (pointer) return pointer !== 'done';
-  const keep = keepSafeWouldShow(worldId);
   const dots = pathDots(worldId);
-  return DOTS.some(d => !dots[d.id] && !(d.id === 'copy' && keep));
+  return DOTS.some(d => !dots[d.id]);
 }
 
 function writeEntry(worldId: string, patch: { guide_step?: StepId; guide_visited?: string[] }): void {

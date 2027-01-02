@@ -366,7 +366,7 @@ test('past the path: a seen note is never drawn again, across a reload; the twin
   expect(await notesDrawn(page)).toEqual([]);
 });
 
-test('past the path, a browser world: Open the chart moves first, then the copy note speaks in the chart room (never burned unseen)', async ({ page }) => {
+test('past the path, a browser world: Open the chart moves, and no note follows into the chart room', async ({ page }) => {
   await setupWorld(page, 'browser');
   await pastThePath(page);
   await openCreate(page);
@@ -377,10 +377,9 @@ test('past the path, a browser world: Open the chart moves first, then the copy 
   await watchNotes(page);
   await note(page).locator('[data-note-action="open-chart"]').click();
   await expect(page).toHaveURL(/\/timeline\//);
-  await expect(note(page)).toHaveAttribute('data-note', 'copy');
   await page.waitForTimeout(400);
-  await expect(note(page)).toHaveAttribute('data-note', 'copy');
-  expect(await notesDrawn(page)).toEqual(['copy']);
+  await expect(note(page)).toHaveCount(0);
+  expect(await notesDrawn(page)).toEqual([]);
 });
 
 test('past the path: a typed year survives Were there, and keeps its focus', async ({ page }) => {

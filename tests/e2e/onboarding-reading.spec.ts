@@ -263,7 +263,7 @@ test('the year\'s own note seen before: the reward speaks alone, naming what is 
   await expect(seeWorld(page)).toHaveText("See Ada's world");
 });
 
-test('at a phone\'s width: the Web\'s drawer opens once the page settles, and the copy note waits for it to close', async ({ page }) => {
+test('at a phone\'s width: the Web\'s drawer opens once the page settles, and no note speaks under it or after', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setupWorld(page, 'browser');
   await adaPlaced(page);
@@ -281,11 +281,12 @@ test('at a phone\'s width: the Web\'s drawer opens once the page settles, and th
   await page.waitForTimeout(600);
   await expect(page.locator('body.atlas-drawer-right-open')).toHaveCount(1);
   await expect(webNodes(page)).toHaveCount(3);
-  // The copy note was due (a browser world, an Event made): it waits under the drawer.
   await expect(note(page)).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.locator('body.atlas-drawer-right-open')).toHaveCount(0);
-  await expect(note(page)).toHaveAttribute('data-note', 'copy');
+  // Until 1.186.0 a note about a copy spoke here: where the world is kept stands under its name.
+  await page.waitForTimeout(400);
+  await expect(note(page)).toHaveCount(0);
 });
 
 /** A world built by the store (as an import or a world file brings it): Hollow Keep holds three. */

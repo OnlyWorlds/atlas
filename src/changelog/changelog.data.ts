@@ -56,6 +56,31 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.187.0',
+    date: '2027-01-02',
+    theme: 'Where your world is, and how to keep it',
+    entries: [
+      {
+        id: 'v1-187-where-it-is',
+        title: 'Under its name a world says where it is',
+        body: 'Right under your world’s name on Home, and under each name in the list of worlds: “Only in this browser. Keep it safe”. The press shows the ways, a file first. After that it says what you did and when, “You saved a copy today.”, and from the next day on “Save a new one”. A world in a folder or on onlyworlds.com says that. Somebody with a whole village to lose looked for this on two evenings and never found it: it stood at the foot of Home.',
+        tags: ['home', 'worlds'],
+      },
+      {
+        id: 'v1-187-put-them-online',
+        title: 'Changes that are only here say so',
+        body: 'You opened a world from onlyworlds.com and changed something before giving your account PIN: “Your changes are only in this browser. Put them online”. And where a world is online but its notes, aliases or page layouts are not, the line says that too.',
+        tags: ['home', 'sync'],
+      },
+      {
+        id: 'v1-187-windows-small-phone',
+        title: 'Windows fit a small phone',
+        body: 'On a phone narrower than about 400 pixels a question’s window ran out at both sides. It now keeps inside the screen.',
+        tags: ['phone'],
+      },
+    ],
+  },
+  {
     version: '1.186.0',
     date: '2027-01-02',
     theme: 'The Web reads your sentences',

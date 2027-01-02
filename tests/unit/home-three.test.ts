@@ -18,7 +18,6 @@ import * as acts from '../../src/middle/home-three-acts';
 import { runThree } from '../../src/middle/home-three-acts';
 import * as attach from '../../src/sync/sync-attach';
 import { nextFor } from '../../src/ui/strand-three-write';
-import { keepSafeStrand } from '../../src/middle/keepsafe-strand';
 import { buildStrandFrame } from '../../src/tabs/right/context-strand-frame';
 import { toastManager } from '../../src/ui/toast-manager';
 import { MockFolderStore } from '../fixtures/mock-folder-store';
@@ -1558,14 +1557,13 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
     expect(q('[data-role="strand-first"]')!.previousElementSibling).toBe(q('[data-role="strand-else"]'));
   });
 
-  it('skipped to the end is not whole; the strand whole asks for a copy', async () => {
+  it('skipped to the end is not whole', async () => {
     await put('narrative', S);
     await open({ narrative: S, character: null, location: null });
     press('card:character:skip');
     press('card:location:skip');
     expect(q('[data-role="strand-whole"]')).toBeNull();
     expect(q('[data-slot="character"]')!.textContent).toBe('Add a Character');
-    expect(keepSafeStrand(W)).toEqual({ story: S, whole: false });
   });
 });
 

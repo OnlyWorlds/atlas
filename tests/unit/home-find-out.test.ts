@@ -203,7 +203,8 @@ describe('the next time', () => {
     await typeAndLeave(foot()!, 'Who is the guest at the inn?');
     later(20 * HOUR);
     reload();
-    expect(q('.atlas-home-name-row')!.nextElementSibling).toBe(top());
+    // Where the world is kept stands between the two (1.187.0).
+    expect(q('.atlas-home-name-row + .atlas-where')!.nextElementSibling).toBe(top());
     expect(line()).toBe('Who is the guest at the inn?');
     expect([...top()!.querySelectorAll('.atlas-find-press')].map(b => b.textContent)).toEqual(['The inn', 'I know now', 'Something else']);
     expect(top()!.querySelector('a')!.getAttribute('href')).toContain(INN);

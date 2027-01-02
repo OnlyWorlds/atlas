@@ -19,8 +19,8 @@
  *   One at a time: a note earned while another shows is dropped, never
  *   stamped, except a note earned by a note's own action, which replaces it,
  *   and an offer of a Location, which comes every time (1.129.0) and replaces
- *   what the last person left there; and `copy`, which is never queued, only
- *   re-checked when the slot empties.
+ *   what the last person left there. Where the world is kept is no note's (1.187.0): it stands under the
+ *   world's name, on Home and in the list.
  *
  *   Placing people (1.129.0): the offer and the sentence after its press are
  *   not once per browser. The offer's × leaves its one person without a
@@ -53,8 +53,6 @@ import { isPartialSlice } from '../core/provenance';
 import { resolveCalendarLens } from '../core/calendar-lens';
 import { isKeptHere, refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
 import { getTierForNarrative, getWritingLabels } from '../middle/writing-helpers';
-import { keepSafeCard } from '../middle/home-keepsafe';
-import { keepSafeStrand } from '../middle/keepsafe-strand';
 import { anyModalOpen } from './modal-base';
 import { afterPress } from './press';
 import { isNarrowSidebar, onNarrowChange } from '../layout/narrow-layout';
@@ -63,7 +61,7 @@ import { toastManager } from './toast-manager';
 import { showProblem } from './problem-fixes';
 import { isProposed } from '../core/review-mark';
 import { webRingOne } from '../tabs/right/context-pane-graph';
-import { onWebDrawerReleased, openWebOn, webDrawerHolds } from './open-web';
+import { openWebOn } from './open-web';
 import { keepLensField } from '../core/web-lens';
 import {
   firstPlaced, guideDots, guideElements, isFilled, lensNoteEarned, loadGuideState, markNoteSeen, namesToSay, newestOf, noteEarned, PATH_NOTES,
@@ -100,12 +98,6 @@ interface Showing {
 let showing: Showing | null = null;
 /** Earned while a modal was open: drawn when the last modal closes, if its world is still open. */
 let pending: { note: EarnedNote; worldId: string; forced: boolean; always?: boolean } | null = null;
-/** An Event made by hand in this opening of the world: `copy` may speak when the slot is free. */
-let copyEarnedIn: string | null = null;
-/** A note's action is running: `copy` waits until it is done (and has moved, if it moves). */
-let acting = false;
-/** `copy` was due while a dialog was up: re-checked when the last one closes. */
-let copyAfterDialog = false;
 let wired = false;
 let lastWorldId: string | null = null;
 let lastElements: unknown = null;
@@ -149,7 +141,6 @@ export function reportGesture(
   const worldId = activeWorldId();
   if (!worldId) return;
   const els = getState().data.elements;
-  if (gesture.kind === 'created' && els.find(e => e.id === gesture.id)?.type === 'event') copyEarnedIn = worldId;
   noteHand(gesture);
   const memory = placeMemory(worldId);
   let note = noteEarned(gesture, els, speaksCalendar(), memory);
@@ -181,7 +172,6 @@ export function reportGesture(
     const lensNote = lensNoteEarned(gesture, els, countedElements(els, id => isKeptHere(worldId, id)), entryOf(worldId)?.lens_note_at, ch => keepLensField(worldId, ch, true) !== null);
     if (lensNote) offer(lensNote, worldId, how);
   }
-  if (!showing && !pending) tryCopy();
 }
 
 /** Is this element's own page the one on screen, and does it ask about a Location itself (`core/short-page.ts`)? */
@@ -302,9 +292,9 @@ function offer(note: EarnedNote, worldId: string, how: { fromAction: boolean; fo
     const s = loadGuideState();
     if (s.off || (!how.always && s.seen[note.id])) return false;
     // One at a time: dropped, never stamped, so a later gesture can earn it. An offer of a Location comes
-    // every time, over all but the copy's note (said once, ever) and a year being typed.
+    // every time, over all but a year being typed.
     const gives = !showing || how.fromAction
-      || (note.id === 'place-offer' && showing.note.id !== 'copy' && !showing.node.querySelector<HTMLInputElement>('.atlas-guide-note-year-input')?.value);
+      || (note.id === 'place-offer' && !showing.node.querySelector<HTMLInputElement>('.atlas-guide-note-year-input')?.value);
     if (!gives) return false;
   }
   if (anyModalOpen()) {
@@ -313,29 +303,6 @@ function offer(note: EarnedNote, worldId: string, how: { fromAction: boolean; fo
   }
   draw(note, worldId, how.forced);
   return true;
-}
-
-/** The keep-safe card asks for the same copy: while it would show, `copy` stays quiet (the two never offer at once). */
-function keepSafeShowing(worldId: string): boolean {
-  const els = getState().data.elements;
-  return !!keepSafeCard({ entry: entryOf(worldId), elements: guideElements(els), loading: !!getState().data.loading, now: Date.now(), strand: keepSafeStrand(worldId), waitsOnPin: waitsOnPin(entryOf(worldId), getState().registry) });
-}
-
-/**
- * `copy` speaks only into a free slot, never while a note's action runs (an
- * action that empties the slot and then moves would draw it, stamp it seen,
- * and take it away again unseen), and never under a dialog.
- */
-function tryCopy(): void {
-  // Nor under the Web's drawer, from the press that opens it until it closes (#840's C1).
-  if (showing || pending || acting || webDrawerHolds()) return;
-  const worldId = activeWorldId();
-  if (!worldId || copyEarnedIn !== worldId || silent(worldId, 'copy')) return;
-  const s = loadGuideState();
-  if (s.off || s.seen.copy) return;
-  if (keepSafeShowing(worldId) || guideDots(getState().data.elements, entryOf(worldId)).copy) return;
-  if (anyModalOpen()) { copyAfterDialog = true; return; }
-  draw({ id: 'copy' }, worldId, false);
 }
 
 function slot(): HTMLElement | null {
@@ -452,16 +419,15 @@ function stampLensNote(worldId: string): void {
   patchSlice('registry', next);
 }
 
-/** Leave: the slot empties, then `copy` may speak. */
+/** Leave: the slot empties. */
 function leave(): void {
   if (!showing) return;
   const old = showing.node;
   showing = null;
   onPage(old, null);
-  tryCopy();
 }
 
-/** Leave without letting `copy` take the freed slot (the world closed, the switch went off). */
+/** Leave, and forget what waits (the world closed, the switch went off). */
 function clear(): void {
   pending = null;
   const old = showing?.node;
@@ -499,10 +465,6 @@ function stillHolds(n: EarnedNote): boolean {
     case 'reading': return riderHolds(n.rider) && readingRing(showing?.worldId ?? '', ch!).filter(id => id !== ch!.id).length >= 2;
     // Its button goes with its Character; the line stands until the world holds a lens.
     case 'lens': return !getState().data.elements.some(e => isLens(e));
-    case 'copy': {
-      const worldId = activeWorldId();
-      return !!worldId && !guideDots(getState().data.elements, entryOf(worldId)).copy && !keepSafeShowing(worldId);
-    }
   }
 }
 
@@ -537,7 +499,6 @@ function drawnKey(n: EarnedNote): string {
     n.pair ? [nameOf(n.pair.character, 'character'), nameOf(n.pair.location, 'location')] : null,
     ev ? [linkIdsOf(ev.characters), linkIdsOf(ev.locations), ev.start_date ?? null] : null,
     n.id === 'listed' ? listsLine(n) : '',
-    n.id === 'copy' ? getState().active?.meta.name ?? '' : '',
   ]);
 }
 
@@ -564,7 +525,7 @@ function fill(): void {
     b.setAttribute('data-note-action', verb);
     b.textContent = label;
     // The second press of a double press lands on what took the first one's place (Open, under Place): never meant.
-    b.addEventListener('click', e => { if (e.detail < 2) void runAction(run); });
+    b.addEventListener('click', e => { if (e.detail < 2) void run(); });
     actions.appendChild(b);
   };
   const ch = nameOf(note.character, 'character');
@@ -678,34 +639,6 @@ function fill(): void {
       });
       break;
     }
-    case 'copy': {
-      const entry = entryOf(worldId);
-      line.textContent = keptOnlyHereLine(getState().active?.meta.name || 'This world', waitsOnPin(entry, getState().registry));
-      act('download', 'Download', async () => {
-        leave();
-        const now = entryOf(worldId);
-        if (!now) return;
-        const { downloadWorldFromClick } = await import('./download-world');
-        void downloadWorldFromClick(now, toastManager);
-      });
-      if (hasFolderMode()) {
-        act('move', 'Move to a folder', async () => {
-          leave();
-          const now = entryOf(worldId);
-          if (!now) return;
-          const { MoveBrowserWorldModal } = await import('./move-browser-world-modal');
-          new MoveBrowserWorldModal(now, toastManager).open();
-        });
-      }
-      if (entry && entry.state !== 'api-linked' && !entry.copy_of && !isPartialSlice(getState().active?.meta)) {
-        act('online', 'Make online', async () => {
-          leave();
-          const { MakeOnlineModal } = await import('./make-online-modal');
-          new MakeOnlineModal(toastManager).open();
-        });
-      }
-      break;
-    }
     case 'reading': {
       const r = note.rider!;
       // "Ada, Hollow Keep and The Fall are linked now.", "and N more" past two.
@@ -799,7 +732,7 @@ async function pickAnother(note: EarnedNote, worldId: string): Promise<void> {
       title: `New Location for ${nameOrUnnamed(ch)}`,
       // The link it writes is the gesture, never the create.
       reportsOwnGesture: true,
-      afterCreate: id => { void runAction(() => placeAt(note, worldId, id)); },
+      afterCreate: id => { void placeAt(note, worldId, id); },
     }).open());
   };
   const others = loreFor(ch).some(e => e.type === 'location' && e.id !== note.location);
@@ -809,20 +742,6 @@ async function pickAnother(note: EarnedNote, worldId: string): Promise<void> {
     create: { label: 'New Location', run: makeNew },
   });
   if (picked) await placeAt(note, worldId, picked.id);
-}
-
-/**
- * Every action runs here: `copy` waits while it runs, and speaks only once it
- * is done: into the room it moved to, or after the dialog it opened closes.
- */
-async function runAction(run: () => void | Promise<void>): Promise<void> {
-  acting = true;
-  try {
-    await run();
-  } finally {
-    acting = false;
-  }
-  tryCopy();
 }
 
 const YEAR = /^-?\d+$/;
@@ -861,8 +780,8 @@ function addYear(actions: HTMLElement, note: EarnedNote, worldId: string): void 
     if (wrote === 'wrote') reportGesture({ kind: 'date-set', event: note.event! }, { fromAction: true, pair: note.pair });
     if (showing?.note === note) leave();
   };
-  set.addEventListener('click', () => { void runAction(run); });
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void runAction(run); } });
+  set.addEventListener('click', () => { void run(); });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void run(); } });
   wrap.append(label, set, err);
   actions.appendChild(wrap);
 }
@@ -904,7 +823,6 @@ function wire(): void {
     const worldId = activeWorldId();
     if (worldId !== lastWorldId) {
       lastWorldId = worldId;
-      copyEarnedIn = null;
       clear();
       return;
     }
@@ -935,19 +853,15 @@ function wire(): void {
     pending = null;
     // A note that waited for the dialog speaks only into a free slot (a mark's own offer still replaces).
     if (p && activeWorldId() === p.worldId) offer(p.note, p.worldId, { fromAction: false, forced: p.forced, always: p.always });
-    if (copyAfterDialog) { copyAfterDialog = false; tryCopy(); }
   });
   document.addEventListener('atlas:guide-changed', () => {
     if (loadGuideState().off && showing) clear();
   });
   // The window crossed the phone's width: the note goes to where it stands there.
   onNarrowChange(() => reseat());
-  // The Web's drawer closed (or never opened): `copy`, held from the press, may speak now.
-  onWebDrawerReleased(() => tryCopy());
 }
 
 /** Test seam: forget everything this module holds. */
 export function resetGuideNoteForTests(): void {
   clear();
-  copyEarnedIn = null;
 }

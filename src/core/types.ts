@@ -794,13 +794,13 @@ export interface WorldRegistryEntry {
   moved_from?: string;
   /**
    * When this browser last handed the whole world over as one file (1.17,
-   * contract §5.1, §6.1). The keep-safe card reads it; Atlas cannot know the
+   * contract §5.1, §6.1). The line under its name reads it (`where-kept.ts`); Atlas cannot know the
    * file was kept, only that the download was handed to the browser.
    */
   kept_download_at?: string;
-  /** When this world was last exported as JSON from the Data room (the keep-safe card's reduced form). */
+  /** When this world was last exported as JSON from the Data room (its elements alone: `where-kept.ts`). */
   kept_export_at?: string;
-  /** The keep-safe card's × hides it until then (a week). */
+  /** Until 1.186.0 the card about a copy was hidden until then. Nothing reads it since. */
   keep_nudge_snoozed_until?: string;
   /**
    * A linked world restored from a world file (1.17, contract §5.2): its first

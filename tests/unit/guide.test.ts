@@ -126,11 +126,6 @@ describe('guideDots', () => {
     expect(lit([el('character', { x_review_proposed: { by: 'm2' } })])).toEqual([]);
   });
 
-  it('copy is dark while the keep-safe card asks for a copy', () => {
-    expect(guideDots([], folderWorld, { keepSafeShowing: true }).copy).toBe(false);
-    expect(guideDots([], folderWorld, { keepSafeShowing: false }).copy).toBe(true);
-  });
-
   it('isFilled: a link id, a list, an unread object; never null, empty or blank', () => {
     expect([null, undefined, '', []].map(isFilled)).toEqual([false, false, false, false]);
     expect(['x', ['x'], { id: 'x' }, { name: 'odd' }, 0].map(isFilled)).toEqual([true, true, true, true, true]);

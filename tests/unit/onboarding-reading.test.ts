@@ -9,7 +9,7 @@ import {
   mountContextGraph, clearContextGraphLayoutMemo, contextGraphLastLayout, contextGraphLiveCount, webRingOne,
 } from '../../src/tabs/right/context-pane-graph';
 import { getState, patchSlice } from '../../src/core/state';
-import { openWebOn, resetOpenWebForTests, webDrawerHolds } from '../../src/ui/open-web';
+import { openWebOn, resetOpenWebForTests } from '../../src/ui/open-web';
 import { closeDrawers, escapeClosedDrawer, installNarrowLayout, isDrawerOpen, openDrawer } from '../../src/layout/narrow-layout';
 import { reportGesture, resetGuideNoteForTests } from '../../src/ui/guide-note';
 import { homeCentre, homePictureRanks, resetHomePictureForTests, buildHomePicture } from '../../src/middle/home-picture';
@@ -270,16 +270,14 @@ describe('C1: openWebOn', () => {
     openWebOn('w', uuid(1));
     expect(getState().ui.rightActiveIndex).toBe(1);
     expect(document.body.classList.contains('atlas-drawer-right-open')).toBe(true);
-    expect(webDrawerHolds()).toBe(true);
   });
 
-  it('on a wide window: no drawer, and nothing held', () => {
+  it('on a wide window: no drawer', () => {
     world([E(1, 'character', 'Ada')]);
     setWidth(1440);
     window.location.hash = `#/w/w/element/${uuid(1)}`;
     openWebOn('w', uuid(1));
     expect(document.body.classList.contains('atlas-drawer-right-open')).toBe(false);
-    expect(webDrawerHolds()).toBe(false);
   });
 });
 
