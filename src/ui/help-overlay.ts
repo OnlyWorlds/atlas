@@ -19,11 +19,11 @@ import { parseHash } from '../core/router';
 import { isCoarsePointer } from '../core/pointer';
 import { desktopLineHtml, lanternLineHtml, offerDesktop } from '../core/ow-site';
 import { getState } from '../core/state';
+import { frontTab } from '../tabs/right/front-tab';
 
 /** True while the right pane's active tab is a map (its address stays the room's). */
 function rightPaneShowsMap(): boolean {
-  const ui = getState().ui;
-  return ui.rightTabs[ui.rightActiveIndex]?.kind === 'map';
+  return frontTab(getState())?.kind === 'map';
 }
 
 class HelpOverlay extends BaseModal {

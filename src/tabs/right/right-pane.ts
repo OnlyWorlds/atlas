@@ -32,6 +32,7 @@ import { issuesFor } from '../../sync/sync-issues';
 import { showProblem } from '../../ui/problem-fixes';
 import { openConflictReview } from '../../ui/conflict-review-modal';
 import { savePersistedRightTabs } from './right-tabs-persistence';
+import { frontIndex, ofAnotherWorld } from './front-tab';
 import { clearCameraState } from '../../core/map-camera-persist';
 import { escapeText } from '../../core/dom-utils';
 import { filesWhereOf } from '../../core/browser-worlds';
@@ -69,11 +70,13 @@ export function mountRightPane(mount: RightPaneMount): () => void {
   let lastPersistedActiveIndex = -1;
   let unmountActive: (() => void) | null = null;
 
-  /** The tab on screen: the active one, but the Web for a family tab with no Character's page open. */
+  /** The tab on screen: the one in front (`front-tab.ts`), but the Web for a family tab with no Character's page open. */
   function shownIndex(family: boolean): number {
-    const ui = getState().ui;
-    if (family || ui.rightTabs[ui.rightActiveIndex]?.kind !== 'family') return ui.rightActiveIndex;
-    return ui.rightTabs.findIndex(t => t.kind === 'context');
+    const state = getState();
+    const { rightTabs } = state.ui;
+    const front = frontIndex(state);
+    if (family || rightTabs[front]?.kind !== 'family') return front;
+    return rightTabs.findIndex(t => t.kind === 'context');
   }
 
   function tabKeyOf(t: RightTabRef | undefined): string {
@@ -218,11 +221,11 @@ export function mountRightPane(mount: RightPaneMount): () => void {
   const tabBarGate = renderGate();
 
   function renderTabBar(tabs: RightTabRef[], activeIndex: number, family: boolean): void {
-    const elements = getState().data.elements;
+    const { data: { elements }, active } = getState();
     const drawn = tabs.map((t) => {
       if (t.kind !== 'map') return [t.kind];
       const m = elements.find(e => e.type === 'map' && e.id === t.mapId);
-      return [t.kind, t.mapId, t.label ?? null, !!m, m?.name ?? null];
+      return [t.kind, t.mapId, t.label ?? null, !!m, m?.name ?? null, t.worldId === active?.worldId];
     });
     const beneath = shownBeneath();
     if (!tabBarGate.changed([JSON.stringify([activeIndex, family, drawn, beneath])])) return;
@@ -246,7 +249,10 @@ export function mountRightPane(mount: RightPaneMount): () => void {
     back.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">${beneath.icon}</span>`;
     back.addEventListener('click', backFromRightPane);
     tabBar.appendChild(back);
-    tabs.forEach((tab, idx) => {
+    // This world's own first: on a phone the tabs of other worlds' maps pushed its map out of sight.
+    const state = getState();
+    const listed = tabs.map((tab, idx) => ({ tab, idx, other: ofAnotherWorld(tab, state) }));
+    [...listed.filter(t => !t.other), ...listed.filter(t => t.other)].forEach(({ tab, idx, other }) => {
       if (tab.kind === 'family' && !family) return;
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -305,7 +311,10 @@ export function mountRightPane(mount: RightPaneMount): () => void {
         tabBar.querySelector<HTMLElement>('.atlas-tab.active')?.focus({ preventScroll: true });
       });
       if (isStale) {
-        btn.title = 'This map is no longer in the current world. Click anywhere on the tab to close it';
+        const owner = other && tab.worldId ? state.registry.worlds.find(w => w.id === tab.worldId)?.name : undefined;
+        btn.title = owner ? `A map of ${owner}. Click to close its tab`
+          : other ? 'A map of another world. Click to close its tab'
+          : 'This map is no longer in this world. Click to close its tab';
       }
       const closeEl = btn.querySelector<HTMLElement>('[data-role="close"]');
       closeEl?.addEventListener('click', (e) => {
