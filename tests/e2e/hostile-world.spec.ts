@@ -8,6 +8,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { listFirst } from './list-first';
 
 const CANARY = `<img src=x onerror="window.__xss=(window.__xss||0)+1">`;
 const QUOTE_BREAKOUT = `"><img src=x onerror="window.__xss=(window.__xss||0)+1">`;
@@ -130,6 +131,7 @@ test('foreign shapes load: a numeric name, a pin without x/y, string coordinates
   });
 
   // Reopen the world from disk: reload, then activate it.
+  await listFirst(page.context());
   await page.goto('/');
   await page.waitForSelector('.atlas-shell');
   await page.locator('.atlas-row[data-world-id]', { hasText: 'hostile world' }).click();

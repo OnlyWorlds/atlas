@@ -6,6 +6,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { listFirst } from './list-first';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -285,6 +286,7 @@ test('reload preserves elements via FolderStore (cache rehydrates on activate)',
   await expect(page.locator('.atlas-row[data-element-id]', { hasText: 'Persistent Knight' })).toBeVisible();
 
   // Reload — world auto-listed but not auto-activated (sidebar click needed).
+  await listFirst(page.context());
   await page.goto('/');
   await page.waitForSelector('.atlas-shell');
   await page.locator('.atlas-row[data-world-id]', { hasText: 'world a' }).click();

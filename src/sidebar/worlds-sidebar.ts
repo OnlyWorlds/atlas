@@ -1294,7 +1294,7 @@ async function doActivateWorld(
         `.\n\nClose the other tab, or take over here. Taking over while the other tab is still in use can lose changes.\n\nTake over?`
       );
       if (!take) {
-        toasts.show(stayedClosedHere(entry.name), 'info', 8000);
+        toasts.show(stayedClosedHere(entry.name), 'info', 8000, { dedupeKey: `stayed-closed:${entry.id}` });
         await giveBack();
         return false;
       }
@@ -1311,7 +1311,7 @@ async function doActivateWorld(
       console.warn('[worlds-sidebar] open failed:', err);
       if (!silent) showProblem(err, { doing: 'opening this world', worldId, toasts, retry: () => { void activateWorld(worldId, toasts); } });
       // The world named by the address at startup, held by a live page: said, never asked.
-      else if (err instanceof ELockHeld && opts.sayLockHeld) toasts.show(stayedClosedHere(entry.name), 'info', 8000);
+      else if (err instanceof ELockHeld && opts.sayLockHeld) toasts.show(stayedClosedHere(entry.name), 'info', 8000, { dedupeKey: `stayed-closed:${entry.id}` });
       // A plain sentence ("Atlas could not open this world just now. Try again in a moment.") says itself, with its retry.
       else if (isPlainError(err) && opts.sayLockHeld) showProblem(err, { doing: 'opening this world', worldId, toasts, retry: () => { void activateWorld(worldId, toasts); } });
       await giveBack();
