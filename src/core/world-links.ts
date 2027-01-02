@@ -210,14 +210,17 @@ export function textLinksOf(elements: readonly Element[]): ReadonlyMap<string, R
 }
 
 /**
- * The two a text joins, whose text it is first. Only where both are somebody or something of the world: not in a message
- * or a proposal, and an area is its Location's.
+ * May a text join this one to another? Only somebody or something of the world: not a message or a proposal, and an area
+ * is its Location's.
  */
+export const tiesByText = (e: Element): boolean => isBody(e) && e.type !== 'relation' && e.type !== 'zone' && !MAP_SPACE_TYPES.has(e.type)
+  && !isRoomElement(e) && proposedMarkOf(e) === null;
+
+/** The two a text joins (`tiesByText`), whose text it is first. */
 export function textTiesOf(elements: readonly Element[]): Array<readonly [from: string, to: string]> {
   const texts = textLinksOf(elements);
   if (texts.size === 0) return [];
-  const ties = new Set(elements.filter(e => isBody(e) && e.type !== 'relation' && e.type !== 'zone' && !MAP_SPACE_TYPES.has(e.type)
-    && !isRoomElement(e) && proposedMarkOf(e) === null).map(e => e.id));
+  const ties = new Set(elements.filter(tiesByText).map(e => e.id));
   return [...texts].flatMap(([from, targets]) => (ties.has(from) ? [...targets].filter(to => ties.has(to)).map(to => [from, to] as const) : []));
 }
 

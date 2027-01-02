@@ -44,8 +44,8 @@ const places = new Map<string, { visit: number; top: boolean; known?: true }>();
 const away = new Map<string, FindOut & { answer?: string }>();
 /** An answer taken out of an old block, until Home is left. */
 const dropped = new Map<string, Found>();
-/** What is typed and not written down yet, in the one line there is. */
-let typed: { worldId: string; text: string; at: string; asked?: string } | null = null;
+/** What is typed and not written down yet, in the one line there is. `was`: the question that was being answered then, which outlives Home. */
+let typed: { worldId: string; text: string; at: string; asked?: string; was?: FindOut & { answer?: string } } | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 /** The line that has the caret, and how to let Home's redraws go on. */
 let open: { box: HTMLTextAreaElement; letGo: () => void } | null = null;
@@ -84,11 +84,16 @@ function writeDown(): void {
   if (t.asked !== undefined) {
     writeFound(t.worldId, t.asked, t.text, t.at, wrote);
     // Answered, the question goes; with the answer taken out again it is one as before.
-    const was = away.get(t.worldId), stored = findOutOf(entryOf(t.worldId));
+    const { was } = t, stored = findOutOf(entryOf(t.worldId));
     if (was?.answer !== t.at) return;
-    if (oneLine(t.text) !== '') { if (isAnswered(t.worldId, stored)) writeFindOut(t.worldId, '', t.at, wrote); }
+    if (oneLine(t.text) !== '') { if (stored?.text === was.text && stored.at === was.at) writeFindOut(t.worldId, '', t.at, wrote); }
     else if (!stored) writeFindOut(t.worldId, was.text, was.at, wrote);
-  } else writeFindOut(t.worldId, t.text, t.at, wrote);
+    return;
+  }
+  writeFindOut(t.worldId, t.text, t.at, wrote);
+  // A letter typed at the foot and taken out again is no new question: the one nobody has answered yet stays.
+  const { was } = t;
+  if (oneLine(t.text) === '' && was?.answer && !foundOf(entryOf(t.worldId)).some(f => f.at === was.answer)) writeFindOut(t.worldId, was.text, was.at, wrote);
 }
 
 if (typeof window !== 'undefined') {
@@ -114,6 +119,11 @@ export function wireFindOut(hear: (was: WorldsRegistry, is: WorldsRegistry) => v
   wrote = hear;
   return () => {
     if (wrote === hear) wrote = undefined;
+    // Left with a question nobody has answered yet: it is one again when Home is next opened, in this visit too.
+    for (const w of away.keys()) {
+      const p = places.get(w);
+      if (p && isAnswered(w, findOutOf(entryOf(w)))) places.set(w, { visit: p.visit, top: true });
+    }
     away.clear();
     dropped.clear();
     madeNew.clear();
@@ -169,7 +179,7 @@ function buildBox(worldId: string, text: string, key: string, left: (how: 'key' 
     }
     fitText(box);
     if (typed && typed.asked !== answers?.asked) writeDown();
-    typed = { worldId, text: box.value, at: answers?.at ?? new Date().toISOString(), ...(answers ? { asked: answers.asked } : {}) };
+    typed = { worldId, text: box.value, at: answers?.at ?? new Date().toISOString(), ...(answers ? { asked: answers.asked } : {}), was: away.get(worldId) };
     timer ??= setTimeout(writeDown, KEEP_AFTER_MS);
     // With something new written there is nothing to put back; its room stays, so nothing moves under the hand.
     for (const p of document.querySelectorAll<HTMLElement>('[data-role="find-out-away"]')) p.style.visibility = oneLine(box.value) === '' && !(answers && lineOf(worldId)) ? '' : 'hidden';
@@ -364,8 +374,9 @@ function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void
   const answer = (): Found | undefined => foundOf(entryOf(worldId)).find(f => f.at === at);
   const undo = press('Not yet', 'undo', back);
   undo.setAttribute('aria-describedby', asked.id);
+  let ended = false;
   const done = press('Done', 'done', () => {
-    if (oneLine(box.value) !== '') { box.blur(); return; }
+    if (oneLine(box.value) !== '') { ended = true; box.blur(); return; }
     leaveFindOutBox();
     typed = null;
     if (!lineOf(worldId)) writeFindOut(worldId, '', at);
@@ -392,14 +403,16 @@ function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void
     if (found) delete row.dataset.role; else row.dataset.role = 'find-out-away';
     row.style.visibility = !found && lineOf(worldId) ? 'hidden' : '';
     row.replaceChildren(...(found ? waysFor(worldId, found, redraw) : [undo, done]));
-    if (had !== null) [...row.querySelectorAll<HTMLElement>(`[${KEY}]`)].find(el => el.getAttribute(KEY) === had)?.focus({ preventScroll: true });
+    if (found && had === 'done') row.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    else if (had !== null) [...row.querySelectorAll<HTMLElement>(`[${KEY}]`)].find(el => el.getAttribute(KEY) === had)?.focus({ preventScroll: true });
   };
   fill();
   const box = buildBox(worldId, answer()?.text ?? '', 'answer', how => {
     const put = (): void => {
       fill();
       // Enter goes on to the first of the ways it has now.
-      if (how === 'key' && answer() && document.activeElement === document.body) row.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
+      if ((how === 'key' || ended) && answer() && document.activeElement === document.body) row.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
+      ended = false;
     };
     if (pressHeld()) afterPress(put); else put();
   }, { asked: was.text, at });

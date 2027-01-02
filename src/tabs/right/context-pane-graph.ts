@@ -42,7 +42,7 @@ import { pageLore } from '../../core/parlor-room';
 import { proposedMarkOf, proposedTitle, proposedWord } from '../../core/review-mark';
 import { hiddenMarkLine } from '../../core/hidden-mark';
 import type { LensPicture } from '../../core/web-lens';
-import { readerEdgesOf, spatialMapOf, spatialOtherOf, textTiesOf } from '../../core/world-links';
+import { readerEdgesOf, spatialMapOf, spatialOtherOf, textLinksOf, tiesByText } from '../../core/world-links';
 import { missingLabel, missingWords, nameOrUnnamed } from '../../core/type-words';
 import { headOf, nameWithin, pairKey, plainTiesOf, tiesByPair, type PlainTie } from '../../core/plain-tie';
 
@@ -278,7 +278,7 @@ interface SimEdge {
  *      the two with its word on it, never a dot; on its own page the web is that of the one it is said of, with
  *      its word marked.
  *   7. A link written into a text, where nothing else joins the two, is a dotted line, as on Home's picture
- *      (`textTiesOf`). It brings somebody into the first ring and never into one further out: in a world of wiki
+ *      (`textLinksOf`). It brings somebody into the first ring and never into one further out: in a world of wiki
  *      pages everything names everything. Under the cap a link of a field comes first.
  */
 /** Link fields the reader reads and the Web leaves undrawn (choice 5). */
@@ -346,7 +346,7 @@ export interface WebLinks {
   ties: Map<string, PlainTie[]>;
   /** The pairs nothing but their ties joins. */
   tieOnly: Set<string>;
-  /** The pairs nothing but a text joins, whose text it is first; those with the centre in them stand in `out` and `inc` too. */
+  /** The pairs of the centre that nothing but a text joins, whose text it is first. They stand in `out` and `inc` too. */
   written: Map<string, readonly [from: string, to: string]>;
 }
 
@@ -359,7 +359,8 @@ function isSpatial(el: Element | undefined): boolean {
 /**
  * The Web's first ring around a centre: what it links to (cast, first) and what links to it
  * (back, less the cast), each in the links' own order. The Web builds its ring one from this, and
- * so do the guide's reward and Home's picture (`webRingOne`), so the three never count apart.
+ * so do the guide's reward and Home's picture (`webRingOne`), so the three never
+ * count apart but in this: Home's picture chooses its centre by links of a field alone.
  */
 export function ringOneOf(links: WebLinks, centerId: string): { cast: string[]; back: string[] } {
   const cast = Array.from(links.out.get(centerId) ?? NO_LINKS);
@@ -439,13 +440,19 @@ export function buildWebLinks(elements: readonly Element[], centerId: string, ti
     add(a, b);
     add(b, a);
   }
+  // Of the centre alone: in a world of wiki pages everybody's would be hundreds of thousands, read at every draw.
   const written = new Map<string, readonly [string, string]>();
-  for (const [from, to] of textTiesOf(elements)) {
-    const key = pairKey(from, to);
-    if (written.has(key) || out.get(from)?.has(to) || out.get(to)?.has(from)) continue;
-    written.set(key, [from, to]);
+  const centre = byId.get(centerId);
+  if (centre && tiesByText(centre)) {
+    const join = (from: string, to: string, other: string): void => {
+      const key = pairKey(from, to), el = byId.get(other);
+      if (el && tiesByText(el) && !written.has(key) && !out.get(from)?.has(to) && !out.get(to)?.has(from)) written.set(key, [from, to]);
+    };
+    const texts = textLinksOf(elements);
+    for (const to of texts.get(centerId) ?? NO_LINKS) join(centerId, to, to);
+    for (const [from, targets] of texts) if (targets.has(centerId)) join(from, centerId, from);
+    for (const [from, to] of written.values()) add(from, to);
   }
-  for (const [from, to] of written.values()) if (from === centerId || to === centerId) add(from, to);
   return { out, inc, markerCounts, ties, tieOnly, written };
 }
 
@@ -879,8 +886,19 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
         edges.push(edge);
       }
     }
-    for (const [key, [from, to]] of links.written) {
-      if (!edgeByPair.has(key) && visibleSet.has(from) && visibleSet.has(to)) edges.push({ fromId: from, toId: to, mutual: false, written: true });
+    // And between two who stand there, where only a text joins them.
+    const texts = textLinksOf(elements);
+    const ties = (id: string): boolean => { const el = byId.get(id); return !!el && tiesByText(el); };
+    for (const from of visibleSet) {
+      const targets = texts.get(from);
+      if (!targets || !ties(from)) continue;
+      for (const to of visibleSet) {
+        const key = pairKey(from, to);
+        if (!targets.has(to) || edgeByPair.has(key) || !ties(to)) continue;
+        const edge: SimEdge = { fromId: from, toId: to, mutual: false, written: true };
+        edgeByPair.set(key, edge);
+        edges.push(edge);
+      }
     }
     lastTies = new Map([...links.ties].filter(([, [{ a, b }]]) => visibleSet.has(a) && visibleSet.has(b)));
 

@@ -426,6 +426,31 @@ describe('the next time', () => {
       expect(line()).toBe(ASKED);
     });
 
+    it('a question nobody has answered outlives a letter at the foot, another page, and a Home left in a hurry', async () => {
+      await start();
+      key('know')!.click();
+      await type(foot()!, 'W');
+      await typeAndLeave(foot()!, '');
+      expect(stored()).toBe(ASKED);
+      leaveHome();
+      openHome();
+      expect(line(), 'in the same visit').toBe(ASKED);
+      key('know')!.click();
+      await type(box()!, KNOWN);
+      leaveHome(); // before the line is written down
+      await settle();
+      expect([found(), stored()]).toEqual([[[ASKED, KNOWN]], null]);
+    });
+
+    it('"Done" over an answer leads on to whom it could go with, by keyboard too', async () => {
+      await start();
+      key('know')!.click();
+      await type(box()!, KNOWN);
+      key('done')!.focus(); // Tab: the line is left by it
+      await settle();
+      expect(document.activeElement?.textContent).toBe('Aagje Dorn');
+    });
+
     it('keeps the answer beside its question, offers whom it is about by a first name, and is there the next time', async () => {
       await start();
       key('know')!.click();
