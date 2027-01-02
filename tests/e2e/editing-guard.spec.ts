@@ -8,6 +8,7 @@
  * input, the blur commits, and the rest of the typing landed on the page.
  */
 import { test, expect, Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 async function setupWorld(page: Page): Promise<void> {
   await page.goto('/');
@@ -22,7 +23,7 @@ async function setupWorld(page: Page): Promise<void> {
     (window as any).__atlasTestApi.setNextDirectory(sub);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'guard world');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

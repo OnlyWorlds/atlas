@@ -4,6 +4,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { addWorld } from './add-world';
 
 declare global {
   interface Window {
@@ -111,7 +112,7 @@ test('object-valued extension fields render read-only, never as an editable row'
     api.setNextDirectory(root);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Hazardville');
   await page.click('[data-action="pick"]');
   await page.waitForFunction(() => window.__atlasTestApi.getState().active?.opened);
@@ -167,7 +168,7 @@ test('a record\'s mark is a profile key: read only, no remove', async ({ page })
     api.setNextDirectory(root);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Markville');
   await page.click('[data-action="pick"]');
   await page.waitForFunction(() => window.__atlasTestApi.getState().active?.opened);
@@ -198,7 +199,7 @@ test('a Character\'s Records: marked runs newest first with their stories, then 
     api.setNextDirectory(root);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Warville');
   await page.click('[data-action="pick"]');
   await page.waitForFunction(() => window.__atlasTestApi.getState().active?.opened);

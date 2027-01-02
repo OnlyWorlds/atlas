@@ -4,6 +4,7 @@
  * world that is only read, a phone's width, and the keyboard alone.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { addWorld } from './add-world';
 import { house, greatHouse, idOf, parent, person, type Row } from '../fixtures/family-house';
 
 async function openWorld(page: Page, rows: Row[]) {
@@ -18,7 +19,7 @@ async function openWorld(page: Page, rows: Row[]) {
     api.setNextDirectory(await root.getDirectoryHandle('family-tree-root', { create: true }));
     await api.setupHomeFolder();
   });
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'House Ferrow');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();
@@ -140,7 +141,7 @@ test('the marriage search makes somebody who is not there yet, under the name ty
   await page.getByRole('button', { name: 'Add a marriage' }).click();
   const picker = page.locator('[data-modal="pick-element"]');
   await picker.locator('[data-role="picker-search"]').fill('Ellen Tarn');
-  await expect(picker.locator('.atlas-picker-list')).toContainText('No matching elements');
+  await expect(picker.locator('.atlas-picker-list')).toContainText('“Ellen Tarn” is a new name here. Press New Character to use it.');
   await picker.getByRole('button', { name: 'New Character' }).click();
   const dialog = page.locator('[data-modal="create-element"]');
   await expect(dialog.locator('input[name="element-name"]')).toHaveValue('Ellen Tarn');

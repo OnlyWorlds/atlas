@@ -13,6 +13,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -162,16 +163,11 @@ async function beginToWorld(page: Page) {
 async function createWorldViaModal(page: Page) {
   const bar = page.locator('.atlas-tour-bar');
   await expect(bar).toHaveAttribute('data-tour-step', '2');
-  // The sidebar materialized in its full final structure: create live, the
-  // four siblings greyed.
-  await expect(page.locator('.atlas-worlds-header [data-action="create-local"]')).toBeVisible();
-  // Four locked icons plus the locked "add a world"; without the folder
-  // picker the open-a-world-folder icon is not there at all (1.17, conv. 129).
-  const folderMode = await page.evaluate(() => 'showDirectoryPicker' in window);
-  await expect(page.locator('.atlas-worlds-header .atlas-tour-locked')).toHaveCount(folderMode ? 5 : 4);
-  // Locked icons carry no data-action (they are aria-disabled): find the folder door by its glyph.
-  await expect(page.locator('.atlas-worlds-header .atlas-tour-locked', { hasText: 'folder_open' })).toHaveCount(folderMode ? 1 : 0);
-  await page.locator('.atlas-worlds-header [data-action="create-local"]').click();
+  // The sidebar materialized in its final structure: one button, live, and it
+  // opens the tour's own Create a world at once, never the chooser.
+  await expect(page.locator('.atlas-worlds-header button')).toHaveCount(1);
+  await page.locator(ADD_WORLD).click();
+  await expect(page.locator('[data-modal="add-world"]')).toHaveCount(0);
   const nameInput = page.locator('[data-modal="create-world"] input[name="world-name"]');
   await expect(nameInput).toHaveValue('Hyperion');
   await expect(nameInput).toHaveAttribute('readonly', '');
@@ -744,11 +740,11 @@ test('the create beats are single-route: no watch-mode Next, the gesture is the 
   // The dock carries NO create button at all now — the app's own
   // control is the only route, and it pulses.
   await expect(page.locator('[data-tour-action]')).toHaveCount(0);
-  await expect(page.locator('.atlas-worlds-header [data-action="create-local"].atlas-create-pulse')).toBeVisible();
+  await expect(page.locator(`${ADD_WORLD}.atlas-create-pulse`)).toBeVisible();
   await expect(page.locator('.atlas-tour-controls [data-tour-control="next"]')).toHaveCount(0);
 
   // Through the locked modal → auto-advance to the consul beat: same rule.
-  await page.locator('.atlas-worlds-header [data-action="create-local"]').click();
+  await page.locator(ADD_WORLD).click();
   await page.locator('[data-modal="create-world"] [data-action="pick"]').click();
   await expect(page.locator('.atlas-tour-bar')).toHaveAttribute('data-tour-step', '3');
   await expect(page.locator('[data-tour-action]')).toHaveCount(0);
@@ -1289,8 +1285,8 @@ test('replay from settings with a world open clears the stage and can be complet
     api.setNextDirectory(sub);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'my own world');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

@@ -153,13 +153,18 @@ test('2. Explore: its world made in the home folder, listed, an element opened',
 
 test('3. a world in a folder: made with no where-question, an element made, its file read from outside', async () => {
   await app.eval(() => { location.hash = '#/'; });
-  // the first screen's Create a world, or, with worlds listed, the list's own create row
-  await app.waitFor(() => Boolean(document.querySelector('[data-action="start-world"], [data-action="create-local"]')), null, 20000, 'a create door');
+  // the first screen's Create a world, or, with worlds listed, the list's Add a world and its chooser's first row
+  await app.waitFor(() => Boolean(document.querySelector('[data-action="start-world"], [data-action="add-world"]')), null, 20000, 'a create door');
   await sleep(800);
   picture('walk-3-first-screen-with-a-world.png');
-  const door = await app.eval(() => document.querySelector('[data-action="start-world"]') ? '[data-action="start-world"]' : '[data-action="create-local"]');
+  const door = await app.eval(() => document.querySelector('[data-action="start-world"]') ? '[data-action="start-world"]' : '[data-action="add-world"]');
   say('the create door:', door);
   await app.click(door);
+  if (door.includes('add-world')) {
+    const row = '[data-modal="add-world"] [data-choice="create-local"]';
+    await app.waitFor((r) => Boolean(document.querySelector(r)), row, 20000, 'the chooser');
+    await app.click(row);
+  }
   await app.waitFor(() => Boolean(document.querySelector('[data-modal="create-world"] input[name="world-name"]')), null, 20000, 'the create dialog');
   // folders-only: the where-question is not shown, the home folder (set by Explore) is used
   const modals = await app.eval(() => [...document.querySelectorAll('[data-modal]')].filter(m => !m.hidden).map(m => m.getAttribute('data-modal')));

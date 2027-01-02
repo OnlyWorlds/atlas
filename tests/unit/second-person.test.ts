@@ -91,6 +91,14 @@ describe('what a line says', () => {
   it('two words of one pair in one line, the name pressed once', () => {
     expect(lines(written(bram, odile, 'brother'), written(odile, bram, 'debtor'))[0]).toBe('Bram Tolley is Odile Marsh\'s brother; Odile Marsh is Bram Tolley\'s debtor');
   });
+  it('somebody tied only to another says so, and each tie is said once', () => {
+    // The stranger's: a son of the younger sister, on the elder one's card.
+    expect(lines(written(ares, odile, 'sister'), written(bram, ares, 'son, and nobody knows'))).toEqual(['Bram Tolley is Ares\' son, and nobody knows', 'Ares is Odile Marsh\'s sister']);
+    expect(lines(written(bram, ares, 'son'))).toEqual(['Bram Tolley is Ares\' son', 'Ares']);
+    expect(lines(written(ares, bram, 'father'))).toEqual(['Bram Tolley', 'Ares is Bram Tolley\'s father']);
+    // The other one's line is taken by their own tie to the box's: then it stands here.
+    expect(lines(written(ares, odile, 'sister'), written(ares, bram, 'mother'))[0]).toBe('Ares is Bram Tolley\'s mother');
+  });
   it('nothing the world doesn\'t say: a proposed Relation, one with somebody else, one with a name of its own', () => {
     for (const rel of [
       written(bram, odile, 'brother', { x_review_proposed: { by: 'm1' } }),

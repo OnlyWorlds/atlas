@@ -21,6 +21,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -55,8 +56,8 @@ async function setupWorld(page: Page, root: string) {
     api.setNextDirectory(await fsRoot.getDirectoryHandle(dir, { create: true }));
   }, root);
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'narrow world');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();
@@ -391,7 +392,7 @@ test('at 760 with a home folder and no world open, the sidebar is in reach', asy
     api.setNextDirectory(await fsRoot.getDirectoryHandle('narrow-noworld', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  const create = page.locator('.atlas-worlds-header [data-action="create-local"]');
+  const create = page.locator(ADD_WORLD);
   const inReach = async () => {
     const box = await create.boundingBox();
     return !!box && box.x >= 0 && box.x + box.width <= 760;

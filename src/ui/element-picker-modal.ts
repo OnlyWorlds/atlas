@@ -11,6 +11,7 @@
  * later if real worlds hit the cap.
  */
 
+import { inText } from '../core/bidi';
 import { BaseModal } from './modal-base';
 import { getState } from '../core/state';
 import type { Element, ElementType } from '../core/types';
@@ -259,7 +260,7 @@ class ElementPickerModal extends BaseModal {
     if (capped.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'atlas-picker-empty';
-      empty.textContent = out ? this.outWords(out) : (!this.search && this.opts.none) || 'No matching elements';
+      empty.textContent = out ? this.outWords(out) : this.newName() ?? ((!this.search && this.opts.none) || 'No matching elements');
       this.listEl.appendChild(empty);
       return;
     }
@@ -277,6 +278,12 @@ class ElementPickerModal extends BaseModal {
   /** Somebody of the kind whose whole name is typed, in the world and not in this search. */
   private leftOut(): Element | undefined {
     return this.search && this.typeFilter ? getState().data.elements.find(el => el.type === this.typeFilter && this.named(el)) : undefined;
+  }
+
+  /** A name nothing here has, where the search can make one: no mistake, and the press below takes it along. */
+  private newName(): string | null {
+    const typed = this.modal?.querySelector<HTMLInputElement>('[data-role="picker-search"]')?.value.trim();
+    return this.opts.create && typed && this.search ? `“${inText(typed)}” is a new name here. Press ${this.opts.create.label} to use it.` : null;
   }
 
   private outWords(out: Element): string {

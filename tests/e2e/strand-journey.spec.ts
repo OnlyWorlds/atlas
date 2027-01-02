@@ -5,6 +5,7 @@
  * Home; the same place's menu at a phone's width; and the copy a whole one asks for.
  */
 import { test, expect, type Page } from './engine';
+import { ADD_WORLD, addWorld } from './add-world';
 import { expectDoorsShut } from './strand-door';
 
 const AT = '2026-10-31T00:00:00.000Z';
@@ -34,8 +35,8 @@ async function setupWorld(page: Page, name = 'Ember Hollow'): Promise<string> {
     api.setNextDirectory(await root.getDirectoryHandle('strand-journey-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   const dialog = page.locator('[data-modal="create-world"]');
   await page.locator('input[name="world-name"]').waitFor();
   // Firefox has no folder mode, so its dialog draws no choice: a browser world is the only kind there.

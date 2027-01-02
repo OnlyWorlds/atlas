@@ -5,6 +5,7 @@
  * a payload over its limit, so nothing here reaches a real server.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const SHARING = 'https://www.onlyworlds.com/api/sharing';
@@ -36,7 +37,7 @@ async function setupOnlineWorld(page: Page) {
     api.setNextDirectory(await root.getDirectoryHandle('share-weight-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'weights');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

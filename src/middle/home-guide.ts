@@ -275,14 +275,14 @@ export function bringInWays(worldId: string, toasts: ToastManager, quiet = false
     wrap.appendChild(row);
   };
   way('file', 'Bring in a file',
-    'Opens the Data room: drop a world file, OnlyWorlds JSON, or notes an AI assistant has turned into JSON. You review it before anything is added.',
+    'Opens the Data room: drop a world file or OnlyWorlds JSON, or see how notes become a world. You review it before anything is added.',
     () => {
       // Back on the home with the world still empty, the block opens on Start from nothing (Titus's call).
       setDoor(worldId, 'nothing', { quiet: true });
       navigate(importHash(worldId));
     });
   if (hasFolderMode()) {
-    way('folder', 'Open a folder', `Opens a world folder where it is, from Atlas, another tool or your AI. Nothing is copied.${BROWSER_WILL_ASK && ` ${BROWSER_WILL_ASK}`}`, () => {
+    way('folder', 'Open a folder', `Opens a world folder where it is, from Atlas or another tool. Nothing is copied.${BROWSER_WILL_ASK && ` ${BROWSER_WILL_ASK}`}`, () => {
       void import('../setup/world-doors').then(m => m.pickAndOpenWorldFolder(toasts));
     });
   }

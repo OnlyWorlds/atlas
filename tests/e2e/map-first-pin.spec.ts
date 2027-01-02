@@ -3,6 +3,7 @@
  * a Location, made on the way, put where she presses. Only then is there a switch, and hidden pins say so.
  */
 import { test, expect, type Page } from './engine';
+import { addWorld } from './add-world';
 
 const shot = async (page: Page, name: string): Promise<void> => {
   if (process.env.TAKE_FRAMES) await page.screenshot({ path: `${process.env.TAKE_FRAMES}/${name}.png` });
@@ -20,7 +21,7 @@ async function emptyMap(page: Page, others: Array<Record<string, unknown> & { ty
     api.setNextDirectory(await root.getDirectoryHandle('first-pin-root', { create: true }));
     await api.setupHomeFolder();
   });
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Skerrow');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

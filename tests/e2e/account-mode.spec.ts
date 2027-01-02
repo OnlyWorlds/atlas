@@ -14,6 +14,7 @@
  */
 
 import { test, expect, Page, type Route } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -34,11 +35,11 @@ async function setupAtlasRoot(page: Page, dirName: string = 'account-mode-root')
     api.setNextDirectory(sub);
   }, dirName);
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
 }
 
 async function createLocalWorld(page: Page, name: string) {
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', name);
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

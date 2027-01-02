@@ -175,7 +175,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 
 - `src/sidebar/sidebar.ts`: the mode toggle [Worlds | <WorldName>]; gear-as-toggle.
 - `src/sidebar/worlds-list.ts`: every way to the list of worlds that is not the sidebar's own toggle (Home's arrow on a phone, "All your worlds").
-- `src/sidebar/worlds-sidebar.ts`: the world list + `activateWorld` (room-stable, lock take-over); the add-world icon row + the labelled "add a world" chooser; the recoverable-root state; account worlds.
+- `src/sidebar/worlds-sidebar.ts`: the world list + `activateWorld` (room-stable, lock take-over); "Add a world" above it, which opens the chooser (the tour's own Create a world while the tour runs); the recoverable-root state; account worlds.
 - `src/sidebar/elements-sidebar.ts`: filter strip + search + the Made by and Hide the room row + element list + right-click refresh + flash buffer.
 
 ## src/middle

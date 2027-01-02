@@ -16,7 +16,7 @@
  *
  * Every door routes here: the landing's "open a world folder", the three
  * setup doors (landing, recover screen, Settings → Storage) when their pick
- * turns out to be a world, the sidebar's open-folder button, Ctrl+K.
+ * turns out to be a world, "Add a world" above the list, Ctrl+K.
  */
 
 import { getState, patchSlice } from '../core/state';
@@ -218,7 +218,7 @@ export async function ensureAtlasRoot(
   }
 }
 
-/** The ways into a world, named by the sidebar buttons' `data-action` (and the chooser's sixth row, a world file). */
+/** The ways into a world, each a row of the chooser (its `data-choice`). */
 export type AddWorldAction = 'create-local' | 'open-folder' | 'new-api' | 'link-api' | 'view-api' | 'open-file' | 'try-demo' | 'bring-in';
 
 /**
@@ -235,7 +235,7 @@ export async function startWorldFromLink(then: 'home', toasts: ToastManager): Pr
   new CreateWorldModal(toasts, undefined, undefined, { then }).open();
 }
 
-/** Run one way into a world, from any surface (the icon row, the chooser, Ctrl+K). */
+/** Run one way into a world, from any surface (the chooser, the first screen, Home, Ctrl+K). */
 export async function runAddWorldAction(action: AddWorldAction, toasts: ToastManager): Promise<void> {
   // Backstop: the tour owns the world list while it runs.
   if (isTourFlagActive()) {
@@ -300,7 +300,7 @@ export function newWorldGlyph(): string {
   return hasFolderMode() ? 'public' : 'web';
 }
 
-/** The chooser's rows: the icon row's five, said in words. */
+/** The chooser's rows: every way in, said in words. */
 const CHOICES: Array<{ action: AddWorldAction; icon: string; title: string; line: string; /** Said instead without the folder picker. */ browserOnlyLine?: string }> = [
   { action: 'create-local', get icon() { return newWorldGlyph(); }, title: 'Create a world', line: import.meta.env.VITE_ATLAS_SHELL ? appWords('doors.createLine') : 'Plain files, in a folder on your drive or in this browser. Works offline; take it online any time.', browserOnlyLine: import.meta.env.VITE_ATLAS_SHELL ? appWords('doors.createInsideLine') : 'Plain files, in this browser. Works offline; take it online any time.' },
   { action: 'open-folder', icon: 'folder_open', title: 'Open a world folder', line: `One you already have, from Atlas, another tool, or your AI. It opens where it is; nothing is copied.${BROWSER_WILL_ASK && ` ${BROWSER_WILL_ASK}`}` },
@@ -311,15 +311,6 @@ const CHOICES: Array<{ action: AddWorldAction; icon: string; title: string; line
   { action: 'bring-in', icon: 'place_item', title: 'Bring in a file, notes or JSON', line: 'A world file, OnlyWorlds JSON, or notes an AI assistant converts: review it, and it becomes a world.' },
   { action: 'try-demo', icon: 'explore', title: 'Explore Moppetopia', line: import.meta.env.VITE_ATLAS_SHELL ? appWords('doors.exploreLine') : 'The demo world, as your own copy in this browser to explore and change. Nothing goes back to OnlyWorlds.' },
 ];
-
-/**
- * The plain name of one way in: the chooser row's title, and the accessible
- * name of the sidebar icon button for the same action, so a screen
- * reader hears the same words the chooser shows.
- */
-export function addWorldLabel(action: AddWorldAction): string {
-  return CHOICES.find(c => c.action === action)?.title ?? 'Add a world';
-}
 
 /** "Add a world": the ways in, as plain rows; `at`, the row that has the focus (the first by itself). */
 export function openAddWorldChooser(toasts: ToastManager, at?: AddWorldAction): void {

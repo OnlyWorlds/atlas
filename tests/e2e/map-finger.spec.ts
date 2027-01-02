@@ -3,6 +3,7 @@
  * pin where it was; a pin held until its ring shows goes along with the finger; a tap still opens it.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 test.use({ viewport: { width: 390, height: 664 }, hasTouch: true });
 
@@ -18,7 +19,7 @@ async function croft(page: Page): Promise<void> {
     api.setNextDirectory(await root.getDirectoryHandle('finger-root', { create: true }));
     await api.setupHomeFolder();
   });
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Skerrow');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await page.waitForFunction(() => Boolean((window as any).__atlasTestApi.getState().active));

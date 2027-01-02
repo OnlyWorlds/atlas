@@ -16,6 +16,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -36,22 +37,23 @@ async function setupAtlasRoot(page: Page, dirName: string = 'link-api-root') {
     api.setNextDirectory(sub);
   }, dirName);
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
 }
 
 test.beforeEach(async ({ page }) => {
   await freshBoot(page);
 });
 
-test('+ link api button is hidden until atlas root is configured', async ({ page }) => {
-  await expect(page.locator('[data-action="link-api"]')).toHaveCount(0);
+test('Add a world is hidden until atlas root is configured; then its chooser has the download row', async ({ page }) => {
+  await expect(page.locator(ADD_WORLD)).toHaveCount(0);
   await setupAtlasRoot(page);
-  await expect(page.locator('[data-action="link-api"]')).toBeVisible();
+  await page.locator(ADD_WORLD).click();
+  await expect(page.locator('[data-modal="add-world"] [data-choice="link-api"]')).toBeVisible();
 });
 
-test('+ link api opens a modal with api-key, pin, and display-name fields', async ({ page }) => {
+test('the download row opens a modal with api-key, pin, and display-name fields', async ({ page }) => {
   await setupAtlasRoot(page);
-  await page.click('[data-action="link-api"]');
+  await addWorld(page, 'link-api');
 
   await expect(page.locator('[data-modal="link-world"]')).toBeVisible();
   await expect(page.locator('input[name="api-key"]')).toBeVisible();
@@ -77,13 +79,13 @@ test('link modal pin field is pre-filled from registry.pin', async ({ page }) =>
   await page.reload();
   await page.waitForSelector('.atlas-shell');
 
-  await page.click('[data-action="link-api"]');
+  await addWorld(page, 'link-api');
   await expect(page.locator('input[name="api-pin"]')).toHaveValue('9876');
 });
 
 test('link modal cancel button closes without side-effects', async ({ page }) => {
   await setupAtlasRoot(page);
-  await page.click('[data-action="link-api"]');
+  await addWorld(page, 'link-api');
   await expect(page.locator('[data-modal="link-world"]')).toBeVisible();
   await page.click('[data-modal="link-world"] [data-action="cancel"]');
   await expect(page.locator('[data-modal="link-world"]')).toHaveCount(0);
@@ -93,7 +95,7 @@ test('link modal cancel button closes without side-effects', async ({ page }) =>
 
 test('link modal Escape key closes the modal', async ({ page }) => {
   await setupAtlasRoot(page);
-  await page.click('[data-action="link-api"]');
+  await addWorld(page, 'link-api');
   await expect(page.locator('[data-modal="link-world"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-modal="link-world"]')).toHaveCount(0);
@@ -101,7 +103,7 @@ test('link modal Escape key closes the modal', async ({ page }) => {
 
 test('link modal submit with empty fields shows inline error', async ({ page }) => {
   await setupAtlasRoot(page);
-  await page.click('[data-action="link-api"]');
+  await addWorld(page, 'link-api');
   // Clear any pre-filled PIN first so both fields are empty.
   await page.fill('input[name="api-pin"]', '');
   await page.click('[data-modal="link-world"] [data-action="link"]');
@@ -137,7 +139,7 @@ async function mockKeel(page: Page, characters: number) {
 }
 
 async function openLinkAndSubmit(page: Page) {
-  await page.click('[data-action="link-api"]');
+  await addWorld(page, 'link-api');
   await page.fill('input[name="api-key"]', 'ow_w_testkey');
   await page.fill('input[name="api-pin"]', '1234');
   await page.click('[data-modal="link-world"] [data-action="link"]');
@@ -189,7 +191,7 @@ test('Cancel link leaves the world you were in open and writable', async ({ page
   // BEFORE downloading, so Cancel left the UI on world A with no store behind
   // it: prose dropped silently, edits toasted "No active store".
   await setupAtlasRoot(page);
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Home World');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();
@@ -251,7 +253,7 @@ test('a read key opens the world to read with no PIN sent, and Test connection s
     if (path === '/world' || path === '/world/') return route.fulfill({ json: { id: WORLD_ID, name: 'Shared World', updated_at: now } });
     return route.fulfill({ json: { data: [], has_more: false, next_cursor: null } });
   });
-  await page.click('[data-action="link-api"]');
+  await addWorld(page, 'link-api');
   await page.fill('input[name="api-key"]', 'ow_r_sharedkey');
   // A saved PIN that is not this account's, prefilled as the modal does.
   await page.fill('input[name="api-pin"]', '9999');

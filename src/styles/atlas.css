@@ -1548,11 +1548,9 @@ button.atlas-map-tree-name {
 .atlas-create-btn:has(.atlas-create-word) { padding: 0 7px 0 3px; }
 .atlas-create-word { font-size: 12px; line-height: 1; }
 
-/* Uniform compound-icon create button family. Used by world
-   sidebar "+ new local / api / link", map index "+ new map", and any
-   future "+ new X" affordance that wants the compound add+target glyph
-   pattern (cf [+map] / [+pin] in element-detail headers). Slightly wider
-   than .atlas-create-btn to fit the two glyphs side-by-side, but visually
+/* The compound-icon create button: the map index's "+ new map", the
+   add+target glyph pair of [+map] / [+pin] in element-detail headers. Slightly
+   wider than .atlas-create-btn to fit the two glyphs side-by-side, but visually
    matches in height + hover. */
 .atlas-create-icon-btn {
   flex: 0 0 auto;
@@ -1579,13 +1577,6 @@ button.atlas-map-tree-name {
 
 .atlas-create-icon-btn .material-symbols-outlined {
   color: inherit;
-}
-
-/* When used with .atlas-header-add-glyph: the plus glyph stays at 12px and
-   the main at 18px (per existing .atlas-add-glyph-* sizing). When used
-   standalone (single glyph like "link"), the glyph reads at 18px. */
-.atlas-create-icon-btn>.material-symbols-outlined:only-child {
-  font-size: 18px;
 }
 
 /* ============================================================
@@ -3102,16 +3093,10 @@ body.atlas-touring [data-map-tab-toolbar] [data-action="toggle-pins-visibility"]
 body.atlas-touring.atlas-tour-preweb .atlas-right [data-tab-kind="context"] {
   display: none;
 }
-/* Greyed siblings in the stage-1 worlds header: the landscape in its exact
-   geometry, capabilities dimmed until the tour ends. */
+/* The ghost of the sidebar toggle's second half before the tour's world exists:
+   the landscape in its exact geometry, dimmed. */
 .atlas-tour-locked {
   opacity: 0.28;
-  /* NOT pointer-events:none, and the buttons carry aria-disabled rather than
-     the disabled attribute: Titus asked for tour-mode tooltips on
-     these greyed icons explaining what each will do, and a browser fires no
-     hover events on a disabled control OR on a pointer-events:none one — the
-     tooltip would have been written and never seen. They stay inert because
-     nothing binds a handler to them and they carry no data-action. */
   cursor: default;
 }
 
@@ -5679,64 +5664,42 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   color: var(--atlas-text-muted);
 }
 
-.atlas-grounded-detail-ow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px !important;
-}
-
-.atlas-grounded-detail-ow img {
-  width: 14px;
-  height: 14px;
-  opacity: 0.7;
-}
-
-.atlas-grounded-detail-ow a {
-  color: var(--atlas-accent-text);
-  text-decoration: none;
-  font-size: 12px;
-}
-
-.atlas-grounded-detail-ow a:hover { text-decoration: underline; }
-
 .atlas-grounded-detail-hint {
   margin-top: 12px !important;
   font-size: 11.5px;
   color: var(--atlas-text-muted) !important;
 }
 
-/* Tour tag: the one-time "start here" label under +folder. */
+/* Tour tag: the one-time "Start here" label under "Add a world". */
 .atlas-worlds-header { position: relative; }
-/* "add a world": the labelled door under the icon row; opens the
-   chooser, which names the same five in words. Quiet at rest, full width, so
-   it reads as a caption for the row above rather than a sixth button. */
+/* "Add a world": the one door above the list; opens the chooser, which names
+   every way in. Quiet at rest, full width. */
 .atlas-worlds-add-btn {
   appearance: none;
   display: flex;
   align-items: center;
   gap: 6px;
   width: 100%;
-  margin-top: 6px;
   padding: 5px 8px;
   background: transparent;
   border: 1px dashed rgba(var(--atlas-ink-rgb), 0.14);
   border-radius: 6px;
-  color: var(--atlas-text-muted);
+  color: var(--atlas-text-soft);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
   transition: color 120ms ease, border-color 120ms ease;
 }
-.atlas-worlds-add-btn:first-child { margin-top: 0; }
 .atlas-worlds-add-btn:hover,
 .atlas-worlds-add-btn:focus-visible {
   color: var(--atlas-accent-text);
   border-color: rgba(var(--atlas-accent-rgb), 0.45);
 }
 .atlas-worlds-add-btn .material-symbols-outlined { font-size: 16px; }
+/* The one way to another world: as tall as a finger needs. */
+@media (pointer: coarse) { .atlas-worlds-add-btn { min-height: 44px; } }
 
-/* The add-world chooser: five plain rows, icon + title + one line. */
+/* The add-world chooser: plain rows, icon + title + one line. */
 .atlas-add-world-list { display: flex; flex-direction: column; gap: 4px; }
 .atlas-add-world-row {
   appearance: none;
@@ -13594,48 +13557,6 @@ h3.atlas-share-block-heading { font-size: 14px; color: var(--atlas-text-muted); 
   line-height: 1.6;
   color: rgba(var(--atlas-ink-rgb), 0.62);
 }
-/* Two classes deep ON PURPOSE. `.atlas-welcome .material-symbols-outlined`
-   sets 48px at (0,2,0); a single-class rule here loses the tie-break and the
-   inline glyph rendered at 48px, blowing the line box apart. line-height is
-   pinned for the same reason — an inline icon that inherits a 48px line-height
-   drags the whole paragraph's leading with it. */
-.atlas-grounded-next .atlas-grounded-next-icon {
-  font-size: 15px;
-  line-height: 1;
-  vertical-align: -3px;
-  margin: 0 2px;
-  color: var(--atlas-accent-text);
-}
-
-/* The inline glyph must be the SAME pair the sidebar button actually draws
-   (add + folder). It used to be a single `create_new_folder` ligature, an
-   icon that appears nowhere in the app, so the sentence pointed at a button
-   the user could not find by its picture. */
-.atlas-grounded-next .atlas-grounded-next-glyph {
-  display: inline-flex;
-  align-items: center;
-  vertical-align: -3px;
-  margin: 0 2px;
-  color: var(--atlas-accent-text);
-}
-
-.atlas-grounded-next .atlas-grounded-next-glyph .atlas-add-glyph-plus {
-  /* !important beats the sidebar's `.atlas-add-glyph-*` sizes; margin 0 beats
-     `.atlas-welcome .material-symbols-outlined`'s 16px, which made this inline
-     box 34px tall and broke the paragraph's first line. */
-  font-size: 10px !important;
-  line-height: 1;
-  margin: 0 -1px 0 0;
-  color: inherit;
-}
-
-.atlas-grounded-next .atlas-grounded-next-glyph .atlas-add-glyph-main {
-  font-size: 15px !important;
-  line-height: 1;
-  margin: 0;
-  color: inherit;
-}
-
 /* Centred on a candidate point the label pass picks (share-page-render.ts
    `labelCandidatesOf`: inside the top edge, inside the bottom, the centroid). */
 .atlas-share-map-zone-label {

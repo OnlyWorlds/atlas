@@ -5,6 +5,7 @@
  * recorded, so the claim "nothing goes back" is an assertion, not a hope.
  */
 import { test, expect, Page } from './engine';
+import { addWorld } from './add-world';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const WORLD_ID = '0695db52-5433-7332-8000-db7fe10da375';
@@ -223,8 +224,7 @@ test('with Moppetopia already linked (view only), try says how to make room for 
     patchSlice('registry', next);
   }, WORLD_ID);
   // A world in the list grounds Atlas, so the landing has gone: the chooser's row.
-  await page.locator('[data-action="add-world"]').click();
-  await page.locator('[data-modal="add-world"] [data-choice="try-demo"]').click();
+  await addWorld(page, 'try-demo');
   await expect(page.locator('.ow-toast', { hasText: 'linked to OnlyWorlds. To try your own copy, remove that one first' })).toBeVisible();
   expect(seen).toEqual([]);
   expect(await page.evaluate(async () => {

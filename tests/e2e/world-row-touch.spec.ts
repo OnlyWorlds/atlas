@@ -6,6 +6,7 @@
  * the banner rises above the footer while the drawer is open.
  */
 import { test, expect, Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -17,7 +18,7 @@ async function freshBoot(page: Page) {
 }
 
 async function makeWorld(page: Page, name: string): Promise<void> {
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', name);
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   // Creating a world flips the sidebar into elements mode.
@@ -33,7 +34,7 @@ async function twoWorlds(page: Page): Promise<void> {
     api.setNextDirectory(await root.getDirectoryHandle('world-row-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
   await makeWorld(page, 'rowone');
   await page.click('.atlas-mode-btn[data-action="mode-worlds"]');
   await makeWorld(page, 'rowtwo');

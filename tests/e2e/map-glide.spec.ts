@@ -3,6 +3,7 @@
  * page too busy to hear the press at once. The page is kept busy on purpose: that is where the map goes on under the finger.
  */
 import { test, expect, type Page } from './engine';
+import { addWorld } from './add-world';
 
 const TRIES = 10, BUSY_MS = 100;
 // How often a flick sets the map gliding is the machine's: on a slow one the hand is too slow in half the tries or more. So the
@@ -28,7 +29,7 @@ async function field(page: Page): Promise<void> {
     api.setNextDirectory(await root.getDirectoryHandle('glide-root', { create: true }));
     await api.setupHomeFolder();
   });
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Skerrow');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await page.waitForFunction(() => Boolean((window as any).__atlasTestApi.getState().active));

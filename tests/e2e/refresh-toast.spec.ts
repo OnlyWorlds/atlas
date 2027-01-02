@@ -7,6 +7,7 @@
  * count. With nothing new, the button's own "Already up to date".
  */
 import { test, expect, type Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const API_WORLD = '11111111-2222-4333-8444-555555555556';
@@ -68,7 +69,7 @@ async function linkedWorld(page: Page) {
     api.setNextDirectory(await root.getDirectoryHandle('refresh-toast-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Sandbox');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

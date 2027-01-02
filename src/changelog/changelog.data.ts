@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.189.0',
+    date: '2027-01-02',
+    theme: 'Your own world, first',
+    entries: [
+      {
+        id: 'v1-189-no-ai-on-page-one',
+        title: 'A new world’s first page speaks of your world alone',
+        body: 'Two small lines on it named an AI, though you need none to begin and nothing in Atlas runs one. They say the same without it. In the Data room, where notes become a world, you still find how an AI can help.',
+        tags: ['home'],
+      },
+      {
+        id: 'v1-189-one-button',
+        title: 'One button to add a world',
+        body: 'Above the list of worlds stood five small signs with a plus, and under them “Add a world”, which shows the same five in words. The signs are gone. Whoever pressed the little cloud to keep their world got a second one; that is what “Keep it safe” under its name is for.',
+        tags: ['worlds'],
+      },
+      {
+        id: 'v1-189-whose-son',
+        title: 'Whose son somebody is, on any card',
+        body: 'You made Mattis on Antje’s card and wrote that he is Wiebke’s son. The card then showed him by name alone, as if that had been lost. Now it says so: “Mattis is Wiebke’s son”. A press on the words opens what is between the two.',
+        tags: ['home', 'strand'],
+      },
+      {
+        id: 'v1-189-new-name',
+        title: 'A new name is no mistake',
+        body: 'Put a Location here, type a name your world doesn’t have yet, and the search said “No matching elements”. It now says that the name is new, and that New Location uses it. The same when you look for somebody in the family.',
+        tags: ['maps'],
+      },
+    ],
+  },
+  {
     version: '1.188.0',
     date: '2027-01-02',
     theme: 'What you drew stays in sight',

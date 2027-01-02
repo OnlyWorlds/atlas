@@ -10,6 +10,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 import { listFirst } from './list-first';
 
 async function freshBoot(page: Page) {
@@ -35,17 +36,17 @@ async function setupAtlasRoot(page: Page, dirName: string = 'atlas-test-root') {
   // Welcome's CTA is more visible after a fresh reset.
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
   // Wait for sidebar to flip into "create local" mode.
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
 }
 
 test.beforeEach(async ({ page }) => {
   await freshBoot(page);
 });
 
-test('first launch shows the landing, not create-local', async ({ page }) => {
+test('first launch shows the landing, not the list with Add a world', async ({ page }) => {
   await expect(page.locator('.atlas-shell')).toBeVisible();
   await expect(page.locator('[data-action="start-world"]')).toBeVisible();
-  await expect(page.locator('[data-action="create-local"]')).toHaveCount(0);
+  await expect(page.locator(ADD_WORLD)).toHaveCount(0);
   await expect(page.locator('.atlas-landing-mark')).toHaveText('Atlas');
   // The line under the name says what a world is for: shown the page without
   // it, every test reader asked what a world is. The assertion follows
@@ -59,10 +60,10 @@ test('first launch shows the landing, not create-local', async ({ page }) => {
   await expect(page.locator('[data-action="start-tour"]')).toBeVisible();
 });
 
-test('set up atlas folder flips the UI into create-local mode', async ({ page }) => {
+test('set up atlas folder brings the list with Add a world', async ({ page }) => {
   await setupAtlasRoot(page, 'atlas-root-a');
-  // Sidebar now offers create local.
-  await expect(page.locator('[data-action="create-local"]')).toBeVisible();
+  // The sidebar now offers Add a world.
+  await expect(page.locator(ADD_WORLD)).toBeVisible();
   await expect(page.locator('[data-action="start-world"]')).toHaveCount(0);
   // Welcome shows the wrapped root: "atlas-worlds" inside the picked folder.
   await expect(page.locator('.atlas-middle')).toContainText('onlyworlds-atlas');
@@ -97,11 +98,11 @@ test('re-use: picking a folder that is already an atlas root does NOT double-wra
     api.setNextDirectory(dir);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
 
   // Settings panel should show the picked folder as the root (no wrapper created).
   // Create a world to access settings.
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'In Existing Root');
   await page.click('[data-action="pick"]');
   // Creating a world flips the sidebar into elements mode — use the
@@ -128,7 +129,7 @@ test('re-use: picking a folder that is already an atlas root does NOT double-wra
 test('create local world inside atlas root → sidebar + welcome + URL', async ({ page }) => {
   await setupAtlasRoot(page, 'atlas-root-b');
 
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await expect(page.locator('[data-modal="create-world"]')).toBeVisible();
   // No folder picker prompt — the modal hint references the existing root.
   // 1.17: the folder row is pre-selected and names the existing root.
@@ -169,16 +170,16 @@ test('create local world inside atlas root → sidebar + welcome + URL', async (
 test('two worlds created in root share parent folder', async ({ page }) => {
   await setupAtlasRoot(page, 'atlas-root-c');
 
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Alpha');
   await page.click('[data-action="pick"]');
   // Creating a world flips the sidebar into elements mode — wait for
   // the mode-independent signal, then switch back to worlds mode so the
-  // create-local button (worlds-mode-only) is available for the next create.
+  // Add a world button (worlds-mode-only) is available for the next create.
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();
   await page.click('.atlas-mode-btn[data-action="mode-worlds"]');
 
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Beta');
   await page.click('[data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();
@@ -215,7 +216,7 @@ test('settings shows atlas folder + identity fields', async ({ page }) => {
 
   // Need a world to access settings (gear sends to /w/<id>/settings which
   // requires an active world). Create one.
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'For Settings');
   await page.click('[data-action="pick"]');
   // Creating a world flips the sidebar into elements mode — use the
@@ -259,7 +260,7 @@ test('legacy "atlas-worlds" wrapper is detected on re-pick (no double-wrap)', as
     api.setNextDirectory(parent);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
 
   // Verify no onlyworlds-atlas/ was created alongside the legacy one.
   const noNewWrapper = await page.evaluate(async () => {
@@ -282,7 +283,7 @@ test('legacy "atlas-worlds" wrapper is detected on re-pick (no double-wrap)', as
 
 test('reload → atlas root + world both persist, click re-activates', async ({ page }) => {
   await setupAtlasRoot(page, 'atlas-root-e');
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Persistent');
   await page.click('[data-action="pick"]');
   // Creating a world flips the sidebar into elements mode — use the
@@ -295,8 +296,8 @@ test('reload → atlas root + world both persist, click re-activates', async ({ 
   await page.goto('/');
   await page.waitForSelector('.atlas-shell');
 
-  // Sidebar still in create-local mode (not the landing) → root recalled from registry+vault.
-  await expect(page.locator('[data-action="create-local"]')).toBeVisible();
+  // The sidebar still offers Add a world (not the landing) → root recalled from registry+vault.
+  await expect(page.locator(ADD_WORLD)).toBeVisible();
   await expect(page.locator('[data-action="start-world"]')).toHaveCount(0);
 
   // World is listed but not active (URL hash was cleared, nothing to auto-restore).
@@ -314,7 +315,7 @@ test('reload → atlas root + world both persist, click re-activates', async ({ 
 test('reload with world in URL hash → silent auto-activate preserves state', async ({ page }) => {
   // Set up a world and navigate explicitly to its hash before reloading.
   await setupAtlasRoot(page, 'atlas-root-e2');
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'AutoOpen');
   await page.click('[data-action="pick"]');
   // Creating a world flips the sidebar into elements mode — the
@@ -345,7 +346,7 @@ test('reload with world in URL hash → silent auto-activate preserves state', a
 
 test('forget world removes it from sidebar + nav to root, atlas root preserved', async ({ page }) => {
   await setupAtlasRoot(page, 'atlas-root-f');
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Doomed');
   await page.click('[data-action="pick"]');
   // Creating a world flips the sidebar into elements mode — use the
@@ -364,13 +365,13 @@ test('forget world removes it from sidebar + nav to root, atlas root preserved',
   // worlds mode on its own — switch explicitly for a deterministic assert.
   await page.click('.atlas-mode-btn[data-action="mode-worlds"]');
   await expect(page.locator('.atlas-row[data-world-id]')).toHaveCount(0);
-  await expect(page.locator('[data-action="create-local"]')).toBeVisible();
+  await expect(page.locator(ADD_WORLD)).toBeVisible();
   await expect(page.locator('[data-action="start-world"]')).toHaveCount(0);
 });
 
 test('change atlas folder swaps the root without losing existing worlds', async ({ page }) => {
   await setupAtlasRoot(page, 'atlas-root-g1');
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Pre-Swap');
   await page.click('[data-action="pick"]');
   // Creating a world flips the sidebar into elements mode — use the
@@ -417,16 +418,16 @@ test('settings gear opens panel without an active world', async ({ page }) => {
 test('rescan: re-picking an existing root after a localStorage wipe imports worlds', async ({ page }) => {
   // 1. First-time setup, create two worlds.
   await setupAtlasRoot(page, 'persistent-root');
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'kept world');
   await page.click('[data-action="pick"]');
   // Creating a world flips the sidebar into elements mode — wait for
   // the mode-independent signal, then switch back to worlds mode so the
-  // create-local button (worlds-mode-only) is available for the next create.
+  // Add a world button (worlds-mode-only) is available for the next create.
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();
   await page.click('.atlas-mode-btn[data-action="mode-worlds"]');
 
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'second world');
   await page.click('[data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();
@@ -463,7 +464,7 @@ test('rescan: re-picking an existing root after a localStorage wipe imports worl
   // A world folder opens from Other ways in (the landing's own link moved there, 2026-10-27).
   await page.click('[data-action="other-ways-in"]');
   await page.click('[data-modal="add-world"] [data-choice="open-folder"]');
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
 
   // Both worlds should be visible in the sidebar again.
   await expect(page.locator('.atlas-row[data-world-id]', { hasText: 'kept world' })).toBeVisible();
@@ -472,7 +473,7 @@ test('rescan: re-picking an existing root after a localStorage wipe imports worl
 
 test('create modal cancel button closes without creating a world', async ({ page }) => {
   await setupAtlasRoot(page, 'atlas-root-h');
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await expect(page.locator('[data-modal="create-world"]')).toBeVisible();
   await page.click('[data-action="cancel"]');
   await expect(page.locator('[data-modal="create-world"]')).toHaveCount(0);

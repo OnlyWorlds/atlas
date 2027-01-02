@@ -476,7 +476,7 @@ function render(): void {
   // style tag so detail re-renders can never wipe the highlight.
   applyFieldHighlights(step);
   // A narrow window shows the pane the step points at: its drawers
-  // start closed, so step 1's icon and the map beats were out of reach.
+  // start closed, so step 1's button and the map beats were out of reach.
   const pane = tourPaneFor(step, handsOnDone, step.creates ? hasAll(step.creates)(view) : true);
   const paneKey = `${idx}|${pane}`;
   if (paneKey !== lastPaneKey) {
@@ -618,7 +618,7 @@ function render(): void {
 
   // The forward gate, in ONE place now. A hands-on beat is single-route: no
   // dock button, because the app's own control is the route (the worlds
-  // sidebar's create icon, the elements +, the Consul's real +pin button,
+  // sidebar's Add a world, the elements +, the Consul's real +pin button,
   // each highlighted by the tour). Next appears only once the deed is done —
   // which is either the hands-on ref existing or, for a phased step, the
   // phase's own `advanceWhen`.

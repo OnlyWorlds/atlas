@@ -5,6 +5,7 @@
  * the page the way Esc does (conv. 32, home); elsewhere it clears in place.
  */
 import { test, expect, Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 
 async function setupWorld(page: Page): Promise<{ worldId: string; heroId: string }> {
   await page.goto('/');
@@ -19,8 +20,8 @@ async function setupWorld(page: Page): Promise<{ worldId: string; heroId: string
     api.setNextDirectory(await root.getDirectoryHandle('chip-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Chip World');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

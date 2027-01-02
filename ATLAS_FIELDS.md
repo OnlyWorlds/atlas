@@ -68,7 +68,7 @@ Atlas also reads canon fields in ways other tools cannot see:
 
 **The link, on the registry entry's `api` block** (conv. 132): `world_id`, `api_key`, `world_name`, `read_only`, `seat` (`{ role? }`, an agent seat) and `seat_secret` (that seat's `ow_s_` secret, this world's PIN). All but `seat_secret` are mirrored in `world.json`'s `api` (`diskApiBlock`); `seat_secret` never reaches the folder (`withoutSeatSecret` at both stores' `writeWorldMeta`).
 
-**Atlas-wide, on the registry**: `pin` (the account PIN, never sent for a seat world), `email`, `account_token`, `account_username`, `atlas_root`, `sync_pull_on_activate`, `sync_cadence_ms`, `sync_default_policy`, `sync_confirm_server_deletes`, `sync_pause_all`, `sync_debounce_ms`, `worlds_add_icons`, `maps_settings`, `editor_settings`.
+**Atlas-wide, on the registry**: `pin` (the account PIN, never sent for a seat world), `email`, `account_token`, `account_username`, `atlas_root`, `sync_pull_on_activate`, `sync_cadence_ms`, `sync_default_policy`, `sync_confirm_server_deletes`, `sync_pause_all`, `sync_debounce_ms`, `maps_settings`, `editor_settings`.
 
 **The registry's own number**: `saved_seq`, set by every save (conv. 194). **Per browser, IndexedDB**: `atlas-handles` (the handle vault) and `atlas-registry-copy` (the registry's landed copy, the same string `localStorage` holds, put back at boot only when newer; conv. 194).
 
