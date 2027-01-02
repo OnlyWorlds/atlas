@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.181.0',
+    date: '2027-01-02',
+    theme: 'A copy that says what it is',
+    entries: [
+      {
+        id: 'v1-181-copy-says',
+        title: 'Copy JSON says what it is to the chat you give it to',
+        body: 'A chat that got your world as JSON had data and nothing else. Now the copy begins with a sentence: that it is a world out of Atlas, how what is new comes back into it, and where to read about OnlyWorlds. Pasted back into Atlas it is your world, as before.',
+        tags: ['import'],
+      },
+    ],
+  },
+  {
     version: '1.180.0',
     date: '2027-01-02',
     theme: 'Where it came from',
