@@ -121,7 +121,7 @@ export async function drawItsMap(worldId: string, of?: Element): Promise<void> {
     const { canvasWidth: w, canvasHeight: h } = entry.manager.getConfig();
     // All of it in view, to the edge: what is outside the map can't be drawn on.
     if (map) withoutSnap(map, () => map.fitBounds(L.latLngBounds([0, 0], [h, w]), { padding: [EDGE_PX, EDGE_PX], animate: false }));
-    startDrawing(entry, 'polygon', toastManager, { trace: true, ...(of ? { of: { id: of.id, name: of.name ?? '' } } : {}) });
+    startDrawing(entry, 'polygon', toastManager, { trace: true, ...(of ? { of: { id: of.id } } : {}) });
   }).finally(quiet);
 }
 

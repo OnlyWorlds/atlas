@@ -255,7 +255,9 @@ export function buildWant(w: WantVisit, done: () => void, goesOn: boolean): HTML
     box.readOnly = w.writing !== null;
     saved.textContent = w.base !== null && w.text.trim() === w.base && w.writing === null ? savedWords(w.worldId) : '';
     // No press keeps it, so it says what does; once it is kept, "Saved" stands by its question.
-    said.textContent = w.said || (w.writing === null && w.theirs === null && w.text.trim() !== '' && typed ? WANT_KEEPS : '');
+    // It stays while the text is on its way, and goes with the draw that waits for the press: what stands below never moves under one.
+    const says = w.said || (w.theirs === null && w.text.trim() !== '' && typed ? WANT_KEEPS : '');
+    if (said.textContent !== says) said.textContent = says;
     drawTheirs();
   };
 

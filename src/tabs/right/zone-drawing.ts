@@ -63,7 +63,7 @@ interface ActiveDraft {
   /** The strip asks the shape's name. */
   asking: boolean;
   /** The Location its map was begun from (Draw its map on its card). */
-  of?: { id: string; name: string };
+  of?: { id: string };
   /** A Keep is writing: the map takes no points, and nothing ends the draft but its map's tab. */
   saving: boolean;
   /** What the form behind More was sent with, where its write failed. */
@@ -86,7 +86,7 @@ export interface DrawOptions {
   /** Strokes from the start. A finger's drawing always has them. */
   trace?: boolean;
   /** The Location whose map this begins. */
-  of?: { id: string; name: string };
+  of?: { id: string };
 }
 
 export const isDrawing = (): boolean => active !== null;
@@ -135,7 +135,7 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
     onTrace: setTrace,
     onMode: setDrawMode,
     onKeep: () => { void keep(); },
-    onItIs: () => { if (!active?.of) return; active.overlay.field.value = active.of.name; void keep(); },
+    onItIs: () => { const name = active && ownName(active); if (!active || !name) return; active.overlay.field.value = name; void keep(); },
     onAgain: again,
     onMore: () => { void openMore(); },
     onClose: closeQuestion,
@@ -294,6 +294,12 @@ function caretInName(d: ActiveDraft): void {
   if (typingIsAtHand()) d.overlay.field.focus({ preventScroll: true });
 }
 
+/** The name this area may be kept under as the very Location its map was begun from, as it is called now; null where it may not. */
+function ownName(d: ActiveDraft): string | null {
+  const put = d.of && d.mode === 'polygon' ? locationToPut(d.worldId) : null;
+  return put?.zoneless && put.el.id === d.of!.id ? put.name.trim() || null : null;
+}
+
 /** The strip becomes the question. */
 export function askName(): void {
   const d = active;
@@ -304,7 +310,7 @@ export function askName(): void {
   }
   d.asking = true;
   // Begun from a Location's own card, an island's shore is that Location's, and round an inn it is not: one press says so.
-  d.overlay.itIs(d.of && d.mode === 'polygon' && locationToPut(d.worldId)?.el.id === d.of.id ? d.of.name : null);
+  d.overlay.itIs(ownName(d));
   const map = d.entry.manager.getMap();
   if (map) d.keyboard = fitAboveKeyboard(map, d.overlay.field, d.overlay.root, () => (d.points.length ? L.latLngBounds(d.points.map(p => storageToLeaflet(p))) : null));
   refresh();

@@ -405,9 +405,9 @@ export function placedFromBar(placement: { elementId: string }): boolean {
   return true;
 }
 
-function showPlaced(entry: MapTabCacheEntry, toasts: ToastManager, back: BarFacts, id: string, ground?: BarFacts['ground']): void {
+function showPlaced(entry: MapTabCacheEntry, toasts: ToastManager, back: BarFacts, id: string, ground?: BarFacts['ground'], focus = false): void {
   const el = getState().data.elements.find(e => e.id === id);
-  showMapBar(entry, toasts, { says: onTheMap(el ? nameOrUnnamed(el, { start: true }) : 'It'), page: id, area: null, draw: back.draw, asks: askedOn(entry, { location: id }), ground });
+  showMapBar(entry, toasts, { says: onTheMap(el ? nameOrUnnamed(el, { start: true }) : 'It'), page: id, area: null, draw: back.draw, asks: askedOn(entry, { location: id }), ground }, focus);
 }
 
 /** A Pin put down from anywhere else, which a toast says. True: it lies in an area to be asked about, so the bar says it. */
@@ -484,6 +484,7 @@ async function giveZone(entry: MapTabCacheEntry, toasts: ToastManager, back: Bar
   const root = bar?.root;
   const store = getActiveStore();
   if (!store || !root || root.getAttribute('aria-busy') === 'true') return;
+  const focus = root.contains(document.activeElement);
   root.setAttribute('aria-busy', 'true');
   for (const b of root.querySelectorAll('button')) b.disabled = true;
   try {
@@ -491,7 +492,7 @@ async function giveZone(entry: MapTabCacheEntry, toasts: ToastManager, back: Bar
     const now = await store.updateElementWith(id, el =>
       (linkIdOf((el as unknown as Record<string, unknown>).zone) === null ? { zone: zoneId } as Partial<Element> : null));
     if (!(await refreshElementsAfterWrite(store)) || bar?.root !== root) return;
-    if (linkIdOf((now as unknown as Record<string, unknown> | null)?.zone) === zoneId) showPlaced(entry, toasts, back, id, { zone: zoneId, made: null });
+    if (linkIdOf((now as unknown as Record<string, unknown> | null)?.zone) === zoneId) showPlaced(entry, toasts, back, id, { zone: zoneId, made: null }, focus);
     else showMapBar(entry, toasts, back);
   } catch (err) {
     showProblem(err, { doing: 'giving the Location its Zone', toasts });
