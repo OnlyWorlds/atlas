@@ -398,8 +398,9 @@ function closeMapTab(idx: number, mapId: string): void {
     navigate(worldHash(route.worldId));
   }
   const ui = getState().ui;
-  // What is on screen stays there: the map list, where the chosen tab was another world's.
-  const shown = frontIndex(getState());
+  // The chosen tab goes on being chosen, seen or not. Where it is the one that closes, what is on screen stays: the map
+  // list, if it was another world's.
+  const shown = ui.rightActiveIndex === idx ? frontIndex(getState()) : ui.rightActiveIndex;
   const next = [...ui.rightTabs];
   next.splice(idx, 1);
   const active = shown >= idx ? Math.max(0, shown - 1) : shown;

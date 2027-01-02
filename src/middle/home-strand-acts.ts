@@ -230,7 +230,7 @@ export async function run(slot: StrandSlot, c: StrandContext, drawn: StrandDrawn
     memory.inFlight.delete(key);
     memory.pickAtPress.delete(key);
   }
-  const kept = made && result !== 'wrote' ? ` ${nameOf(made, { start: true })} was made and stays in the world.` : '';
+  const kept = made && result !== 'wrote' ? ` ${inText(nameOf(made, { start: true }))} was made and stays in the world.` : '';
   if (result === 'refused') memory.said = { worldId: c.worldId, text: kept ? `${STRAND_MOVED}${kept}` : STRAND_MOVED_UNSAVED, ...(!kept && how.name !== undefined ? { typed: slot } : {}) };
   else if (kept) memory.said = { worldId: c.worldId, text: kept.trim() };
   // Made and kept after a refusal: the card's name is spent, so a second Make never makes a twin (C14).

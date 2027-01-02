@@ -64,7 +64,7 @@ export function createLinkAllCorner(deps: {
       btn.type = 'button';
       btn.className = 'atlas-writing-linkall-corner';
       btn.innerHTML = `
-        <span class="material-symbols-outlined">link</span>
+        <span class="material-symbols-outlined" aria-hidden="true">link</span>
         <span class="atlas-writing-linkall-words"></span>
       `;
       btn.addEventListener('click', () => {

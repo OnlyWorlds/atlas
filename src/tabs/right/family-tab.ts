@@ -19,6 +19,7 @@ import { CONTENT_ELEMENT_TYPES } from '../../core/types';
 import { elementHash, navigate, onHashChange, parseHash, type Route } from '../../core/router';
 import { currentLore } from '../../core/parlor-room';
 import { familyView, kinBarWords, kinLeftOut, kinRelation, kinToAdd, type FamilyCard, type FamilyView, type KinKind } from '../../core/family';
+import { inText } from '../../core/bidi';
 import { nameOrUnnamed } from '../../core/type-words';
 import { worldDateFormatter } from '../../core/world-date-text';
 import { worldIsViewOnly } from '../../core/view-only';
@@ -419,7 +420,7 @@ export function mountFamilyTab(opts: { pane: HTMLElement; toasts: ToastManager }
     const worldId = getState().active?.worldId;
     const me = getState().data.elements.find(e => e.id === at);
     if (!worldId || !me) return;
-    const title = kind === 'marriage' ? `Who is ${nameOrUnnamed(me)} married to?` : `Pick a ${kind} of ${nameOrUnnamed(me)}`;
+    const title = kind === 'marriage' ? `Who is ${inText(nameOrUnnamed(me))} married to?` : `Pick a ${kind} of ${inText(nameOrUnnamed(me))}`;
     const leftOut = kinLeftOut(getState().data.elements, me.id, kind);
     const makeNew = (name: string): void => {
       new ElementCreateModal(toasts, {

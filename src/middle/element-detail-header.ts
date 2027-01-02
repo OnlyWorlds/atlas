@@ -1153,9 +1153,8 @@ async function onDelete(el: Element): Promise<void> {
     // world on screen then, but a deleted map's tab is still taken down (the right tabs outlive a switch).
     const here = patchElementsFrom(store, await store.listElements());
     // Deleting a MAP has to take its right-pane tab with it (Titus):
-    // the tab survived the delete and fell through to the stale card reading
-    // "Map from another world", which is both wrong (it was this world's) and
-    // unclosable-looking. Land on the map index instead — the room that lists
+    // the tab survived the delete and showed the card of a map that is gone.
+    // Land on the map index instead — the room that lists
     // what is left — rather than an arbitrary neighbour.
     const uiNow = getState().ui;
     let nextUi = here ? { ...uiNow, selectedElementId: null } : { ...uiNow };

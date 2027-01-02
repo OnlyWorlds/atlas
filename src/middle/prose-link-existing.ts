@@ -26,6 +26,7 @@ import { toastManager } from '../ui/toast-manager';
 import { pickElement } from '../ui/element-picker-modal';
 import type { Element } from '../core/types';
 import type { WorkspaceEditorHandle } from './writing-workspace-editor';
+import { inText } from '../core/bidi';
 import { nameOrUnnamed } from '../core/type-words';
 import { isKeptBlock, isPicture } from '../core/kept-as-typed';
 
@@ -111,9 +112,9 @@ export async function recordAliasIfForeign(picked: Element, label: string): Prom
     await folder.updateElement(picked.id, { atlas_aliases: [...aliases, label] } as Partial<Element>);
     await refreshElementsAfterWrite(folder);
     requestPushIfLinked();
-    toastManager.info(`"${label}" saved as an alias of ${nameOrUnnamed(live)}`);
+    toastManager.info(`"${label}" saved as an alias of ${inText(nameOrUnnamed(live))}`);
   } catch (err) {
     console.error('[prose-link-existing] alias write failed', err);
-    toastManager.error(`Linked, but could not save "${label}" as an alias. The link may show ${nameOrUnnamed(live)} instead`);
+    toastManager.error(`Linked, but could not save "${label}" as an alias. The link may show ${inText(nameOrUnnamed(live))} instead`);
   }
 }
