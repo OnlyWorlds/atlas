@@ -6,7 +6,8 @@
  * Atlas holds what its own person may see, so a seed that is hidden or still a proposal is read, as its page is. An
  * entry the reader leaves out is left out here without a word, for it may be one this person may not see.
  */
-import { elementAddress, grewFrom, parseOwLink, type OwSeedElsewhere, type OwSeedHere } from '@onlyworlds/sdk';
+import { grewFrom, type OwSeedElsewhere, type OwSeedHere } from '@onlyworlds/sdk';
+import { pageOfAddress } from './ow-links';
 import { capitalise } from './type-words';
 import type { Element } from './types';
 
@@ -79,7 +80,7 @@ function saySeed(seed: OwSeedHere | OwSeedElsewhere): GrewPiece[] {
   const out = part ? [theirs(capitalise(part)), words(' grew from ')] : [words('Grew from ')];
   if ('element' in seed) return [...out, { kind: 'element', id: seed.element.id }, words('.')];
   const what = short(seed.what);
-  const href = seed.at && 'press' in seed.at ? pressOf(seed.at.press) : null;
+  const href = seed.at && 'press' in seed.at ? pageOfAddress(seed.at.press) : null;
   out.push(href ? { kind: 'link', text: what, href } : theirs(what));
   if (seed.by) out.push(words(' ('), theirs(short(seed.by)), words(')'));
   if (seed.words) {
@@ -87,15 +88,6 @@ function saySeed(seed: OwSeedHere | OwSeedElsewhere): GrewPiece[] {
     return [...out, words(': \u201c'), theirs(said), words(/[.!?\u2026]$/.test(said) ? '\u201d' : '.\u201d')];
   }
   return /[.!?\u2026]$/.test(what) && !seed.by ? out : [...out, words('.')];
-}
-
-/** An element of another world has its page on the site; no browser opens `ow://`. */
-function pressOf(at: string): string | null {
-  if (!at.toLowerCase().startsWith('ow://')) return at;
-  try {
-    const { world, type, id } = parseOwLink(at);
-    return world ? elementAddress({ form: 'human', world, type, id }) : null;
-  } catch { return null; }
 }
 
 /** Somebody's words without the quotation marks they were written down in: the sentence has its own. */
