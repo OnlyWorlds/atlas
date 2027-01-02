@@ -343,8 +343,11 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
   }
 
   const text = document.createElement('textarea');
-  text.className = `atlas-input atlas-home-strand-text${story ? ' atlas-home-strand-story' : ''}`;
-  text.rows = story ? 7 : 3;
+  // A story that begins a world has the page to itself. After something else it begins at three lines and grows, so
+  // that Create stands in the window.
+  const wide = story && first;
+  text.className = `atlas-input atlas-home-strand-text${story ? ' atlas-home-strand-story' : ''}${wide ? ' is-first' : ''}`;
+  text.rows = wide ? 7 : 3;
   text.value = draft.values.text;
   text.setAttribute('data-field', 'text');
   text.setAttribute('data-strand-key', `card:${slot}:text`);

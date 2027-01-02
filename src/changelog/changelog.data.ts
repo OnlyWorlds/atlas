@@ -78,6 +78,24 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'Somebody called "A keeper watching the causeway." ended the sentences of Atlas in their middle, or twice at the end. The name itself stays as you wrote it.',
         tags: ['elements'],
       },
+      {
+        id: 'v1-177-link-by-name',
+        title: 'The button that links names in your text says which',
+        body: 'Write the name of something your world already has, and the button at the top right of the page says Link Ashwall Coast, or Link 3 names. Before, it showed a chain and a number, and looked like a count.',
+        tags: ['writing'],
+      },
+      {
+        id: 'v1-177-next-card-wide',
+        title: 'The next step on Home has the whole width, and its button in reach',
+        body: 'After your first element, the next card stood at half width beside nothing. Now it takes the line, a story there begins with a small field that grows as you write, and what you skipped waits under it.',
+        tags: ['home'],
+      },
+      {
+        id: 'v1-177-title-once',
+        title: 'The writing room says the name of a story once',
+        body: 'Under it stands only what the story is part of.',
+        tags: ['writing'],
+      },
     ],
   },
   {

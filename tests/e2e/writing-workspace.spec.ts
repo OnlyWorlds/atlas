@@ -956,7 +956,7 @@ test('link-all corner icon: counts candidates, one click chips them all', async 
 
   const corner = page.locator('.atlas-writing-linkall-corner');
   await expect(corner).toBeVisible();
-  await expect(corner.locator('.atlas-writing-linkall-count')).toHaveText('2');
+  await expect(corner.locator('.atlas-writing-linkall-words')).toHaveText('Link 2 names');
 
   await corner.click();
   await expect(page.locator('.atlas-writing-workspace-prose .atlas-element-chip')).toHaveCount(2);

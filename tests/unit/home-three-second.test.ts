@@ -610,7 +610,7 @@ describe('what is written about the others (1.172.0)', () => {
   });
 });
 
-describe('the lower two (1.178.0)', () => {
+describe('the lower two (1.177.0)', () => {
   const cells = () => [...host.querySelectorAll<HTMLElement>('.atlas-home-strand-cell')].map(c => `${c.dataset.slot}${c.classList.contains('is-alone') ? '*' : ''}`);
   const shut = (slot: string) => q<HTMLButtonElement>(`[data-strand-key="card:${slot}:skip"]`)!.click();
   it('a card with nothing beside it takes the whole width; what was skipped stands under it, and two skipped side by side', async () => {

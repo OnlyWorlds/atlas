@@ -405,6 +405,11 @@ export function countAutolinkHints(view: EditorView, range?: { from: number; to:
   return findHints(view, range).length;
 }
 
+/** The names the hints stand on, each element once and by its own name, in the order of the text. */
+export function autolinkNames(view: EditorView): string[] {
+  return [...new Map(findHints(view).sort((a, b) => a.from - b.from).map(h => [h.candidate.id, h.candidate.displayName])).values()];
+}
+
 function findHints(
   view: EditorView,
   range?: { from: number; to: number },

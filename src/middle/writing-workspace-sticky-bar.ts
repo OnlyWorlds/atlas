@@ -62,32 +62,28 @@ export function createStickyBar(deps: {
       const node = idx.byId.get(ancestorId);
       if (node) crumbs.push({ id: ancestorId, name: nameOrUnnamed(node.el, { start: true, word: tierWord(node.tier, worldId) }) });
     }
-    // A nameless section says its tier, as the tree does: "The unnamed chapter".
-    crumbs.push({ id: el.id, name: nameOrUnnamed(el, { start: true, word: tierWord(idx.byId.get(el.id)?.tier ?? null, worldId) }) });
+    // Only what it is part of: its own name stands right above, and stood here a second time (1.177.0).
 
     const crumbsRow = document.createElement('div');
     crumbsRow.className = 'atlas-writing-workspace-crumbs';
     crumbs.forEach((c, i) => {
-      const isLast = i === crumbs.length - 1;
-      const seg = document.createElement(isLast ? 'span' : 'a');
-      seg.className = 'atlas-writing-workspace-crumb-seg' + (isLast ? ' is-current' : '');
+      const seg = document.createElement('a');
+      seg.className = 'atlas-writing-workspace-crumb-seg';
       seg.textContent = c.name;
-      if (!isLast) {
-        (seg as HTMLAnchorElement).href = '#' + buildCrumbHash(worldId, c.id);
-        seg.addEventListener('click', (e) => {
-          e.preventDefault();
-          navigate(buildCrumbHash(worldId, c.id));
-        });
-      }
+      seg.href = '#' + buildCrumbHash(worldId, c.id);
+      seg.addEventListener('click', (e) => {
+        e.preventDefault();
+        navigate(buildCrumbHash(worldId, c.id));
+      });
       crumbsRow.appendChild(seg);
-      if (!isLast) {
+      if (i < crumbs.length - 1) {
         const sep = document.createElement('span');
         sep.className = 'atlas-writing-workspace-crumb-sep';
         sep.textContent = '›';
         crumbsRow.appendChild(sep);
       }
     });
-    left.appendChild(crumbsRow);
+    if (crumbs.length > 0) left.appendChild(crumbsRow);
 
     // Date pill — inline next to the breadcrumb. Only renders when at least
     // one bound is set. Small event icon + range/single-value text.
