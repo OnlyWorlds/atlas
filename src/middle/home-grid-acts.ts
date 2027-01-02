@@ -8,7 +8,9 @@
  *   Location) places it there. A press on a lit square that would draw a line
  *   (a Character onto an Event) first says what it would write, with a Place
  *   button, and keeps the press: a second press on it, or Place, writes. So
- *   a browse by presses on a phone never writes a line. A press on any other
+ *   a browse by presses on a phone never writes a line. Between two
+ *   Characters it asks for a word first (`home-grid-ask.ts`), a drop too, and
+ *   no other square is lit meanwhile. A press on any other
  *   square changes the selection and writes nothing; a pair the table offers
  *   nothing for says so. A second press on the selected square opens its page
  *   (1.172.0), and an arrow on its corner says so; while a promise
@@ -34,6 +36,8 @@
 
 import { GRID_WORDS, tieWords } from './home-grid-ties';
 import { markEscapeOwned } from '../core/escape-mark';
+import type { AskEnd } from './home-grid-ask';
+import { afterPress } from './home-grid-kinds';
 
 export interface ActsOptions {
   worldId: string;
@@ -42,12 +46,14 @@ export interface ActsOptions {
   /** The squares a link already joins to `id`: they stand out with their lines while it is selected; the lit ones are the offer. */
   linkedTo(id: string): string[];
   /** What a drop of `from` on the lit `to` would write: its promise, and whether one square holds the other. */
-  writeOf(from: string, to: string): { promise: string; holds: boolean } | null;
+  writeOf(from: string, to: string): { promise: string; holds: boolean; asks?: boolean } | null;
   /** The sentence for a pair the table offers no link for at all ("Mira and Ilse cannot be linked by placing"), else null. */
   cannotLink(from: string, to: string): string | null;
   /** Say a line under the grid (null: the card's own line again); with `place`, a Place button that writes. */
   say(text: string | null, place?: () => void): void;
   drop(from: string, to: string): void;
+  /** Ask for the word between two people, in the line a promise is said in; `ended` says how that line went. Returns leaving it. */
+  ask?(from: string, to: string, ended: (how: AskEnd['how']) => void): () => void;
   open(id: string): void;
   /** The selection changed (null: none), for the card's Open line. */
   onSelect(id: string | null): void;
@@ -55,7 +61,7 @@ export interface ActsOptions {
 
 let selected: { worldId: string; id: string } | null = null;
 /** A line target's first press: its promise said, the write waiting for a second press or Place. */
-let pending: { worldId: string; from: string; to: string } | null = null;
+let pending: { worldId: string; from: string; to: string; asks?: boolean } | null = null;
 let focusId: string | null = null;
 /**
  * A page was opened from the picture: the rest of a quick pair, landing on the grid still on screen, opens nothing more,
@@ -145,13 +151,14 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
 
   const paint = (): void => {
     const sel = selectedIn(opts.worldId);
-    const lit = new Set(sel ? offersOf(sel) : []);
+    const lit = new Set(sel && !pending?.asks ? offersOf(sel) : []);
     const linked = new Set(sel ? opts.linkedTo(sel).filter(id => byId.has(id)) : []);
+    const asked = sel && pending?.asks ? pending.to : null;
     notes.innerHTML = '';
     cells.forEach((c, i) => {
       c.el.classList.toggle('is-selected', c.id === sel);
       c.el.classList.toggle('is-target', lit.has(c.id));
-      c.el.classList.toggle('is-linked', linked.has(c.id));
+      c.el.classList.toggle('is-linked', linked.has(c.id) || c.id === asked);
       c.el.classList.toggle('is-pending', !!pending && pending.worldId === opts.worldId && pending.to === c.id);
       c.el.setAttribute('aria-pressed', String(c.id === sel));
       const square = c.el.querySelector('.atlas-home-grid-square');
@@ -242,6 +249,27 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     speak(text, () => place(from, to));
     paint();
   };
+  /** Two people: the line that asks for their word, the press kept while it stands. */
+  let leaveAsk: (() => void) | null = null;
+  const ask = (from: string, to: string): void => {
+    if (!opts.ask) return;
+    if (speaking) hush();
+    pending = { worldId: opts.worldId, from, to, asks: true };
+    paint();
+    let over = false;
+    const leave = opts.ask(from, to, how => {
+      over = true;
+      leaveAsk = null;
+      if (how === 'said') speaking = true;
+      // A press elsewhere is still on its way: it finds the line as it was, and looks at whom it is made on.
+      if (how === 'press') { afterPress(() => { if (!leaveAsk && pending?.asks) { pending = null; paint(); } }); return; }
+      pending = null;
+      if (how === 'wrote') { selected = null; opts.onSelect(null); }
+      paint();
+      if (how === 'let-go' || how === 'said') { focusId = to; roving(); byId.get(to)?.el.focus({ preventScroll: true }); }
+    });
+    leaveAsk = over ? null : leave;
+  };
   const press = (id: string): void => {
     const sel = selectedIn(opts.worldId);
     if (sel === id) {
@@ -251,12 +279,13 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     }
     const waiting = pending && pending.worldId === opts.worldId && pending.from === sel ? pending : null;
     if (sel && waiting) {
-      if (waiting.to === id) place(sel, id); else select(id);
+      if (waiting.to === id && !waiting.asks) place(sel, id); else select(id);
       return;
     }
     if (sel && offersOf(sel).includes(id)) {
       const w = opts.writeOf(sel, id);
-      if (w && !w.holds) promise(sel, id, w.promise); else place(sel, id);
+      if (w?.asks) ask(sel, id);
+      else if (w && !w.holds) promise(sel, id, w.promise); else place(sel, id);
       return;
     }
     const no = sel && !opts.linkedTo(sel).includes(id) ? opts.cannotLink(sel, id) : null;
@@ -271,7 +300,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   // A promise said before a redraw is said again, while it is still true.
   if (pending) {
     const p = pending;
-    const w = p.worldId === opts.worldId && selectedIn(opts.worldId) === p.from && byId.has(p.to)
+    const w = !p.asks && p.worldId === opts.worldId && selectedIn(opts.worldId) === p.from && byId.has(p.to)
       && offersOf(p.from).includes(p.to) ? opts.writeOf(p.from, p.to) : null;
     if (w && !w.holds) speak(w.promise, () => place(p.from, p.to)); else { pending = null; opts.say(null); }
   }
@@ -326,7 +355,8 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     const ok = to && opts.targetsOf(d.id).includes(to);
     const no = to && !ok && to !== d.id ? opts.cannotLink(d.id, to) : null;
     select(null);
-    if (ok) opts.drop(d.id, to!);
+    if (ok && opts.writeOf(d.id, to!)?.asks) { select(d.id); ask(d.id, to!); }
+    else if (ok) opts.drop(d.id, to!);
     else if (no) speak(no);
   };
   const onClick = (e: MouseEvent): void => {
@@ -335,7 +365,7 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
     if (!el || !host.contains(el)) { if (selectedIn(opts.worldId)) select(null); return; }
     const id = el.getAttribute('data-grid-id')!;
     focusId = id;
-    if (e.detail <= 1) opened = tookBack = false; else if (opened || tookBack) return;
+    if (e.detail <= 1) opened = tookBack = false; else if (opened || tookBack || leaveAsk) return;
     if (e.ctrlKey || e.metaKey) { opts.open(id); return; }
     press(id);
   };
@@ -412,11 +442,12 @@ export function wireGridActs(host: HTMLElement, opts: ActsOptions): () => void {
   const home = host.closest<HTMLElement>('.atlas-world-home');
   const onBeside = (e: MouseEvent): void => {
     const t = e.target as Element;
-    if (host.contains(t) || !t.isConnected || !selectedIn(opts.worldId) || (t.closest(CONTROLS) && !t.closest('h1, h2'))) return;
+    if (host.contains(t) || !t.isConnected || t.closest('[data-role="grid-ask"]') || !selectedIn(opts.worldId) || (t.closest(CONTROLS) && !t.closest('h1, h2'))) return;
     select(null);
   };
   home?.addEventListener('click', onBeside);
   return () => {
+    leaveAsk?.();
     host.removeEventListener('pointerdown', onPointerDown);
     host.removeEventListener('pointermove', onPointerMove);
     host.removeEventListener('pointerup', endDrag);

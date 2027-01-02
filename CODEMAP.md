@@ -201,6 +201,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 ## src/tabs/right, src/visualization
 
 - `src/tabs/right/right-pane.ts`: tab bar + sync pill + popover retarget on tab switch.
+- `src/middle/home-grid-ask.ts`: the word between two people, asked over Home's squares (1.179.0, DESIGN_HOME).
 - `src/middle/home-map.ts`: the world's map, small, on a phone's Home (1.178.0, DESIGN_HOME): `mapForHome` which one, pure; `buildHomeMap` the sketch.
 - `src/tabs/right/front-tab.ts`: which tab is in front, pure: another world's map tab never is, and stands behind this world's own (1.177.0, DESIGN_MAPS §5).
 - `src/tabs/right/only-map-first.ts`: a world with a single Map begins on it, once in this browser (1.172.0, DESIGN_MAPS §5).

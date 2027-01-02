@@ -12,6 +12,9 @@ import type { Element } from '../core/types';
 import { getState } from '../core/state';
 import { getActiveStore } from '../core/active-store';
 import { pairWrite, patchFor, undoPatchFor, type PairWrite } from '../core/home-grid-pair';
+import { nameIn } from '../core/strand-ties';
+import { stillAsWritten, tieAround, tieOf } from '../core/tie-line';
+import { takeTieAway } from './tie-write';
 import { refreshElementsAfterWrite, requestPushIfLinked } from '../sync/sync-attach';
 import { inText } from '../core/bidi';
 import { missingWords, nameOrUnnamed } from '../core/type-words';
@@ -35,6 +38,35 @@ export interface JustNow {
 }
 
 let justNow: JustNow | null = null;
+
+/** The word last written between two people from the picture (`home-grid-ask.ts`): a Relation of its own, where the others are a field. */
+let justTied: { worldId: string; made: Element; who: string; ids: ReadonlySet<string> } | null = null;
+
+/** Said on the "just now" line, of `who`, with its Undo. */
+export function noteTie(worldId: string, made: Element, who: string): void {
+  justNow = null;
+  justTied = { worldId, made, who, ids: idsNow() };
+}
+
+/** What the "just now" line says, and Undo takes back: the last write of either kind, while it is the latest act and still true. */
+export function justSaidIn(worldId: string): string | null {
+  const tied = tiedNow(worldId);
+  return tied ?? justNowIn(worldId)?.sentence ?? null;
+}
+
+function tiedNow(worldId: string): string | null {
+  if (justTied?.worldId !== worldId) return null;
+  const { made, who, ids } = justTied;
+  const els = getState().data.elements;
+  const now = els.find(e => e.id === made.id);
+  if (!now || els.length !== ids.size || els.some(e => !ids.has(e.id)) || !stillAsWritten(made, now)) return null;
+  const people = new Map(els.map(e => [e.id, e] as const));
+  const tie = tieOf(now, people);
+  const me = people.get(who);
+  if (!tie || !me) return null;
+  const around = tieAround(tie, who, people);
+  return `${around.before}${nameIn(me, around.before === '')}${around.after}`;
+}
 
 const idsNow = (): Set<string> => new Set(getState().data.elements.map(e => e.id));
 
@@ -125,6 +157,7 @@ export async function placeIn(worldId: string, aId: string, bId: string): Promis
   const sentence = sentenceFor(w, on, els.find(e => e.id === w.target));
   const lastBefore = placeMemory(worldId).last;
   const result = await writeLocked(worldId, w.on, ex => patchFor(w, recordOf(ex)), () => {
+    justTied = null;
     justNow = { worldId, write: w, sentence, ids: idsNow(), lastBefore };
   });
   if (result !== 'wrote') return result;
@@ -134,6 +167,13 @@ export async function placeIn(worldId: string, aId: string, bId: string): Promis
 
 /** Undo the last write: only while its field still holds what it wrote. */
 export async function undoJustNow(worldId: string): Promise<'wrote' | 'nothing' | 'failed' | 'away'> {
+  if (tiedNow(worldId) !== null) {
+    const { made } = justTied!;
+    const out = await takeTieAway(worldId, made);
+    if (out === 'failed') return 'failed';
+    if (justTied?.made === made) justTied = null;
+    return out === 'gone' ? 'wrote' : 'nothing';
+  }
   const j = justNowIn(worldId);
   if (!j || j.undone) return 'nothing';
   const result = await writeLocked(worldId, j.write.on, ex => undoPatchFor(j.write, recordOf(ex)), () => { justNow = null; });
@@ -145,6 +185,7 @@ export async function undoJustNow(worldId: string): Promise<'wrote' | 'nothing' 
 /** Test seam. */
 export function resetJustNowForTests(): void {
   justNow = null;
+  justTied = null;
 }
 
 /** Test seam: set what the last write said (its element set the world's as it is, unless given). */

@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.179.0',
+    date: '2027-01-02',
+    theme: 'Two people, in the picture',
+    entries: [
+      {
+        id: 'v1-179-two-people',
+        title: 'Link two Characters from the picture on Home',
+        body: 'Press somebody, then the + on another Character, and finish the sentence: Rose is Ida Marl’s… sister, debtor, old friend. Enter draws the line between them with your word on it, and Undo takes it back. Until now, two people were the only ones without a +.',
+        tags: ['home', 'characters'],
+      },
+    ],
+  },
+  {
     version: '1.178.0',
     date: '2027-01-02',
     theme: 'Your map, on a phone too',

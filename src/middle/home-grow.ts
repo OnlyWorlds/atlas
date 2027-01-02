@@ -40,7 +40,11 @@ import { getWritingLabels, isWritingNarrative } from './writing-helpers';
 import { openStoryToWrite } from './story-caret';
 import { labelStoryFromCard, stampPathNotesSeen } from '../ui/guide-note';
 import { makeFromSquare } from '../ui/home-grid-make';
-import { justNowIn, placeIn, promiseFor, undoJustNow, writeBetween } from '../ui/home-grid-place';
+import { justSaidIn, placeIn, promiseFor, undoJustNow, writeBetween } from '../ui/home-grid-place';
+import { askWho } from './home-grid-ask';
+import { tiePeople } from '../core/tie-line';
+import { isKeptHere } from '../sync/sync-attach';
+import { isKnownOf } from '../sync/known-of';
 import { buildGridPicture, gridInput, type GridPicture } from './home-grid-picture';
 import { drawnWord } from '../core/plain-tie';
 import { latestArrivalOf, type GridPins } from '../core/home-grid';
@@ -335,7 +339,7 @@ export function buildGrowBlock(dots: Dots, worldId: string, toasts: ToastManager
   if (input) {
     picture = buildGridPicture(input, plus, handOver, (host, drawn) => {
       wirePlus(host, worldId, plus);
-      return wireActs(host, worldId, drawn, section, say);
+      return wireActs(host, worldId, drawn, section, say, line);
     });
     section.appendChild(picture.section);
   }
@@ -413,8 +417,8 @@ function appendOpenAndJustNow(section: HTMLElement, worldId: string, input: Inpu
   tied.setAttribute('aria-live', 'polite');
   (talk ?? section).appendChild(tied);
   paintTied(section, worldId, selectedIn(worldId), input);
-  const j = justNowIn(worldId);
-  if (!j) return;
+  const now = justSaidIn(worldId);
+  if (now === null) return;
   const row = document.createElement('p');
   row.className = 'atlas-home-grow-just';
   row.setAttribute('data-role', 'grow-just');
@@ -422,7 +426,7 @@ function appendOpenAndJustNow(section: HTMLElement, worldId: string, input: Inpu
   tag.className = 'atlas-home-grow-just-tag';
   tag.textContent = 'just now';
   const text = document.createElement('span');
-  text.textContent = j.sentence;
+  text.textContent = now;
   const undo = document.createElement('button');
   undo.type = 'button';
   undo.className = 'atlas-btn-link atlas-home-grow-undo';
@@ -445,7 +449,7 @@ function appendOpenAndJustNow(section: HTMLElement, worldId: string, input: Inpu
 type Input = NonNullable<ReturnType<typeof gridInput>>;
 
 /** The grid's acts on a drawn host: one wiring for the card's grid and Home's own. */
-function wireActs(host: HTMLElement, worldId: string, input: Input, section: HTMLElement, say: ReturnType<typeof sayer>): () => void {
+function wireActs(host: HTMLElement, worldId: string, input: Input, section: HTMLElement, say: ReturnType<typeof sayer>, line: HTMLElement): () => void {
   const el = (id: string) => getState().data.elements.find(e => e.id === id);
   return wireGridActs(host, {
     worldId,
@@ -453,7 +457,8 @@ function wireActs(host: HTMLElement, worldId: string, input: Input, section: HTM
     linkedTo: id => input.linkedTo(id),
     writeOf: (from, to) => {
       const w = writeBetween(from, to);
-      return w ? { promise: promiseFor(w, el(w.on), el(w.target)), holds: w.holds } : null;
+      if (w) return { promise: promiseFor(w, el(w.on), el(w.target)), holds: w.holds };
+      return peopleFor(from, worldId).has(to) ? { promise: `Asks who ${nameOf(el(from))} is to ${nameOf(el(to))}`, holds: false, asks: true } : null;
     },
     cannotLink: (from, to) => {
       if (!gridActsIn(worldId)) return null;
@@ -463,6 +468,13 @@ function wireActs(host: HTMLElement, worldId: string, input: Input, section: HTM
       return `${nameOf(a, true)} and ${nameOf(b)} cannot be linked by placing`;
     },
     say,
+    ask: (from, to, ended) => askWho(line, worldId, from, to, end => {
+      if (end.how === 'wrote') focusAfter = `[data-grid-id="${from}"]`;
+      say(end.how === 'said' ? end.words.replace(/\.$/, '') : null);
+      ended(end.how);
+      // What waited while the line stood is drawn now, and after a press once it has landed.
+      if (end.how === 'press') afterPress(() => gridClosed(host)); else gridClosed(host);
+    }),
     drop: (from, to) => void drop(worldId, from, to),
     open: id => navigate(elementHash(worldId, id)),
     onSelect: id => { paintOpen(section, worldId, id); paintTied(section, worldId, id, input); },
@@ -499,7 +511,7 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
     away.textContent = drawn.notDrawn === 0 ? '' : drawn.notDrawn === 1 ? "1 hidden element isn't drawn here." : `${drawn.notDrawn} hidden elements aren't drawn here.`;
     away.hidden = drawn.notDrawn === 0;
     sayLoose(drawn);
-    const unwire = wireActs(host, worldId, drawn, section, say);
+    const unwire = wireActs(host, worldId, drawn, section, say, sayLine);
     paintTied(section, worldId, selectedIn(worldId), drawn);
     return unwire;
   });
@@ -550,17 +562,27 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
   };
 }
 
+/** The other Characters a word can be written for, as on this one's own page: theirs need not be this member's to change. */
+function peopleFor(id: string, worldId: string): ReadonlySet<string> {
+  const s = getState();
+  const me = s.data.elements.find(e => e.id === id);
+  if (!me || isKnownOf(me)) return new Set();
+  const known = new Set(s.data.elements.filter(isKnownOf).map(e => e.id));
+  return new Set(tiePeople(me, s.data.elements, s.registry.worlds.find(w => w.id === worldId), x => isKeptHere(worldId, x)).filter(x => !known.has(x)));
+}
+
 /** The squares a selected one can go to: the pair's write in the world as drawn, and only on what this member may change. */
 function targetsOf(id: string, input: Input, worldId: string): string[] {
   if (!gridActsIn(worldId)) return [];
   const s = getState();
   const entry = s.registry.worlds.find(w => w.id === worldId);
   const byId = new Map(s.data.elements.map(e => [e.id, e] as const));
+  const people = peopleFor(id, worldId);
   const out: string[] = [];
   for (const other of input.ids) {
     if (other === id) continue;
     const w = writeBetween(id, other);
-    if (!w) continue;
+    if (!w) { if (people.has(other)) out.push(other); continue; }
     const on = byId.get(w.on);
     if (on && mayChange(entry, on)) out.push(other);
   }

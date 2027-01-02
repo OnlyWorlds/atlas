@@ -40,7 +40,7 @@ export function buildTieLine(on: {
   box.rows = 1;
   box.className = 'atlas-input atlas-tie-word';
   box.maxLength = WORD_MOST;
-  box.placeholder = 'brother, debtor, old friend…';
+  box.placeholder = 'cousin, debtor, old friend…';
   box.autocomplete = 'off';
   box.enterKeyHint = 'done';
   box.dir = 'auto';
