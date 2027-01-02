@@ -52,6 +52,44 @@ describe('the card', () => {
     card.click();
     expect(shown).toEqual(['m']);
   });
+  it('stands the way the map does: stored points count from the bottom, a drawing from the top', () => {
+    world([el('map', 'm', { width: 1000, height: 800 }), pin('high', 'm', 100, 700), pin('low', 'm', 100, 100), el('zone', 'z'), ...shore('z', 'm', SQUARE)]);
+    const card = buildHomeMap('w')!;
+    expect([...card.querySelectorAll('circle')].map(c => c.getAttribute('cy'))).toEqual(['100', '700']);
+    expect(card.querySelector('path')!.getAttribute('d')).toBe('M400 400L600 400L600 200L400 200Z');
+    const [, y, , h] = view(card);
+    expect(y < 200 && y + h > 400).toBe(true);
+  });
+  it('a coast of ten thousand points is drawn, thinner, and what comes after it too', () => {
+    const coast: Array<[number, number]> = Array.from({ length: 10_000 }, (_, i) => [500 + 300 * Math.cos(i / 10_000 * 2 * Math.PI), 500 + 300 * Math.sin(i / 10_000 * 2 * Math.PI)]);
+    world([el('map', 'm'), el('zone', 'z'), el('zone', 'y'), ...shore('z', 'm', coast), ...shore('y', 'm', SQUARE)]);
+    const paths = [...buildHomeMap('w')!.querySelectorAll('path')];
+    expect([paths.length, paths[0].getAttribute('d')!.split('L').length <= 401]).toEqual([2, true]);
+  });
+  it('shows what the map shows at the world\u2019s now', () => {
+    world([el('map', 'm'), el('zone', 'old', { start_date: 1, end_date: 50 }), el('zone', 'here', { start_date: 400 }), ...shore('old', 'm', SQUARE), ...shore('here', 'm', SQUARE)]);
+    patchSlice('active', { worldId: 'w', meta: { id: 'w', name: 'W', time_current: 500 } } as never);
+    expect(buildHomeMap('w')!.querySelectorAll('path').length).toBe(1);
+  });
+  it('the same card goes back in while nothing on it changed, and another stands there once something did', () => {
+    const all = [el('map', 'm', { width: 1000, height: 1000 }), pin('p', 'm', 50, 50)];
+    world(all);
+    const card = buildHomeMap('w');
+    world([...all, el('character', 'c')]);
+    expect(buildHomeMap('w')).toBe(card);
+    world([...all, pin('q', 'm', 60, 60)]);
+    expect(buildHomeMap('w')).not.toBe(card);
+  });
+  it('the map in front comes before one opened later', () => {
+    world([el('map', 'a'), el('map', 'b'), pin('p', 'a', 1, 1), pin('q', 'b', 1, 1)]);
+    const ui = getState().ui;
+    patchSlice('ui', { ...ui, rightTabs: [{ kind: 'map-index' }, { kind: 'map', mapId: 'a', label: 'a', worldId: 'w' }, { kind: 'map', mapId: 'b', label: 'b', worldId: 'w' }], rightActiveIndex: 1 } as never);
+    try { expect(buildHomeMap('w')!.querySelector('bdi')!.textContent).toBe('a'); } finally { patchSlice('ui', ui); }
+  });
+  it('one corner of an area is nothing to see, and neither is a number out of this world', () => {
+    world([el('map', 'm'), el('zone', 'z'), ...shore('z', 'm', [[1, 1], [2, 2]]), pin('p', 'm', 1e300, 5)]);
+    expect(buildHomeMap('w')).toBeNull();
+  });
   it('points without a place are left out', () => {
     world([el('map', 'm'), pin('p', 'm', NaN, 3), pin('q', 'm', 50, 50)]);
     expect(buildHomeMap('w')!.querySelectorAll('circle').length).toBe(1);

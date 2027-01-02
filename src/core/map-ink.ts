@@ -326,3 +326,9 @@ export function inkPoints(points: Point[], minSeg: number, rough: number, closed
 export function inkMinSegment(zoom: number): number {
   return 10 / Math.pow(2, zoom);
 }
+
+/** What a style makes of a zone of this kind, by the word it was given; undefined for a kind it does not know. */
+export function kindTreatment(preset: MapStylePreset, zone: object): InkTreatment | undefined {
+  const kind = zoneKindOf((zone as { subtype?: unknown }).subtype);
+  return kind ? preset.kinds[kind] : undefined;
+}

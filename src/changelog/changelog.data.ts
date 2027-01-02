@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'v1-178-no-gap',
         title: 'No gap under the name of a world you have just opened',
-        body: 'It was kept for a line about saving, which a small world never needs. A world of many files still says how far it is.',
+        body: 'It was kept for a line about saving. Only a world of many files has that line now, and it still says how far it is.',
         tags: ['home'],
       },
     ],

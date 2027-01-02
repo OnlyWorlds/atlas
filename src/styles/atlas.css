@@ -9710,7 +9710,7 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 body.atlas-narrow .atlas-home-map { display: block; }
 .atlas-home-map svg { display: block; width: 100%; aspect-ratio: 2.4; background: var(--map-ground); }
 .atlas-home-map-areas path { stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.atlas-home-map-pins circle { fill: #d8cda6; }
+.atlas-home-map-pins circle { fill: var(--map-pin, #d8cda6); }
 .atlas-home-map-name { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-top: 1px solid var(--atlas-divider); color: var(--atlas-text); font: inherit; font-size: 15px; line-height: 1.3; }
 .atlas-home-map-name > .material-symbols-outlined { flex: 0 0 auto; font-size: 16px; }
 .atlas-home-map-name > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

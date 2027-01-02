@@ -5,6 +5,8 @@ import { keepDialogInSight, keepInSight, scrollToShow } from '../../src/ui/in-si
 
 let landing: { state: string; progress: { done: number; total: number }; landed: Promise<void>; onProgress(f: (p: { done: number; total: number }) => void): () => void } | undefined;
 vi.mock('../../src/store/land-behind', async real => ({ ...(await real<object>()), liveLanding: () => landing }));
+let phone = false;
+vi.mock('../../src/layout/narrow-layout', async real => ({ ...(await real<object>()), isNarrow: () => phone }));
 const { buildLandingLine } = await import('../../src/middle/home-landing');
 
 const box = (el: HTMLElement, at: () => { top: number; bottom: number }) => { el.getBoundingClientRect = () => ({ ...at(), left: 0, right: 300, width: 300, height: at().bottom - at().top, x: 0, y: at().top, toJSON() {} }) as DOMRect; };
@@ -90,6 +92,21 @@ describe('the line of a landing world', () => {
     expect(buildLandingLine({ ...entry, id: 'other' } as WorldRegistryEntry, room)).toBeNull();
     // Home opened again: nothing stands there.
     expect(buildLandingLine(entry)).toBeNull();
+  });
+  it('on a phone the page closes over it once it is over', async () => {
+    phone = true;
+    try {
+      let land: () => void = () => {};
+      landing = { state: 'landing', progress: { done: 1, total: 520 }, landed: new Promise<void>(r => { land = r; }), onProgress: () => () => {} };
+      const room = { worldId: null, height: 0 };
+      const line = document.body.appendChild(buildLandingLine(entry, room)!);
+      Object.defineProperty(line, 'offsetHeight', { get: () => 40 });
+      await Promise.resolve();
+      expect([line.hidden, room.height]).toEqual([false, 40]);
+      land();
+      await new Promise(r => setTimeout(r, 0));
+      expect([line.isConnected, room.height]).toEqual([false, 0]);
+    } finally { phone = false; }
   });
   it('a world of a few files says nothing and leaves no gap', async () => {
     let say: (p: { done: number; total: number }) => void = () => {}, land: () => void = () => {};
