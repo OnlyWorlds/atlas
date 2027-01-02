@@ -27,6 +27,7 @@
  */
 
 import { isProfileField } from '../core/constants';
+import { GREW_FROM } from '../core/grew-from';
 import type { Element, ElementType, WorldMeta } from '../core/types';
 import { relationFieldsFor, scalarKindsFor } from '../editor/field-schema';
 import { isKnownOf } from '../sync/known-of';
@@ -87,9 +88,9 @@ export function togetherOf(type: ElementType, field: string): readonly string[] 
   return TOGETHER.find(t => (!t.type || t.type === type) && t.fields.includes(field))?.fields;
 }
 
-/** What an element is, who sees it, or what another tool holds it to be: never put on an element of mine. */
+/** What an element is, who sees it, or what another tool holds it to be: never put on an element of mine. What it grew from is none of these: somebody's word of it, filled in where mine has none. */
 export function isMark(field: string): boolean {
-  return field === 'hidden' || isProfileField(field);
+  return field === 'hidden' || (isProfileField(field) && field !== GREW_FROM);
 }
 
 /** The two say the same: spaces at a text's ends apart. */

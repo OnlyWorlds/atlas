@@ -13,7 +13,7 @@ import { profileFieldEntriesFor, structuredFieldEntriesFor } from '../../src/mid
 import { renderReferencedBy } from '../../src/middle/element-detail-refs';
 import { rekeyBody } from '../../src/store/rekey-body';
 
-const W = { id: '019b7c10-4a11-7c3e-9f02-5d1be0a7c100', name: 'W' };
+const W = '019b7c10-4a11-7c3e-9f02-5d1be0a7c100';
 const R = '019b7c10-4a11-7c3e-9f02-5d1be0a7c101';
 const S = '019b7c10-4a11-7c3e-9f02-5d1be0a7c102';
 const N = '019b7c10-4a11-7c3e-9f02-5d1be0a7c103';
@@ -22,7 +22,7 @@ const rose = (more: object = {}) => ({ id: R, type: 'character', name: 'Rose', .
 const story = (grew: unknown) => ({ id: S, type: 'narrative', name: 'The Berth Left Free', x_grew_from: grew }) as unknown as Element;
 const read = (pieces: GrewPiece[] | null) => pieces?.map(p => (p.kind === 'element' ? '[Rose]' : p.kind === 'link' ? `[${p.text}]` : p.text)).join('') ?? null;
 const says = (grew: unknown, seed = rose()) => { const all = [seed, story(grew)]; return read(grewSentence(W, all, S)); };
-const open = (elements: Element[]) => { patchSlice('active', { worldId: 'w', meta: W } as never); patchSlice('data', { elements, loading: false } as never); };
+const open = (elements: Element[]) => { patchSlice('active', { worldId: 'w', meta: { id: W, name: 'W' } } as never); patchSlice('data', { elements, loading: false } as never); };
 
 afterEach(() => { patchSlice('active', null); patchSlice('data', { elements: [], loading: false } as never); });
 
@@ -43,6 +43,20 @@ describe('the sentence', () => {
   });
   it('a long part is cut, so that the source stands', () => {
     expect(says([{ at: ROSE, part: 'x'.repeat(5000) }])).toBe(`X${'x'.repeat(79)}\u2026 grew from [Rose].`);
+  });
+  it('a seed in another world opens on the site, where a browser can', () => {
+    const all = [story([{ what: 'a song', at: `ow://${N}/character/${R}` }])];
+    expect(grewSentence(W, all, S)).toContainEqual({ kind: 'link', text: 'a song', href: `https://www.onlyworlds.com/w/${N}/character/${R}` });
+  });
+  it('words in quotation marks of their own are quoted once', () => {
+    expect(says([{ what: 'a saying', words: '\u201cNobody sleeps.\u201d' }])).toBe('Grew from a saying: \u201cNobody sleeps.\u201d');
+    expect(says([{ what: 'a saying', words: '"Yes," he said, "no."' }])).toBe('Grew from a saying: \u201c"Yes," he said, "no."\u201d'.replace('."\u201d', '.".\u201d'));
+  });
+  it('a stranger\u2019s text and a stranger\u2019s number of seeds are read in a moment', () => {
+    const t = performance.now();
+    expect(says([{ at: ROSE, part: `${'. '.repeat(200_000)}x` }])).toMatch(/^[. ]+\u2026 grew from \[Rose\]\.$/);
+    expect(says(Array.from({ length: 20_000 }, (_, i) => ({ what: `seed ${i}` })))!.split('Grew from')).toHaveLength(11);
+    expect(performance.now() - t).toBeLessThan(4000);
   });
   it('says nothing where there is nothing to read, and not that there is', () => {
     for (const grew of [undefined, null, 'Rose', [], [{}], [{ part: 'the door' }], [{ at: `ow://character/${N}` }], [{ at: R }]]) expect(says(grew)).toBeNull();

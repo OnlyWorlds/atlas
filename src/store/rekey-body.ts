@@ -292,7 +292,7 @@ function rekeyNested(value: unknown, map: IdMap, depth = 0): unknown {
  * What an element grew from (`x_grew_from`): a seed of this world is named by its address, which follows it to a new id;
  * one into another world names that world's element, and stays (the grew-from profile, "What a writer does").
  */
-function rekeyGrewFrom(value: unknown, map: IdMap): unknown {
+export function rekeyGrewFrom(value: unknown, map: IdMap): unknown {
   if (!Array.isArray(value)) return value;
   let changed = false;
   const out = value.map(entry => {

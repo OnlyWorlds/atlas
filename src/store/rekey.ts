@@ -42,7 +42,8 @@ import { remapStrandMark, STRAND_KEY } from '../core/strand-mark';
 import type { FolderStore, RekeyJournal } from './folder-store';
 import { newElementId, nowIso } from './folder-store';
 import { arrivalOf } from '../core/home-grid';
-import { rekeyBody, type IdMap } from './rekey-body';
+import { rekeyBody, rekeyGrewFrom, type IdMap } from './rekey-body';
+import { GREW_FROM } from '../core/grew-from';
 import { CorruptFileError } from './fs-utils';
 import { PlainError } from '../core/plain-error';
 import { rewriteChartScopeIds } from '../visualization/timeline/charts-store';
@@ -234,8 +235,12 @@ async function remapWorldStrand(store: FolderStore, map: ReadonlyMap<string, str
   if (map.size === 0) return;
   try {
     await store.writeWorldMetaWith(cur => {
-      const r = remapStrandMark((cur as unknown as Record<string, unknown>)[STRAND_KEY], map);
-      return r.changed ? ({ [STRAND_KEY]: r.value } as Partial<WorldMeta>) : null;
+      const its = cur as unknown as Record<string, unknown>;
+      const r = remapStrandMark(its[STRAND_KEY], map);
+      // What the whole world grew from may be one of its elements.
+      const grew = rekeyGrewFrom(its[GREW_FROM], map);
+      const moved = { ...(r.changed ? { [STRAND_KEY]: r.value } : {}), ...(grew !== its[GREW_FROM] ? { [GREW_FROM]: grew } : {}) };
+      return Object.keys(moved).length > 0 ? (moved as Partial<WorldMeta>) : null;
     });
   } catch (err) {
     if (err instanceof CorruptFileError) return;

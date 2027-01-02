@@ -7,16 +7,25 @@ import { elementHash } from '../core/router';
 import { getState } from '../core/state';
 import { nameIn } from '../core/strand-ties';
 import { grewSentence, grownFrom } from '../core/grew-from';
+import { pageLore } from '../core/parlor-room';
 import type { Element } from '../core/types';
 
 /** Opened whole, for as long as its page is the one looked at. */
 let whole: string | null = null;
 
+/** The id an address names this world by: the server's, where a world made here has gone online since. */
+function worldIdHere(): string {
+  const s = getState();
+  const entry = s.registry.worlds.find(w => w.id === s.active?.worldId);
+  return entry?.api?.world_id ?? s.active?.meta?.id ?? '';
+}
+
 export function buildGrewLine(el: Element): HTMLElement | null {
   const s = getState();
   const worldId = s.active?.worldId;
   if (!worldId) return null;
-  const pieces = grewSentence(s.active?.meta ?? {}, s.data.elements, el.id);
+  if (whole !== el.id) whole = null;
+  const pieces = grewSentence(worldIdHere(), s.data.elements, el.id);
   if (!pieces) return null;
   const byId = new Map(s.data.elements.map(e => [e.id, e] as const));
   const root = document.createElement('div');
@@ -42,7 +51,6 @@ export function buildGrewLine(el: Element): HTMLElement | null {
     return a;
   }));
   root.append(line);
-  if (whole !== null && whole !== el.id) whole = null;
   root.classList.toggle('is-whole', whole === el.id);
   if (whole === el.id) return root;
   const more = document.createElement('button');
@@ -58,14 +66,16 @@ export function buildGrewLine(el: Element): HTMLElement | null {
     if (e.detail === 0) { line.tabIndex = -1; line.focus({ preventScroll: true }); }
   });
   root.append(more);
-  // Whether it is cut is known once it is laid out.
-  requestAnimationFrame(() => { if (root.isConnected) more.hidden = line.scrollHeight <= line.clientHeight + 1; });
+  // Whether it is cut is known once it is laid out, and again when the page grows narrower.
+  const look = (): void => { if (root.isConnected) more.hidden = line.scrollHeight <= line.clientHeight + 1; };
+  if (typeof ResizeObserver === 'undefined') requestAnimationFrame(look); else new ResizeObserver(look).observe(line);
   return root;
 }
 
 /** What says it grew from this one; empty for most. */
 export function grownFromHere(el: Element): Element[] {
   const s = getState();
-  const ids = new Set(grownFrom(s.active?.meta ?? {}, s.data.elements, el.id));
-  return ids.size === 0 ? [] : s.data.elements.filter(e => ids.has(e.id));
+  const ids = new Set(grownFrom(worldIdHere(), s.data.elements, el.id));
+  // As what links here is read: without the parlor's room while that is hidden.
+  return ids.size === 0 ? [] : pageLore(el).filter(e => ids.has(e.id));
 }
