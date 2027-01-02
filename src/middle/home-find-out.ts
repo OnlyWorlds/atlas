@@ -24,7 +24,7 @@ import type { Element, WorldRegistryEntry, WorldsRegistry } from '../core/types'
 import { visitNumber } from '../core/visit';
 import { isKeptHere } from '../sync/sync-attach';
 import { isTourFlagActive } from '../tour/tour-flag';
-import { beginSomebody, buildSomebody, letSomebodyGo, somebodyBegun } from './home-find-new';
+import { beginSomebody, buildSomebody, followAnswer, letSomebodyGo, somebodyBegun } from './home-find-new';
 import { gridClosed } from './home-grid-kinds';
 import { holdWhileFocused } from './home-strand-card';
 import { fitText } from './home-three-card';
@@ -352,7 +352,11 @@ function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void
     const found = answer();
     // The card for somebody new reads the answer itself; and what would come out as it stands keeps its node, and the focus.
     const is = JSON.stringify([found?.text ?? null, !!lineOf(worldId)]);
-    if (is === drawn || (found && drawn !== null && somebodyBegun(worldId, found))) return;
+    if (is === drawn) return;
+    const card = row.querySelector<HTMLElement>('[data-role="find-out-new"]');
+    if (found && card) { drawn = is; followAnswer(card); return; }
+    // Emptied, nobody is made out of it.
+    if (!found && somebodyBegun(worldId, { at })) letSomebodyGo(worldId);
     drawn = is;
     const had = findOutFocusKey(row);
     // The way back alone gives way to a new line, here or at the foot; its room stays.

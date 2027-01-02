@@ -200,6 +200,7 @@ export function openFieldEditPopover(opts: FieldEditOptions): void {
 
   function cleanup(): void {
     document.removeEventListener('keydown', keyHandler);
+    window.removeEventListener('hashchange', pageHandler);
     document.removeEventListener('atlas:save-request', saveRequestHandler);
     const hadFocus = overlay.contains(document.activeElement);
     overlay.remove();
@@ -287,6 +288,15 @@ export function openFieldEditPopover(opts: FieldEditOptions): void {
     if (changed && input.value.trim() !== '') save();
     else cancel();
   });
+
+  // The page under it is left (Back, a link): it goes along, by the same rule as a press outside. An address set
+  // again to what it is leaves it.
+  const at = window.location.hash;
+  const pageHandler = (): void => {
+    if (window.location.hash === at) return;
+    if (input.value !== opts.value && input.value.trim() !== '') save(); else cancel();
+  };
+  window.addEventListener('hashchange', pageHandler);
 
   const keyHandler = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {

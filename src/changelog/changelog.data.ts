@@ -66,6 +66,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         body: 'You left yourself a question on Home, and now you know. “I know now” opens a line right under it. What you write stays there, in this browser only, until you put it somewhere: at the end of the text of somebody it names, or with somebody new, in a small card that already has your sentence in it. If you only want the question gone, leave the line empty.',
         tags: ['home', 'characters'],
       },
+      {
+        id: 'v1-183-editor-goes-along',
+        title: 'A field’s editor goes when its page does',
+        body: 'Going Back with a field open for editing left its editor standing over the next page. Now it closes with the page, and what you had changed in it is saved.',
+        tags: ['editor', 'fix'],
+      },
     ],
   },
   {

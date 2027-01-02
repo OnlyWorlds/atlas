@@ -164,8 +164,8 @@ test('whoever knows now writes it under their question, and a press puts it at t
   await found.getByRole('button', { name: 'Aagje Dorn' }).click();
   const text = page.locator('.atlas-edit-popover textarea, .atlas-field-inline-textarea');
   await expect(text).toHaveValue("She keeps the light.\n\nAagje's own brother");
-  await page.keyboard.press('Escape');
   await page.goBack();
+  await expect(text, 'the page is left, and its editor with it').toHaveCount(0);
   await expect(found, 'nothing is gone before it is kept there').toContainText("Aagje's own brother");
   await found.getByRole('button', { name: 'Aagje Dorn' }).click();
   await expect(text).toBeVisible();
