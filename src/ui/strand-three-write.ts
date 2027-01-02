@@ -164,7 +164,7 @@ export async function pressThree(p: ThreePress): Promise<ThreeOutcome> {
     changes = await stillThere(store, changes);
     brought = await stillBrought(store, p.brings ?? {});
   } catch (err) {
-    showProblem(err, { doing: 'reading the strand', toasts: toastManager });
+    showProblem(err, { doing: 'reading how it began', toasts: toastManager });
     return { result: 'failed', missed: [] };
   }
   // 2. The element, with the ties that live on it.
@@ -199,7 +199,7 @@ export async function pressThree(p: ThreePress): Promise<ThreeOutcome> {
         return { [STRAND_KEY]: wrote } as unknown as Partial<WorldMeta>;
       });
     } catch (err) {
-      showProblem(err, { doing: 'saving the strand', toasts: toastManager });
+      showProblem(err, { doing: 'saving how it began', toasts: toastManager });
       return { result: 'failed', made, missed: [] };
     }
     if (moved || !wrote) return { result: 'refused', made, missed: [] };

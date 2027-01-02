@@ -105,11 +105,11 @@ describe('a promise said, Home left and opened again, then the second press', ()
     q<HTMLButtonElement>('[data-act="confirm"]').click();
     await settle();
     expect((await disk(C)).location).toBe(S);
-    expect(q('[data-role="strand-say"]').textContent).toBe('The strand changed meanwhile, so nothing was saved.');
+    expect(q('[data-role="strand-say"]').textContent).toBe('How it began was changed meanwhile, so nothing was saved.');
     expect(held()).toBe(0);
   });
 
-  it('on Clear the strand', async () => {
+  it('on Put nothing first', async () => {
     await put('character', C, 'Mara');
     await open({ character: C, location: null });
     q<HTMLButtonElement>('[data-strand-key="character:clear"]').click();

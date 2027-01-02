@@ -456,7 +456,7 @@ describe('nothing typed, chosen or ticked is lost', () => {
     await store.writeWorldMeta({ x_strand: { narrative: S, character: null, location: L } } as unknown as Partial<WorldMeta>);
     card().requestSubmit();
     await settle();
-    expect(said()).toBe('The strand changed meanwhile, so nothing was saved. What you typed is still here.');
+    expect(said()).toBe('How it began was changed meanwhile, so nothing was saved. What you typed is still here.');
     expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Mara');
     expect(card().querySelector<HTMLTextAreaElement>('[data-field="text"]')!.value).toBe('Kept.');
     expect(ways().map(w => w[0]).join('')).toBe('-x');
@@ -559,7 +559,7 @@ describe('nothing typed, chosen or ticked is lost', () => {
     tick('lead');
     tick('part');
     await create('Mara');
-    expect(said()).toBe('The strand changed meanwhile. Mara was made and stays in the world.');
+    expect(said()).toBe('How it began was changed meanwhile. Mara was made and stays in the world.');
     await refresh();
     draw();
     expect(q('[data-role="strand-picked"]')!.textContent).toBe('Mara');
@@ -771,7 +771,7 @@ describe('a story is written first', () => {
     expect([card().getAttribute('data-kind'), document.activeElement === text()]).toEqual(['narrative', true]);
     typeIn('text', 'The thaw\nIt came late.');
     card().requestSubmit();
-    expect(promise()).toEqual(["The thaw will be the strand's Narrative in place of The Founding."]);
+    expect(promise()).toEqual(["Your world will begin with The thaw in place of The Founding."]);
     press('opener:cancel');
     expect([value('text'), document.activeElement === text()]).toEqual(['The thaw\nIt came late.', true]);
     card().requestSubmit();
@@ -992,7 +992,7 @@ describe('a story being written is never out of sight without a word', () => {
     await theirs(begun ? C : null);
     card().requestSubmit();
     await settle();
-    expect(said()).toBe('The strand changed meanwhile, so nothing was saved.');
+    expect(said()).toBe('How it began was changed meanwhile, so nothing was saved.');
     expect(document.activeElement).toBe(q('[data-strand-key="story:go-on"]'));
     waitsAndComesBack();
     expect(said()).toBe('');
@@ -1011,7 +1011,7 @@ describe('a story being written is never out of sight without a word', () => {
     await store.writeWorldMeta({ x_strand: { ...mine, character: C } } as unknown as Partial<WorldMeta>);
     await refresh();
     draw();
-    expect([asked(), said()]).toEqual(['location', 'The strand changed meanwhile, so nothing was saved.']);
+    expect([asked(), said()]).toEqual(['location', 'How it began was changed meanwhile, so nothing was saved.']);
 
     resetStrandTabForTests();
     await open({ narrative: S, event: null, location: null });
@@ -1095,9 +1095,9 @@ describe('a story being written is never out of sight without a word', () => {
     waitsAndComesBack();
     card().requestSubmit();
     expect(promise()).toEqual([
-      "The ferry did not come back that night will be the strand's Narrative in place of Theirs.",
-      'The strand keeps Mara and Quay.',
-      'The Founding stays in the world, but leaves the strand.',
+      "Your world will begin with The ferry did not come back that night in place of Theirs.",
+      'Your world still begins with Mara and Quay.',
+      'Your world will no longer begin with The Founding. The Founding stays in it.',
     ]);
     press('opener:confirm');
     await settle();
@@ -1425,7 +1425,7 @@ describe('a box of a three', () => {
     // Mara leads it, so Odile plays a part.
     expect(ways().slice(0, 2)).toEqual(['- Odile takes the lead.', 'x Odile plays a part.']);
     card().requestSubmit();
-    expect(promise()).toEqual(["Odile will be the strand's Character in place of Mara."]);
+    expect(promise()).toEqual(["Your world will begin with Odile in place of Mara."]);
     press('character:confirm');
     await settle();
     expect(await mark()).toEqual({ narrative: S, character: D, location: L });
@@ -1433,11 +1433,11 @@ describe('a box of a three', () => {
     expect((await disk(C)).location).toBe(L);
   });
 
-  it('Clear the strand, on every box, after its promise; the elements stay, and are offered back', async () => {
+  it('Put nothing first, on every box, after its promise; the elements stay, and are offered back', async () => {
     await put('character', C, { name: 'Mara' });
     await open({ character: C, location: null });
     press('character:clear');
-    expect(promise()).toEqual(['The world will have no strand. The elements and their links stay.']);
+    expect(promise()).toEqual(['Nothing will stand first in your world. Everything you wrote stays, with its links.']);
     press('character:confirm');
     await settle();
     expect(await mark()).toBeUndefined();
@@ -1517,7 +1517,7 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
     press('start:opener');
     typeIn('name', 'The salt winter');
     card().requestSubmit();
-    expect(promise()).toEqual(["This world has a strand Atlas can't read. Yours takes its place."]);
+    expect(promise()).toEqual(["Atlas can't read how this world began. Yours takes its place."]);
     expect(await mark()).toEqual({ hero: 'x' });
     press('opener:confirm');
     await settle();
@@ -1547,7 +1547,7 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
     await open({ narrative: S, character: C, location: null }, { state: 'api-linked', api: { world_id: 'x', api_key: 'k' } } as never);
     typeIn('name', 'Wren');
     card().requestSubmit();
-    expect(promise()).toEqual(["Wren will be the strand's Character in place of one Atlas can't find here."]);
+    expect(promise()).toEqual(["Your world will begin with Wren in place of one Atlas can't find here."]);
   });
 
   it('a five whose story was deleted says so and names what leaves', async () => {
@@ -1557,7 +1557,7 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
     press('start:opener');
     typeIn('name', 'The thaw');
     card().requestSubmit();
-    expect(promise()).toEqual(["The strand's story is gone.", 'The Founding and Old Quay stay in the world, but leave the strand.']);
+    expect(promise()).toEqual(["The story it began with is gone.", 'Your world will no longer begin with The Founding and Old Quay. Both stay in it.']);
     press('opener:confirm');
     await settle();
     expect(await mark()).toEqual({ narrative: (await named('The thaw')).id, character: null, location: null });
@@ -1571,7 +1571,7 @@ describe('a mark Atlas cannot draw, and a world with none', () => {
     press('first:make');
     await settle();
     expect(await mark()).toBeUndefined();
-    expect(said()).toBe('The strand changed meanwhile, so nothing was saved.');
+    expect(said()).toBe('How it began was changed meanwhile, so nothing was saved.');
   });
 
   it('a world on OnlyWorlds is offered nothing until a round has finished, and Home does not open on the strand for it', async () => {
@@ -1606,7 +1606,7 @@ describe('from five to three', () => {
     await put('location', O, { name: 'Old Quay' });
     await open({ narrative: S, event: E, location: L });
   };
-  const words = 'The strand keeps Mara and Grey Harbour. The Founding and Old Quay stay in the world, but leave the strand.';
+  const words = 'Your world still begins with Mara and Grey Harbour. Your world will no longer begin with The Founding and Old Quay. Both stay in it.';
 
   // That a five's own writes leave its mark alone is strand-write.test.ts's: "Hero: the story's protagonist, one
   // field, no mark write" and "Make one for where the hero is now: a Location made, then the hero's location".
@@ -1636,7 +1636,7 @@ describe('from five to three', () => {
     q<HTMLButtonElement>('[data-strand-key="narrative:another"]')!.click();
     q<HTMLButtonElement>('[data-strand-key="narrative:pick"]')!.click();
     [...host.querySelectorAll<HTMLElement>('[role="option"]')].find(o => o.textContent === 'The thaw')!.click();
-    expect(q('[data-role="strand-promise"]')!.textContent).toContain('The strand keeps Mara');
+    expect(q('[data-role="strand-promise"]')!.textContent).toContain('Your world still begins with Mara');
     await store.updateElement(S, { protagonist: D } as Partial<Element>);
     await refresh();
     draw();
@@ -1662,7 +1662,7 @@ describe('from five to three', () => {
     // The line may have gone with what it said: then it is asked again.
     if (!q('[data-role="strand-promise"]')) choose();
     const line = q('[data-role="strand-promise"]')!.textContent!;
-    expect(line).toContain('The strand keeps Odile.');
+    expect(line).toContain('Your world still begins with Odile.');
     press('narrative:confirm');
     await settle();
     expect(await mark()).toEqual({ narrative: S2, character: D, location: null });

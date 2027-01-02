@@ -1,7 +1,7 @@
 /**
  * One write per press (the code gate's C1): a card's Make and Still at, a box's Use another, and the
  * page's Make this the world's strand, each pressed twice before the first write lands, make one write
- * and never say "The strand changed meanwhile" about the person's own first press. And the journey's
+ * and never say "How it began was changed meanwhile" about the person's own first press. And the journey's
  * presses through the panel (1.120.0): a card's memory cleared only by a Make that wrote, Edit's Save.
  * From 1.122.0 (W2) the Character card never writes the Event's `characters`; and the cards' Born and
  * Founded (G9). A strand of five throughout; a three's presses are home-three.test.ts.
@@ -266,7 +266,7 @@ describe('W2 (1.122.0): no card puts the main character into a five\'s Event', (
     await store.updateElement(N, { protagonist: D } as Partial<Element>);
     card().requestSubmit();
     await settle();
-    expect(said()).toBe('The strand changed meanwhile, so nothing was saved. What you typed is still here.');
+    expect(said()).toBe('How it began was changed meanwhile, so nothing was saved. What you typed is still here.');
     expect(card().getAttribute('data-card-slot')).toBe('character');
     expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Odile');
     expect(card().querySelector<HTMLTextAreaElement>('[data-field="text"]')!.value).toBe('Kept.');
@@ -342,7 +342,7 @@ describe('a Make refused after its create (C14)', () => {
     typeIn('name', 'Odile');
     card().requestSubmit();
     await settle();
-    expect(said()).toBe('The strand changed meanwhile. Odile was made and stays in the world.');
+    expect(said()).toBe('How it began was changed meanwhile. Odile was made and stays in the world.');
     expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('');
   });
 });
@@ -482,7 +482,7 @@ describe('the page and the bar after a press that did not land (D2)', () => {
   };
   const live = (sel: string) => page.querySelector<HTMLButtonElement>(sel);
 
-  it('Clear the strand failing: the block is drawn again, Clear the strand and Cancel live', async () => {
+  it('Put nothing first failing: the block is drawn again, Put nothing first and Cancel live', async () => {
     await put('narrative', N);
     await open({ narrative: N, event: GONE_E, location: GONE_L });
     offerOn(N);
@@ -495,7 +495,7 @@ describe('the page and the bar after a press that did not land (D2)', () => {
     expect(toastManager.problem).toHaveBeenCalled();
   });
 
-  it('Clear the strand refused: the same, beside the line that says it', async () => {
+  it('Put nothing first refused: the same, beside the line that says it', async () => {
     await put('narrative', N);
     await open({ narrative: N, event: GONE_E, location: GONE_L });
     offerOn(N);
@@ -505,7 +505,7 @@ describe('the page and the bar after a press that did not land (D2)', () => {
     await settle();
     expect([...page.querySelectorAll<HTMLButtonElement>('button')].some(b => b.disabled)).toBe(false);
     expect(live('[data-action="strand-clear"]')).not.toBeNull();
-    expect(toastManager.info).toHaveBeenCalledWith('The strand changed meanwhile, so nothing was saved.');
+    expect(toastManager.info).toHaveBeenCalledWith('How it began was changed meanwhile, so nothing was saved.');
   });
 
   it('the bar redrawn mid-press: the button drawn now is live again after a refusal', async () => {

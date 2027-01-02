@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.190.0',
+    date: '2027-01-02',
+    theme: 'How it began',
+    entries: [
+      {
+        id: 'v1-190-how-it-began',
+        title: 'How it began',
+        body: 'Beside the Picture on Home stood “Strand”, and two of the last three newcomers took it for a beach. It now says “How it began”: the story, the Character and the Location your world starts from. “Clear the strand” became “Put nothing first”, and wherever something else is put first, Atlas says what your world then begins with and that everything stays in it.',
+        tags: ['home', 'strand'],
+      },
+    ],
+  },
+  {
     version: '1.189.0',
     date: '2027-01-02',
     theme: 'Your own world, first',

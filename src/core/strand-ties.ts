@@ -14,7 +14,7 @@ import {
 } from './strand';
 import { threeMarkOf } from './strand-three';
 import { slotName } from './strand-journey';
-import { nameOrUnnamed, typeNameStart, type Nameable } from './type-words';
+import { nameOrUnnamed, type Nameable } from './type-words';
 import { apart, inText } from './bidi';
 import { isStoryNarrative } from './narrative-kind';
 import { playKindOf, playNarrativeIds } from './records';
@@ -75,7 +75,7 @@ export function markUnseen(mark: unknown, s: OwStrand): boolean {
   return unreadMark(mark) || storyGone(mark, s);
 }
 
-export const UNREAD_WORDS = "This world has a strand Atlas can't read. Yours takes its place.";
+export const UNREAD_WORDS = "Atlas can't read how this world began. Yours takes its place.";
 
 // ---- What is asked ----
 
@@ -381,7 +381,7 @@ export function fiveToThreeWords(s: OwStrand, mark: unknown, openerId: string, b
   const stay = [kept.character, kept.location].filter((f): f is ThreeFilled => !!f);
   const m = (mark && typeof mark === 'object' ? mark : {}) as Record<string, unknown>;
   const out: string[] = [];
-  if (stay.length > 0) out.push(`The strand keeps ${listWords(stay.map(f => nameIn(f)))}.`);
+  if (stay.length > 0) out.push(`Your world still begins with ${listWords(stay.map(f => nameIn(f)))}.`);
   const gone = new Map<string, Element>();
   let unseen = false;
   for (const id of [s.event?.id, m.event, m.location, s.now?.id]) {
@@ -389,11 +389,14 @@ export function fiveToThreeWords(s: OwStrand, mark: unknown, openerId: string, b
     const el = byId.get(id);
     if (el) gone.set(id, el); else unseen = true;
   }
-  // Only an unnamed one takes a capital at the start of the line: a name stays as the world wrote it.
-  const left = listWords([...gone.values()].map((el, i) => nameIn(el, i === 0)));
-  if (gone.size === 1) out.push(`${left} stays in the world, but leaves the strand.`);
-  else if (gone.size > 1) out.push(`${left} stay in the world, but leave the strand.`);
-  if (unseen && !whole) out.push("It also names something Atlas can't find here, and lets go of it.");
+  // What is lost first, what stays after it: the last thing read is that nothing is gone.
+  const left = [...gone.values()];
+  if (left.length > 0) {
+    // Only an unnamed one takes a capital at the start of a sentence: a name stays as the world wrote it.
+    const rest = left.length === 1 ? `${nameIn(left[0]!, true)} stays` : left.length === 2 ? 'Both stay' : 'All of them stay';
+    out.push(`Your world will no longer begin with ${listWords(left.map(el => nameIn(el)))}. ${rest} in it.`);
+  }
+  if (unseen && !whole) out.push("How it began also names something Atlas can't find here, and lets go of it.");
   return out;
 }
 
@@ -423,9 +426,9 @@ export function firstThreeWords(f: FirstThree): { line: string; press: string } 
   return { line: `Your world already has ${listWords(els.map(e => nameIn(e)))}.`, press: one ? 'Make it your first' : 'Make them your first' };
 }
 
-/** "Odile will be the strand's Character in place of Mara." */
-export function inPlaceWords(next: string, type: string, old: string): string {
-  return `${next} will be the strand's ${typeNameStart(type)} in place of ${old}.`;
+/** "Your world will begin with Odile in place of Mara." Both names as they stand inside a sentence. */
+export function inPlaceWords(next: string, old: string): string {
+  return `Your world will begin with ${next} in place of ${old}.`;
 }
 
 /** The element a three's mark names for a slot that reads empty here. */
@@ -449,25 +452,25 @@ export function heldByMark(mark: unknown, s: OwStrand, slot: ThreeSlot, byId: Re
  * named it already), one the mark names that does not show here, and a second opener the mark should not have
  * (but for the one that opener is made the strand's own: then it is the story whose place is taken).
  * In a world that is `whole` here, an element that is not here was deleted: a new one takes its place unsaid.
- * `next.brings`: whom the new opener brings along, each into a slot that reads empty, and said the same way.
+ * `next.name`: as it stands inside a sentence. `next.brings`: whom the new opener brings along, each into a slot that reads empty, and said the same way.
  */
-export function markPromises(mark: unknown, s: OwStrand, slot: ThreeSlot, next: { name: string; type: string; id?: string; brings?: Partial<Record<'character' | 'location', Element>> }, byId: ReadonlyMap<string, Element>, filledSaid = false, whole = false): string[] {
+export function markPromises(mark: unknown, s: OwStrand, slot: ThreeSlot, next: { name: string; id?: string; brings?: Partial<Record<'character' | 'location', Element>> }, byId: ReadonlyMap<string, Element>, filledSaid = false, whole = false): string[] {
   const brought = Object.values(next.brings ?? {});
   if (unreadMark(mark)) return [UNREAD_WORDS];
-  if (storyGone(mark, s)) return [whole ? "The strand's story is gone." : "Atlas can't find the strand's story here.", ...fiveToThreeWords(s, mark, next.id ?? '', byId, whole, brought.map(e => e.id))];
+  if (storyGone(mark, s)) return [whole ? "The story it began with is gone." : "Atlas can't find the story it began with here.", ...fiveToThreeWords(s, mark, next.id ?? '', byId, whole, brought.map(e => e.id))];
   const out: string[] = [];
   // What the mark names for a slot that reads empty here.
   const unseen = (x: ThreeSlot): string | null => { const id = heldId(mark, s, x); return id && whole && !byId.has(id) ? null : heldByMark(mark, s, x, byId); };
   const held = (filledSaid ? null : threeNameIn(s, slot)) ?? unseen(slot);
-  if (held) out.push(inPlaceWords(next.name, next.type, held));
+  if (held) out.push(inPlaceWords(next.name, held));
   for (const el of brought) {
     const old = unseen(el.type as ThreeSlot);
-    if (old) out.push(inPlaceWords(nameIn(el, true), el.type, old));
+    if (old) out.push(inPlaceWords(nameIn(el), old));
   }
   const m = threeMarkOf(mark);
   if (m?.narrative && m.event && !(slot === 'opener' && next.id === m.event)) {
     const el = byId.get(m.event);
-    if (el || !whole) out.push(`${el ? nameIn(el, true) : "One Atlas can't find here"} leaves the strand: it begins with one of the two.`);
+    if (el || !whole) out.push(`Your world will no longer begin with ${el ? nameIn(el) : "one Atlas can't find here"}: it's a story or an Event, not both.`);
   }
   return out;
 }

@@ -2,7 +2,7 @@
  * Every `atlas-btn…` class the code puts on an element is one a stylesheet defines (conv. 153: a button's
  * class is its rung on the house ladder). A class no rule styles leaves the browser's own button, a different
  * grey in each engine and on no rung: `atlas-btn--secondary` (two hyphens) sat on four buttons from 1.101.0
- * to 1.114.2, the strand's Clear the strand among them, and its focus ring read 2.95:1 in Chromium.
+ * to 1.114.2, the strand's Put nothing first among them, and its focus ring read 2.95:1 in Chromium.
  */
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';

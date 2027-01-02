@@ -441,7 +441,7 @@ it('Enter still held doesn\'t press what the focus has just come to', async () =
 });
 
 describe('the card is put away with its strand, what is typed kept', () => {
-  it('by Clear the strand, and by one cleared elsewhere', async () => {
+  it('by Put nothing first, and by one cleared elsewhere', async () => {
     await put('character', id(1), 'Cass');
     await open();
     press('second:begin');

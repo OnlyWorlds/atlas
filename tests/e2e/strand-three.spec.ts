@@ -468,7 +468,7 @@ test('a pick writes nothing before Use, and a Location somebody has is taken onl
   expect((await onDisk(page, C)).location).toBe(L);
   expect(await markOnDisk(page)).toEqual({ narrative: S, character: C, location: L });
 
-  // Use another says whose place is taken; Clear the strand leaves every element and link.
+  // Use another says whose place is taken; Put nothing first leaves every element and link.
   await box(page, 'location').locator('[data-act="more"]').click();
   await box(page, 'location').locator('[data-act="another"]').click();
   await expect(title(page)).toHaveText('Use another Location in place of Grey Harbour.');
@@ -476,7 +476,7 @@ test('a pick writes nothing before Use, and a Location somebody has is taken onl
   await expect(box(page, 'location').locator('[data-act="more"]')).toBeFocused();
   await box(page, 'location').locator('[data-act="more"]').click();
   await box(page, 'location').locator('[data-act="clear"]').click();
-  await expect(promise(page)).toContainText('The world will have no strand. The elements and their links stay.');
+  await expect(promise(page)).toContainText('Nothing will stand first in your world. Everything you wrote stays, with its links.');
   await panel(page).locator('[data-act="confirm"]').click();
   await expectDoorsShut(page);
   await expect(doors(page).first()).toBeFocused();

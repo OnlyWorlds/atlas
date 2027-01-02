@@ -117,7 +117,7 @@ function buildStrandSkip(): HTMLElement {
   b.type = 'button';
   b.className = 'atlas-guide-skip';
   b.setAttribute('data-role', 'strand-skip');
-  b.textContent = 'Skip to the strand';
+  b.textContent = 'Skip to how it began';
   b.addEventListener('click', () => {
     const target = STRAND_SKIP_TARGETS.map(s => document.querySelector<HTMLElement>(s)).find(Boolean);
     if (!target) return;

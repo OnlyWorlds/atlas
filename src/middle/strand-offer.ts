@@ -64,7 +64,7 @@ export function strandOfferFor(el: Element, worldId: string): StrandOffer | null
   const whole = worldIsWholeHere(entry);
   const brings = bringsNow(el, worldId, strand);
   const lines = drawnForm(mark, strand) === 'five' ? fiveToThreeWords(strand, mark, el.id, byId, whole, Object.values(brings).map(e => e.id))
-    : markPromises(mark, strand, 'opener', { name: nameIn(el, true), type: el.type, id: el.id, brings }, byId, true, whole);
+    : markPromises(mark, strand, 'opener', { name: nameIn(el), id: el.id, brings }, byId, true, whole);
   return { kind: 'make', instead: threeNameIn(strand, 'opener'), lines };
 }
 

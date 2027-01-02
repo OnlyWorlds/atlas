@@ -383,7 +383,7 @@ export function noBaselineRowHtml(c: Conflict, name: string, viewOnly = false): 
 /** A contested world key in words: the world's own words for the types, the world's strand, else the key. */
 export function metaFieldWord(field: string): string {
   if (field === 'x_names') return "The world's words for the types";
-  if (field === STRAND_KEY) return "The world's strand";
+  if (field === STRAND_KEY) return 'How the world began';
   return META_FIELD_WORDS[field] ?? field;
 }
 
@@ -392,8 +392,8 @@ export function metaFieldWord(field: string): string {
  * so whoever only one side names is seen before it goes. A stored value of neither form says it is there.
  */
 export function strandStoryWord(mark: unknown): string {
-  if (mark === undefined || mark === null) return 'no strand';
-  if (strandForm(mark) === 'none') return "a strand Atlas can't read";
+  if (mark === undefined || mark === null) return 'nothing yet';
+  if (strandForm(mark) === 'none') return "something Atlas can't read";
   const m = memberIds(mark);
   const kinds = [['narrative', 'a story'], ['event', 'an Event'], ['character', 'a Character'], ['location', 'a Location']] as const;
   return kinds.flatMap(([member, word]) => {

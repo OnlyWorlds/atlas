@@ -163,7 +163,7 @@ for (const size of [{ name: 'desk', width: 1440, height: 900 }, { name: 'phone',
     expect(await covered()).toEqual([]);
 
     // Drawn while the Strand is in front, words stand as soon as the picture is shown; a third person is right beside the second.
-    await tab('Strand').click();
+    await tab('How it began').click();
     await page.evaluate(async ({ joren, M }) => {
       const api = (window as any).__atlasTestApi;
       const store = api.getActiveStore();

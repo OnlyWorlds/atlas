@@ -49,7 +49,7 @@ describe('the keeper case, one way', () => {
   it('a keeper_only refusal and the strand say it', () => {
     const keeper = { element_id: 'a', type: 'law', operation: 'update', status: 403, code: 'keeper_only', message: '' } as never;
     expect(describeFailures([keeper])).toContain('only the owner and co-builders can change that element.');
-    expect(READ_ONLY_LINE).toBe('The owner and co-builders choose the strand.');
+    expect(READ_ONLY_LINE).toBe('The owner and co-builders choose what the world begins with.');
   });
 
   it('a world\'s details stay the owner\'s alone', () => {

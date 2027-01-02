@@ -186,7 +186,7 @@ test('the first Tab offers Skip to the strand while the strand asks; Enter lands
   await page.keyboard.press('Tab');
   await expect(skip).toBeFocused();
   await expect(skip).toBeVisible();
-  await expect(skip).toHaveText('Skip to the strand');
+  await expect(skip).toHaveText('Skip to how it began');
   await page.keyboard.press('Enter');
   await expect(doors(page).first()).toBeFocused();
   await openDoor(page, 'location');
