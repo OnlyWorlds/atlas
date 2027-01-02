@@ -2,7 +2,7 @@
  * Where a world is kept, under its name on Home and in the list, and the press that would keep it (1.187.0). The table
  * itself is the unit's (`tests/unit/where-kept.test.ts`); this is the room, the dialog and a file that was called off.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, type Page } from './engine';
 
 async function boot(page: Page) {
   // No world open: the bare address would open the last one, whose files then cannot be cleared.
@@ -95,10 +95,14 @@ for (const tag of ['', ' @firefox']) {
       await dialog(page).locator('[data-way="file"]').click();
       await expect(dialog(page).locator('[data-way="file"] strong')).toHaveText('Save it as a file');
       await expect(dialog(page).locator('[data-way="file"]')).toBeEnabled();
+      // Over, not only begun: while one save is under way a second press does nothing.
+      await expect.poll(() => page.evaluate(async wid => (await import('/src/middle/where-kept-line.ts')).isSaving(wid), id)).toBe(false);
       await expect(page.locator('.atlas-where', { hasText: 'You saved' }), how).toHaveCount(0);
     }
     await picker(page, 'file');
-    await dialog(page).locator('[data-way="file"]').click();
+    // By keys: in Safari a mouse's press leaves the focus nowhere, and the last line asks where the keys stand.
+    await dialog(page).locator('[data-way="file"]').focus();
+    await page.keyboard.press('Enter');
     await expect(dialog(page)).toHaveCount(0);
     await expect(line(page)).toHaveText('You saved a copy today.');
     await expect(rowLine(page)).toHaveText('You saved a copy today.');
