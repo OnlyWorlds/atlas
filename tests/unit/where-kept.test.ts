@@ -4,6 +4,7 @@ import { ON_ITS_WAY_MS, onDay, whereKept, type WhereKeptInput } from '../../src/
 import { buildWhereKept, setSaving, type WhereRoom } from '../../src/middle/where-kept-line';
 import { renderRow } from '../../src/sidebar/worlds-sidebar';
 import { DEMO_WORLD_ID } from '../../src/core/moppetopia';
+import { __test_refreshProposedSet } from '../../src/sync/sync-attach';
 import { getState, patchSlice, subscribe } from '../../src/core/state';
 import { defaultRegistry, type Element, type WorldRegistryEntry } from '../../src/core/types';
 
@@ -153,6 +154,23 @@ describe('as it is drawn', () => {
       expect(line(there)).toBe('On onlyworlds.com.');
       off.mockRestore();
     } finally { patchSlice('sync', sync); }
+  });
+
+  it('what waits online for its keeper’s yes is there, as it was proposed, and an edit after it is not', async () => {
+    const folder = { readSyncState: async () => ({ proposed }) } as never;
+    const edit = made(Date.now() - 60_000), els = [edit];
+    let proposed: object[] = [];
+    open(online(), els);
+    patchSlice('registry', { ...getState().registry, pin: '1234' });
+    const only = 'Your changes are only in this browser. Save a copy';
+    expect(home()!.textContent).toBe(only);
+    proposed = [{ element_id: edit.id, local_updated_at: edit.local_updated_at }];
+    await __test_refreshProposedSet('w1', folder);
+    expect(home()!.textContent, 'the elements are the same ones').toBe('On onlyworlds.com.');
+    patchSlice('data', { ...getState().data, elements: [made(Date.now() - 40_000)] });
+    expect(home()!.textContent).toBe(only);
+    proposed = [];
+    await __test_refreshProposedSet('w1', folder);
   });
 
   it('a change that stays too long is said though nothing else happens, and one that got there ends the wait', () => {

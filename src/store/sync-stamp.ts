@@ -173,7 +173,12 @@ export function stampedBody(
   const edited = pageBaseOf(next)?.story !== undefined;
   if (!edited && (sentLocalUpdatedAt === undefined
     || (sentLocalUpdatedAt !== null && (existing.local_updated_at ?? '') === sentLocalUpdatedAt))) {
-    if (opts.asServed || instantOf(existing.local_updated_at) === null) next.local_updated_at = serverUpdatedAt;
+    // And so does a stamp from after keel's (1.187.0): it was this device's clock, running ahead, that made what was sent
+    // just now look newer than the answer to it. Left so, the copy read as an edit for good and was sent again each round.
+    // Only where the caller says what it sent: then nothing was edited since. A copy in a conflict is stamped with the
+    // mark that nobody knows what OnlyWorlds held: its text is another one, and it keeps its own time.
+    const ranAhead = sentLocalUpdatedAt !== undefined && (next as Record<string, unknown>)[BASELINE_UNKNOWN] !== true && stampOrder(existing.local_updated_at, serverUpdatedAt) === 1;
+    if (opts.asServed || instantOf(existing.local_updated_at) === null || ranAhead) next.local_updated_at = serverUpdatedAt;
     return next;
   }
   // Edited in flight. Already after the baseline: nothing to do. Otherwise lift it just past

@@ -85,6 +85,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['home', 'strand'],
       },
       {
+        id: 'v1-187-clock-ahead',
+        title: 'Saved is saved, with a clock that runs ahead',
+        body: 'On a device whose clock ran some seconds ahead, something you had changed in an online world was sent to onlyworlds.com again and again, and looked unsent here. Now it counts as sent once the answer is in.',
+        tags: ['sync', 'fix'],
+      },
+      {
         id: 'v1-187-windows-small-phone',
         title: 'Windows fit a small phone',
         body: 'On a phone narrower than about 400 pixels a question’s window ran out at both sides. It now keeps inside the screen.',

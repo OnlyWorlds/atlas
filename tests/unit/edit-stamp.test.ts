@@ -44,4 +44,19 @@ describe.each([
     const dirty = await store.listLocallyChangedSince(null);
     expect(dirty.map(e => e.id)).toEqual([el.id]);
   });
+
+  // The other way round: this clock is ahead, so what was sent carries a later time than the answer to it.
+  it('an edit that was sent reads clean once it is answered, though this clock runs ahead; one made meanwhile does not', async () => {
+    const store = await make();
+    const el = await store.createElement('location', { name: 'The Smithy' });
+    const sent = (await store.getElement(el.id))!.local_updated_at;
+    const ANSWER = '2026-10-10T11:05:00.000000+00:00';
+    await store.stampServerUpdatedAt(el.id, 'location', ANSWER, sent);
+    expect(await store.listLocallyChangedSince(null)).toHaveLength(0);
+    await store.updateElement(el.id, { description: 'Cold since the winter.' } as never);
+    expect((await store.listLocallyChangedSince(null)).map(e => e.id)).toEqual([el.id]);
+    // Answered for another version than the one that stands here: that one is still to be sent.
+    await store.stampServerUpdatedAt(el.id, 'location', ANSWER, '2026-10-10T11:00:00.000Z');
+    expect((await store.listLocallyChangedSince(null)).map(e => e.id)).toEqual([el.id]);
+  });
 });

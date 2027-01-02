@@ -15,10 +15,10 @@ export const changedHere = (elements: readonly Element[]): boolean => elements.s
 const notThere = (el: Element): boolean => !(el as { server_updated_at?: unknown }).server_updated_at || editedSinceBaseline(el);
 
 /** Since when the longest of them waits to get there: 0 where that can't be read, null with none. `but`: whose waiting is no loss. */
-export function waitingSince(elements: readonly Element[], but: (id: string) => boolean = () => false): number | null {
+export function waitingSince(elements: readonly Element[], but: (el: Element) => boolean = () => false): number | null {
   let since: number | null = null;
   for (const el of elements) {
-    if (!notThere(el) || but(el.id)) continue;
+    if (!notThere(el) || but(el)) continue;
     const at = Date.parse(String((el as { local_updated_at?: unknown }).local_updated_at ?? ''));
     since = Math.min(since ?? Infinity, Number.isFinite(at) ? at : 0);
   }

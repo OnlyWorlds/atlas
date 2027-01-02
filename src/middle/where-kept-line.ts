@@ -12,7 +12,7 @@ import { waitsOnPin } from '../core/saves-online';
 import { isSeatWorld } from '../core/seat';
 import { getState, patchSlice } from '../core/state';
 import { effectiveSyncPaused } from '../registry/registry';
-import { isProposedHere } from '../sync/sync-attach';
+import { proposedSetOf } from '../sync/sync-attach';
 import { ON_ITS_WAY_MS, saysWhere, whereKept, type KeepAct, type WhereKept } from '../core/where-kept';
 
 /** Nothing of it goes up before somebody does something: then no change is on its way. */
@@ -23,7 +23,7 @@ function goesNowhere(entry: WorldRegistryEntry): boolean {
 
 /** The open world's last reading: every change of the state asks the list again, and a large world is read through for it. */
 let last: { of: readonly unknown[]; is: WhereKept | null } | null = null;
-let waiting: { of: readonly Element[]; since: number | null } | null = null;
+let waiting: { of: readonly Element[]; proposed: unknown; since: number | null } | null = null;
 /** Looked at again when a change has been on its way for too long: nothing else may happen until then. */
 let again: ReturnType<typeof setTimeout> | null = null;
 
@@ -31,17 +31,18 @@ let again: ReturnType<typeof setTimeout> | null = null;
 export function whereKeptNow(entry: WorldRegistryEntry, now = Date.now()): WhereKept | null {
   const s = getState();
   if (s.active?.worldId !== entry.id) return whereKept({ entry, unsent: null, elements: null, now });
+  if (again) { clearTimeout(again); again = null; }
   if (isMoppetopiaOpen(entry.id) || s.data.loading) return null;
   const { elements } = s.data;
   let unsent: 'pin' | 'other' | null = null;
   if (entry.state === 'api-linked') {
-    // One that waits there for its keeper's yes is there.
-    if (waiting?.of !== elements) waiting = { of: elements, since: waitingSince(elements, id => isProposedHere(entry.id, id)) };
+    // What waits there for its keeper's yes is there, as it was proposed.
+    const proposed = proposedSetOf(entry.id);
+    if (waiting?.of !== elements || waiting.proposed !== proposed) waiting = { of: elements, proposed, since: waitingSince(elements, el => proposed?.get(el.id) === (el.local_updated_at ?? '')) };
     const { since } = waiting, left = since === null ? 0 : since + ON_ITS_WAY_MS - now;
     // A time far ahead of this clock says nothing about how long it has waited.
     if (since !== null && (left <= 0 || left > 2 * ON_ITS_WAY_MS || goesNowhere(entry))) unsent = waitsOnPin(entry, s.registry) && !isSeatWorld(entry) ? 'pin' : 'other';
-    if (again) clearTimeout(again);
-    again = since !== null && unsent === null ? setTimeout(() => { again = null; patchSlice('ui', { ...getState().ui }); }, Math.min(left, ON_ITS_WAY_MS) + 50) : null;
+    if (since !== null && unsent === null) again = setTimeout(() => { again = null; patchSlice('ui', { ...getState().ui }); }, Math.min(left, ON_ITS_WAY_MS) + 50);
   }
   const of = [entry, unsent, elements, new Date(now).toDateString()] as const;
   if (last && of.every((v, i) => v === last!.of[i])) return last.is;
