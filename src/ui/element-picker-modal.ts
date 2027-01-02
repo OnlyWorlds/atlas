@@ -168,10 +168,11 @@ class ElementPickerModal extends BaseModal {
       this.stripEl = null;
     }
 
+    const row = document.createElement('div');
+    row.className = 'atlas-picker-create';
+    this.listEl.after(row);
     const create = this.opts.create;
     if (create) {
-      const row = document.createElement('div');
-      row.className = 'atlas-picker-create';
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'atlas-btn-ghost';
@@ -183,8 +184,14 @@ class ElementPickerModal extends BaseModal {
         create.run(typed);
       });
       row.appendChild(b);
-      this.listEl.after(row);
     }
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'atlas-btn-ghost atlas-picker-cancel';
+    cancel.setAttribute('data-action', 'picker-cancel');
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => this.cancel());
+    row.appendChild(cancel);
 
     this.refreshList();
 

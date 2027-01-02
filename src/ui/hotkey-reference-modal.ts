@@ -14,6 +14,7 @@ class HotkeyReferenceModal extends BaseModal {
     const { overlay, body } = this.buildModalShell({
       title: 'Keyboard shortcuts',
       dataModal: 'hotkey-reference',
+      cross: true,
     });
     body.appendChild(buildShortcutsContent());
     this.modal = overlay;

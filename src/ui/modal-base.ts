@@ -47,6 +47,8 @@ export interface ModalShellOpts {
     panelClass?: string;
     /** data-modal attribute for test selectors. */
     dataModal?: string;
+    /** A cross at the top right, for a window with no press of its own that lets it go. */
+    cross?: boolean;
 }
 
 /** Open BaseModals, oldest first: Escape belongs to the last one only. */
@@ -100,6 +102,23 @@ export function homeFirstControl(): HTMLElement | null {
     return null;
 }
 
+/**
+ * Back closes the window on top first, and the page under it stays: on a phone Back took the map away and left the
+ * question about it standing (1.182.0). Where the browser lets no one hold the page, the window goes with it. One that
+ * is locked for long work is left to its own buttons, as by Escape. A browser without the Navigation API does as before.
+ */
+export function installBackClosesModal(nav: EventTarget | undefined = (window as unknown as { navigation?: EventTarget }).navigation): () => void {
+    const onNavigate = (ev: Event): void => {
+        const e = ev as Event & { navigationType?: string; destination?: { sameDocument?: boolean } };
+        if (e.navigationType !== 'traverse' || e.destination?.sameDocument === false) return;
+        const top = openModals[openModals.length - 1];
+        if (!top?.overlay()?.isConnected || !top.letGo()) return;
+        if (e.cancelable) e.preventDefault();
+    };
+    nav?.addEventListener('navigate', onNavigate);
+    return () => nav?.removeEventListener('navigate', onNavigate);
+}
+
 export class BaseModal {
     /** The overlay this modal mounted, while it is mounted. */
     overlay(): HTMLElement | null {
@@ -126,6 +145,13 @@ export class BaseModal {
      */
     protected focusWhenOpenerGone(): HTMLElement | null {
         return null;
+    }
+
+    /** Closed as Escape closes it; false while it is locked. */
+    letGo(): boolean {
+        if (this.dismissLocked) return false;
+        this.hide();
+        return true;
     }
 
     /** True when this is the most recently opened modal still on screen. */
@@ -169,6 +195,18 @@ export class BaseModal {
         const body = document.createElement('div');
         body.className = 'atlas-modal-body';
         panel.appendChild(body);
+        if (opts.cross) {
+            const cross = document.createElement('button');
+            cross.type = 'button';
+            cross.className = 'atlas-icon-btn atlas-modal-cross';
+            cross.setAttribute('aria-label', 'Close');
+            cross.setAttribute('data-action', 'modal-cross');
+            cross.title = 'Close';
+            cross.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">close</span>';
+            cross.addEventListener('click', () => this.hide());
+            panel.classList.add('has-cross');
+            panel.appendChild(cross);
+        }
 
         overlay.appendChild(panel);
         return { overlay, panel, body };

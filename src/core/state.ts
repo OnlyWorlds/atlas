@@ -222,6 +222,8 @@ export interface AppState {
   accountWorlds: AccountWorldsState;
   /** The desktop app: the world pressed (or restored at the start) whose drive has not answered yet (core/drive-first.ts). */
   waitingDrive: string | null;
+  /** The world the start is opening by itself: the one an address names, or the last one (core/last-place.ts). */
+  returning: string | null;
   /** Toast surface state — currently unused; reserved for next bouts. */
   busy: boolean;
 }
@@ -259,6 +261,7 @@ let state: AppState = {
   },
   accountWorlds: { status: 'idle', rows: [], opening: null },
   waitingDrive: null,
+  returning: null,
   busy: false,
 };
 

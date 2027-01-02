@@ -1,0 +1,91 @@
+/** Coming back by the bare address (Atlas 1.182.0): where it leads, and what is no place to come back to. */
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+  isBareAddress, lastPlace, noteLastPlace, placeIsGone, placeOf, placeToReturnTo, resetLastPlaceForTests, returnToLastPlace,
+} from '../../src/core/last-place';
+import { captureOpenWorld, takePendingOpen } from '../../src/core/open-capture';
+import { parseHash } from '../../src/core/router';
+import type { WorldRegistryEntry, WorldsRegistry } from '../../src/core/types';
+
+const row = (id: string, more: Partial<WorldRegistryEntry> = {}): WorldRegistryEntry =>
+  ({ id, name: id, state: 'local-only', where: 'browser', folder: { handle_key: '', folder_name: id }, ...more }) as WorldRegistryEntry;
+const reg = (worlds: WorldRegistryEntry[], open?: string): WorldsRegistry => ({ worlds, active_world_id: open }) as unknown as WorldsRegistry;
+const at = (worldId: string, rest = ''): { worldId: string; hash: string } => ({ worldId, hash: `#/w/${worldId}${rest}` });
+
+beforeEach(() => { localStorage.clear(); resetLastPlaceForTests(); history.replaceState(null, '', '#/'); takePendingOpen(); });
+
+describe('where the bare address leads', () => {
+  it('goes to the page somebody left off on', () => {
+    expect(placeToReturnTo(reg([row('a'), row('b')], 'b'), at('b', '/element/e1'))).toBe('#/w/b/element/e1');
+  });
+  it('goes to Home where a question was left for next time, for that is where it stands', () => {
+    const b = row('b', { find_out: { text: 'Who is the fourth?', at: '' } } as Partial<WorldRegistryEntry>);
+    expect(placeToReturnTo(reg([b]), at('b', '/element/e1'))).toBe('#/w/b');
+  });
+  it('takes the list\'s own last world where no place was kept, from its Home', () => {
+    expect(placeToReturnTo(reg([row('a'), row('b')], 'a'), null)).toBe('#/w/a');
+    expect(placeToReturnTo(reg([row('a')], 'a'), at('taken-off', '/element/e1'))).toBe('#/w/a');
+  });
+  it('leaves the list where there is nothing to go on with', () => {
+    expect(placeToReturnTo(reg([]), null)).toBeNull();
+    expect(placeToReturnTo(reg([row('a')]), null)).toBeNull();
+    expect(placeToReturnTo(reg([row('a', { cleared_at: '2027-01-01' })], 'a'), at('a'))).toBeNull();
+    expect(placeToReturnTo(reg([row('tour', { demo: true })], 'tour'), at('tour'))).toBeNull();
+  });
+});
+
+describe('what is kept', () => {
+  const place = (hash: string): string | null => placeOf(parseHash(hash), 'a');
+  it('is every page of the world, and never Settings, the Data room or another world', () => {
+    for (const h of ['#/w/a', '#/w/a/element/e', '#/w/a/map/m', '#/w/a/map/m/element/e', '#/w/a/writing/n', '#/w/a/timeline/e', '#/w/a/knowledge/k', '#/w/a/knowledge/knower/c', '#/w/a/share/p']) expect(place(h)).toBe(h);
+    for (const h of ['#/w/a/settings/world', '#/settings', '#/w/a/import', '#/w/b/element/e']) expect(place(h)).toBeNull();
+    expect(place('#/')).toBe('#/w/a');
+    expect(place('#/w/a/knowledge/new')).toBe('#/w/a/knowledge');
+  });
+  it('keeps the page before Settings, and nothing for the tour', () => {
+    noteLastPlace(row('a'), '#/w/a/element/e');
+    noteLastPlace(row('a'), '#/w/a/settings/world');
+    expect(lastPlace()).toEqual(at('a', '/element/e'));
+    noteLastPlace(row('b'), '#/w/b/settings/world');
+    expect(lastPlace()).toEqual(at('b'));
+    noteLastPlace(row('t', { demo: true }), '#/w/t');
+    expect(lastPlace()).toEqual(at('b'));
+  });
+  it('reads anything else as none', () => {
+    for (const s of ['{', '7', '{"worldId":"a","hash":"#/settings"}', '{"worldId":"a","hash":"#/w/b"}']) {
+      localStorage.setItem('atlas_last_place_v1', s);
+      expect(lastPlace()).toBeNull();
+    }
+  });
+});
+
+describe('at the start', () => {
+  const r = reg([row('a')], 'a');
+  it('puts the place where the bare address stood', () => {
+    noteLastPlace(row('a'), '#/w/a/element/e');
+    expect(returnToLastPlace(r)).toBe('a');
+    expect(window.location.hash).toBe('#/w/a/element/e');
+  });
+  it('leaves every address that says something, and a link already taken out of it', () => {
+    for (const h of ['#/settings', '#/start', '#/demo', '#/w/b']) {
+      history.replaceState(null, '', h);
+      expect(returnToLastPlace(r)).toBeNull();
+      expect(window.location.hash).toBe(h);
+    }
+    history.replaceState(null, '', '#/open/0695db52-5433-7332-8000-db7fe10da375');
+    captureOpenWorld();
+    expect(isBareAddress(window.location.hash)).toBe(true);
+    expect(returnToLastPlace(r)).toBeNull();
+  });
+  it('leaves the tour where it was', () => {
+    localStorage.setItem('atlas_tour_v1', '{"active":true}');
+    expect(returnToLastPlace(r)).toBeNull();
+  });
+});
+
+it('a page whose element is gone is told from one that is there', () => {
+  const have = [{ id: 'e' }, { id: 'm' }];
+  expect(placeIsGone(parseHash('#/w/a/map/m/element/e'), have)).toBe(false);
+  expect(placeIsGone(parseHash('#/w/a/map/m/element/x'), have)).toBe(true);
+  expect(placeIsGone(parseHash('#/w/a'), [])).toBe(false);
+});

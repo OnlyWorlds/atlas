@@ -105,6 +105,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 - `src/core/open-capture.ts`: the `#/open/<world id>` id out of the address bar the same way (1.49), held in memory for `src/setup/open-door.ts`, with where it lands (`/element/<id>`, `/elements/<ids>`, and since 1.123 `/writing[/<narrative id>]`, a non-id narrative the malformed link). `src/core/open-landing.ts`: the landing waits for that world, loaded (matched by its link, a former link, or the world a copy copies), and is parked beside the held id in the sign-in resume (conv. 188). Unit `tests/unit/open-landing.test.ts`, `tests/unit/open-landing-writing.test.ts`.
 - `src/ui/open-search.ts`: the one way to the search palette (Ctrl+K, `/`, the room strip's Search): its code is loaded when first asked for, and the keys typed until it stands are held for its box (1.168.0). Unit `tests/unit/open-search.test.ts`, e2e in `tests/e2e/names-off-crossings.spec.ts`.
 - `src/core/open-address.ts`: a pasted OnlyWorlds address (1.97: the site's link to a world or an element, or `ow://` text with its world) read from its first prefix by the SDK's `readOwLinkAt`, with no start rule (`pastedAddressIn` in `src/core/ow-links.ts`, 1.124.2; 1.124.6) and read whole by the SDK's `parseOwLink` into the `#/open` door's hash, or refused in words (a page name, no world, cut short). Two ways in: the search palette's one Open this link row (`src/ui/command-palette.ts`, `openPastedLink`) and a paste outside a text field (`src/app.ts`). Unit `tests/unit/open-address.test.ts`, e2e in `tests/e2e/open-door.spec.ts`.
+- `src/core/last-place.ts`: where the bare address leads at the start (1.182.0): the last world, where somebody left off; DESIGN_SHELL "Coming back".
 - `src/core/take-capture.ts`: the `#/take/<world file>` payload out of the address bar the same way (1.125.87), bounded before any decode (`TAKE_MAX_CHARS`, the base64url alphabet, never a length of 1 modulo 4), held in memory only and handed over once; `decodeTake`, and `takeName` (a world's name cut at 80 code points). The door is `src/setup/take-door.ts`: the tour, storage, the decode, the read with `TAKE_LIMITS`, one question (`askWhereWithHome` with `line`, `putDownOnMove` and a signal; without a folder picker the `PublicAskModal` card as `take-ask`), then `openWorldBytes` with `TAKE_WORDS`, `fresh` and the answer as `where`. Unit `tests/unit/take-capture.test.ts`, `tests/unit/where-with-home-take.test.ts`; integration `tests/integration/take-door.test.ts`, `tests/integration/world-file-fresh.test.ts`; e2e `tests/e2e/take-door.spec.ts` (one `@firefox`).
 
 ## src/store
@@ -173,6 +174,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 ## src/sidebar
 
 - `src/sidebar/sidebar.ts`: the mode toggle [Worlds | <WorldName>]; gear-as-toggle.
+- `src/sidebar/worlds-list.ts`: every way to the list of worlds that is not the sidebar's own toggle (Home's arrow on a phone, "All your worlds").
 - `src/sidebar/worlds-sidebar.ts`: the world list + `activateWorld` (room-stable, lock take-over); the add-world icon row + the labelled "add a world" chooser; the recoverable-root state; account worlds.
 - `src/sidebar/elements-sidebar.ts`: filter strip + search + the Made by and Hide the room row + element list + right-click refresh + flash buffer.
 
@@ -225,7 +227,7 @@ Not a complete listing: modules a doc names elsewhere are found from that doc (D
 
 ## src/ui
 
-- `src/ui/modal-base.ts`: `BaseModal.buildModalShell` (every modal uses it); `dismissLocked` for long flows; topmost-only Escape via `isTopmost()`; what sits behind the topmost modal is `inert` (`syncInertBehindModals`, conv. 162).
+- `src/ui/modal-base.ts`: `BaseModal.buildModalShell` (every modal uses it; `cross` for one with no press of its own that lets it go); `installBackClosesModal`, Back closes the window on top and the page stays (the Navigation API); `dismissLocked` for long flows; topmost-only Escape via `isTopmost()`; what sits behind the topmost modal is `inert` (`syncInertBehindModals`, conv. 162).
 - `src/ui/problem-fixes.ts`: `showProblem(err, {doing, retry, dedupeKey, savedLocally, folder})`: sentence + fix buttons + Details (conv. 125, 127).
 - `src/ui/toast-manager.ts`: queue, max 3, XSS-safe; opts {actions, details, sticky} + Dismiss.
 - `src/ui/where-choice.ts`: THE WHERE-QUESTION (1.17, conv. 129): the rows, `takeWhereInClick` (persist in the gesture), `readyWhere`, `askWhere` for doors without a dialog.

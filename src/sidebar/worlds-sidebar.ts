@@ -1561,8 +1561,14 @@ function settleGoneBrowserWorld(entry: WorldRegistryEntry, silent: boolean, toas
   }
   // The row is still there, with the ways back on it.
   if (!silent) {
-    toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords(entry.api?.api_key ? 'rows.clearedOnline' : 'rows.clearedFile', { name: entry.name }) : entry.api?.api_key
-      ? `"${entry.name}" was cleared by this browser. Its row can bring it back from onlyworlds.com or from a world file.`
-      : `"${entry.name}" was cleared by this browser. Its row can bring it back from a world file.`);
+    toasts.info(clearedWorldLine(entry));
   }
+}
+
+/** What became of a world the browser cleared, and the way back to it. */
+export function clearedWorldLine(entry: Pick<WorldRegistryEntry, 'name' | 'api'>): string {
+  if (import.meta.env.VITE_ATLAS_SHELL) return appWords(entry.api?.api_key ? 'rows.clearedOnline' : 'rows.clearedFile', { name: entry.name });
+  return entry.api?.api_key
+    ? `"${entry.name}" was cleared by this browser. Its row can bring it back from onlyworlds.com or from a world file.`
+    : `"${entry.name}" was cleared by this browser. Its row can bring it back from a world file.`;
 }

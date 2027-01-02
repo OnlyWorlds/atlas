@@ -33,6 +33,7 @@ export class NotesOverlay extends BaseModal {
     const { overlay, body, panel } = this.buildModalShell({
       title: `Notes · ${entry.name}`,
       dataModal: 'notes-overlay',
+      cross: true,
       panelClass: 'atlas-notes-panel',
     });
     void panel;

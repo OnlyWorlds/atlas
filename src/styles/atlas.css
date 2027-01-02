@@ -4687,6 +4687,13 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
 }
 
+.atlas-modal-panel.has-cross { position: relative; }
+.atlas-modal-cross { position: absolute; top: 4px; right: 4px; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--atlas-text-muted); cursor: pointer; }
+.atlas-modal-cross:hover { color: var(--atlas-text); }
+.atlas-modal-cross:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: -2px; }
+.has-cross > .atlas-modal-title { padding-right: 32px; }
+@media (pointer: coarse) { .atlas-modal-cross { width: 44px; height: 44px; top: 0; right: 0; } .atlas-picker-create button { min-height: 44px; } }
+
 .atlas-modal-title {
   font-size: 13px;
   font-weight: 700;
@@ -4721,6 +4728,9 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   outline: none;
 }
 
+.atlas-cmdk-panel.has-cross .atlas-cmdk-input { padding-right: 44px; }
+.atlas-cmdk-panel .atlas-modal-cross { top: 9px; right: 12px; }
+@media (pointer: coarse) { .atlas-cmdk-panel .atlas-modal-cross { top: 5px; right: 10px; } }
 .atlas-cmdk-input:focus {
   border-color: var(--atlas-cyan);
 }
@@ -6835,7 +6845,8 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   flex-shrink: 0;
 }
 
-.atlas-picker-create { margin-top: 10px; }
+.atlas-picker-create { margin-top: 10px; display: flex; gap: 8px; }
+.atlas-picker-cancel { margin-left: auto; }
 
 .atlas-picker-empty {
   padding: 20px;
@@ -20134,6 +20145,12 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-name-row { display: flex; align-items: last baseline; gap: 0; min-width: 0; }
 .atlas-home-name-row .atlas-home-world-name { min-width: 0; }
 .atlas-home-name-row .atlas-waymark { font-size: 22px; flex: 0 0 auto; }
+/* The way to the list of worlds, where the sidebar is a drawer; at a desk its toggle is in sight. */
+.atlas-home-worlds-btn { display: none; flex: 0 0 auto; align-self: flex-end; border: 0; border-radius: 6px; background: transparent; color: var(--atlas-text-muted); cursor: pointer; }
+.atlas-home-worlds-btn:hover { color: var(--atlas-text); }
+.atlas-home-worlds-btn:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: -2px; }
+.atlas-grounded .atlas-landing-actions { margin-top: 20px; }
+body.atlas-narrow-sidebar .atlas-home-worlds-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0 0 -6px -8px; }
 .atlas-middle-header .atlas-waymark { font-size: 15px; display: inline-flex; align-items: center; }
 .atlas-waymark:empty { display: none; }
 

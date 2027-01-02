@@ -120,7 +120,7 @@ Hash-based, so no server rewrites (Cloudflare Pages friendly). `parseHash` retur
 
 | Hash | Route | Middle shows |
 |---|---|---|
-| `#/` (or empty) | `welcome` | the welcome panel |
+| `#/` (or empty) | `welcome` | the welcome panel; at the start of Atlas, the last world instead ("Coming back" below) |
 | `#/demo` | `demo` | the example page overlay above whatever the middle resolves to |
 | `#/try-demo` | `try-demo` | an action, not a place (1.18.1): `app.ts` replaces the hash with `#/` and runs the "try a demo world" door once (the onlyworlds.com home page's "explore Moppetopia") |
 | `#/join/<code>` | none | an action (1.22): `core/join-capture.ts` takes the code out of the address bar before anything else, then the join door runs once (`setup/join-door.ts`; keel's `/join` page's Open in Atlas) |
@@ -142,6 +142,18 @@ Hash-based, so no server rewrites (Cloudflare Pages friendly). `parseHash` retur
 Settings tab ids: `general`, `onlyworlds`, `storage`, `elements`, `maps`, `world`, `writing`, `context`, grouped by scope in `SETTINGS_TAB_GROUPS`. Legacy keys alias through `LEGACY_SETTINGS_TABS` (`identity`, `account`, `about` to `onlyworlds`; `atlas`, `sync` to `storage`; `editing` to `elements`); add an entry there when a key is renamed.
 
 Deep-link helpers: `worldHash(worldId)` and its alias `homeHash`, `elementHash(worldId, elementId)`, `elementsHash(worldId)`, `writingHash(worldId, narrativeId?)`, `knowledgeHash(worldId, knowledgeId?)`, `knowledgeKnowerHash(worldId, knowerId)`, `timelineHash(worldId, elementId?)`, `shareHash(worldId, pageId?)`, `importHash(worldId)`, `settingsHash(worldId | null, tab?)`, `mapHash(worldId, mapId, elementId?)`. The writing icon restores the last narrative through `writingHashForNarrative` (`src/middle/writing-helpers.ts`), which emits the short form (conv. 44). After a re-key, `rekeyRouteHash` (`src/sync/rekey-route.ts`) rewrites every id a route carries.
+
+### Coming back (1.182.0, `src/core/last-place.ts`)
+
+The bare address, at the start of Atlas, opens the world somebody was in last, where they left off. A list asks a question they have answered already, so it stands only where there is nothing to go on with.
+
+- **The place** is kept in this browser (`atlas_last_place_v1`, the world and the address) at every change of it. Settings and the Data room are nowhere somebody was in the middle of, so the page before them stays. Nothing is kept for the tour's world or one read from memory.
+- **A question left for next time** (DESIGN_HOME "The second evening") stands on Home, so Home comes first then.
+- **Every link outranks it**: an address that says anything, and a `#/join`, `#/open` or `#/take` link already taken out of the address. So does the way back from a sign-in.
+- **It changes the address before anything reads it**, and the boot's ordinary silent open does the rest. A page that is gone since gives way to Home; a world the browser cleared gives way to the list, whose first line says so.
+- **A world that did not open by itself** (a folder the browser asks about again, another tab that has it) is one press on the first screen, by its name, and opens where one left off. The same after a reload.
+- **The way to the list** is the sidebar's Worlds at a desk, and on a phone the arrow beside the name on Home (`src/sidebar/worlds-list.ts`).
+- The desktop app restores its own last address (`desktop/bridge/adapter.js`), so there this finds nothing to do.
 
 ## The context pane
 

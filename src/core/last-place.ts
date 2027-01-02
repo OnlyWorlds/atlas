@@ -1,0 +1,105 @@
+/**
+ * Coming back (Atlas 1.182.0, DESIGN_SHELL "Coming back"): the bare address opens the world somebody was in last, where
+ * they left off: the page they had open, or Home if it was Home. A list asks a question the person has answered
+ * already, so it stands only where there is nothing to go on with.
+ *
+ *   `noteLastPlace` keeps the address, in this browser only, at every change of it while a world is open. Settings and
+ *   the Data room are no place somebody was in the middle of, so what was there before them stays.
+ *   `placeToReturnTo` is the whole rule, pure. A question left for next time stands on Home, so Home comes first then.
+ *   `returnToLastPlace` puts that address in the place of the bare one before anything reads it; the boot's ordinary
+ *   open of the world an address names does the rest (`app.ts`). Every link outranks it.
+ */
+import { findOutOf } from './find-out';
+import { hasPendingJoin } from './join-capture';
+import { hasPendingOpen } from './open-capture';
+import { hasPendingTake } from './take-capture';
+import { mayAdd } from './may-change';
+import { isMemoryWorld } from './memory-world';
+import {
+  elementHash, homeHash, knowledgeHash, knowledgeKnowerHash, mapHash, parseHash, shareHash, timelineHash, writingHash, type Route,
+} from './router';
+import type { Element, WorldRegistryEntry, WorldsRegistry } from './types';
+import { isTourFlagActive } from '../tour/tour-flag';
+
+const LAST_PLACE_KEY = 'atlas_last_place_v1';
+
+export interface LastPlace { worldId: string; hash: string }
+
+/** Is this the address of Atlas and nothing more? */
+export const isBareAddress = (hash: string): boolean => /^#?\/?$/.test(hash);
+
+/** The address to come back to from this one, in the open world; null where it is no place to come back to. */
+export function placeOf(route: Route, worldId: string): string | null {
+  if (route.worldId !== null && route.worldId !== worldId) return null; // the next world's address, before it is open
+  switch (route.mode) {
+    case 'settings': case 'import': return null;
+    case 'element': return route.elementId ? elementHash(worldId, route.elementId) : homeHash(worldId);
+    case 'map': return route.mapId ? mapHash(worldId, route.mapId, route.elementId) : homeHash(worldId);
+    case 'timeline': return timelineHash(worldId, route.elementId);
+    case 'writing': return writingHash(worldId, route.narrativeId);
+    case 'knowledge':
+      if (route.knowerId) return knowledgeKnowerHash(worldId, route.knowerId);
+      return knowledgeHash(worldId, route.knowledgeId === 'new' ? undefined : route.knowledgeId);
+    case 'share': return shareHash(worldId, route.pageId);
+    default: return homeHash(worldId);
+  }
+}
+
+/** What this tab wrote last, so a redraw writes nothing. */
+let noted: string | null = null;
+
+/** Keep where somebody is. Nothing for the tour's world or one read from memory, which are gone when they come back. */
+export function noteLastPlace(entry: WorldRegistryEntry | undefined, hash: string = window.location.hash): void {
+  if (!entry || entry.demo === true || isMemoryWorld(entry) || isTourFlagActive()) return;
+  const place = placeOf(parseHash(hash), entry.id);
+  // Settings of a world just opened: that world, from its Home.
+  const kept = place ?? (lastPlace()?.worldId === entry.id ? null : homeHash(entry.id));
+  if (kept === null || kept === noted) return;
+  try {
+    localStorage.setItem(LAST_PLACE_KEY, JSON.stringify({ worldId: entry.id, hash: kept } satisfies LastPlace));
+    noted = kept;
+  } catch { /* a full or refused storage: the registry's own last world is left, from its Home */ }
+}
+
+/** As kept; anything that is not an address into the world it names reads as none. */
+export function lastPlace(): LastPlace | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(LAST_PLACE_KEY) ?? 'null') as Partial<LastPlace> | null;
+    if (!r || typeof r.worldId !== 'string' || typeof r.hash !== 'string') return null;
+    return parseHash(r.hash).worldId === r.worldId ? { worldId: r.worldId, hash: r.hash } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The world somebody was in last, as the list has it: what the last place names, else the one the list calls open. */
+export function lastWorld(reg: WorldsRegistry, last: LastPlace | null): WorldRegistryEntry | undefined {
+  const may = (id: string | undefined): WorldRegistryEntry | undefined => reg.worlds.find(w => w.id === id && w.demo !== true && !isMemoryWorld(w));
+  return may(last?.worldId) ?? may(reg.active_world_id);
+}
+
+/** Where the bare address leads; null for the list. */
+export function placeToReturnTo(reg: WorldsRegistry, last: LastPlace | null): string | null {
+  const entry = lastWorld(reg, last);
+  if (!entry || entry.cleared_at) return null;
+  if (last?.worldId !== entry.id || (findOutOf(entry) && mayAdd(entry))) return homeHash(entry.id);
+  return last.hash;
+}
+
+/** At the start, before anything reads the address. The world it now names, or null where the address stays as it is. */
+export function returnToLastPlace(reg: WorldsRegistry): string | null {
+  if (!isBareAddress(window.location.hash) || isTourFlagActive() || hasPendingJoin() || hasPendingOpen() || hasPendingTake()) return null;
+  const place = placeToReturnTo(reg, lastPlace());
+  if (place === null) return null;
+  history.replaceState(history.state, '', place);
+  return parseHash(place).worldId;
+}
+
+/** Does the address name something the world no longer holds (deleted in another tab, or by somebody else)? */
+export function placeIsGone(route: Route, elements: readonly Pick<Element, 'id'>[]): boolean {
+  const named = [route.elementId, route.mapId, route.narrativeId, route.knowledgeId, route.knowerId, route.pageId];
+  return named.some(id => id !== undefined && !elements.some(e => e.id === id));
+}
+
+/** Test seam: another tab, or the page opened anew. */
+export function resetLastPlaceForTests(): void { noted = null; }

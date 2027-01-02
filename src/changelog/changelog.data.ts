@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.182.0',
+    date: '2027-01-02',
+    theme: 'Back where you left off',
+    entries: [
+      {
+        id: 'v1-182-coming-back',
+        title: 'Coming back opens your world where you left off',
+        body: 'Type the address of Atlas, or press your bookmark, and the world you were in last opens, on the page you had open. If you left yourself a question for next time, it opens on Home, with the question at the top. Until now you met a list of your worlds, even with only one in it. The list is a press away: the small arrow beside the name on a phone, Worlds in the sidebar on a larger screen.',
+        tags: ['home'],
+      },
+      {
+        id: 'v1-182-one-press',
+        title: 'A world in a folder is one press away',
+        body: 'Where your browser asks again before Atlas may edit a folder, the first screen now has one button that opens that world.',
+        tags: ['home', 'storage'],
+      },
+      {
+        id: 'v1-182-let-go',
+        title: 'Every window can be closed by a press you can see',
+        body: 'Help, Notes, search and the list an element is picked from had no Cancel and no cross. They do now, and Back on a phone closes the window first and leaves the page under it, in browsers that allow it.',
+        tags: ['editor'],
+      },
+      {
+        id: 'v1-182-picture-in-sight',
+        title: 'The picture comes into sight when you ask for it',
+        body: 'On Home, “See them in your world’s picture” switched to the picture and left you far below it.',
+        tags: ['home', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.181.0',
     date: '2027-01-02',
     theme: 'A copy that says what it is',
