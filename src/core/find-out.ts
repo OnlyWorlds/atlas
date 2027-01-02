@@ -18,8 +18,8 @@ import { saveRegistry, storedWorldEntry, updateWorldEntry } from '../registry/re
 export const FIND_OUT_QUESTION = 'Leave yourself a question for next time';
 /** What becomes of it, under the line: without it the line read as a note out of nowhere. */
 export const FIND_OUT_WHY = 'When you come back to this world, it stands at the top.';
-/** Before it once the line is left with something in it: Enter did what it looks like it did. */
-export const FIND_OUT_KEPT = 'Kept.';
+/** In its place once the line is written down, which is while it is typed: there is no button to press. Shorter, so the line never moves under a hand. */
+export const FIND_OUT_KEPT = 'Kept. It stands at the top when you come back.';
 /** What an empty line shows, and nobody's answer: it goes at the first letter. */
 export const FIND_OUT_EXAMPLE = 'Who is the stranger at the inn?';
 export const FIND_OUT_MAX = 200;

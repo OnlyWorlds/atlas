@@ -430,7 +430,7 @@ describe('Edit (R7): only what changed, against what the card opened with', () =
   });
 });
 
-describe('Clear the strand, and where nothing is written', () => {
+describe('Put nothing first, and where nothing is written', () => {
   it('removes the key while the whole mark is the one drawn; refused once any of it moved', async () => {
     await put('narrative', N);
     await open({ narrative: N, event: GONE_E, location: GONE_L });

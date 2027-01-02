@@ -250,6 +250,16 @@ describe('downloadWorld and private records', () => {
     expect(savedPaths()).toEqual(expect.arrayContaining(['records/fold/spine.jsonl', 'records/RECORDS.json']));
   });
 
+  it('a list under its name in another case is asked about by that name, and nothing goes out unasked', async () => {
+    world.put('records/records.json', JSON.stringify([{ producer: 'fold', format: 'y', version: '1', deltas: false, private: true }]));
+    expect(await downloadWorld(cur(), save, { ask: answering(null) })).toBeNull();
+    expect(await downloadWorld(cur(), save)).toBeNull();
+    expect(saved).toBeNull();
+    expect(asked).toEqual([{ kind: 'unreadable', misnamed: 'records/records.json' }]);
+    await downloadWorld(cur(), save, { ask: answering('include') });
+    expect(savedPaths()).toContain('records/fold/spine.jsonl');
+  });
+
   it('without a person to ask, the rule\'s default: private records out, and no file for a list that will not read', async () => {
     foldPrivate();
     expect((await downloadWorld(cur(), save))!.leftOut).toEqual(['fold']);

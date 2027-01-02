@@ -157,7 +157,7 @@ export function settleFindOutFocus(root: HTMLElement, had: string | null): void 
 }
 
 /** The one line to type in, at the foot and at the top. `left`: the caret has left it. `answers`: it is the answer to that question. */
-function buildBox(worldId: string, text: string, key: string, left: (how: 'key' | 'else') => void, answers?: { asked: string; at: string }): HTMLTextAreaElement {
+function buildBox(worldId: string, text: string, key: string, left: (how: 'key' | 'else') => void, answers?: { asked: string; at: string }, written?: () => void): HTMLTextAreaElement {
   const box = document.createElement('textarea');
   box.className = 'atlas-find-box';
   box.rows = 1;
@@ -180,7 +180,7 @@ function buildBox(worldId: string, text: string, key: string, left: (how: 'key' 
     fitText(box);
     if (typed && typed.asked !== answers?.asked) writeDown();
     typed = { worldId, text: box.value, at: answers?.at ?? new Date().toISOString(), ...(answers ? { asked: answers.asked } : {}), was: away.get(worldId) };
-    timer ??= setTimeout(writeDown, KEEP_AFTER_MS);
+    timer ??= setTimeout(() => { writeDown(); written?.(); }, KEEP_AFTER_MS);
     // With something new written there is nothing to put back; its room stays, so nothing moves under the hand.
     for (const p of document.querySelectorAll<HTMLElement>('[data-role="find-out-away"]')) p.style.visibility = oneLine(box.value) === '' && !(answers && lineOf(worldId)) ? '' : 'hidden';
   });
@@ -546,16 +546,25 @@ export function buildFindOutFoot(worldId: string): HTMLElement | null {
   const why = document.createElement('p');
   why.id = 'atlas-find-why';
   why.className = 'atlas-find-why';
-  // Said as the line is left, and for as long as it stands here; while it is typed in, the words are only what becomes of it.
+  // Said once it is written down, while the caret is still in it too: a newcomer waited for a button and went to look at the top.
   const said = document.createElement('span');
   said.setAttribute('role', 'status');
-  const say = (): void => { said.textContent = isStored(worldId, lineOf(worldId)) ? `${FIND_OUT_KEPT} ` : ''; };
+  const say = (): void => {
+    const words = isStored(worldId, lineOf(worldId)) ? FIND_OUT_KEPT : '';
+    // The same again is not said to somebody who listens.
+    if (said.textContent === words) return;
+    // Where the longer sentence takes two lines its room stays: the line under it is being typed in.
+    if (why.offsetHeight) why.style.minHeight = `${why.offsetHeight}px`;
+    said.textContent = words;
+    becomes.textContent = words ? '' : FIND_OUT_WHY;
+  };
+  const becomes = document.createElement('span');
+  becomes.textContent = FIND_OUT_WHY;
+  why.append(said, becomes);
   say();
-  why.append(said, FIND_OUT_WHY);
-  const box = buildBox(worldId, line?.text ?? '', 'foot', say);
+  const box = buildBox(worldId, line?.text ?? '', 'foot', say, undefined, say);
   box.id = 'atlas-find-box';
   box.placeholder = FIND_OUT_EXAMPLE;
-  box.addEventListener('input', () => { said.textContent = ''; });
   box.setAttribute('aria-describedby', why.id);
   foot.append(label, why, box);
   return foot;

@@ -74,8 +74,12 @@ async function press(worldId: string, back: string, redraw: () => void, run: () 
   }
 }
 
-/** Draw its map: the first door, and the first link of the Location's line and ⋯. `back`: the control the focus comes back to. */
-export function pressDrawMap(worldId: string, redraw: () => void, back: string, of?: Element): void {
+/**
+ * Draw its map: the first door, and the first link of the Location's line and ⋯. `back`: the control the focus comes
+ * back to. `of`: the Location it is begun from; `unsaid`, where the door asks for all of it: a first shore round an inn
+ * is no inn, so nothing offers that, but a shore somebody names as their Location is it, and isn't asked about.
+ */
+export function pressDrawMap(worldId: string, redraw: () => void, back: string, of?: { id: string; unsaid?: true }): void {
   void press(worldId, back, redraw, async () => { await drawItsMap(worldId, of); return null; });
 }
 
@@ -114,7 +118,7 @@ export function buildMapQuestion(c: StrandContext, opts: StrandPanelOptions): HT
   const list = document.createElement('div');
   list.className = 'atlas-home-doors-list';
   list.append(
-    door('whole:draw', 'gesture', 'Draw its map', 'With a finger or the mouse. A shore is enough.', () => pressDrawMap(worldId, opts.redraw, 'whole:draw')),
+    door('whole:draw', 'gesture', 'Draw its map', 'With a finger or the mouse. A shore is enough.', () => pressDrawMap(worldId, opts.redraw, 'whole:draw', c.strand.location ? { id: c.strand.location.id, unsaid: true } : undefined)),
     door('whole:picture', 'image', 'Bring a picture', 'A map you have, as a photo or a file.', () => pressBringPicture(worldId, opts.redraw, 'whole:picture')),
   );
   // The way out at the head, where one looks for it.

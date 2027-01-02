@@ -197,14 +197,14 @@ describe('the press', () => {
     await people();
     await put(mk('event', E, 'The night', { characters: [GERDA] }));
     await open({ character: id(90), location: WOOD }, { state: 'api-linked', api: { world_id: 'x', member_role: 'owner' } } as never);
-    expect(strandOfferFor(el(E), W)).toEqual({ kind: 'make', instead: null, lines: ["Gerda will be the strand's Character in place of one Atlas can't find here."] });
+    expect(strandOfferFor(el(E), W)).toEqual({ kind: 'make', instead: null, lines: ["Your world will begin with Gerda in place of one Atlas can't find here."] });
   });
   it('a five: what it keeps stays, and an empty one is filled by whom the new one names, who is not said to leave', async () => {
     await people();
     await put(mk('narrative', S, 'Dawn', { protagonist: BAS, events: [] }), mk('narrative', S2, 'Dusk', { protagonist: GERDA, locations: [WOOD] }));
     await open({ narrative: S, event: null, location: WOOD });
     const offer = strandOfferFor(el(S2), W) as { lines: string[] };
-    expect(offer.lines).toEqual(['The strand keeps Bas.']);
+    expect(offer.lines).toEqual(['Your world still begins with Bas.']);
     page(S2);
     press('strand-make');
     press('strand-make-confirm');

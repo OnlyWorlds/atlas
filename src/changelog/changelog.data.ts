@@ -56,6 +56,37 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.190.0',
+    date: '2027-01-02',
+    theme: 'How it began',
+    entries: [
+      {
+        id: 'v1-190-how-it-began',
+        title: 'How it began',
+        body: 'Beside the Picture on Home stood “Strand”, and two of the last three newcomers took it for a beach. It now says “How it began”: the story, the Character and the Location your world starts from. “Clear the strand” became “Put nothing first”, and wherever something else is put first, Atlas says what your world then begins with and that everything stays in it.',
+        tags: ['home', 'strand'],
+      },
+      {
+        id: 'v1-190-kept-as-you-type',
+        title: 'Your question for next time says that it’s kept',
+        body: 'The line at the foot of Home has no button, and whoever had typed a question there went looking for it at the top. “Kept.” now stands over the line while you are still in it. At the top it stands when you come back.',
+        tags: ['home'],
+      },
+      {
+        id: 'v1-190-private-records',
+        title: 'Private records stay home when their list is misspelled',
+        body: 'A tool can keep notes in your world’s folder and mark them private in the list records/RECORDS.json. When that list was written in small letters, Atlas didn’t find it, and a downloaded world carried the private notes along. Atlas now says what the list is called, and makes a file only if you ask for every record.',
+        tags: ['worlds'],
+      },
+      {
+        id: 'v1-190-a-shore-by-its-name',
+        title: 'A shore you name as your Location is that Location',
+        body: 'Your island is called Eilersand, you press Draw its map, draw the shore and write Eilersand. Atlas then asked you with a button, “It is Eilersand”. Now it simply is: one name, one island.',
+        tags: ['maps'],
+      },
+    ],
+  },
+  {
     version: '1.189.0',
     date: '2027-01-02',
     theme: 'Your own world, first',

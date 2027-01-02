@@ -302,6 +302,22 @@ describe('private records (§4.5 rule 11, OW-8)', () => {
     }
   });
 
+  it('a records list under its name in another case lets no private record out: no file, unless every record is asked for', () => {
+    for (const name of ['records/records.json', 'records/Records.JSON']) {
+      const files = [
+        e('world.json', j({ id: WID, name: 'W' })),
+        e(name, JSON.stringify([entry('fold', { private: true })])),
+        e('records/fold/spine.jsonl', '{}'),
+      ];
+      expect(() => zipWorld(files, 'w')).toThrow(RecordsListUnreadable);
+      expect(() => zipWorld(files, 'w')).toThrow(`is called ${name}, and it has to be called records/RECORDS.json`);
+      expect([...entries(zipWorld(files, 'w', { includePrivateRecords: true })).keys()]).toContain('w/records/fold/spine.jsonl');
+    }
+    // A tool's own file of that name, deeper down, is no list.
+    const deeper = [e('world.json', j({ id: WID, name: 'W' })), e('records/fold/records.json', '[]')];
+    expect([...entries(zipWorld(deeper, 'w')).keys()]).toContain('w/records/fold/records.json');
+  });
+
   it('no list, or a private entry with no folder, leaves nothing out and asks nothing', () => {
     const none = [e('world.json', j({ id: WID, name: 'W' })), e('records/lab/ledger.bin', 'L')];
     expect(leftOutRecords(none, zipWorld(none, 'w'))).toEqual([]);

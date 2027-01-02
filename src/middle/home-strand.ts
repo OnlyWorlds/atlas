@@ -47,7 +47,10 @@ export { SLOT_WORD } from '../core/strand-journey';
 export { strandContext, type HomeTab, type StrandContext } from './home-strand-model';
 export { drawnFor, pickRows, rawHeld, rawWords, type StrandPanelOptions } from './home-strand-acts';
 
-export const READ_ONLY_LINE = 'The owner and co-builders choose the strand.';
+/** What a person reads for the strand: the tab and the heading. The word itself stays in the code, the address and the standard's key. */
+export const HOW_IT_BEGAN = 'How it began';
+
+export const READ_ONLY_LINE = 'The owner and co-builders choose what the world begins with.';
 
 /** S3, G16: a tab when the world has a strand, whatever it began with, or when some slot is writable here. */
 export function strandTabShows(worldId: string, c: StrandContext | null = strandContext(worldId)): boolean {
@@ -260,7 +263,7 @@ export function buildStrandHead(worldId: string, chosen: HomeTab, choose: () => 
     b.setAttribute('data-strand-key', `tab-${t}`);
     b.setAttribute('data-tab', t);
     b.tabIndex = t === chosen ? 0 : -1;
-    b.textContent = t === 'picture' ? 'Picture' : 'Strand';
+    b.textContent = t === 'picture' ? 'Picture' : HOW_IT_BEGAN;
     b.addEventListener('click', () => pick(t));
     b.addEventListener('keydown', e => {
       const at = order.indexOf(t);
@@ -311,9 +314,9 @@ export function buildStrandPanel(worldId: string, opts: StrandPanelOptions): HTM
   if (titled) {
     const h = document.createElement('h2');
     h.className = 'atlas-home-section-title';
-    h.textContent = 'Strand';
+    h.textContent = HOW_IT_BEGAN;
     section.appendChild(h);
-  } else section.setAttribute('aria-label', 'Strand');
+  } else section.setAttribute('aria-label', HOW_IT_BEGAN);
   // The cards' question is the panel's first heading when nothing heads it.
   const level: 2 | 3 = opts.alone && opts.heading === false ? 2 : 3;
   const may = (slot: StrandSlot): boolean => maySetSlot(slot, c.entry, c.meta, c.strand, c.byId);

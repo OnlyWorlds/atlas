@@ -248,9 +248,9 @@ export function buildThreeBox(slot: ThreeSlot, c: StrandContext, order: readonly
       memory.another = { worldId: c.worldId, slot, id: filled.id };
       memory.askFocus = { worldId: c.worldId, key: caretKey(slot) };
       opts.redraw();
-    } }, { label: 'Clear the strand', key: `${type}:clear`, run: () => { putSecondAway(c.worldId); sayThenRun({
-      slot, where: 'clear', press: 'Clear the strand', back: `${type}:more`,
-      lines: ['The world will have no strand. The elements and their links stay.'],
+    } }, { label: 'Put nothing first', key: `${type}:clear`, run: () => { putSecondAway(c.worldId); sayThenRun({
+      slot, where: 'clear', press: 'Put nothing first', back: `${type}:more`,
+      lines: ['Nothing will stand first in your world. Everything you wrote stays, with its links.'],
       go: (now, nowOpts) => void clearIt(slot, now, nowOpts),
     }, c, opts); } });
   }

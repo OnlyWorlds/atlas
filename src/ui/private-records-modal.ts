@@ -38,6 +38,10 @@ export class PrivateRecordsModal extends BaseModal {
         const dirs = q.producers.map(p => `records/${p}`);
         what.textContent = `This world holds records ${q.producers.length === 1 ? 'a tool keeps' : 'tools keep'} private: ${names(dirs)}. A world file leaves them out unless you ask, so a tool's own notes stay with you when the world is shared.`;
         why.textContent = 'Include them only in a copy you keep for yourself.';
+      } else if (q.misnamed) {
+        // A world in the browser has no folder to rename a file in, so the way out is here too.
+        what.textContent = `This world's records list is called ${q.misnamed}. It has to be called records/RECORDS.json: under another name, nothing says which records their tools keep private, and Atlas leaves nothing out by guess.`;
+        why.textContent = 'Include every record only in a copy you keep for yourself, or rename the list and download again.';
       } else {
         what.textContent = "This world's records list (records/RECORDS.json) cannot be read, so Atlas cannot tell which records their tools keep private, and leaves nothing out by guess.";
         why.textContent = 'Include every record only in a copy you keep for yourself, or fix the list and download again.';

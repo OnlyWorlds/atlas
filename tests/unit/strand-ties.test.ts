@@ -43,9 +43,9 @@ describe('the form of a mark', () => {
     expect(unreadMark(null)).toBe(false);
     for (const odd of ['S', 7, ['S'], { event: 'E' }, { character: 7 }]) {
       expect(unreadMark(odd)).toBe(true);
-      expect(markPromises(odd, EMPTY_STRAND, 'opener', { name: 'X', type: 'narrative' }, index())).toEqual([UNREAD_WORDS]);
+      expect(markPromises(odd, EMPTY_STRAND, 'opener', { name: 'X' }, index())).toEqual([UNREAD_WORDS]);
     }
-    expect(UNREAD_WORDS).toBe("This world has a strand Atlas can't read. Yours takes its place.");
+    expect(UNREAD_WORDS).toBe("Atlas can't read how this world began. Yours takes its place.");
   });
 
   it('a five whose story is not here draws the empty three, and its mark is said before it goes', () => {
@@ -284,33 +284,33 @@ describe('the mark', () => {
 
   it('a five whose story is gone is said to be that, and names what leaves; only what no one can read is called unreadable', () => {
     const five = { narrative: 'gone', event: 'E', location: 'L' };
-    const next = { name: 'The thaw', type: 'narrative' };
+    const next = { name: 'The thaw' };
     const at = (whole: boolean, id?: string, ...els: Element[]): string[] => markPromises(five, view(five, ...els), 'opener', { ...next, id }, index(...els), false, whole);
-    expect(at(true, undefined, E, L)).toEqual(["The strand's story is gone.", 'The Founding and Grey Harbour stay in the world, but leave the strand.']);
-    expect(at(false, undefined, E, L)).toEqual(["Atlas can't find the strand's story here.", 'The Founding and Grey Harbour stay in the world, but leave the strand.']);
+    expect(at(true, undefined, E, L)).toEqual(["The story it began with is gone.", 'Your world will no longer begin with The Founding and Grey Harbour. Both stay in it.']);
+    expect(at(false, undefined, E, L)).toEqual(["Atlas can't find the story it began with here.", 'Your world will no longer begin with The Founding and Grey Harbour. Both stay in it.']);
     // The one that is picked stays in it, and one that was deleted too is not spoken of.
-    expect(at(true, 'E', E, L)).toEqual(["The strand's story is gone.", 'Grey Harbour stays in the world, but leaves the strand.']);
-    expect(at(true, undefined, E)).toEqual(["The strand's story is gone.", 'The Founding stays in the world, but leaves the strand.']);
-    expect(at(true)).toEqual(["The strand's story is gone."]);
+    expect(at(true, 'E', E, L)).toEqual(["The story it began with is gone.", 'Your world will no longer begin with Grey Harbour. Grey Harbour stays in it.']);
+    expect(at(true, undefined, E)).toEqual(["The story it began with is gone.", 'Your world will no longer begin with The Founding. The Founding stays in it.']);
+    expect(at(true)).toEqual(["The story it began with is gone."]);
     expect(markPromises({ hero: 'x' }, EMPTY_STRAND, 'opener', next, index(E, L), false, true)).toEqual([UNREAD_WORDS]);
   });
 
   it('says whom a new element takes the place of, one the mark names and does not show, and a second opener', () => {
-    const next = { name: 'Odile', type: 'character' };
+    const next = { name: 'Odile' };
     const full = { narrative: 'S', character: 'C', location: 'L' };
-    expect(markPromises(full, view(full, S, C, L), 'character', next, index(S, C, L))).toEqual(["Odile will be the strand's Character in place of Mara."]);
+    expect(markPromises(full, view(full, S, C, L), 'character', next, index(S, C, L))).toEqual(["Your world will begin with Odile in place of Mara."]);
     const gone = { narrative: 'S', character: 'nobody', location: null };
-    expect(markPromises(gone, view(gone, S), 'character', next, index(S))).toEqual(["Odile will be the strand's Character in place of one Atlas can't find here."]);
+    expect(markPromises(gone, view(gone, S), 'character', next, index(S))).toEqual(["Your world will begin with Odile in place of one Atlas can't find here."]);
     // Where the whole world is here it was deleted, by the person themselves: a new one is made without a word.
     expect(markPromises(gone, view(gone, S), 'character', next, index(S), false, true)).toEqual([]);
-    expect(markPromises(full, view(full, S, C, L), 'character', next, index(S, C, L), false, true)).toEqual(["Odile will be the strand's Character in place of Mara."]);
+    expect(markPromises(full, view(full, S, C, L), 'character', next, index(S, C, L), false, true)).toEqual(["Your world will begin with Odile in place of Mara."]);
     const both = { narrative: 'S', event: 'E', character: null };
-    expect(markPromises(both, view(both, S, E), 'character', next, index(S, E))).toEqual(['The Founding leaves the strand: it begins with one of the two.']);
+    expect(markPromises(both, view(both, S, E), 'character', next, index(S, E))).toEqual(["Your world will no longer begin with The Founding: it's a story or an Event, not both."]);
     expect(markPromises(undefined, EMPTY_STRAND, 'character', next, index())).toEqual([]);
     // The second opener itself made the opener stays: the story goes, and that is the one line.
-    expect(markPromises(both, view(both, S, E), 'opener', { name: 'The Founding', type: 'event', id: 'E' }, index(S, E))).toEqual(["The Founding will be the strand's Event in place of The salt winter."]);
-    expect(markPromises(both, view(both, S, E), 'opener', { name: 'The thaw', type: 'narrative', id: 'T' }, index(S, E))).toEqual([
-      "The thaw will be the strand's Narrative in place of The salt winter.", 'The Founding leaves the strand: it begins with one of the two.',
+    expect(markPromises(both, view(both, S, E), 'opener', { name: 'The Founding', id: 'E' }, index(S, E))).toEqual(["Your world will begin with The Founding in place of The salt winter."]);
+    expect(markPromises(both, view(both, S, E), 'opener', { name: 'The thaw', id: 'T' }, index(S, E))).toEqual([
+      "Your world will begin with The thaw in place of The salt winter.", "Your world will no longer begin with The Founding: it's a story or an Event, not both.",
     ]);
   });
 });
@@ -322,23 +322,23 @@ describe('from five to three', () => {
   it('keeps the Character and where it happened, else where they are now, and says who leaves', () => {
     const world = [story, founding, el('character', 'C', { name: 'Mara', location: 'O' }), L, O];
     expect(fiveToThreeWords(view(five, ...world), five, 'new', index(...world))).toEqual([
-      'The strand keeps Mara and Grey Harbour.', 'The Founding and Old Quay stay in the world, but leave the strand.',
+      'Your world still begins with Mara and Grey Harbour.', 'Your world will no longer begin with The Founding and Old Quay. Both stay in it.',
     ]);
     const bare = { narrative: 'S', event: null, location: null };
-    expect(fiveToThreeWords(view(bare, ...world), bare, 'new', index(...world))).toEqual(['The strand keeps Mara and Old Quay.']);
+    expect(fiveToThreeWords(view(bare, ...world), bare, 'new', index(...world))).toEqual(['Your world still begins with Mara and Old Quay.']);
     // Its own Event made the opener stays in the strand.
-    expect(fiveToThreeWords(view(five, ...world), five, 'E', index(...world))[1]).toBe('Old Quay stays in the world, but leaves the strand.');
+    expect(fiveToThreeWords(view(five, ...world), five, 'E', index(...world))[1]).toBe('Your world will no longer begin with Old Quay. Old Quay stays in it.');
   });
   it('a name keeps the case the world wrote it in, at the start of the line too; only an unnamed one takes a capital', () => {
     const world = (name: string) => [story, el('event', 'E', { name }), el('character', 'C', { name: 'Mara' })];
     const said = (name: string) => fiveToThreeWords(view({ narrative: 'S', event: 'E' }, ...world(name)), { narrative: 'S', event: 'E' }, 'new', index(...world(name)))[1];
-    expect(said('van Eyck at the bridge')).toBe('van Eyck at the bridge stays in the world, but leaves the strand.');
-    expect(said(' ')).toBe('The unnamed event stays in the world, but leaves the strand.');
+    expect(said('van Eyck at the bridge')).toBe('Your world will no longer begin with van Eyck at the bridge. van Eyck at the bridge stays in it.');
+    expect(said(' ')).toBe('Your world will no longer begin with the unnamed event. The unnamed event stays in it.');
   });
   it('an Event the mark names and the story lists no more is said too, and one this copy does not hold', () => {
     const world = [el('narrative', 'S', { name: 'S' }), founding, L];
-    expect(fiveToThreeWords(view(five, ...world), five, 'new', index(...world))).toEqual(['The Founding and Grey Harbour stay in the world, but leave the strand.']);
-    expect(fiveToThreeWords(view(five, world[0]), five, 'new', index(world[0]))).toEqual(["It also names something Atlas can't find here, and lets go of it."]);
+    expect(fiveToThreeWords(view(five, ...world), five, 'new', index(...world))).toEqual(['Your world will no longer begin with The Founding and Grey Harbour. Both stay in it.']);
+    expect(fiveToThreeWords(view(five, world[0]), five, 'new', index(world[0]))).toEqual(["How it began also names something Atlas can't find here, and lets go of it."]);
     expect(fiveToThreeWords(view({ narrative: 'S' }, S), { narrative: 'S' }, 'new', index(S))).toEqual([]);
   });
 });
@@ -385,7 +385,7 @@ describe('a name that reads right to left', () => {
       threeQuestion('opener', view({ character: 'C' }, c), 'character'),
       threeQuestion('location', view({ character: 'C' }, c), 'character'),
       fiveToThreeWords(view({ narrative: 'S' }, ...world), { narrative: 'S' }, 'new', index(...world))[0],
-      markPromises({ character: 'C' }, view({ character: 'C' }, c), 'character', { name: 'Mara', type: 'character' }, index(c))[0],
+      markPromises({ character: 'C' }, view({ character: 'C' }, c), 'character', { name: 'Mara' }, index(c))[0],
     ];
     for (const line of all) {
       expect(line).toContain(apart);

@@ -301,7 +301,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     const kept = c.form === 'five' ? keptFromFive(c.strand) : null;
     const keeps = { character: kept?.character?.id ?? null, location: kept?.location?.id ?? null };
     const lines = [
-      ...markPromises(storedMark(c.meta), c.strand, slot, { name: inText(own()!.start), type, id: picked?.id }, c.byId, false, c.whole),
+      ...markPromises(storedMark(c.meta), c.strand, slot, { name: inText(own()!.mid), id: picked?.id }, c.byId, false, c.whole),
       ...(kept ? fiveToThreeWords(c.strand, storedMark(c.meta), picked?.id ?? '', c.byId, c.whole) : []),
       ...linkPromises(changes, names, c),
     ];
@@ -375,7 +375,7 @@ export function buildThreeCard(slot: ThreeSlot, c: StrandContext, top: ThreeSlot
     const where = `${worldId}\u0000${slot}`;
     const puts = (el: Element): void => {
       const back = `card:${slot}:named-${el.id}`;
-      const lines = markPromises(storedMark(c.meta), c.strand, slot, { name: nameIn(el, true), type, id: el.id }, c.byId, false, c.whole);
+      const lines = markPromises(storedMark(c.meta), c.strand, slot, { name: nameIn(el), id: el.id }, c.byId, false, c.whole);
       letGo();
       sayThenRun({
         slot, where: 'card', lines, press: `Use ${nameIn(el)}`, back,

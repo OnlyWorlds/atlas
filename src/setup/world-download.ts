@@ -99,9 +99,9 @@ export function downloadName(world: WorldRegistryEntry, now = new Date()): strin
  * What Atlas asks before a world file leaves records out (folder spec §4.5
  * rule 11, §4.7 OW-8, v0.3.15): `private`, the producers whose records the
  * file left out; `unreadable`, the records list will not read, so nothing can
- * be left out by guess.
+ * be left out by guess (`misnamed`: the name it has in place of its own).
  */
-export type RecordsQuestion = { kind: 'private'; producers: string[] } | { kind: 'unreadable' };
+export type RecordsQuestion = { kind: 'private'; producers: string[] } | { kind: 'unreadable'; misnamed?: string };
 /** Leave the private records out, include every record, or make no file (`null`). */
 export type RecordsAnswer = 'leave-out' | 'include' | null;
 export type AskRecords = (q: RecordsQuestion) => Promise<RecordsAnswer>;
@@ -179,7 +179,7 @@ export async function downloadWorld(
         if (leftOut.length) question = { kind: 'private', producers: leftOut };
       } catch (err) {
         if (!(err instanceof ws.RecordsListUnreadable)) throw err;
-        question = { kind: 'unreadable' };
+        question = { kind: 'unreadable', ...(err.misnamed ? { misnamed: err.misnamed } : {}) };
       }
       // The snapshot is checked before the person is asked: an answer changes
       // which of its files go in, never the files themselves.
