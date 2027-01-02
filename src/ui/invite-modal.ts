@@ -178,7 +178,7 @@ export class InviteModal extends BaseModal {
     body.innerHTML = `
       <div data-role="invite-made">
         <p class="atlas-invite-lead" data-role="invite-lead"></p>
-        <p class="atlas-invite-link" data-role="invite-link"></p>
+        <p class="atlas-invite-link" data-role="invite-link" data-shown-once></p>
         <div class="atlas-invite-send">
           ${canShare ? '<button type="button" class="atlas-btn-primary" data-action="share-invite">Send it</button>' : ''}
           <button type="button" class="${canShare ? 'atlas-btn-ghost' : 'atlas-btn-primary'}" data-action="copy-invite">Copy</button>

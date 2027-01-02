@@ -53,6 +53,7 @@ export class NotesOverlay extends BaseModal {
     this.show();
 
     const ta = body.querySelector<HTMLTextAreaElement>('textarea')!;
+    ta.setAttribute('data-let-go', ''); // it saves as it is typed
     const status = body.querySelector<HTMLElement>('[data-role="status"]')!;
     ta.value = entry.notes ?? '';
     // What the textarea last took from, or gave to, the registry. The notes

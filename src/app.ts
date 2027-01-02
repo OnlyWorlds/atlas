@@ -34,7 +34,7 @@ import { sayWhenBrowserAsks } from './ui/browser-asks';
 import { loadRegistry, adoptStoredRegistry, saveRegistry } from './registry/registry';
 import { enqueueActivationTask } from './core/activation-chain';
 import { installBackClosesModal } from './ui/modal-base';
-import { noteLastPlace, placeIsGone, returnToLastPlace } from './core/last-place';
+import { homeIfPageGone, markOpening, neverEnded, noteAgain, noteLastPlace, returnToLastPlace } from './core/last-place';
 import { hasOpfsMode, STORAGE_ANSWER_WAIT_MS } from './core/capabilities';
 import { opfsRoot } from './core/browser-worlds';
 import { beginBootReconciliation, reconcileAtBoot } from './core/browser-home';
@@ -570,7 +570,12 @@ export function startApp(container: HTMLElement, opts: { comingBack?: boolean } 
     },
   });
   const uninstallHotkeys = installHotkeys();
-  const uninstallBack = installBackClosesModal();
+  const uninstallBack = installBackClosesModal(say => toasts.info(say));
+  const leaving = (): void => {
+    const at = getState().active;
+    if (document.hidden && at) noteAgain(getState().registry.worlds.find(w => w.id === at.worldId));
+  };
+  document.addEventListener('visibilitychange', leaving);
 
   return {
     shell,
@@ -590,6 +595,7 @@ export function startApp(container: HTMLElement, opts: { comingBack?: boolean } 
       unmountMiddle?.();
       uninstallHotkeys();
       uninstallBack();
+      document.removeEventListener('visibilitychange', leaving);
     },
   };
 }
@@ -668,7 +674,10 @@ async function tryAutoActivateFromUrl(toasts: ToastManager, comingBack: boolean)
   if (!route.worldId) return;
   const entry = getState().registry.worlds.find(w => w.id === route.worldId);
   if (!entry) return;
+  // The last start never got to the end of this one: the first screen offers it, and the list is free.
+  if (comingBack && neverEnded(entry.id)) return;
   patchSlice('returning', entry.id);
+  const ended = comingBack ? markOpening(entry.id) : () => {};
   try {
     const open = await activateWorld(route.worldId, toasts, {
       silent: true,
@@ -676,18 +685,15 @@ async function tryAutoActivateFromUrl(toasts: ToastManager, comingBack: boolean)
       permissionMode: 'query',
       sayLockHeld: true,
     });
-    // Nobody asked for this page by name: one that is gone since gives way to Home, and a world the browser has
-    // cleared since to the list, which says so.
-    const now = parseHash(window.location.hash);
-    if (comingBack && now.worldId === entry.id) {
-      if (open) { if (placeIsGone(now, getState().data.elements)) navigateInPlace(homeHash(entry.id)); }
-      else if (getState().registry.worlds.find(w => w.id === entry.id)?.cleared_at) navigateInPlace('#/');
-    }
+    if (open) homeIfPageGone(entry.id, getState().data.elements);
+    // A world the browser has cleared since gives way to the list, which says so.
+    else if (comingBack && parseHash(window.location.hash).worldId === entry.id && getState().registry.worlds.find(w => w.id === entry.id)?.cleared_at) navigateInPlace('#/');
   } catch (err) {
     // Errors here would be surprising — log and move on. The user can always
     // click the world card to retry with a gesture.
     console.warn('[boot] silent auto-activate failed:', err);
   } finally {
+    ended();
     patchSlice('returning', null);
   }
 }

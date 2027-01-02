@@ -16,7 +16,7 @@ import { hasPendingTake } from './take-capture';
 import { mayAdd } from './may-change';
 import { isMemoryWorld } from './memory-world';
 import {
-  elementHash, homeHash, knowledgeHash, knowledgeKnowerHash, mapHash, parseHash, shareHash, timelineHash, writingHash, type Route,
+  elementHash, homeHash, knowledgeHash, knowledgeKnowerHash, mapHash, navigateInPlace, parseHash, shareHash, timelineHash, writingHash, type Route,
 } from './router';
 import type { Element, WorldRegistryEntry, WorldsRegistry } from './types';
 import { isTourFlagActive } from '../tour/tour-flag';
@@ -86,13 +86,66 @@ export function placeToReturnTo(reg: WorldsRegistry, last: LastPlace | null): st
   return last.hash;
 }
 
+/** The world this start came back to by itself, until it is open: nobody asked for its page by name. */
+let cameBackTo: string | null = null;
+
 /** At the start, before anything reads the address. The world it now names, or null where the address stays as it is. */
 export function returnToLastPlace(reg: WorldsRegistry): string | null {
+  cameBackTo = null;
   if (!isBareAddress(window.location.hash) || isTourFlagActive() || hasPendingJoin() || hasPendingOpen() || hasPendingTake()) return null;
   const place = placeToReturnTo(reg, lastPlace());
   if (place === null) return null;
   history.replaceState(history.state, '', place);
-  return parseHash(place).worldId;
+  return cameBackTo = parseHash(place).worldId;
+}
+
+/**
+ * The world come back to is open, at the start or by the one press on the first screen: a page that is gone since gives
+ * way to Home. An address somebody asked for keeps saying that what it names is not here.
+ */
+export function homeIfPageGone(worldId: string, elements: readonly Pick<Element, 'id'>[]): void {
+  if (cameBackTo !== worldId) return;
+  cameBackTo = null;
+  const now = parseHash(window.location.hash);
+  if (now.worldId === worldId && placeIsGone(now, elements)) navigateInPlace(homeHash(worldId));
+}
+
+const OPENING_KEY = 'atlas_start_opening_v1';
+/** An open that ends before this is no reason to stop the next one: the tab was closed, or went on to another page. */
+const OPENING_SHORT_MS = 10_000;
+
+/**
+ * The start opens a world by itself: a mark stands while it does, and is taken off by what this answers. Left standing
+ * (the open never ended, or took the tab with it), the next start does not try again by itself (`neverEnded`): the bare
+ * address would otherwise open nothing but that, for ever.
+ */
+export function markOpening(worldId: string): () => void {
+  const since = Date.now();
+  const off = (): void => {
+    window.removeEventListener('pagehide', left);
+    try { localStorage.removeItem(OPENING_KEY); } catch { /* none was written */ }
+  };
+  const left = (): void => { if (Date.now() - since < OPENING_SHORT_MS) off(); };
+  try { localStorage.setItem(OPENING_KEY, worldId); } catch { /* the open goes on unmarked */ }
+  window.addEventListener('pagehide', left);
+  return off;
+}
+
+/** The last start's own open of this world never ended. Asked once. */
+export function neverEnded(worldId: string): boolean {
+  try {
+    const was = localStorage.getItem(OPENING_KEY) === worldId;
+    if (was) localStorage.removeItem(OPENING_KEY);
+    return was;
+  } catch {
+    return false;
+  }
+}
+
+/** The tab is left: where it is counts as the last place, though another tab has moved since. */
+export function noteAgain(entry: WorldRegistryEntry | undefined): void {
+  noted = null;
+  noteLastPlace(entry);
 }
 
 /** Does the address name something the world no longer holds (deleted in another tab, or by somebody else)? */
@@ -102,4 +155,4 @@ export function placeIsGone(route: Route, elements: readonly Pick<Element, 'id'>
 }
 
 /** Test seam: another tab, or the page opened anew. */
-export function resetLastPlaceForTests(): void { noted = null; }
+export function resetLastPlaceForTests(): void { noted = null; cameBackTo = null; }

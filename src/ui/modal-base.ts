@@ -106,13 +106,29 @@ export function homeFirstControl(): HTMLElement | null {
  * Back closes the window on top first, and the page under it stays: on a phone Back took the map away and left the
  * question about it standing (1.182.0). Where the browser lets no one hold the page, the window goes with it. One that
  * is locked for long work is left to its own buttons, as by Escape. A browser without the Navigation API does as before.
+ *
+ * One that holds what somebody typed, or what is shown only now, stays at the first Back, which says so; the second
+ * closes it. Where the page cannot be held either, it stands, its text in it.
  */
-export function installBackClosesModal(nav: EventTarget | undefined = (window as unknown as { navigation?: EventTarget }).navigation): () => void {
+export const BACK_AGAIN = 'Back again closes this window. What is in it is not kept.';
+const BACK_AGAIN_MS = 10_000;
+export function installBackClosesModal(say: (words: string) => void = () => {}, nav: EventTarget | undefined = (window as unknown as { navigation?: EventTarget }).navigation): () => void {
+    let held: { modal: BaseModal; at: number } | null = null;
     const onNavigate = (ev: Event): void => {
         const e = ev as Event & { navigationType?: string; destination?: { sameDocument?: boolean } };
         if (e.navigationType !== 'traverse' || e.destination?.sameDocument === false) return;
         const top = openModals[openModals.length - 1];
-        if (!top?.overlay()?.isConnected || !top.letGo()) return;
+        if (!top?.overlay()?.isConnected) return;
+        const warned = held?.modal === top && Date.now() - held.at < BACK_AGAIN_MS;
+        if (top.holdsSomething() && !warned) {
+            if (!e.cancelable) return;
+            e.preventDefault();
+            held = { modal: top, at: Date.now() };
+            say(BACK_AGAIN);
+            return;
+        }
+        held = null;
+        if (!top.letGo()) return;
         if (e.cancelable) e.preventDefault();
     };
     nav?.addEventListener('navigate', onNavigate);
@@ -145,6 +161,16 @@ export class BaseModal {
      */
     protected focusWhenOpenerGone(): HTMLElement | null {
         return null;
+    }
+
+    private typedIn = false;
+
+    /** Something somebody typed here, or a link shown only now, goes with this window. A search, or a text that saves itself (`data-let-go`), is nothing to lose. */
+    holdsSomething(): boolean {
+        if (this.dismissLocked || !this.modal) return false;
+        if (this.modal.querySelector('[data-shown-once]')) return true;
+        return this.typedIn && [...this.modal.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')]
+            .some(f => !f.hasAttribute('data-let-go') && f.type !== 'checkbox' && f.type !== 'radio' && f.value.trim() !== '' && f.value !== f.defaultValue);
     }
 
     /** Closed as Escape closes it; false while it is locked. */
@@ -283,6 +309,8 @@ export class BaseModal {
         // (the overlay) and eats the user's half-typed modal. Pointer events
         // target the element actually under the cursor at each end, so the
         // pair check kills that class without touching Escape or Cancel.
+        this.typedIn = false;
+        this.modal?.addEventListener('input', () => { this.typedIn = true; });
         let pressedOnOverlay = false;
         this.modal?.addEventListener('pointerdown', (e) => {
             pressedOnOverlay = e.target === this.modal;
