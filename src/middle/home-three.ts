@@ -17,7 +17,7 @@ import {
 } from '../core/strand-ties';
 import { act, holdActs, type StrandPanelOptions } from './home-strand-acts';
 import { buildEditCard } from './home-strand-card';
-import { buildStrandLine } from './home-strand-room';
+import { buildStrandLine, withLine } from './home-strand-room';
 import {
   askSlot, caretKey, closeStart, dropEditDraftsNotOn, flightKey, flying, forcedSlot, holdsDraft, isSkipped, memory, putSecondAway, reopenStory, startOf, topFor, type StrandContext,
 } from './home-strand-model';
@@ -105,11 +105,9 @@ export function buildThreePanel(section: HTMLElement, c: StrandContext, opts: St
     const filled = threeSlot(c.strand, slot);
     if (filled) {
       const el = c.byId.get(filled.id);
-      const line = el ? buildStrandLine(filled.type, el, c, opts.redraw) : null;
-      if (line) li.appendChild(line);
       if (memory.another?.slot === slot) li.appendChild(buildThreeCard(slot, c, top, opts, level));
       else if (memory.editing?.slot === filled.type && el) li.appendChild(buildEditCard(filled.type, c, el, opts, level));
-      else li.appendChild(buildThreeBox(slot, c, order, opts));
+      else li.appendChild(withLine(buildThreeBox(slot, c, order, opts), el ? buildStrandLine(filled.type, el, c, opts.redraw) : null));
       if (slot === 'character' && second) li.appendChild(buildSecondCard(c, opts, level));
     } else if (slot === asked) li.appendChild(buildThreeCard(slot, c, top, opts, under));
     else if (keeper && begun && isSkipped(worldId, slot)) {

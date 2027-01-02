@@ -36,7 +36,7 @@ describe('validatePayload', () => {
 
   it('accepts who wrote it (created_by, changed_by, changed_via): a linked world\'s export carries them', () => {
     const issues = validatePayload(parsePayload({
-      Character: [{ name: 'A', created_by: null, changed_by: 'b1c2d3e4-0000-4000-8000-000000000001', changed_via: 'seat' }],
+      Character: [{ name: 'A', created_by: null, changed_by: 'b1c2d3e4-0000-4000-8000-000000000001', changed_via: 'seat', came_in: 'other' }],
     }));
     expect(issues).toEqual([]);
   });

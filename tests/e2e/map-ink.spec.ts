@@ -446,7 +446,7 @@ test('Trace turns one drag into a few points and does not pan the map', async ({
   const t0 = await mapPaneTransform(page);
   await dragAcross(page);
   expect(await mapPaneTransform(page)).not.toBe(t0);
-  await expect(overlay.locator('.atlas-zone-draft-count-num')).toHaveText('0');
+  await expect(overlay.locator('[data-part="count"]')).toBeHidden();
 
   await overlay.locator('[data-action="trace"]').click();
   await expect(overlay.locator('[data-action="trace"]')).toHaveAttribute('aria-pressed', 'true');

@@ -105,13 +105,23 @@ export function buildMapQuestion(c: StrandContext, opts: StrandPanelOptions): HT
   h.id = 'atlas-home-map-question';
   h.textContent = 'Where is it all?';
   wrap.setAttribute('aria-labelledby', h.id);
+  const later = act('Later', 'whole:later', () => {
+    noteStrandLine(worldId, 'hidden', LATER);
+    opts.redraw();
+    // Its place is gone: the focus goes to the line it stood in.
+    document.querySelector<HTMLElement>('[data-role="strand-whole"]')?.focus({ preventScroll: true });
+  }, 'atlas-btn-link');
   const list = document.createElement('div');
   list.className = 'atlas-home-doors-list';
   list.append(
     door('whole:draw', 'gesture', 'Draw its map', 'With a finger or the mouse. A shore is enough.', () => pressDrawMap(worldId, opts.redraw, 'whole:draw')),
     door('whole:picture', 'image', 'Bring a picture', 'A map you have, as a photo or a file.', () => pressBringPicture(worldId, opts.redraw, 'whole:picture')),
   );
-  wrap.append(h, list);
+  // The way out at the head, where one looks for it.
+  const head = document.createElement('div');
+  head.className = 'atlas-home-map-head';
+  head.append(h, later);
+  wrap.append(head, list);
   if (refused?.worldId === worldId) {
     const why = document.createElement('p');
     why.className = 'atlas-home-map-refused';
@@ -129,13 +139,8 @@ export function buildMapQuestion(c: StrandContext, opts: StrandPanelOptions): HT
   draw.target = '_blank';
   draw.rel = 'noopener';
   draw.textContent = 'Draw';
-  paper.append('Drawn on paper? ', draw, ' makes a map from a photo of it, as a new world or in one you have on onlyworlds.com.');
-  under.append(act('Later', 'whole:later', () => {
-    noteStrandLine(worldId, 'hidden', LATER);
-    opts.redraw();
-    // Its place is gone: the focus goes to the line it stood in.
-    document.querySelector<HTMLElement>('[data-role="strand-whole"]')?.focus({ preventScroll: true });
-  }, 'atlas-btn-link'), paper);
+  paper.append('Want to fly over it? In ', draw, ' you draw by hand or from a photo, and see the land from the air. It comes as a new world, or into one you have on onlyworlds.com.');
+  under.append(paper);
   wrap.appendChild(under);
   return wrap;
 }

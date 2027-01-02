@@ -1,8 +1,8 @@
 /**
  * The strand's lines and doors (1.122.0; each box opened its room since 1.121.0).
  *
- *   The line: one italic line ABOVE each filled box, a sibling of `[data-box]` in its cell, never inside
- *   it, ending with an × ("Hide this line"). Its rule is `strandLine` (`core/strand-lines.ts`), pure; this
+ *   The line: one italic line at the foot of each filled box (1.176.0; above it before, where it stood wedged between
+ *   two boxes and belonged to neither), ending with an × ("Hide this line"). None while the box is a card being edited. Its rule is `strandLine` (`core/strand-lines.ts`), pure; this
  *   reads the facts from the world on every draw (`lineFacts`) and draws it (`buildStrandLine`). A
  *   reader who may not change the element gets no line, and the location's only where the grid acts
  *   (never the demo, Moppetopia or a view-only world, so no map dialog there: conv. 149).
@@ -61,7 +61,7 @@ import { parseTemporalValue } from '../visualization/timeline/temporal-fields';
 import { getTierForNarrative, getWritingLabels, isWritingInitialized } from './writing-helpers';
 import { gridActsIn } from './home-grow';
 import { navigateWithMap } from '../tabs/right/map-open';
-import { mapMayBegin, mapNotReadYet, pressBringPicture, pressDrawMap } from './home-map-question';
+import { mapQuestionOf, mapMayBegin, mapNotReadYet, pressBringPicture, pressDrawMap } from './home-map-question';
 import { flightKey, memory, type StrandContext } from './home-strand-model';
 import { act, quietPanel, redrawAfter } from './home-strand-acts';
 import { fileStoryToWrite } from '../ui/strand-write';
@@ -227,7 +227,7 @@ export function holdStrandLines(grid: HTMLElement, worldId: string, width: numbe
 // ---- The line ----
 
 /**
- * The line above a filled box (or its strut, once it went during this visit), or null when there is
+ * The line at the foot of a filled box (or its strut, once it went during this visit), or null when there is
  * neither. Its links are acts (held while a write is in flight); the × writes only this browser's
  * record, so it is never held.
  */
@@ -236,6 +236,8 @@ export function buildStrandLine(slot: StrandSlot, el: Element, c: StrandContext,
   const pieces = strandLine(lineFacts(slot, el, c), linesOf(c.entry));
   const held = heldFor(c.worldId, key);
   if (!pieces && held === undefined) return null;
+  // "Where is it all?" holds the same two presses, large, right below.
+  if (pieces && isPresses(pieces) && mapQuestionOf(c)) return null;
   const wrap = document.createElement('div');
   wrap.className = 'atlas-home-strand-line-slot';
   wrap.setAttribute('data-line-key', key);
@@ -274,6 +276,12 @@ export function buildStrandLine(slot: StrandSlot, el: Element, c: StrandContext,
   p.append(text, x);
   wrap.appendChild(p);
   return wrap;
+}
+
+/** A box with its line as the last of it. */
+export function withLine(box: HTMLElement, line: HTMLElement | null): HTMLElement {
+  if (line) box.appendChild(line);
+  return box;
 }
 
 type MapAct = 'draw-map' | 'bring-picture' | 'pin-map';

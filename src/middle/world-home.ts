@@ -390,7 +390,7 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     // for a built-out (or dismissed-out) world — and never on a VIEW-ONLY
     // world (inviting creates that can only toast is noise, not teaching).
     const viewOnly = worldIsViewOnly(worldId);
-    // The keep-safe card (1.17, contract §6.1): after the guide, in its
+    // The keep-safe card (1.17, contract §6.1), last on Home since 1.176.0, in the guide's
     // chrome; a world kept only in this browser asks for a copy. Built first:
     // while it asks, the guide's copy dot stays dark, so the two never disagree.
     // The keep-safe card counts every change since the last copy, the reading aids' too, whatever the switch (the code gate's C4).
@@ -412,8 +412,8 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     };
     const tour: GrowBlock | null = viewOnly ? null : buildTour(worldId, toasts, handOver);
     // While the path shows, the picture draws below the block, so the card never moves down mid-path (G7),
-    // and nothing moves at a first press either (the gate's C10). The keep-safe card draws below the block
-    // too, its warning never held back for a path someone may not finish (C2), except while the card itself
+    // and nothing moves at a first press either (the gate's C10). The keep-safe card stands last
+    // of all, its warning never held back for a path someone may not finish (C2), except while the card itself
     // carries its ways (the copy step, not yet done): one voice for a copy.
     // The card carries the grid while the path shows; Home's own picture draws only without it.
     const pathUp = !!tour;
@@ -452,8 +452,9 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       const under = buildCoverDoors(meta, worldId, counts, toasts);
       if (under) root.appendChild(under);
     }
-    if (keep && !tour?.section.hasAttribute('data-holds-copy')) root.appendChild(keep);
     if (totalElements > 0) drawLower(settled, elements, worldId);
+    // Last of all: it is about where the world is kept, and stood in the middle of the world.
+    if (keep && !tour?.section.hasAttribute('data-holds-copy')) root.appendChild(keep);
     // The strand's rows held at their tallest this visit (W5), on the whole draw, so the scroll put back
     // after it is never clamped short; the focus settles after that, its own scroll then moving the page
     // only to bring a control into view (1.122.1).

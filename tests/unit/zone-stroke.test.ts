@@ -125,7 +125,8 @@ describe('the words on the strip', () => {
   });
   it('a mouse: the shape, the count, the keys and Trace', () => {
     expect(stripOf({ finger: false, mode: 'polygon', count: 2, trace: false }))
-      .toEqual({ lead: 'Polygon', count: '2', hint: 'snap', trace: true, keys: true, undo: true, done: { label: 'Finish', ready: false } });
-    expect(stripOf({ finger: false, mode: 'line', count: 2, trace: true })).toMatchObject({ lead: 'Line', hint: 'trace', done: { ready: true } });
+      .toEqual({ lead: '', count: '2', hint: 'snap', trace: true, keys: true, undo: true, done: { label: 'Finish', ready: false } });
+    expect(stripOf({ finger: false, mode: 'line', count: 2, trace: true })).toMatchObject({ lead: '', hint: 'trace', done: { ready: true } });
+    expect(stripOf({ finger: false, mode: 'polygon', count: 0, trace: true }).count).toBeNull();
   });
 });

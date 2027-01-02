@@ -42,6 +42,7 @@ import { mayHoldWoods } from './map-wood';
 import { buildPreview, type DraftPreview } from './zone-draft-preview';
 import { startTrace, type Trace } from './zone-draft-trace';
 import { listenForDraftKeys, type DraftKeys } from './zone-draft-keys';
+import { buildDrawInvite, mapIsBare, type DrawInvite } from './draw-invite';
 import { buildDrawingOverlay, CUT_WORDS, type DrawingOverlayRefs } from './zone-drawing-overlay';
 import { keepShape, takeBack } from './zone-keep';
 import { isShape, LEAST, nextStep, withoutLastStep, withStroke, type DraftPoint, type DrawMode, type Landing, type MapSize } from './zone-stroke';
@@ -71,6 +72,8 @@ interface ActiveDraft {
   /** Whom the strip speaks to: the hand that pressed last, once that press is through. */
   finger: boolean;
   keyboard: KeyboardFit | null;
+  /** What an empty map says until it is touched; null on any other. */
+  invite: DrawInvite | null;
   offs: Array<() => void>;
 }
 
@@ -136,13 +139,19 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
     mode, entry, mapId: entry.mapId, worldId: entry.worldId, points: [], layer,
     preview: buildPreview({ layer, size: () => sizeOf(draft), mode: () => draft.mode, points: () => draft.points }),
     overlay, toasts, trace: null, asking: false, saving: false, more: { supertype: undefined, subtype: undefined }, left: [], store: null, finger: lastWasFinger(),
-    keyboard: null, offs: [],
+    keyboard: null, invite: mapIsBare(entry.mapId, getState().data.elements) ? buildDrawInvite() : null, offs: [],
   };
   active = draft;
   barSlotOf(entry).appendChild(overlay.root);
   // Pins and names take no press while one draws (the stylesheet), and the cursor is a crosshair.
   entry.container.classList.add('atlas-zone-drawing');
   entry.container.style.cursor = 'crosshair';
+  if (draft.invite) {
+    entry.container.appendChild(draft.invite.root);
+    const touched = (): void => uninvite(draft);
+    entry.container.addEventListener('pointerdown', touched, { capture: true, once: true });
+    draft.offs.push(() => { entry.container.removeEventListener('pointerdown', touched, { capture: true }); touched(); });
+  }
   draft.offs.push(
     onHandChange((finger, pressed) => {
       const turn = (): void => { if (active !== draft) return; draft.finger = finger; if (finger) setTrace(true); refresh(); };
@@ -151,11 +160,24 @@ export function startDrawing(entry: MapTabCacheEntry, mode: DrawMode, toasts: To
     }),
     // Nothing drawn yet, and the map is left or something is to be placed on it: the drawing ends. A shape stays.
     whenMapLeft(entry.mapId, entry.worldId, endIfEmpty),
-    subscribe(() => { if (getState().ui.pinPlacement) endIfEmpty(); }),
+    subscribe(() => {
+      if (getState().ui.pinPlacement) endIfEmpty();
+      // Something came to stand on the map meanwhile, by a sync or from another tab: it is not empty any more.
+      if (draft.invite && !mapIsBare(draft.mapId, getState().data.elements)) uninvite(draft);
+    }),
   );
-  if (opts.trace === true || lastWasFinger()) setTrace(true);
+  // On an empty map a drag draws, whichever button began it: the field says so, and there is nothing to move to yet.
+  if (opts.trace === true || lastWasFinger() || draft.invite) setTrace(true);
   refresh();
   drawEmptyLines();
+}
+
+/** The words on an empty map go, and the strip says its own again. */
+function uninvite(d: ActiveDraft): void {
+  if (!d.invite) return;
+  d.invite.root.remove();
+  d.invite = null;
+  if (active === d) refresh();
 }
 
 /** After the click this press ends in, or a moment after a press that ends in none. */
@@ -420,7 +442,8 @@ function refresh(): void {
   const d = active;
   if (!d) return;
   paintToolbar(d.entry, d.mode);
-  d.overlay.update({ finger: d.finger, mode: d.mode, count: d.points.length, trace: d.trace !== null }, d.asking);
+  d.overlay.update({ finger: d.finger, mode: d.mode, count: d.points.length, trace: d.trace !== null, invited: d.invite !== null }, d.asking);
+  d.invite?.update(d.mode, d.finger, d.trace !== null);
 }
 
 /**

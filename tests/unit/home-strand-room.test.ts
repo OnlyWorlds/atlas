@@ -1,5 +1,5 @@
 /**
- * The strand's lines and doors (1.122.0, `src/middle/home-strand-room.ts`): the line above a filled
+ * The strand's lines and doors (1.122.0, `src/middle/home-strand-room.ts`): the line in a filled
  * box (a sibling of the box in its cell, the join words between it and a place's box) with its link
  * inline (the amendment's A1), its × and the record it writes, the strut a line leaves for the rest of
  * the visit (G2), the readers who see no line (G3), the location's three states and its links (G4, G7),
@@ -111,22 +111,19 @@ describe('mapFor and placedOn', () => {
   });
 });
 
-describe('the line above each filled box (W3)', () => {
-  it('a sibling of the box in its cell, above it; the join words between a place\'s line and its box (G11); each line\'s words and link', () => {
+describe('the line at the foot of each filled box (W3)', () => {
+  it('the last of its box, so it belongs to something and the boxes begin alike; each line\'s words and link', () => {
     world(whole());
     draw();
     for (const slot of ['narrative', 'event', 'location', 'character']) {
       const l = line(slot)!;
       expect(l, slot).not.toBeNull();
-      expect(box(slot).contains(l)).toBe(false);
-      const kids = [...cellOf(slot).children];
       const lineSlot = l.closest('[data-line-key]')!;
-      expect(kids.indexOf(lineSlot as HTMLElement)).toBeLessThan(kids.indexOf(box(slot)));
+      expect(box(slot).lastElementChild).toBe(lineSlot);
       expect(lineSlot.getAttribute('data-line-key')).toBe(`${slot}:${IDS[slot]}`);
     }
     const kids = [...cellOf('location').children];
     const join = cellOf('location').querySelector('[data-role="strand-join"]')!;
-    expect(kids.indexOf(line('location')!.parentElement!)).toBeLessThan(kids.indexOf(join as HTMLElement));
     expect(kids.indexOf(join as HTMLElement)).toBeLessThan(kids.indexOf(box('location')));
     expect(lineText('narrative')).toBe('In the writing room you can shape it into chapters and scenes.');
     expect(lineText('event')).toBe('Give it a date to place it on the timeline in Charts.');
@@ -395,7 +392,7 @@ describe('the box\'s ⋯ (W6, G6; the amendment\'s A2)', () => {
     for (const slot of ['narrative', 'event', 'location', 'character', 'now']) {
       expect(box(slot).querySelector('.atlas-home-strand-box-acts'), slot).toBeNull();
       // No button outside the name row: the title, then the ⋯ beside it.
-      const buttons = [...box(slot).querySelectorAll<HTMLElement>('button')].filter(b => !b.closest('.atlas-home-strand-menu') && !b.closest('[data-role="strand-lines"]'));
+      const buttons = [...box(slot).querySelectorAll<HTMLElement>('button')].filter(b => !b.closest('.atlas-home-strand-menu') && !b.closest('[data-role="strand-lines"]') && !b.closest('[data-line-key]'));
       expect(buttons.map(b => b.getAttribute('data-strand-key')), slot).toEqual([`${slot}:open`, `${slot}:more`]);
     }
     expect(menuLabels('narrative')).toEqual(['Edit here', 'Edit in the writing room', 'Open its page', 'Use another story']);
