@@ -8,6 +8,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -25,7 +26,7 @@ async function setupWorld(page: Page) {
     api.setNextDirectory(await root.getDirectoryHandle('map-dates-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'dated world');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

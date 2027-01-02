@@ -83,9 +83,8 @@ at the 'online' step as the deeper schema story).
   present. This replaced an ordinal `data-tour-stage` number that was
   derived from `step.act` and would have gone non-monotonic once the act
   restructure interleaves acts — a capability, once unlocked, only grows. The sidebar footer stays
-  hidden for the whole tour. On the create-world step the worlds sidebar shows its TRUE
-  final structure — all five action icons in their real places — with only
-  create-world live and the other four greyed (`.atlas-tour-locked`).
+  hidden for the whole tour. On the create-world step the worlds sidebar shows its true
+  final structure: "Add a world", live and pulsing, above the list.
 - **Panel rows**: the annotated sentence · hairline · body copy (+ the meta
   subtext channel, always rendered — nbsp when a step has none — so the shape
   holds; ✦ deeper; inline links) · controls (the ACT label stays cut — the
@@ -124,8 +123,8 @@ throwaway world:
 1. **Create the world** (step 1 — the tour OPENS here): the REAL create-world modal, name
    "Hyperion" readonly, the folder hint replaced by the teaching line
    ("normally this becomes a folder; the tour world stays in your browser").
-   Create → the shell materializes on the world's home. The sidebar's own
-   create-world icon opens the same locked modal. SINGLE ROUTE: the
+   Create → the shell materializes on the world's home. The sidebar's
+   "Add a world" opens this locked modal at once, never the chooser. SINGLE ROUTE: the
    create beats carry no watch-mode Next — the locked one-click modal is the
    way; the consul step shows plain Next only after he exists. The
    create-world sidebar toggle also keeps its final geometry: a locked ghost

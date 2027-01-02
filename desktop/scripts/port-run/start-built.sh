@@ -8,7 +8,7 @@
 # world), the window's title naming it, a close made while the world moves (the question that asks
 # answered Wait) and another once it has moved; the second must open with that world there.
 # Then twice more, with a data folder of their own (a first start's landing): in the third the
-# tour's link, its Start and its create icon are found in pictures and clicked and its dialog's
+# tour's link, its Start and its Add a world are found in pictures and clicked and its dialog's
 # Create pressed, so the tour makes its world, which it keeps in browser storage (never in a
 # folder); the fourth must open with that world there, read from browser storage itself (its
 # registry entry not marked cleared, the one world folder it names: read-tour-world.py); then the
@@ -435,7 +435,7 @@ PY
 
   # The tour, pressed as a person presses it, each control found in a picture of the window
   # (find-tinted.py): "Watch how it works" in the band under Explore, left of the middle; its Start,
-  # the first button down the middle column of its opener; the create icon at the top left of the
+  # the first button down the middle column of its opener; Add a world at the top left of the
   # tour's first step (below the Worlds tab's line); then Return in its dialog, whose name field
   # holds Hyperion, focused. The tour keeps its world in browser storage ("The tour world is kept
   # inside the app, not in a folder on your drive"), never in a folder.
@@ -456,7 +456,7 @@ PY
     [ -n "$srow" ] || { say "FAIL: no Start on the tour's opener"; fail=1; return 1; }
     say "the tour's Start found at ($((WIDTH / 2)), $srow): clicked"
     xdotool mousemove --window "$win" $((WIDTH / 2)) "$srow" click 1
-    # the icon pulses: up to three pictures, a second apart, until its frame is tinted in one
+    # the button pulses: up to three pictures, a second apart, until its frame is tinted in one
     at=""
     for i in 1 2 3; do
       sleep 2
@@ -464,10 +464,10 @@ PY
       at="$(convert "$EVIDENCE/tour-step-linux.png" -crop "70x48+${X}+$((Y + 112))" +repage -depth 8 txt:- | python3 "$HERE/find-tinted.py" box)"
       [ -n "$at" ] && break
     done
-    [ -n "$at" ] || { say "FAIL: no create icon at the top left of the tour's first step"; fail=1; return 1; }
+    [ -n "$at" ] || { say "FAIL: no Add a world at the top left of the tour's first step"; fail=1; return 1; }
     lx=${at% *}
     ly=$((112 + ${at#* }))
-    say "the tour's create icon found at ($lx, $ly): clicked"
+    say "the tour's Add a world found at ($lx, $ly): clicked"
     xdotool mousemove --window "$win" "$lx" "$ly" click 1
     sleep 4
     show import -window root "$EVIDENCE/tour-dialog-linux.png"

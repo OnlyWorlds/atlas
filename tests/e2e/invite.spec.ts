@@ -9,6 +9,7 @@
  */
 
 import { test, expect, Page, type Route } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const TOKEN = 'ow_a_e2e0invite0token00000000000000000000000';
@@ -67,8 +68,8 @@ async function linkedWorldInSettings(page: Page, signedIn: boolean) {
     api.setNextDirectory(await root.getDirectoryHandle('invite-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Invite Realm');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

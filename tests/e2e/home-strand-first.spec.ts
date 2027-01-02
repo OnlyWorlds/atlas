@@ -6,6 +6,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 import { doors, expectDoorsShut, openDoor } from './strand-door';
 
 async function freshBoot(page: Page) {
@@ -37,9 +38,9 @@ async function setupWorld(page: Page, name = 'Strandfirst') {
     api.setNextDirectory(await root.getDirectoryHandle('home-strand-first-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
   await watchCards(page);
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   const dialog = page.locator('[data-modal="create-world"]');
   await page.locator('input[name="world-name"]').waitFor();
   // Firefox has no folder mode, so its dialog draws no choice: a browser world is the only kind there.

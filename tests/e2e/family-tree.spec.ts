@@ -4,6 +4,7 @@
  * world that is only read, a phone's width, and the keyboard alone.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { addWorld } from './add-world';
 import { house, greatHouse, idOf, parent, person, type Row } from '../fixtures/family-house';
 
 async function openWorld(page: Page, rows: Row[]) {
@@ -18,7 +19,7 @@ async function openWorld(page: Page, rows: Row[]) {
     api.setNextDirectory(await root.getDirectoryHandle('family-tree-root', { create: true }));
     await api.setupHomeFolder();
   });
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'House Ferrow');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

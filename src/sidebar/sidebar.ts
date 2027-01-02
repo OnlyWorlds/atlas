@@ -162,7 +162,7 @@ export function mountSidebar(mount: SidebarMount): () => void {
       toggle.appendChild(rightBtn);
     } else if (isTourFlagActive()) {
       // Tour stages before the world exists: the toggle keeps its TRUE final
-      // geometry (same principle as the greyed worlds-header icons) — a
+      // geometry, so nothing jumps into existence later: a
       // locked ghost segment holds the place the world name will take, so
       // "Worlds" renders at its real compact size from the first frame
       // instead of a full-width centered label (Titus's round, 2026-07-19).

@@ -5,6 +5,7 @@
  * crash on the next open.
  */
 import { test, expect, Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 const L = '11111111-1111-4111-8111-111111111111';
 const C = '22222222-2222-4222-8222-222222222222';
@@ -109,7 +110,7 @@ async function setupWorld(page: Page, name: string): Promise<void> {
     (window as any).__atlasTestApi.setNextDirectory(sub);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', name);
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

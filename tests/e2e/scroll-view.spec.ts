@@ -7,6 +7,7 @@
  */
 
 import { test, expect, Page } from './engine';
+import { ADD_WORLD, addWorld } from './add-world';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -26,8 +27,8 @@ async function setupWorld(page: Page) {
     api.setNextDirectory(sub);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'scrollworld');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

@@ -10,7 +10,7 @@ red, where its grounds and grey text are not (find-explore.py says the same of i
                 rows a button tall (20 to 60 rows), or nothing
 
 Rows and columns are the crop's own; the caller adds the crop's place. Used by start-built.sh
-(Linux) to press the tour's link, its Start and its create icon as a person would.
+(Linux) to press the tour's link, its Start and its Add a world as a person would.
 """
 import re
 import sys

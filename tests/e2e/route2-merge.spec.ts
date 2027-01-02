@@ -9,6 +9,7 @@
  * that links and mentions her, and a local Bob the server lacks.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const API_WORLD = '11111111-2222-4333-8444-555555555555';
@@ -90,7 +91,7 @@ test('linking a local world to a server world moves every link onto the server i
     api.setNextDirectory(await root.getDirectoryHandle('route2-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Sandbox');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

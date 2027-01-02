@@ -20,6 +20,7 @@
  * Screenshots for a look: ATLAS_SNAPS=<dir> writes each Picture there.
  */
 import { test, expect, type Page } from './engine';
+import { ADD_WORLD, addWorld } from './add-world';
 import moppetopiaKeel from '../fixtures/moppetopia-keel.json';
 import { openDoor } from './strand-door';
 
@@ -57,8 +58,8 @@ async function setupWorld(page: Page, name = 'Ember Hollow'): Promise<string> {
     api.setNextDirectory(await root.getDirectoryHandle('strand-picture-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   const dialog = page.locator('[data-modal="create-world"]');
   await page.locator('input[name="world-name"]').waitFor();
   const where = dialog.locator('input[name="where"][value="browser"]');

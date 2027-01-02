@@ -67,6 +67,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['home'],
       },
       {
+        id: 'v1-189-one-button',
+        title: 'One button to add a world',
+        body: 'Above the list of worlds stood five small signs with a plus, and under them “Add a world”, which shows the same five in words. The signs are gone. Whoever pressed the little cloud to keep their world got a second one; that is what “Keep it safe” under its name is for.',
+        tags: ['worlds'],
+      },
+      {
         id: 'v1-189-whose-son',
         title: 'Whose son somebody is, on any card',
         body: 'You made Mattis on Antje’s card and wrote that he is Wiebke’s son. The card then showed him by name alone, as if that had been lost. Now it says so: “Mattis is Wiebke’s son”. A press on the words opens what is between the two.',

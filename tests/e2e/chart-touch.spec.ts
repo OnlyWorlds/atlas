@@ -10,6 +10,7 @@
  * browser's touch-action. The handlers are one path for both engines.
  */
 import { test, expect, Page, CDPSession } from './engine';
+import { ADD_WORLD } from './add-world';
 
 // The firefox project runs only the @firefox test (the tap). isMobile, which
 // lets a pinch zoom the page as a phone's does, is Chromium's alone.
@@ -30,8 +31,9 @@ async function setupWorld(page: Page) {
     (window as any).__atlasTestApi.setNextDirectory(await root.getDirectoryHandle('chart-touch-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.tap('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await page.tap(ADD_WORLD);
+  await page.tap('[data-modal="add-world"] [data-choice="create-local"]');
   await page.fill('input[name="world-name"]', 'touchchart');
   await page.tap('[data-modal="create-world"] [data-action="pick"]');
   await page.waitForFunction(() => Boolean((window as any).__atlasTestApi.getState().active?.worldId));

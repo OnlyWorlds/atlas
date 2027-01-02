@@ -7,6 +7,7 @@
  * strip's buttons measured, the font let through, and measured again.
  */
 import { test, expect } from '@playwright/test';
+import { ADD_WORLD } from './add-world';
 
 test('the header and the room strip keep their places when the icon font arrives', async ({ page }) => {
   let release!: () => void;
@@ -23,7 +24,7 @@ test('the header and the room strip keep their places when the icon font arrives
   });
   await page.goto('/');
   await page.waitForSelector('.atlas-shell');
-  // A world opened in place, so the header's icon row is there.
+  // A world opened in place, so the header's button is there.
   await page.evaluate(async () => {
     const api = (window as any).__atlasTestApi;
     const opfs = await navigator.storage.getDirectory();
@@ -37,10 +38,10 @@ test('the header and the room strip keep their places when the icon font arrives
   await page.click('[data-action="other-ways-in"]');
   await page.click('[data-modal="add-world"] [data-choice="open-folder"]');
   await expect(page.locator('h1', { hasText: 'Font World' })).toBeVisible();
-  const boxes = () => page.evaluate(() => {
-    const sel = ['.atlas-worlds-header [data-action="create-local"]', '.atlas-worlds-header [data-action="add-world"]', '.atlas-room-nav-strip .atlas-room-nav-btn'];
+  const boxes = () => page.evaluate((button) => {
+    const sel = [button, '.atlas-room-nav-strip .atlas-room-nav-btn'];
     return sel.map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? [s, Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : [s, null]; });
-  });
+  }, ADD_WORLD);
   // Settled with the font still held: only the font may move anything after this.
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => document.fonts.check('24px "Material Symbols Outlined"'))).toBe(false);

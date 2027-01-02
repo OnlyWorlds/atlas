@@ -9,6 +9,7 @@
  * person was, or lands on the page the press opened.
  */
 import { test, expect, Page } from './engine';
+import { addWorld } from './add-world';
 
 // A 1x1 PNG, for a picture the page can draw without a network.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -42,7 +43,7 @@ async function freshWorld(page: Page, dir: string): Promise<void> {
     (window as any).__atlasTestApi.setNextDirectory(await root.getDirectoryHandle(name, { create: true }));
   }, dir);
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Keyed World');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

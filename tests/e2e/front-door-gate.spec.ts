@@ -3,6 +3,7 @@
  * Each asserts the fixed behaviour; red on the code before the gate fixes.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 
 const A = '00000000-0000-4000-8000-0000000b0a01';
 const B = '00000000-0000-4000-8000-0000000b0b02';
@@ -89,7 +90,7 @@ test('B2 with a root: deleting an in-place world never deletes a same-named fold
     'lensb-b2-home/onlyworlds-atlas/.atlas-root': { version: 1 },
     'lensb-b2-home/onlyworlds-atlas/alpha/world.json': { id: B, name: 'Root Alpha' },
   }, 'lensb-b2-home');
-  await page.locator('.atlas-worlds-header [data-action="open-folder"]').click();
+  await addWorld(page, 'open-folder');
   await page.waitForFunction(() => !!(window as any).__atlasTestApi.getState().atlasRoot);
   const idA = await page.evaluate((a) => (window as any).__atlasTestApi.getState().registry.worlds
     .find((w: any) => w.folder.handle_key === `world-${a}`).id, A);
@@ -143,7 +144,7 @@ test('B3 a later root holding a same-id copy does not take over the in-place wor
     'lensb-b3-home/onlyworlds-atlas/.atlas-root': { version: 1 },
     'lensb-b3-home/onlyworlds-atlas/agent-copy/world.json': { id: A, name: 'Agent Copy' },
   }, 'lensb-b3-home');
-  await page.locator('.atlas-worlds-header [data-action="open-folder"]').click();
+  await addWorld(page, 'open-folder');
   await page.waitForFunction(() => !!(window as any).__atlasTestApi.getState().atlasRoot);
   await page.waitForTimeout(300);
   const sameKey = await page.evaluate((a) => (window as any).__atlasTestApi.getState().registry.worlds
@@ -198,7 +199,7 @@ test('B8 Escape and an outside click on the home-folder question settle it as ca
   await openInPlaceFromLanding(page, 'lensb-b8/w', A, 'Esc World');
   const ask = page.locator('[data-modal="home-folder"]');
   // 1.17: the home-folder question comes from the create dialog's folder row.
-  await page.locator('.atlas-worlds-header [data-action="create-local"]').click();
+  await addWorld(page, 'create-local');
   const dialog = page.locator('[data-modal="create-world"]');
   await dialog.locator('input[name="where"][value="folder"]').check();
   const askAgain = async () => {
@@ -220,7 +221,7 @@ test('B8 Escape and an outside click on the home-folder question settle it as ca
 test('B9 a double-click on "add a world" leaves the chooser open', async ({ page }) => {
   await freshBoot(page);
   await openInPlaceFromLanding(page, 'lensb-b9/w', A, 'Dbl World');
-  await page.locator('.atlas-worlds-header [data-action="add-world"]').dblclick();
+  await page.locator(ADD_WORLD).dblclick();
   await page.waitForTimeout(300);
   await expect(page.locator('[data-modal="add-world"]')).toBeVisible();
 });

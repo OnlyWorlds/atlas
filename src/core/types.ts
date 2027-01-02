@@ -1108,8 +1108,6 @@ export interface WorldsRegistry {
   /** Master kill switch — pauses every engine if true. Default: false. */
   sync_pause_all?: boolean;
 
-  /** The Worlds list's row of add-world icons. Default: shown; false leaves the labelled "add a world" button alone. */
-  worlds_add_icons?: boolean;
 
   /**
    * Autosave debounce window for pushes (ms). After a local write, the

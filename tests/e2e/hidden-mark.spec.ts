@@ -7,6 +7,7 @@
  * builder says so.
  */
 import { test, expect, type Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 const AT = '2026-10-22T00:00:00.000Z';
 const WREN = '0192a000-0000-7000-8000-000000058701';
@@ -27,7 +28,7 @@ async function setupWorld(page: Page) {
     api.setNextDirectory(await root.getDirectoryHandle('hidden-mark-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'harbour');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

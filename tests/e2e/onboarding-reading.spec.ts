@@ -11,6 +11,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 
 const DEMO_WORLD_ID = '0695db52-5433-7332-8000-db7fe10da375';
 
@@ -32,8 +33,8 @@ async function setupWorld(page: Page, where: 'folder' | 'browser' = 'folder') {
     api.setNextDirectory(sub);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   const dialog = page.locator('[data-modal="create-world"]');
   if (where === 'browser') await dialog.locator('input[name="where"][value="browser"]').check();
   await page.fill('input[name="world-name"]', 'readingworld');

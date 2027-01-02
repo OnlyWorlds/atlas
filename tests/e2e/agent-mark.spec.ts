@@ -8,6 +8,7 @@
  * tests/unit/agent-mark.test.ts and the walk on a routed keel.)
  */
 import { test, expect, type Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const SERVER_WORLD = '44444444-5555-4666-8777-888888888347';
@@ -34,7 +35,7 @@ async function setupWorld(page: Page) {
     api.setNextDirectory(await root.getDirectoryHandle('agent-mark-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'marks');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();

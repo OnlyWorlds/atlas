@@ -7,6 +7,7 @@
  * mocked with page.route; the online world comes in through the #/join/ door.
  */
 import { test, expect, type Page, type Route } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
 const WORLD_ID = '22222222-3333-4444-8555-666666666666';
@@ -100,8 +101,8 @@ test('a local world\'s element says pictures upload once online, with Make onlin
     api.setNextDirectory(await root.getDirectoryHandle('picture-test-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Local');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await page.waitForSelector('[data-role="elements-search"]');

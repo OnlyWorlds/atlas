@@ -169,7 +169,7 @@ A world folder is an ordinary folder, so notes, a picture or a repository may li
 
 ## Opening a world folder in place
 
-Any folder containing a `world.json` opens IN PLACE: no copy, no download (`openWorldFolder` in `src/setup/atlas-root-flow.ts`, reached through `pickAndOpenWorldFolder` / `openPickedWorld` in `src/setup/world-doors.ts`). The doors: the landing's "open a world folder", any setup door whose pick turns out to be a world, the worlds sidebar's open-folder icon (second in the icon row), the "add a world" chooser, and Ctrl+K. An `api` block in the meta registers the world api-linked with sync intact; dedupe is by the `world-<meta.id>` handle key; a failed first open rolls the entry back. This is how a folder made by another tool, synced through Dropbox or carried from another machine becomes an atlas world. A folder of world folders with a marker becomes the home folder only when there is none (conv. 114).
+Any folder containing a `world.json` opens IN PLACE: no copy, no download (`openWorldFolder` in `src/setup/atlas-root-flow.ts`, reached through `pickAndOpenWorldFolder` / `openPickedWorld` in `src/setup/world-doors.ts`). The doors: the landing's "open a world folder", any setup door whose pick turns out to be a world, the "Add a world" chooser above the list of worlds, and Ctrl+K. An `api` block in the meta registers the world api-linked with sync intact; dedupe is by the `world-<meta.id>` handle key; a failed first open rolls the entry back. This is how a folder made by another tool, synced through Dropbox or carried from another machine becomes an atlas world. A folder of world folders with a marker becomes the home folder only when there is none (conv. 114).
 
 ## Store parking
 

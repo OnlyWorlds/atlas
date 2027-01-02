@@ -6,6 +6,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { ADD_WORLD, addWorld } from './add-world';
 import { listFirst } from './list-first';
 
 async function freshBoot(page: Page) {
@@ -27,11 +28,11 @@ async function setupAtlasRoot(page: Page, dirName: string = 'atlas-test-root') {
     api.setNextDirectory(sub);
   }, dirName);
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
 }
 
 async function createWorld(page: Page, name: string) {
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', name);
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   // Creating a world now flips the sidebar into elements mode, so

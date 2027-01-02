@@ -7,6 +7,7 @@
  * every help room and tour phase; this proves the pointer query reaches them.
  */
 import { test, expect, Page } from './engine';
+import { ADD_WORLD, addWorld } from './add-world';
 
 const MOUSE_OR_KEY = /right-?click|\bdrag|\bdrop\b|\bctrl\b|⌘|shift\s*\+|\bhover\b|\benter\b|\besc\b|double-click|\bscroll to\b/i;
 
@@ -34,8 +35,8 @@ async function makeWorld(page: Page): Promise<string> {
     api.setNextDirectory(await root.getDirectoryHandle('touch-copy-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
-  await page.click('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'touchworld');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await page.waitForFunction(() => Boolean((window as any).__atlasTestApi.getState().active?.worldId));

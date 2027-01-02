@@ -7,6 +7,7 @@
  */
 
 import { test, expect, Page, type Route } from '@playwright/test';
+import { ADD_WORLD } from './add-world';
 import { expectDoorsShut } from './strand-door';
 
 const V2 = 'https://www.onlyworlds.com/api/v2';
@@ -27,7 +28,7 @@ async function boot(page: Page) {
     api.setNextDirectory(await root.getDirectoryHandle('public-page-root', { create: true }));
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.waitForSelector('[data-action="create-local"]');
+  await page.waitForSelector(ADD_WORLD);
 }
 
 /** keel with the page `on`, and a slug or none; `page.on` can change between reads. */

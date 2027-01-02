@@ -10,6 +10,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { addWorld } from './add-world';
 
 const HOSTILE = '<img src=x onerror="window.__pwned=1">';
 const X_NAMES = {
@@ -35,7 +36,7 @@ async function setupWorld(page: Page) {
     (window as any).__atlasTestApi.setNextDirectory(sub);
   });
   await page.evaluate(() => (window as any).__atlasTestApi.setupHomeFolder());
-  await page.click('[data-action="create-local"]');
+  await addWorld(page, 'create-local');
   await page.fill('input[name="world-name"]', 'Work');
   await page.click('[data-modal="create-world"] [data-action="pick"]');
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();
