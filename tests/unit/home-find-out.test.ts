@@ -459,12 +459,25 @@ describe('the next time', () => {
       q('[data-find-key^="new:"]')!.click();
       await typeAndLeave(box()!, 'a brother nobody spoke of');
       const card = q<HTMLFormElement>('[data-role="find-out-new"]')!;
+      expect(card.querySelector<HTMLTextAreaElement>('[data-field="text"]')!.value).toBe('a brother nobody spoke of');
       const name = card.querySelector<HTMLInputElement>('[data-field="name"]')!;
       name.value = 'Wim'; name.dispatchEvent(new Event('input', { bubbles: true }));
       card.requestSubmit();
       await settle();
       const wim = (await store.listElements() as unknown as Array<Record<string, unknown>>).find(e => e.name === 'Wim')!;
       expect([wim.description, found()]).toEqual(['a brother nobody spoke of', []]);
+    });
+
+    it('an answer emptied under the card lets it go, and one written again has its ways', async () => {
+      await start();
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      q('[data-find-key^="new:"]')!.click();
+      await typeAndLeave(box()!, '');
+      expect([q('[data-role="find-out-new"]'), presses('find-out-known')]).toEqual([null, ['Undo']]);
+      await typeAndLeave(box()!, KNOWN);
+      expect(presses('find-out-known')).toEqual(['Aagje Dorn', 'Somebody new']);
+      expect(q('[data-role="find-out-known"] .atlas-find-row')!.style.visibility).toBe('');
     });
 
     it('Enter goes on to the first of the ways, and a Tab that left the line keeps its place', async () => {

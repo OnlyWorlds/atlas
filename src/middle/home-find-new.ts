@@ -22,8 +22,12 @@ interface Draft { at: string; name: string; word: string; text: string; from: st
 const drafts = new Map<string, Draft>();
 
 export const beginSomebody = (worldId: string, found: Found): void => { drafts.set(worldId, { at: found.at, name: '', word: '', text: found.text, from: found.text, own: false }); };
-export const somebodyBegun = (worldId: string, found: Found): boolean => drafts.get(worldId)?.at === found.at;
+export const somebodyBegun = (worldId: string, found: Pick<Found, 'at'>): boolean => drafts.get(worldId)?.at === found.at;
 export const letSomebodyGo = (worldId?: string): void => { if (worldId === undefined) drafts.clear(); else drafts.delete(worldId); };
+
+const FOLLOW = 'atlas:answer';
+/** The answer over the card was corrected: its text takes it on, unless somebody typed there. */
+export const followAnswer = (card: HTMLElement): void => { card.dispatchEvent(new Event(FOLLOW)); };
 
 /** `other`: the one Character the two lines name. `answer`: as it is now. `made` is told which answer went into it; it and `back` draw what comes after. */
 export function buildSomebody(worldId: string, other: Element | null, answer: () => string, made: (id: string, answer: string) => void, back: () => void): HTMLElement {
@@ -58,6 +62,7 @@ export function buildSomebody(worldId: string, other: Element | null, answer: ()
   text.value = d.text;
   text.setAttribute('data-field', 'text');
   text.addEventListener('input', () => { d.text = text.value; d.own = true; });
+  form.addEventListener(FOLLOW, () => { follow(); text.value = d.text; });
   const tie = other ? buildTieLine({ key: 'find-new', typed: w => { d.word = w; note.textContent = ''; }, chose: () => {}, enter: () => submit() }) : null;
   const paint = (): void => { if (tie && other) tie.drawWho(d.name.trim() ? inText(d.name.trim()) : 'the new Character', [other], other); };
   if (tie) { tie.box.value = d.word; queueMicrotask(tie.fit); }

@@ -44,6 +44,7 @@ import { markdownToHtml } from '@onlyworlds/sdk';
 import { filledSections, isFieldFilled } from './filled-fields';
 import {
   buildBelong, readWritten, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
+  waitingLanded, waitingText,
 } from './element-detail-short';
 import { buildWritten } from './element-detail-written';
 import { buildGrewLine } from './element-detail-grew';
@@ -573,14 +574,20 @@ export function mountElementDetail(target: HTMLElement): () => void {
     const now = (): unknown => getState().data.elements.find(e => e.id === el.id)?.description;
     const row = detail.querySelector<HTMLElement>('[data-field="description"]');
     const held = now();
+    const worldId = getState().active?.worldId ?? '';
+    // A text typed in the box here whose save failed is the one they see: the sentence goes to its end, and both are written.
+    const waiting = waitingText(worldId, el.id);
+    const door = row?.querySelector<HTMLElement>('textarea, [role="button"]') ?? target.querySelector<HTMLElement>('[data-role="element-name"]');
     openFieldEditPopover({
       anchor: row?.querySelector<HTMLElement>('.atlas-field-value') ?? row ?? detail,
+      ...(door ? { focusBack: door } : {}),
       label: humanizeFieldName('description'),
-      value: withSentence(typeof held === 'string' ? held : '', s.text),
+      value: withSentence(waiting ?? (typeof held === 'string' ? held : ''), s.text),
       widget: 'text-long',
       onSave: async (next) => {
         await persistFieldPatch(el, 'description', next);
         // It leaves the spot it came from only once this text has it: a write that failed is said, not thrown.
+        if (waiting !== null && typeof next === 'string' && now() === next) waitingLanded(worldId, el.id);
         if (holdsSentence(now(), s.text)) s.kept();
       },
     });
