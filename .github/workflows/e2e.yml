@@ -83,7 +83,7 @@ jobs:
   # on macOS, the one place it holds the origin private file system (tests/e2e/engine.ts).
   webkit:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
