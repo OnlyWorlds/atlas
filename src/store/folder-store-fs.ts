@@ -138,6 +138,7 @@ import { isKnownOf, KNOWN_OF_DROPS_LOCAL, KNOWN_OF_REFUSAL, stubShape } from '..
 import { withoutSeatSecret } from '../core/seat';
 import { HIDDEN_SHOWN_ONLINE } from '../core/hidden-mark';
 import { BASELINE_UNKNOWN, isBaselineUnknown } from '../core/baseline-unknown';
+import { pictureAfter } from '../core/own-picture';
 import {
   createdOnDisk,
   elementDirSegmentsIn,
@@ -2995,6 +2996,9 @@ export class FsFolderStore implements FolderStore {
         if (value !== undefined) preserved[field] = value;
       }
     }
+    // An address lands; a path of this folder stays through anything else. A stub keeps none of this copy's.
+    const picture = pictureAfter(stub ? undefined : existing?.image_url, record.image_url);
+    if (picture !== undefined) preserved.image_url = picture;
 
     const elem = standsOn({
       ...record,

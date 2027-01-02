@@ -15,13 +15,18 @@
  *  - Whitelist: only the 11 synced fields and a profile's `x_` keys ever
  *    reach a PATCH body. Keel aborts the WHOLE PATCH on one stray/unknown
  *    field, so a single leak would poison every meta change each round.
+ *  - The world's picture is a kind of its own (`core/own-picture.ts`): a path of
+ *    the folder compares as no picture, is never sent, not even as an empty
+ *    value, and gives way to an address and to nothing else. A description
+ *    that begins with the same letters is a description.
  *  - `name` is deliberately NOT synced (D4): local world name and server
  *    world name are separate identities (api.world_name mirror, settings).
  */
 
 import { metaList, type MetaListItem } from '../core/meta-list';
+import { isOwnPicture } from '../core/own-picture';
 
-export type MetaFieldKind = 'text' | 'label' | 'list' | 'int';
+export type MetaFieldKind = 'text' | 'label' | 'list' | 'int' | 'picture';
 
 /**
  * The synced world-meta fields, DISK names → kind. Disk `time_current` rides
@@ -29,7 +34,7 @@ export type MetaFieldKind = 'text' | 'label' | 'list' | 'int';
  */
 export const META_SYNC_FIELDS: Readonly<Record<string, MetaFieldKind>> = {
   description: 'text',
-  image_url: 'text',
+  image_url: 'picture',
   time_basic_unit: 'text',
   time_format_names: 'list',
   time_format_equivalents: 'list',
@@ -100,7 +105,8 @@ export const META_FIELD_MAX_LENGTH: Readonly<Record<string, number>> = {
 /**
  * Canonical form per kind: text → string ('' when unset/invalid), label →
  * the same trimmed, list → its strings and whole numbers ([] when unset;
- * `metaList`), int → finite number or null. Canonical values compare with
+ * `metaList`), int → finite number or null, picture → an address as it stands,
+ * '' for a path of the folder. Canonical values compare with
  * plain === (lists element-wise).
  */
 export function canonicalMetaValue(kind: MetaFieldKind, v: unknown): string | MetaListItem[] | number | null {
@@ -109,6 +115,8 @@ export function canonicalMetaValue(kind: MetaFieldKind, v: unknown): string | Me
       return typeof v === 'string' ? v : '';
     case 'label':
       return typeof v === 'string' ? v.trim() : '';
+    case 'picture':
+      return typeof v === 'string' && !isOwnPicture(v) ? v : '';
     case 'list':
       return metaList(v);
     case 'int':
@@ -125,7 +133,7 @@ export function canonicalMetaValue(kind: MetaFieldKind, v: unknown): string | Me
 export function metaWrongKind(kind: MetaFieldKind, v: unknown): boolean {
   if (v === null || v === undefined) return false;
   if (kind === 'int') return !(typeof v === 'number' && Number.isInteger(v));
-  if (kind === 'text' || kind === 'label') return typeof v !== 'string';
+  if (kind === 'text' || kind === 'label' || kind === 'picture') return typeof v !== 'string';
   return !Array.isArray(v) || v.some(x => !(typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x))));
 }
 
@@ -176,7 +184,7 @@ export function isMetaEmpty(field: string, v: unknown): boolean {
   if (!kind) return true;
   const c = canonicalMetaValue(kind, v);
   if (kind === 'list') return (c as MetaListItem[]).length === 0;
-  if (kind === 'text' || kind === 'label') return c === '';
+  if (kind === 'text' || kind === 'label' || kind === 'picture') return c === '';
   return c === null;
 }
 
@@ -188,6 +196,11 @@ export function metaFieldLengthError(field: string, v: unknown): string | null {
   const s = META_SYNC_FIELDS[field] === 'label' ? v.trim() : v;
   if (s.length <= max) return null;
   return `${field} exceeds the server's ${max}-character limit (${s.length})`;
+}
+
+/** The world's picture here is a path of its folder: this side says nothing of it, so no policy sends it and nothing contests it. */
+export function metaKeepsOwnPicture(field: string, local: Record<string, unknown>): boolean {
+  return META_SYNC_FIELDS[field] === 'picture' && isOwnPicture(local[field]);
 }
 
 export interface MetaThreeWayDiff {
@@ -218,6 +231,13 @@ export function threeWayMetaDiff(
   for (const [field, kind] of Object.entries(META_SYNC_FIELDS)) {
     const localChanged = !metaEquals(kind, local[field], baseline[field]);
     const serverChanged = !metaEquals(kind, server[field], baseline[field]);
+    if (metaKeepsOwnPicture(field, local)) {
+      // An address there lands, whether it came since or the path was written over it here; no picture there is
+      // what a path reads as, and the baseline takes it.
+      if (!isMetaEmpty(field, server[field])) pullFields[field] = canonicalMetaValue(kind, server[field]);
+      else if (localChanged || serverChanged) converged.push(field);
+      continue;
+    }
     if (!localChanged && !serverChanged) continue;
     if (serverChanged && !localChanged) {
       pullFields[field] = canonicalMetaValue(kind, server[field]);
@@ -358,7 +378,8 @@ export function extDirty(local: Record<string, unknown>, baseline: Record<string
 /**
  * Encode a set of DISK-named fields for the PATCH body: whitelist to the 11,
  * canonicalize to typed empties (explicit null for cleared ints — omission
- * would mean "no change" and a cleared now would resurrect).
+ * would mean "no change" and a cleared now would resurrect). A picture of the
+ * folder is the one value that means "no change": it is left out.
  * The RENAME to wire names happens in the adapter, not here — this output is
  * still disk-named so the engine and fakes reason in one vocabulary. A
  * profile's `x_` key passes as given, null removing it.
@@ -369,6 +390,7 @@ export function encodeMetaFieldsForPush(fields: Record<string, unknown>): Record
     if (isWorldExtensionKey(field)) { out[field] = v ?? null; continue; }
     const kind = META_SYNC_FIELDS[field];
     if (!kind) continue; // whitelist — one stray field aborts the whole PATCH server-side
+    if (kind === 'picture' && isOwnPicture(v)) continue;
     out[field] = canonicalMetaValue(kind, v);
   }
   return out;

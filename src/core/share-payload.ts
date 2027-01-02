@@ -36,6 +36,7 @@ import { lineOf, onOneLine, paragraphsOf, withLf } from './page-text';
 import { knowledgeHeldBy } from './knowledge';
 import { handsOnAsProposed } from './review-mark';
 import { isHiddenMark } from './hidden-mark';
+import { webPicture } from './own-picture';
 import { findAddresses, findLooseAddressRuns, isPrefixAlone, namedId, plainRunId } from './ow-links';
 import { storyForReaders } from '../middle/writing-workspace-markdown';
 // Pure shape/geometry helpers (no DOM) — one resolver for zone shape across
@@ -907,10 +908,9 @@ export function projectElementEntry(
     type: el.type,
     fields: {},
   };
-  const imageUrl = rec.image_url;
-  if (withImage && typeof imageUrl === 'string' && imageUrl.trim().length > 0) {
-    entry.image_url = imageUrl;
-  }
+  // An address only, as a Map block's picture: a path of the folder means nothing on a page elsewhere.
+  const imageUrl = withImage ? webPicture(rec.image_url) : '';
+  if (imageUrl) entry.image_url = imageUrl;
   for (const field of fieldNames) {
     if (!isCardFieldOf(el, field)) continue; // defensive — UI never offers these
     const raw = rec[field];
@@ -956,8 +956,8 @@ function mapFrameOf(block: MapBlock, byId: Map<string, Element>): { map: Element
   const map = byId.get(block.mapId);
   if (!map) return null;
   const rec = map as Record<string, unknown>;
-  const imageUrl = typeof rec.image_url === 'string' ? rec.image_url.trim() : '';
-  if (!/^https?:\/\//i.test(imageUrl)) return null;
+  const imageUrl = webPicture(rec.image_url);
+  if (!imageUrl) return null;
   const width = typeof rec.width === 'number' ? rec.width : 0;
   const height = typeof rec.height === 'number' ? rec.height : 0;
   if (width <= 0 || height <= 0) return null;

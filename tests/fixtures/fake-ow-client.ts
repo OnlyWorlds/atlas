@@ -24,6 +24,7 @@ import { ATLAS_LOCAL_ONLY_FIELDS, SERVER_AUTHOR_FIELDS } from '../../src/core/co
 import { OwProposed, type ProposalRow } from '../../src/sync/proposals';
 import { keelStampClock } from './keel-stamp';
 import { keelBody } from './keel-body';
+import { isOwnPicture } from '../../src/core/own-picture';
 import { withChangeSeq } from '../../src/sync/change-seq';
 
 interface ServerRecord {
@@ -1354,6 +1355,8 @@ function stripUndefined(body: Record<string, unknown>): Record<string, unknown> 
     // The same for who wrote it: a file written from a pull carries them, and
     // the adapter never sends them (keel would ignore them anyway).
     if ((SERVER_AUTHOR_FIELDS as readonly string[]).includes(k)) continue;
+    // And a picture of the folder: the adapter leaves its path out of every body (`toV2WireShape`, `patchWorldMeta`).
+    if (k === 'image_url' && isOwnPicture(v)) continue;
     out[k] = v;
   }
   return out;

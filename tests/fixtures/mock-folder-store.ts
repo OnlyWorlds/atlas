@@ -35,6 +35,7 @@ import { CorruptFileError } from '../../src/store/fs-utils';
 import { withoutSeatSecret } from '../../src/core/seat';
 import { HIDDEN_SHOWN_ONLINE } from '../../src/core/hidden-mark';
 import { BASELINE_UNKNOWN, isBaselineUnknown } from '../../src/core/baseline-unknown';
+import { pictureAfter } from '../../src/core/own-picture';
 import { elementIdFault } from '@onlyworlds/sdk/folder';
 
 /** FsFolderStore's create refusal (folder spec §3.2, conv. 201), its sentence word for word. */
@@ -700,6 +701,9 @@ export class MockFolderStore implements FolderStore {
         if (value !== undefined) preserved[field] = value;
       }
     }
+    // Mirrors FsFolderStore: an address lands, a path of this folder stays, a stub keeps none of this copy's.
+    const picture = pictureAfter(stub ? undefined : existing?.image_url, record.image_url);
+    if (picture !== undefined) preserved.image_url = picture;
     const elem = standsOn({
       ...record,
       ...preserved,

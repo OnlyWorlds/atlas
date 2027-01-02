@@ -17,6 +17,9 @@
  * the review mark keel puts on a seat's new element (`x_review_proposed`), and a
  * Narrative's narrator keel fills for a guest or a held seat.
  *
+ * A picture that lies in a folder is no difference either (`core/own-picture.ts`): where one side's
+ * `image_url` is a path, the two say nothing against each other, and there is nothing to choose.
+ *
  * Anything else that differs, a value keel coerced included (`"5"` against 5,
  * a number cut to a whole one), is a difference: when the comparison is unsure
  * it says "differs", and that is a review row, never a quiet write.
@@ -25,6 +28,8 @@ import { FIELD_SCHEMA } from '@onlyworlds/sdk';
 import type { Element, ElementType } from '../core/types';
 import { ATLAS_LOCAL_ONLY_FIELDS, SERVER_AUTHOR_FIELDS, SERVER_DERIVED_FIELDS, SERVER_MARK_FIELDS, SERVER_SENT_BACK_FIELDS } from '../core/constants';
 import { PROPOSED_MARK } from '../core/review-mark';
+import { isHiddenMark } from '../core/hidden-mark';
+import { isOwnPicture } from '../core/own-picture';
 import { relationFieldsFor } from '../editor/field-schema';
 
 type Kind = 'text' | 'number' | 'link' | 'links' | 'other';
@@ -94,6 +99,11 @@ function sameValue(a: unknown, b: unknown): boolean {
   return ak.every(k => k in br && sameValue(ar[k], br[k]));
 }
 
+/** Whether a copy's picture, on either side, is a path of a folder. */
+function ownPictureIn(local: Record<string, unknown>, remote: Record<string, unknown>): boolean {
+  return isOwnPicture(local.image_url) || isOwnPicture(remote.image_url);
+}
+
 export interface CopyFoldOpts {
   /** keel filled this Narrative's narrator on create: the writer is a guest or a held seat (M1). */
   narratorFilled?: boolean;
@@ -123,11 +133,23 @@ export function copyDiff(
   const keys = [...new Set([...Object.keys(l), ...Object.keys(remote)])];
   for (const k of keys) {
     if (NOT_COMPARED.has(k)) continue;
+    if (k === 'image_url' && ownPictureIn(l, remote)) continue;
     if (keelFilled(type, k, l[k], remote[k], opts)) continue;
     const kind = kinds.get(k) ?? 'other';
     if (!sameValue(fold(kind, l[k]), fold(kind, remote[k]))) out.push(k);
   }
   return out;
+}
+
+/**
+ * Both moved, and what is left between them is a picture of the folder, which the comparison passes over: nothing to
+ * choose, so no conflict. OnlyWorlds' record can land, the path staying unless it brings an address, or this copy can
+ * go up, whose body holds no path. A hide not yet sent is this copy's own word, which a record landing would drop.
+ */
+export function onlyOwnPictureApart(local: Element, remote: Record<string, unknown>): boolean {
+  return ownPictureIn(local as Record<string, unknown>, remote)
+    && isHiddenMark(local) === isHiddenMark(remote)
+    && copyDiff(local, remote, local.type).length === 0;
 }
 
 /** The narrator case M1 folds needs the writer's role: only asked when it could matter. */

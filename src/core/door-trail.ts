@@ -18,6 +18,7 @@
  */
 import { compareInstants, doorsOf, doorWhere, instantOf } from '@onlyworlds/sdk';
 import { hiddenKeptOf, hiddenWordOf } from './hidden-mark';
+import { pictureKeptOf } from './own-picture';
 import type { Element } from './types';
 
 export interface TrailStep {
@@ -88,14 +89,14 @@ export function doorsKeptOf(answer: unknown): Record<string, unknown> | undefine
   return { doors };
 }
 
-/** A stamp's `kept` from keel's answer: the hidden word (`hiddenWordOf`) and the door record. */
+/** A stamp's `kept` from keel's answer: the hidden word (`hiddenWordOf`), the door record and a picture's address (`pictureKeptOf`). */
 export function stampWordOf(answer: unknown): Record<string, unknown> | undefined {
-  return merged(hiddenWordOf(answer), doorsKeptOf(answer));
+  return merged(hiddenWordOf(answer), doorsKeptOf(answer), pictureKeptOf(answer));
 }
 
 /** The same with keel's hidden mark when keel hides the element (`hiddenKeptOf`). */
 export function stampKeptOf(answer: unknown): Record<string, unknown> | undefined {
-  return merged(hiddenKeptOf(answer), doorsKeptOf(answer));
+  return merged(hiddenKeptOf(answer), doorsKeptOf(answer), pictureKeptOf(answer));
 }
 
 function merged(...parts: (Record<string, unknown> | undefined)[]): Record<string, unknown> | undefined {

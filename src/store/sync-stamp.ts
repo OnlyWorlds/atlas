@@ -25,6 +25,7 @@ import type { Element } from '../core/types';
 import { HIDDEN_SHOWN_ONLINE, isHiddenMark } from '../core/hidden-mark';
 import { BASELINE_UNKNOWN, readableBaseline } from '../core/baseline-unknown';
 import { LEFT_OUT_SEAL } from '../core/constants';
+import { isOwnPicture } from '../core/own-picture';
 import { changedFrom, pageBaseOf, standsOn, storyOf } from '../core/page-base';
 
 /**
@@ -137,6 +138,12 @@ export function stampedBody(
   // `kept`: what keel wrote into the element on that write and the copy keeps with the stamp, in the
   // same write (the review profile's mark on a seat's new element, conv. 168).
   const next: Element = dropLastWriter({ ...existing, ...kept, server_updated_at: serverUpdatedAt });
+  // An address in the answer lands only where the copy still holds a path of its folder (`core/own-picture.ts`): the
+  // path was never sent, so the stamp would move the baseline past an address nobody here had seen. Any other value
+  // here is the copy's own word, and a stamp changes no word.
+  if (kept && 'image_url' in kept && !isOwnPicture(existing.image_url)) {
+    if ('image_url' in existing) next.image_url = existing.image_url; else delete next.image_url;
+  }
   // conv. 192: the mark that this stamp is no known history rides only the stamp that says so (in
   // `kept`); every other stamp is a write keel answered or a copy adopted as keel's, and drops it.
   if ((next as Record<string, unknown>)[BASELINE_UNKNOWN] !== true || kept?.[BASELINE_UNKNOWN] !== true) {

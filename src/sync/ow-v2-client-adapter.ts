@@ -46,6 +46,7 @@ import { PROPOSED_MARK } from '../core/review-mark';
 /** The review profile's checked mark (who checked an element, when, against what): a keeper's, never Atlas's. */
 const CHECKED_MARK = 'x_review_checked';
 import { isHiddenMark } from '../core/hidden-mark';
+import { isOwnPicture } from '../core/own-picture';
 import { publicPageUrl } from '../core/public-page';
 import { isHostBlockedPage } from './host-blocked-page';
 import { withChangeSeq } from './change-seq';
@@ -265,6 +266,8 @@ export function toV2WireShape(
     // keel's seal goes back with a write of the values it came with (folder spec §5 v0.3.29): an
     // update. A create's values came from no read of this row, so it carries none.
     if (op === 'create' && k === LEFT_OUT_SEAL) continue;
+    // A picture of this folder says nothing online: left out, on a create and on an update (`core/own-picture.ts`).
+    if (k === 'image_url' && isOwnPicture(v)) continue;
     out[rename.get(k) ?? k] = v;
   }
   // The hidden mark goes up on the create only (folder spec §4.8; keel takes it there and ignores
@@ -562,6 +565,7 @@ export class OwV2ClientAdapter implements OwApiClient {
       if (isWorldExtensionKey(k)) { wireBody[k] = v ?? null; continue; }
       const kind = META_SYNC_FIELDS[k];
       if (!kind) continue; // whitelist
+      if (kind === 'picture' && isOwnPicture(v)) continue; // never said online, not even as an empty value
       wireBody[META_WIRE_RENAME[k] ?? k] = canonicalMetaValue(kind, v);
     }
     const response = await this.request('PATCH', '/world', wireBody) as Record<string, unknown>;
@@ -896,7 +900,7 @@ export function adaptWorldMetaBody(src: Record<string, unknown>): WorldMetaWire 
     id: src.id as string,
     name: text(src.name),
     description: text(src.description),
-    image_url: text(src.image_url),
+    image_url: canonicalMetaValue('picture', src.image_url) as string,
     time_basic_unit: text(src.time_basic_unit),
     time_format_names: words(src.time_format_names),
     time_format_equivalents: list(src.time_format_equivalents),

@@ -23,6 +23,7 @@ import {
   isWorldExtensionKey,
   metaEquals,
   metaFieldLengthError,
+  metaKeepsOwnPicture,
   metaWrongKind,
   pickExtensionBaseline,
   pickSyncedMeta,
@@ -49,7 +50,7 @@ import { withKeptLinks, withoutKeptLinks } from './kept-links';
 import { isKnownOf, knownOfMove, stubShape } from './known-of';
 import { editedSince, editedSinceBaseline, stampOrder } from '../store/sync-stamp';
 import { BASELINE_UNKNOWN, hasNoBaseline, isBaselineUnknown, readableBaseline } from '../core/baseline-unknown';
-import { copyDiff, narratorMayBeFilled, theirsOf } from './same-copy';
+import { copyDiff, narratorMayBeFilled, onlyOwnPictureApart, theirsOf } from './same-copy';
 import { numberFieldsFor } from '../editor/field-schema';
 import { KIND_WAITS_MESSAGE, KindFaultError, kindFailure, kindFaultOf } from './kind-fault';
 import { begunFrom, heldStory, pageBaseOf, storyOf, sumOf } from '../core/page-base';
@@ -1692,7 +1693,10 @@ export class SyncEngine {
     const kind = META_SYNC_FIELDS[field];
     if (!kind) throw new Error(`resolveMetaConflict: unknown meta field '${field}'`);
     let baselineValue: unknown;
-    if (choice === 'mine') {
+    // A picture of this folder (`core/own-picture.ts`): whichever side is chosen nothing is said of it online, an
+    // address there lands, and nothing else takes its place.
+    const own = kind === 'picture' && metaKeepsOwnPicture(field, await this.folder.readWorldMeta({ strict: true }) as unknown as Record<string, unknown>);
+    if (choice === 'mine' && !own) {
       if (this.readOnly) throw new PlainError('This world is view-only here, so its settings cannot be sent to OnlyWorlds.');
       const local = await this.folder.readWorldMeta({ strict: true }) as unknown as Record<string, unknown>;
       // A setting of another kind would go as a clear or a refused value: said, nothing sent.
@@ -1709,7 +1713,7 @@ export class SyncEngine {
       const server = await this.client.getWorldMeta();
       const value = canonicalMetaValue(kind, (server as unknown as Record<string, unknown>)[field]);
       if (this.stopped) return;
-      await this.folder.writeWorldMeta({ [field]: value }, { fromSync: true });
+      if (!own || !isMetaEmpty(field, value)) await this.folder.writeWorldMeta({ [field]: value }, { fromSync: true });
       baselineValue = value;
     }
     if (this.stopped) return;
@@ -1968,7 +1972,7 @@ export class SyncEngine {
 
     const diff = threeWayMetaDiff(local, serverRec, baseline);
     settleUnsettled(diff.pushFields, diff.pullFields, diff,
-      [...unsettled].filter(f => f in META_SYNC_FIELDS),
+      [...unsettled].filter(f => f in META_SYNC_FIELDS && !metaKeepsOwnPicture(f, local)),
       f => metaEquals(META_SYNC_FIELDS[f], local[f], serverRec[f]));
     const pushFields: Record<string, unknown> = { ...diff.pushFields, ...ext.pushKeys };
     let contested = diff.contested;
@@ -2022,7 +2026,7 @@ export class SyncEngine {
     let serverUpdatedAt = server.updated_at || null;
     // An unsettled name settles when the two sides agree or its push lands.
     const unsettledNext = (): string[] => {
-      const settled = new Set([...diff.converged, ...ext.converged, ...pushedNames]);
+      const settled = new Set([...diff.converged, ...ext.converged, ...pushedNames, ...[...unsettled].filter(f => metaKeepsOwnPicture(f, local))]);
       return [...unsettled].filter(n => !settled.has(n));
     };
     const persistOnBail = async (): Promise<void> => {
@@ -3656,7 +3660,9 @@ export class SyncEngine {
               baseline = laid.server_updated_at!;
               laidHere = true;
               // Refused, and what came in between says the same words: nothing to choose, it is sent over that copy.
-            } else if (serverMoved && (sends === 1 || conflict || fields.length > 0)) {
+              // Nor is a picture of this folder anything to choose over (`core/own-picture.ts`): the body holds no
+              // path, and the answer brings the address that stands there.
+            } else if (serverMoved && (conflict || fields.length > 0 || (sends === 1 && !onlyOwnPictureApart(current, stripServerOnlyFields(remote))))) {
               const now: Conflict = {
                 element_id: current.id,
                 type: current.type,
@@ -4647,20 +4653,23 @@ export class SyncEngine {
               const laid = await this.layPulled(failures, local, op.element);
               if (laid === 'held') { heldStop = true; continue; }
               if (laid) { updates++; pulledIds.push(op.id); continue; }
-              conflicts.push({
-                element_id: op.id,
-                type: op.type,
-                detected_at: nowIso(),
-                local_updated_at: local.local_updated_at,
-                server_updated_at: serverStamp,
-                fields: copyDiff(local, remoteBody, op.type),
-              });
-              console.warn(`[atlas:sync] changes conflict ${op.type}/${op.id}`, {
-                local_updated_at: local.local_updated_at,
-                server_updated_at: serverStamp,
-                baseline,
-              });
-              continue; // preserve the user's local change
+              // A picture of this folder is all that is between them: no conflict, and the record lands below.
+              if (!onlyOwnPictureApart(local, remoteBody)) {
+                conflicts.push({
+                  element_id: op.id,
+                  type: op.type,
+                  detected_at: nowIso(),
+                  local_updated_at: local.local_updated_at,
+                  server_updated_at: serverStamp,
+                  fields: copyDiff(local, remoteBody, op.type),
+                });
+                console.warn(`[atlas:sync] changes conflict ${op.type}/${op.id}`, {
+                  local_updated_at: local.local_updated_at,
+                  server_updated_at: serverStamp,
+                  baseline,
+                });
+                continue; // preserve the user's local change
+              }
             }
             // M3 race guard, INSIDE the per-id chain: the check and
             // the write are one slot, so a save cannot land between them.
@@ -4982,23 +4991,26 @@ export class SyncEngine {
           const laid = await this.layPulled(failures, local, remote);
           if (laid === 'held') continue;
           if (laid) { updates++; pulledIds.push(remote.id); continue; }
-          // Both sides changed since last sync → conflict.
-          conflicts.push({
-            element_id: remote.id,
-            type,
-            detected_at: nowIso(),
-            local_updated_at: local.local_updated_at,
-            server_updated_at: remote.updated_at,
-            fields: copyDiff(local, remoteBody, type),
-          });
-          console.warn(`[atlas:sync] pull conflict ${type}/${remote.id}`, {
-            local_updated_at: local.local_updated_at,
-            server_updated_at: remote.updated_at,
-            baseline: localBaseline,
-            divergedFields: copyDiff(local, remoteBody, type),
-          });
-          // Don't overwrite local; preserve the user's change.
-          continue;
+          // A picture of this folder is all that is between them: no conflict, and the record lands below.
+          if (!onlyOwnPictureApart(local, remoteBody)) {
+            // Both sides changed since last sync → conflict.
+            conflicts.push({
+              element_id: remote.id,
+              type,
+              detected_at: nowIso(),
+              local_updated_at: local.local_updated_at,
+              server_updated_at: remote.updated_at,
+              fields: copyDiff(local, remoteBody, type),
+            });
+            console.warn(`[atlas:sync] pull conflict ${type}/${remote.id}`, {
+              local_updated_at: local.local_updated_at,
+              server_updated_at: remote.updated_at,
+              baseline: localBaseline,
+              divergedFields: copyDiff(local, remoteBody, type),
+            });
+            // Don't overwrite local; preserve the user's change.
+            continue;
+          }
         }
 
         // Server newer, local untouched → overwrite locally.
