@@ -2046,7 +2046,11 @@ button.atlas-map-tree-name {
 .atlas-grew:not(.is-whole) p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .atlas-grew a { color: var(--atlas-accent-text); text-decoration: none; }
 .atlas-grew a:hover, .atlas-grew a:focus-visible { text-decoration: underline; }
-.atlas-grew-more { font-size: inherit; }
+/* At the end of the second line, over the last of what is cut: the card's own ground, which lets what is under it through. */
+.atlas-grew .atlas-grew-more { position: absolute; inset-inline-end: 0; bottom: 0; padding: 0; background: linear-gradient(var(--atlas-bg-panel), var(--atlas-bg-panel)), var(--atlas-bg); font-size: inherit; line-height: inherit; text-decoration: none; }
+.atlas-grew .atlas-grew-more:is(:hover, :focus-visible) { text-decoration: underline; }
+.atlas-grew .atlas-grew-more::before { content: '\2026\00a0'; color: var(--atlas-text-muted); }
+.atlas-grew .atlas-grew-more::after { content: ''; position: absolute; inset: -12px -8px; }
 .atlas-written-of { max-width: 680px; margin: 0 0 14px; }
 .atlas-written-of h3 { margin: 0 0 4px; font-size: 0.8rem; font-weight: 700; color: var(--atlas-text-muted); }
 .atlas-written-of ul { margin: 0; padding: 0; list-style: none; }

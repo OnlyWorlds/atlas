@@ -56,6 +56,19 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.180.0',
+    date: '2027-01-02',
+    theme: 'Where it came from',
+    entries: [
+      {
+        id: 'v1-180-grew-from',
+        title: 'An element says what it grew from',
+        body: 'A Character out of somebody’s drawing, a song out of one question a Character asks: where an element carries that, its page now says it in one line under its text, and the source opens on a press. On the source’s own page stands what grew from it. Until now it was there as raw data.',
+        tags: ['editor'],
+      },
+    ],
+  },
+  {
     version: '1.179.0',
     date: '2027-01-02',
     theme: 'Two people, in the picture',
