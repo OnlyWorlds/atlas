@@ -17316,7 +17316,7 @@ a.atlas-share-map-pin { cursor: pointer; }
 }
 
 /* The world's picture (#840): the Web, small, a fixed height that never takes the page's scroll. */
-.atlas-home-picture { margin-top: 24px; }
+.atlas-home-picture { margin-top: 0; }
 .atlas-home-picture-head {
   display: flex;
   align-items: baseline;
@@ -17353,7 +17353,7 @@ a.atlas-share-map-pin { cursor: pointer; }
 
 /* The chart strip — the world's history shape on the cover.
    Always the tableau; saved charts ride below as chips. */
-.atlas-home-charts { margin-top: 24px; }
+.atlas-home-charts { margin-top: 0; }
 .atlas-home-saved-charts {
   display: flex;
   align-items: center;
@@ -19888,7 +19888,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 
 /* The demo's way out: one quiet line under Moppetopia's name (world-home.ts buildDemoLine). */
 .atlas-home-demo-line {
-  margin: -6px 0 18px;
+  margin: 0;
   color: var(--atlas-text-soft);
   font-size: 0.86rem;
 }
@@ -19897,7 +19897,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 /* A browser world's files still landing (#865): one quiet line under its name (home-landing.ts). */
 .atlas-home-landing {
   flex: 0 0 auto;
-  margin: -6px 0 18px;
+  margin: 0;
   color: var(--atlas-text-soft);
   font-size: 0.86rem;
 }
@@ -20018,7 +20018,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-grow-keep { margin-top: 12px; }
 .atlas-home-grow-bring { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(var(--atlas-ink-rgb), 0.08); }
 .atlas-home-grow-bring-ask { margin: 0; color: var(--atlas-text-soft); font-size: 0.86rem; }
-.atlas-home-grow-picture { margin-top: 24px; }
+.atlas-home-grow-picture { margin-top: 0; }
 .atlas-home-grid-cell[data-grid-id], .atlas-home-grid-plus { cursor: pointer; border-radius: 10px; outline: none; touch-action: manipulation; }
 .atlas-home-grid-cell:focus-visible .atlas-home-grid-square { box-shadow: 0 0 0 3px var(--atlas-accent); }
 .atlas-home-grid-cell.is-selected .atlas-home-grid-square { box-shadow: 0 0 0 3px var(--atlas-accent); }
@@ -20113,9 +20113,8 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-tab:hover { color: var(--atlas-text); background: var(--atlas-bg-hover); }
 .atlas-home-tab[aria-selected="true"] { color: var(--atlas-text); background: var(--atlas-row-selected); }
 .atlas-home-tab:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: 1px; }
-.atlas-home-tabpanel > .atlas-home-grow-picture, .atlas-home-tabpanel > .atlas-home-picture { margin-top: 12px; }
 .atlas-home-strand { margin-top: 0; max-width: 760px; container-type: inline-size; }
-.atlas-home-strand > .atlas-home-section-title { margin-top: 24px; }
+.atlas-home-strand > .atlas-home-section-title { margin-top: 0; }
 .atlas-home-strand-note { margin: 0 0 8px; color: var(--atlas-text-soft); font-size: 0.86rem; }
 .atlas-home-strand-say { margin: 8px 0 0; color: var(--atlas-text); font-size: 0.9rem; }
 .atlas-home-strand-say:empty { display: none; }
@@ -20175,7 +20174,7 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 /* The second line's room while one shows: a strut as tall as a chip, so the line box is a chip line's. */
 .atlas-home-strand-lines-strut { display: inline-block; width: 0; min-height: 26px; vertical-align: middle; }
 /* Each box's room (1.121.0, home-strand-room.ts): one quiet line, its act a link. */
-/* The line above a filled box (1.122.0): italic, its × at its end; a line gone this visit leaves its strut (G2). */
+/* The line at the foot of a filled box (1.122.0, in it since 1.176.0): italic, its × at its end; a line gone this visit leaves its strut (G2). */
 .atlas-home-strand-line-slot { min-width: 0; margin-top: 2px; }
 .atlas-home-strand-line { margin: 0; display: flex; align-items: flex-start; gap: 4px; color: var(--atlas-text-soft); font-size: 0.86rem; font-style: italic; line-height: 1.45; }
 .atlas-home-strand-line-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

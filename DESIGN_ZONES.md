@@ -209,7 +209,7 @@ The strip stands in the map's one spot for words with presses (`map-bar-slot.ts`
 
 **Two sets of words, told by what was last pressed with** (`src/core/last-pointer.ts`: a finger or a pen, or a mouse), never by the window's width (`stripOf`); the words change only once the press that changed the hand is through, so no button moves away under it:
 - A finger: "Draw with your finger", Area | Line, Undo, × (Cancel), in one row, each a finger high. No key names, no count, no degrees. Done joins once a shape is in hand and its name isn't asked. Strokes are always on.
-- A mouse: the shape's kind, "N markers", Area | Line, Trace (a switch: on, a drag draws; off, it moves the map), the snap hint, the keys, undo, Finish, Cancel.
+- A mouse: Area | Line, "N markers" from the first point on, Trace (a switch: on, a drag draws; off, it moves the map), the snap hint, the keys, undo, Finish, Cancel.
 
 **A stroke** (`landingOf`):
 - It lands as about 90 points at most (more where a scribble turns at each), read at the zoom it began at, none of the stroke farther than 2 screen px from them (DESIGN_MAPS §15), drawn as its outline alone: thirty discs hid the island they stood on. Undo takes the last stroke whole, or the last placed point wherever in the outline it went (`step` on each point).

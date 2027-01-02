@@ -435,7 +435,7 @@ export function holdStrandRows(root: ParentNode, worldId: string): void {
   if (!grid) return;
   const width = grid.getBoundingClientRect().width;
   if (width <= 0) return;
-  // The lines above the boxes keep their tallest height too, at every width, one column included (G2).
+  // The lines in the boxes keep their tallest height too, at every width, one column included (G2).
   holdStrandLines(grid, worldId, width);
   if (!rowHold || rowHold.worldId !== worldId || Math.abs(width - rowHold.width) > 0.5) rowHold = { worldId, width, tallest: new Map() };
   const cells = [...grid.querySelectorAll<HTMLElement>(':scope > .atlas-home-strand-cell')];

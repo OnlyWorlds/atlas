@@ -37,6 +37,7 @@ export function buildDrawInvite(): DrawInvite {
       if (path.getAttribute('d') !== d) path.setAttribute('d', d);
       const words = (k: string, t: string): void => { if (part(k).textContent !== t) part(k).textContent = t; };
       words('what', mode === 'polygon' ? 'Draw a shore here' : 'Draw a road or a river here');
+      root.querySelector<HTMLElement>('.atlas-said-quietly')!.hidden = finger;
       words('how', finger ? 'Put your finger down anywhere and move it.'
         : trace ? 'Hold the mouse button anywhere and move.' : 'Press once for each point of it.');
     },

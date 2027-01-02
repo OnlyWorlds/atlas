@@ -412,8 +412,8 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     };
     const tour: GrowBlock | null = viewOnly ? null : buildTour(worldId, toasts, handOver);
     // While the path shows, the picture draws below the block, so the card never moves down mid-path (G7),
-    // and nothing moves at a first press either (the gate's C10). The keep-safe card draws below the block
-    // too, its warning never held back for a path someone may not finish (C2), except while the card itself
+    // and nothing moves at a first press either (the gate's C10). The keep-safe card stands last
+    // of all, its warning never held back for a path someone may not finish (C2), except while the card itself
     // carries its ways (the copy step, not yet done): one voice for a copy.
     // The card carries the grid while the path shows; Home's own picture draws only without it.
     const pathUp = !!tour;

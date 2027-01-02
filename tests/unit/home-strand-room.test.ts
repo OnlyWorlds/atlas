@@ -1,5 +1,5 @@
 /**
- * The strand's lines and doors (1.122.0, `src/middle/home-strand-room.ts`): the line above a filled
+ * The strand's lines and doors (1.122.0, `src/middle/home-strand-room.ts`): the line in a filled
  * box (a sibling of the box in its cell, the join words between it and a place's box) with its link
  * inline (the amendment's A1), its × and the record it writes, the strut a line leaves for the rest of
  * the visit (G2), the readers who see no line (G3), the location's three states and its links (G4, G7),
