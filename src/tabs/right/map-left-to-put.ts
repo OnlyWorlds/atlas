@@ -8,7 +8,7 @@ import { locationsByZone } from '../../core/on-map';
 import { loreFor } from '../../core/parlor-room';
 import type { Element } from '../../core/types';
 
-/** The ids of what stands on this map: by a Pin, or as a Location whose own area is drawn here (1.188.0). */
+/** The ids of what stands on this map: by a Pin, or as a Location whose own area is drawn here (1.187.0). */
 export function standsOn(mapId: string): Set<string> {
   const { elements } = getState().data;
   const ids = locationsByZone(elements, mapId);

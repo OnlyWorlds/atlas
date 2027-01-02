@@ -50,8 +50,8 @@ export async function downloadWorldFromClick(
     const kept = isMemoryWorld(world)
       ? `${target.kind === 'picker' ? 'Saved' : 'Your browser is saving'} ${file}. Atlas opens it in a normal window, to read.`
       : target.kind === 'picker'
-      ? `Saved ${file}. Keep it: it brings this world back.`
-      : import.meta.env.VITE_ATLAS_SHELL ? appWords('download.saving', { file }) : `Your browser is saving ${file}. Keep the file: it brings this world back.`;
+      ? `Saved ${file}. Keep it, best somewhere else as well: it brings this world back.`
+      : import.meta.env.VITE_ATLAS_SHELL ? appWords('download.saving', { file }) : `Your browser is saving ${file}. Keep the file, best somewhere else as well: it brings this world back.`;
     const said = leftOut.length ? `${kept} Private records were left out.` : kept;
     // What the file does not bring back is said once it is made: whoever deletes the folder next would lose it.
     if (ownLeftOut.length) toasts.success(`${said} ${notInFile(ownLeftOut)}`, 12_000);

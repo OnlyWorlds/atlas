@@ -67,7 +67,7 @@ class KeepWorldModal extends BaseModal {
 
   private why(): string {
     if (this.act === 'full') return 'Your JSON file holds this world’s elements, but not its pages, aliases, notes, writing formatting, saved charts or images kept in Atlas.';
-    if (this.act === 'keep' || (this.act === 'again' && this.world.state !== 'api-linked')) return import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.loss') : 'If this browser clears its storage, the world goes with it.';
+    if (this.act === 'keep' || (this.act === 'again' && this.world.state !== 'api-linked')) return import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.loss') : 'If this browser’s data is cleared, the world goes with it.';
     if (isSeatWorld(this.world) && waitsOnPin(this.world, getState().registry)) return SEAT_SECRET_MISSING_LINE;
     return 'Its elements are on onlyworlds.com. What Atlas keeps beside them is only here: how its pages are laid out, aliases, notes, writing formatting, saved charts and images.';
   }
@@ -79,7 +79,7 @@ class KeepWorldModal extends BaseModal {
     const ways = [
       { way: 'file', icon: 'download', says: 'Save it as a file', line: `${picks ? 'The whole world in one file, where you want it.' : 'The whole world in one file. It goes to your downloads.'} Bring it back here any time.` },
       ...(hasFolderMode() ? [{ way: 'folder', icon: 'drive_file_move', says: 'Move it to a folder', line: 'Plain files on your drive, which your AI and other tools can work on.' }] : []),
-      ...(world.state !== 'api-linked' && !isPartialSlice(getState().active?.meta) ? [{ way: 'online', icon: 'cloud_upload', says: 'Put it on onlyworlds.com', line: 'With your account there. It stays here too.' }] : []),
+      ...(world.state !== 'api-linked' && !isPartialSlice(getState().active?.meta) ? [{ way: 'online', icon: 'cloud_upload', says: 'Put it on onlyworlds.com', line: 'With a free account. It stays here too.' }] : []),
     ];
     body.innerHTML = `
       <p class="atlas-modal-hint" data-role="why"></p>

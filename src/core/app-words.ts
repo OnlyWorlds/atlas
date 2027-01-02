@@ -133,7 +133,7 @@ const WORDS: Record<string, Entry> = {
   'export.staysInside': "The file holds the world's elements. Pages, aliases, saved charts, notes, writing formatting and images stay inside the app. Download the whole world keeps all of it in one file.",
   'share.fullPageNote': 'A preview in this window only: its address opens nowhere else. To share the page, publish it.',
   'share.fullPageTitle': 'Open a full-page preview in a new window',
-  'download.saving': 'Saving {file} to your Downloads folder. Keep the file: it brings this world back.',
+  'download.saving': 'Saving {file} to your Downloads folder. Keep the file, best somewhere else as well: it brings this world back.',
   // Writing
   'writing.spellcheck': 'Spellcheck prose (built in; uncheck to disable squiggle lines)',
   // ---- end B ----

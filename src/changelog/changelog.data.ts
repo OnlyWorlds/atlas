@@ -73,6 +73,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['home', 'sync'],
       },
       {
+        id: 'v1-187-hill-is-there',
+        title: 'A hill you have drawn is on the map',
+        body: '“Put a Location here” said “Tap where the mill hill stands” of a hill that was drawn there already, and its search offered the hill again. A Location whose own area is on this map now counts as being there, and you go straight on to the next one.',
+        tags: ['maps'],
+      },
+      {
         id: 'v1-187-windows-small-phone',
         title: 'Windows fit a small phone',
         body: 'On a phone narrower than about 400 pixels a question’s window ran out at both sides. It now keeps inside the screen.',
