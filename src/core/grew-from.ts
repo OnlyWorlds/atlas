@@ -6,7 +6,7 @@
  * Atlas holds what its own person may see, so a seed that is hidden or still a proposal is read, as its page is. An
  * entry the reader leaves out is left out here without a word, for it may be one this person may not see.
  */
-import { grewFrom, type OwGrewFrom, type OwSeedElsewhere, type OwSeedHere } from '@onlyworlds/sdk';
+import { elementAddress, grewFrom, parseOwLink, type OwGrewFrom, type OwSeedElsewhere, type OwSeedHere } from '@onlyworlds/sdk';
 import { capitalise } from './type-words';
 import type { Element } from './types';
 
@@ -28,18 +28,21 @@ function short(text: string, most = MOST): string {
   return all.length > most ? `${all.slice(0, most).join('').trimEnd()}…` : text;
 }
 
-interface Read { world: object; grew: OwGrewFrom; back: Map<string, string[]> }
+/** As many as anybody reads; a file may hold thousands. */
+const SEEDS_MOST = 10;
+
+interface Read { world: string; grew: OwGrewFrom; back: Map<string, string[]> }
 const read = new WeakMap<readonly Element[], Read>();
 
 const carries = (e: Element): boolean => Array.isArray((e as unknown as Record<string, unknown>)[GREW_FROM]);
 
 /** One reading for each list of elements Atlas holds: a page is drawn often, and most worlds have no such line. */
-function readingOf(world: object, elements: readonly Element[]): Read | null {
+function readingOf(world: string, elements: readonly Element[]): Read | null {
   const had = read.get(elements);
   if (had?.world === world) return had;
   const those = elements.filter(carries);
   if (those.length === 0) return null;
-  const grew = grewFrom(world, elements, { hidden: true, proposed: true });
+  const grew = grewFrom({ id: world }, elements, { hidden: true, proposed: true });
   const back = new Map<string, string[]>();
   for (const e of those) for (const seed of grew.of(e.id)) {
     if (!('element' in seed)) continue;
@@ -52,10 +55,10 @@ function readingOf(world: object, elements: readonly Element[]): Read | null {
 }
 
 /** What `id` grew from, a sentence for each seed, in pieces; null where nobody has said anything this person may read. */
-export function grewSentence(world: object, elements: readonly Element[], id: string): GrewPiece[] | null {
+export function grewSentence(world: string, elements: readonly Element[], id: string): GrewPiece[] | null {
   const seeds = readingOf(world, elements)?.grew.of(id) ?? [];
   if (seeds.length === 0) return null;
-  return seeds.flatMap((seed, i): GrewPiece[] => [...(i === 0 ? [] : [words(' ')]), ...saySeed(seed)]);
+  return seeds.slice(0, SEEDS_MOST).flatMap((seed, i): GrewPiece[] => [...(i === 0 ? [] : [words(' ')]), ...saySeed(seed)]);
 }
 
 const words = (text: string): GrewPiece => ({ kind: 'words', text });
@@ -66,17 +69,34 @@ const theirs = (text: string): GrewPiece => ({ kind: 'theirs', text });
  * after the source it read as the source's. Whose it is stands in brackets, for a drawing's maker and a sentence's speaker alike.
  */
 function saySeed(seed: OwSeedHere | OwSeedElsewhere): GrewPiece[] {
-  const part = seed.part?.replace(/[.\s]+$/, '');
-  const out = part ? [theirs(capitalise(short(part, PART_MOST))), words(' grew from ')] : [words('Grew from ')];
+  // Cut before it is trimmed: a stranger's text may be a million dots.
+  const part = seed.part ? short(seed.part, PART_MOST).replace(/[.\s]+$/, '') : '';
+  const out = part ? [theirs(capitalise(part)), words(' grew from ')] : [words('Grew from ')];
   if ('element' in seed) return [...out, { kind: 'element', id: seed.element.id }, words('.')];
   const what = short(seed.what);
-  out.push(seed.at && 'press' in seed.at ? { kind: 'link', text: what, href: seed.at.press } : theirs(what));
+  const href = seed.at && 'press' in seed.at ? pressOf(seed.at.press) : null;
+  out.push(href ? { kind: 'link', text: what, href } : theirs(what));
   if (seed.by) out.push(words(' ('), theirs(short(seed.by)), words(')'));
-  if (seed.words) return [...out, words(': \u201c'), theirs(short(seed.words)), words(/[.!?\u2026]$/.test(seed.words) ? '\u201d' : '.\u201d')];
+  if (seed.words) {
+    const said = short(unquoted(seed.words));
+    return [...out, words(': \u201c'), theirs(said), words(/[.!?\u2026]$/.test(said) ? '\u201d' : '.\u201d')];
+  }
   return /[.!?\u2026]$/.test(what) && !seed.by ? out : [...out, words('.')];
 }
 
+/** An element of another world has its page on the site; no browser opens `ow://`. */
+function pressOf(at: string): string | null {
+  if (!at.toLowerCase().startsWith('ow://')) return at;
+  try {
+    const { world, type, id } = parseOwLink(at);
+    return world ? elementAddress({ form: 'human', world, type, id }) : null;
+  } catch { return null; }
+}
+
+/** Somebody's words without the quotation marks they were written down in: the sentence has its own. */
+const unquoted = (text: string): string => /^["\u201c\u201e\u00ab](?=\S)([^"\u201c\u201d\u201e\u00ab\u00bb]{1,4000})["\u201d\u201c\u00bb]\.?$/.exec(text)?.[1] ?? text;
+
 /** The elements that say they grew from `id`, in the order the world holds them. */
-export function grownFrom(world: object, elements: readonly Element[], id: string): string[] {
+export function grownFrom(world: string, elements: readonly Element[], id: string): string[] {
   return readingOf(world, elements)?.back.get(id) ?? [];
 }

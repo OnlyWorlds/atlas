@@ -479,7 +479,9 @@ export function mountElementDetail(target: HTMLElement): () => void {
     // Where it came from: the sentence before the first one, so it stands by the text (`element-detail-grew.ts`).
     const grew = touring ? null : buildGrewLine(el);
     if (grew) {
-      const text = detail.querySelector<HTMLElement>('[data-role="description-box"], .atlas-field[data-field="description"]');
+      // A message's text is its story.
+      const field = isMessage(el) ? 'story' : 'description';
+      const text = detail.querySelector<HTMLElement>(`.atlas-field[data-field="${field}"]`);
       const first = detail.querySelector('.atlas-detail-section');
       if (text) text.after(grew); else if (first) first.before(grew); else detail.appendChild(grew);
     }
