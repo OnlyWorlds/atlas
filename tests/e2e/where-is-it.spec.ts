@@ -477,9 +477,15 @@ test.describe('a finger', () => {
     await field(page).fill('');
     expect((await is.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     if (process.env.ITIS_SHOT) await page.screenshot({ path: process.env.ITIS_SHOT });
+    await page.evaluate(() => {
+      const w = window as any;
+      w.__asked = 0;
+      new MutationObserver(() => { if (document.querySelector('[data-role="map-bar"] [data-act="is"]')) w.__asked++; }).observe(document.body, { childList: true, subtree: true });
+    });
     await hand.press(is);
     await expect(says(page)).toHaveText('The inn is on the map.');
-    await expect(bar(page).locator('[data-act="is"]'), 'not asked again').toHaveCount(0);
+    await expect(bar(page).locator('[data-act="draw"]')).toBeEnabled();
+    expect(await page.evaluate(() => (window as any).__asked), 'not asked again, nor for the moment it is being written').toBe(0);
     const [named, own] = await page.evaluate(async inn => {
       const all = await (window as any).__atlasTestApi.getActiveStore().listElements();
       const zone = all.find((e: any) => e.type === 'zone');
