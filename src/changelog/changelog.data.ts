@@ -69,7 +69,7 @@ export const CHANGELOG: ChangelogRelease[] = [
       {
         id: 'v1-188-off-the-shore',
         title: 'Nobody stands on your harbor',
-        body: 'Whoever is in a Location stands by its Pin on the map, and their name could lie right over a shore or a path you had drawn. Where another place by the Pin is free, they stand there.',
+        body: 'Whoever is in a Location stands by its Pin on the map, and their name could lie right over a shore or a path you had drawn. Where another place by the Pin is free, they stand there. And their name is no larger than the Location’s own now.',
         tags: ['maps'],
       },
     ],

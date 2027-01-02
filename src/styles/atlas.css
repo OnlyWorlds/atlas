@@ -845,7 +845,7 @@ html {
   background: none;
   border: none;
   color: rgb(var(--atlas-canvas-ink-rgb));
-  font-size: 13px;
+  font-size: 11px; /* as large as the Location's own name: larger, it read as the heading of what it stands at */
   line-height: 18px;
   white-space: nowrap;
   pointer-events: auto;
@@ -865,7 +865,7 @@ html {
   padding: 1px 8px 1px 5px;
 }
 .atlas-standing .atlas-standing-icon { flex: none; font-size: 17px; line-height: 18px; }
-.atlas-standing-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.atlas-standing-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .atlas-standing-word { flex: none; font-size: 11px; }
 .atlas-standing-word[hidden] { display: none; }
 .atlas-standing-more { position: relative; padding: 1px 9px; font-weight: 700; z-index: 0; }
@@ -881,7 +881,7 @@ html {
 .atlas-map-ink .atlas-standing, .atlas-map-ink .atlas-standing .atlas-standing-icon {
   color: #3b2a1a !important;
 }
-.atlas-map-ink .atlas-standing-name { font: italic 600 14px 'Palatino Linotype', 'Book Antiqua', Georgia, serif; }
+.atlas-map-ink .atlas-standing-name { font: italic 600 12px 'Palatino Linotype', 'Book Antiqua', Georgia, serif; }
 /* A map set to show no names shows none here either: the title and whoever hears the page keep it. */
 .is-nameless .atlas-standing-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .is-nameless .atlas-standing-chip { padding: 1px 3px; }
