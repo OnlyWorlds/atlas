@@ -638,13 +638,14 @@ An imageless map is a first-class working surface, not a config-pending state:
 
 ## 5. Tab state across world switches (revised)
 
-**Decision**: `ui.rightTabs` is GLOBAL across world switches. Tabs persist when changing worlds; tabs whose `mapId` isn't in the current world's `data.elements` render as stale (darkened, italic, cloud_off icon, click anywhere on the tab to close). User decides when to close cross-world tabs.
+**Decision**: `ui.rightTabs` is GLOBAL across world switches. Tabs persist when changing worlds; tabs whose `mapId` isn't in the current world's `data.elements` render as stale (darkened, italic, cloud_off icon, click anywhere on the tab to close). User decides when to close cross-world tabs. Since 1.177.0 such a tab is never the one in front, and it stands behind this world's own.
 
 **Why this model**: per-world tab persistence (the original M2 attempt) auto-replaced tabs on world switch, which felt like "tabs closing" to the user even though they were technically being snapshotted. The global model with stale-rendering matches the user's mental model: "my open tabs stay where I put them; ones from other worlds are dimmed but recoverable."
 
 **Implementation** (current):
 - `right-pane.ts` checks each tab's mapId against `data.elements` on every render. Missing → `atlas-tab-stale` class + click handler that closes (vs activates).
-- Stale tab body pane (`map-tab.ts`) shows a friendly "this map isn't in the current world" state with an explicit Close button.
+- **In front** (1.177.0, `src/tabs/right/front-tab.ts`): a chosen tab whose map belongs to another world gives its place to the map list, asked at the drawing and never written, so it is in front again in its own world. A new world met "Map from another world" over a third of the screen, and on a phone such tabs pushed its own map's out of sight, so the bar draws this world's tabs first. What asks which map is on screen asks `frontTab`, never `rightActiveIndex` alone. Guard: `tests/unit/front-tab.test.ts`.
+- The pane of a map gone from this very world (`map-tab-stale.ts`, deleted in another window) says so, with an explicit Close button.
 - `activateWorld` does NOT touch `ui.rightTabs` on world switch. Tabs persist.
 - Per-world snapshot helpers (`setWorldRightTabs` / `getWorldRightTabs`) were removed in the 2026-07-10 dead-export cleanup (dead-by-design since tabs went global); `right_tabs` stays on `WorldRegistryEntry` as a documented-but-unused field if per-world persistence is ever revived.
 
