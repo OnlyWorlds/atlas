@@ -390,6 +390,59 @@ test('a line pair: two Characters are asked for a word; Mira onto The Founding b
   await expect(page.locator('.atlas-middle-content')).toContainText('Mira');
 });
 
+test('the word between two people is not lost to a mouse, a new width or a double press', async ({ page }) => {
+  await setupWorld(page);
+  await createViaStore(page, 'location', { name: 'The Harbour' });
+  for (const name of ['Mira', 'Ilse']) await createViaStore(page, 'character', { name });
+  await toPicture(page);
+  const word = page.locator('[data-role="grid-ask"] textarea');
+  const relations = () => page.evaluate(() => (window as any).__atlasTestApi.getState().data.elements.filter((e: any) => e.type === 'relation').map((e: any) => e.subtype));
+  await select(page, 'Mira');
+  await square(page, 'Ilse').dblclick();
+  await expect(word).toBeFocused();
+  await page.keyboard.type('sis');
+  // Marked with the mouse, and let go over the squares.
+  const box = (await word.boundingBox())!, harbour = (await square(page, 'The Harbour').boundingBox())!;
+  await page.mouse.move(box.x + 60, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(harbour.x + harbour.width / 2, harbour.y + 30, { steps: 5 });
+  await page.mouse.up();
+  await expect(word).toHaveValue('sis');
+  // The window grows narrower under it.
+  await page.setViewportSize({ width: 900, height: 720 });
+  await page.waitForTimeout(400);
+  await expect(word).toHaveValue('sis');
+  await expect(word).toBeFocused();
+  expect(await relations()).toEqual([]);
+  // A press elsewhere lands on the square it was made on, and places nobody.
+  await square(page, 'The Harbour').click();
+  await expect(square(page, 'The Harbour')).toHaveClass(/is-selected/);
+  await expect.poll(relations).toEqual(['sis']);
+  expect((await element(page, 'Mira')).location ?? null).toBeNull();
+  await expect(square(page, 'The Harbour')).toBeVisible();
+});
+
+test.describe('by a finger', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test('a tap elsewhere leaves the word written, and lands on the square under it', async ({ page }) => {
+    await setupWorld(page);
+    await createViaStore(page, 'location', { name: 'The Harbour' });
+    for (const name of ['Mira', 'Ilse']) await createViaStore(page, 'character', { name });
+    await toPicture(page);
+    const word = page.locator('[data-role="grid-ask"] textarea');
+    await square(page, 'Mira').tap();
+    await expect(square(page, 'Mira')).toHaveClass(/is-selected/);
+    await square(page, 'Ilse').tap();
+    await expect(word).toBeFocused();
+    await page.keyboard.type('sister');
+    await square(page, 'The Harbour').tap();
+    await expect(square(page, 'The Harbour')).toHaveClass(/is-selected/);
+    await expect(word).toHaveCount(0);
+    await expect(page.locator('[data-role="home-grid"] .atlas-home-grid-link')).toHaveCount(1);
+    expect((await element(page, 'Mira')).location ?? null).toBeNull();
+  });
+});
+
 test('a story made by the plain +, then an Event made and dropped onto it: the story lists the Event', async ({ page }) => {
   await setupWorld(page);
   await toPicture(page);
@@ -607,6 +660,8 @@ test('a selected square shows whom it is linked to, puts a + on where it can go,
   await expect(offer('Cass')).toHaveCount(1);
   await square(page, 'Cass').click();
   await expect(page.locator('[data-role="grid-ask"] textarea')).toBeFocused();
+  // Later than a double press is quick.
+  await page.waitForTimeout(600);
   await square(page, 'Cass').click();
   await expect(page.locator('[data-role="grid-ask"]')).toHaveCount(0);
   expect((await page.locator('[data-role="grid-talk"]').boundingBox())!.y).toBeLessThan((await square(page, 'Ada').boundingBox())!.y);

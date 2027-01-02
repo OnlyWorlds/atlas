@@ -4,7 +4,7 @@
  * "just now" line with its Undo (`justSaidIn`, `undoJustNow`).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { patchSlice } from '../../src/core/state';
+import { patchSlice, subscribe } from '../../src/core/state';
 import { setActiveStore } from '../../src/core/active-store';
 import { flushBeforeLeavingWorld } from '../../src/core/leave-flush';
 import { defaultRegistry, type Element } from '../../src/core/types';
@@ -25,7 +25,7 @@ const settle = async () => { for (let i = 0; i < 15; i++) await new Promise(r =>
 const refresh = async (): Promise<void> => patchSlice('data', { elements: await store.listElements(), loading: false } as never);
 const box = () => slot.querySelector<HTMLTextAreaElement>('.atlas-tie-word')!;
 const relations = async () => (await store.listElements()).filter(e => e.type === 'relation') as unknown as Array<Record<string, unknown>>;
-const ask = () => askWho(slot, W, R, I, end => { ends.push(end); });
+const ask = () => askWho(slot, W, R, I, () => false, end => { ends.push(end); });
 const typeIn = (text: string): void => { box().value = text; box().dispatchEvent(new Event('input', { bubbles: true })); };
 const key = (k: string): void => { box().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); };
 
@@ -57,7 +57,7 @@ describe('asking', () => {
     key('Enter');
     key('Enter');
     await settle();
-    expect(ends).toEqual([{ how: 'wrote' }]);
+    expect(ends).toEqual(['wrote']);
     expect(await relations()).toMatchObject([{ subtype: 'sister', actor: R, characters: [I] }]);
     expect(justSaidIn(W)).toBe("Rose is Ida Marl's sister");
     expect(await undoJustNow(W)).toBe('wrote');
@@ -72,19 +72,20 @@ describe('asking', () => {
     typeIn('sis');
     key('Escape');
     await settle();
-    expect(ends).toEqual([{ how: 'let-go' }, { how: 'let-go' }]);
+    expect(ends).toEqual(['let-go', 'let-go']);
     expect(slot.querySelector('.atlas-tie-line')).toBeNull();
     expect(await relations()).toEqual([]);
   });
 
-  it.each([['a press elsewhere', 'press'], ['the focus going', 'left']] as const)('%s writes the word, and an empty box goes', async (_, how) => {
+  it.each([['a press elsewhere', 'press', 'press'], ['the focus going', 'left', 'left-word']] as const)('%s writes the word, and an empty box goes', async (_, how, withWord) => {
     for (const word of ['', 'old friend']) {
       ask();
       typeIn(word);
       if (how === 'press') elsewhere.dispatchEvent(new Event('pointerdown', { bubbles: true })); else elsewhere.focus();
       await settle();
     }
-    expect(ends.map(e => e.how)).toEqual([how, how]);
+    expect(ends).toEqual([how, withWord]);
+    expect(justSaidIn(W)).toBe("Rose is Ida Marl's old friend");
     expect((await relations()).map(r => r.subtype)).toEqual(['old friend']);
   });
 
@@ -106,9 +107,11 @@ describe('asking', () => {
 
 describe('a word that is not written', () => {
   it('said already: the line goes and says so', async () => {
+    const told = vi.spyOn(toastManager, 'info').mockImplementation(() => {});
     ask(); typeIn('sister'); key('Enter'); await settle();
     ask(); typeIn('Sister'); key('Enter'); await settle();
-    expect(ends[1]).toEqual({ how: 'said', words: "Rose is Ida Marl's Sister already." });
+    expect(ends[1]).toBe('let-go');
+    expect(told).toHaveBeenCalledWith("Rose is Ida Marl's Sister already.");
     expect(await relations()).toHaveLength(1);
   });
 
@@ -129,6 +132,24 @@ describe('a word that is not written', () => {
 });
 
 describe('the "just now" line', () => {
+  it('is there for the very redraw the write brings', async () => {
+    const seen: (string | null)[] = [];
+    const stop = subscribe(() => { seen.push(justSaidIn(W)); });
+    ask(); typeIn('sister'); elsewhere.focus(); await settle();
+    stop();
+    expect(seen).toContain("Rose is Ida Marl's sister");
+    expect(seen[seen.findIndex(x => x !== null)]).toBe("Rose is Ida Marl's sister");
+    expect(justSaidIn(W)).toBe("Rose is Ida Marl's sister");
+  });
+  it('an Undo that is refused says why', async () => {
+    const told = vi.spyOn(toastManager, 'info').mockImplementation(() => {});
+    ask(); typeIn('sister'); key('Enter'); await settle();
+    const [rel] = await relations();
+    await store.createElementVerbatim('narrative', { id: '0192a000-0000-7000-8000-000000000c01', type: 'narrative', name: 'Of them', relations: [rel.id] } as unknown as Element);
+    expect(await undoJustNow(W)).toBe('failed');
+    expect(told).toHaveBeenCalledWith(expect.stringMatching(/^Not taken away: something links to/));
+    expect(await relations()).toHaveLength(1);
+  });
   it('goes once more is written on the Relation, or anything else is made', async () => {
     ask(); typeIn('sister'); key('Enter'); await settle();
     const [rel] = await relations();

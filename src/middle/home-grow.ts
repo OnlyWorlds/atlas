@@ -42,7 +42,8 @@ import { labelStoryFromCard, stampPathNotesSeen } from '../ui/guide-note';
 import { makeFromSquare } from '../ui/home-grid-make';
 import { justSaidIn, placeIn, promiseFor, undoJustNow, writeBetween } from '../ui/home-grid-place';
 import { askWho } from './home-grid-ask';
-import { tiePeople } from '../core/tie-line';
+import { afterPress as pressLanded } from '../ui/press';
+import { othersOf } from '../core/tie-line';
 import { isKeptHere } from '../sync/sync-attach';
 import { isKnownOf } from '../sync/known-of';
 import { buildGridPicture, gridInput, type GridPicture } from './home-grid-picture';
@@ -468,12 +469,14 @@ function wireActs(host: HTMLElement, worldId: string, input: Input, section: HTM
       return `${nameOf(a, true)} and ${nameOf(b)} cannot be linked by placing`;
     },
     say,
-    ask: (from, to, ended) => askWho(line, worldId, from, to, end => {
-      if (end.how === 'wrote') focusAfter = `[data-grid-id="${from}"]`;
-      say(end.how === 'said' ? end.words.replace(/\.$/, '') : null);
-      ended(end.how);
-      // What waited while the line stood is drawn now, and after a press once it has landed.
-      if (end.how === 'press') afterPress(() => gridClosed(host)); else gridClosed(host);
+    ask: (from, to, still, ended) => askWho(line, worldId, from, to, still, end => {
+      if (end === 'wrote') focusAfter = `[data-grid-id="${from}"]`;
+      // A press elsewhere lands first, on squares that stand where they stood; it may have said something of its own by then.
+      const clear = (): void => { if (line.getAttribute('data-said') === 'ask') say(null); };
+      if (end !== 'press') clear();
+      ended(end);
+      // What waited while the line stood is drawn now.
+      if (end === 'press') pressLanded(() => { clear(); gridClosed(host); }); else gridClosed(host);
     }),
     drop: (from, to) => void drop(worldId, from, to),
     open: id => navigate(elementHash(worldId, id)),
@@ -562,13 +565,14 @@ export function buildHomeGrid(worldId: string, onHandOver: () => void, strand: G
   };
 }
 
-/** The other Characters a word can be written for, as on this one's own page: theirs need not be this member's to change. */
+/** The other Characters a word can be written for; they need not be this member's to change. Their own page asks only in a small world, unasked; here somebody pressed. */
 function peopleFor(id: string, worldId: string): ReadonlySet<string> {
   const s = getState();
   const me = s.data.elements.find(e => e.id === id);
   if (!me || isKnownOf(me)) return new Set();
   const known = new Set(s.data.elements.filter(isKnownOf).map(e => e.id));
-  return new Set(tiePeople(me, s.data.elements, s.registry.worlds.find(w => w.id === worldId), x => isKeptHere(worldId, x)).filter(x => !known.has(x)));
+  const others = othersOf(me, s.data.elements, s.registry.worlds.find(w => w.id === worldId), x => isKeptHere(worldId, x), Infinity);
+  return new Set((others ?? []).map(e => e.id).filter(x => !known.has(x)));
 }
 
 /** The squares a selected one can go to: the pair's write in the world as drawn, and only on what this member may change. */

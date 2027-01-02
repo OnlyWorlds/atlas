@@ -25,10 +25,11 @@ import { GRID_OPEN_ATTR, watchLeave } from './home-grid-kinds';
 import { buildTieLine } from './tie-line-parts';
 
 /**
- * How the line went: a word written by Enter; `said`, one the world had already, with that as a sentence; let go by
- * Escape or an empty Enter; left by a press elsewhere, which goes on to what it was made on; or left another way.
+ * How the line went: `wrote`, by Enter; `let-go`, by Escape, an empty Enter or a word the world had already; `press`, by
+ * a press elsewhere, which goes on to what it was made on; `left`, another way, with nothing typed, or `left-word`, with
+ * a word that is being written.
  */
-export type AskEnd = { how: 'wrote' | 'let-go' | 'press' | 'left' } | { how: 'said'; words: string };
+export type AskEnd = 'wrote' | 'let-go' | 'press' | 'left' | 'left-word';
 
 const writes = new Set<Promise<unknown>>();
 /** The line on Home now, left as by a press elsewhere. */
@@ -44,12 +45,14 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
 const byId = (id: string): Element | undefined => getState().data.elements.find(e => e.id === id);
 
 /**
- * Ask in `slot` who `from` is to `to`. `ended` runs once, after the line is gone from the page. Returns leaving it, for
- * whoever takes the picture away.
+ * Ask in `slot` who `from` is to `to`. `still`: a press there is the rest of the one that asked. `ended` runs once, with
+ * the line gone from the page, but for a press elsewhere: then it stands, and holds its room, until that press has
+ * landed, or the squares would move under the hand; whoever asked takes it away. Returns leaving it, for whoever takes
+ * the picture away.
  */
-export function askWho(slot: HTMLElement, worldId: string, from: string, to: string, ended: (end: AskEnd) => void): () => void {
+export function askWho(slot: HTMLElement, worldId: string, from: string, to: string, still: (t: Node) => boolean, ended: (end: AskEnd) => void): () => void {
   const me = byId(from), other = byId(to);
-  if (!me || !other) { ended({ how: 'left' }); return () => {}; }
+  if (!me || !other) { ended('left'); return () => {}; }
   let open = true;
   let writing = false;
   /** Left while its word was on the way: what comes back is no more to be shown here. */
@@ -82,14 +85,14 @@ export function askWho(slot: HTMLElement, worldId: string, from: string, to: str
     if (leaveOpen === leave) leaveOpen = null;
     unwatch();
     letScroll();
-    root.remove();
+    if (how === 'press') box.readOnly = true; else root.remove();
     ended(how);
   };
   const write = (word: string): Promise<Awaited<ReturnType<typeof writeTie>>> => {
-    const run = writeTie(worldId, from, to, word).catch(err => {
+    const run = writeTie(worldId, from, to, word, null, made => noteTie(worldId, made, from)).catch(err => {
       console.error('[home-grid-ask] a word between two failed:', err);
       return { result: 'not' as const, words: null };
-    }).then(out => { if (out.result === 'wrote') noteTie(worldId, out.made, from); return out; });
+    });
     writes.add(run);
     void run.finally(() => writes.delete(run));
     return run;
@@ -97,14 +100,14 @@ export function askWho(slot: HTMLElement, worldId: string, from: string, to: str
   const enter = (): void => {
     const word = tidyWord(box.value);
     if (writing) return;
-    if (word === '') { end({ how: 'let-go' }); return; }
+    if (word === '') { end('let-go'); return; }
     writing = true;
     box.readOnly = true;
     void write(word).then(out => {
       writing = false;
-      box.readOnly = false;
-      if (out.result === 'wrote') { end({ how: 'wrote' }); return; }
-      if (out.result === 'there') { if (gone) toastManager.info(out.words); else end({ how: 'said', words: out.words }); return; }
+      if (!gone) box.readOnly = false;
+      if (out.result === 'wrote') { end('wrote'); return; }
+      if (out.result === 'there') { toastManager.info(out.words); end('let-go'); return; }
       if (gone) lost(word, out.words); else note.textContent = out.words === null ? 'Not saved' : `Not saved: ${out.words}`;
     });
   };
@@ -121,7 +124,7 @@ export function askWho(slot: HTMLElement, worldId: string, from: string, to: str
       if (out.result === 'there') toastManager.info(out.words);
       else if (out.result === 'not') lost(word, out.words);
     });
-    end({ how });
+    end(how === 'press' ? how : word === '' ? 'left' : 'left-word');
   };
   const leave = (): void => left('left');
 
@@ -131,13 +134,13 @@ export function askWho(slot: HTMLElement, worldId: string, from: string, to: str
     if (e.key !== 'Escape' || e.isComposing || writing) return;
     e.preventDefault();
     markEscapeOwned(e);
-    end({ how: 'let-go' });
+    end('let-go');
   });
 
   slot.replaceChildren(root);
   slot.setAttribute('data-said', 'ask');
   fit();
-  const unwatch = watchLeave(root, t => root.contains(t), how => left(how === 'press' ? 'press' : 'left'));
+  const unwatch = watchLeave(root, t => root.contains(t) || still(t), how => left(how === 'press' ? 'press' : 'left'));
   box.focus({ preventScroll: true });
   const letScroll = keepInSight(root, slot.closest<HTMLElement>('.atlas-world-home'));
   leaveOpen = leave;
