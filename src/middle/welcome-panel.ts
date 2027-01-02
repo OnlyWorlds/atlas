@@ -13,7 +13,11 @@ import { isCodeLoadError } from '../core/reload-offer';
 import { getActiveStore } from '../core/active-store';
 import { BROWSER_STORAGE_FULL_LINE, browserStorageDoorOpen, hasFolderMode, opfsStatus, NO_BROWSER_STORAGE_LINE } from '../core/capabilities';
 import { escapeText } from '../core/dom-utils';
-import { navigate, settingsHash, timelineHash } from '../core/router';
+import { navigate, onHashChange, parseHash, settingsHash, timelineHash } from '../core/router';
+import { lastPlace, lastWorld } from '../core/last-place';
+import { openWorldsList } from '../sidebar/worlds-list';
+import { activateWorld, clearedWorldLine } from '../sidebar/worlds-sidebar';
+import { isBrowserWorld } from '../core/browser-worlds';
 import { getState, subscribe } from '../core/state';
 import { recoverAtlasRoot, setupAtlasRoot } from '../setup/atlas-root-flow';
 import { finishSetupDoor, openAddWorldChooser, runAddWorldAction } from '../setup/world-doors';
@@ -38,6 +42,9 @@ import { openAccountWorld, refreshAccountWorlds, remoteAccountWorlds } from '../
  * ONCE on arriving; a user who closes it is not fought on the next render.
  */
 let sidebarShownForNoWorld = false;
+
+/** The list, one press under a screen that is about one world; none where the list stands beside it. */
+const ALL_WORLDS = '<p class="atlas-landing-more"><button type="button" class="atlas-btn-link atlas-landing-more-link" data-action="all-worlds">All your worlds</button></p>';
 
 /** A '1' flag in localStorage; false where storage refuses (private mode). */
 function localStorageFlag(key: string): boolean {
@@ -122,6 +129,15 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
   // against innerHTML, which the browser re-serializes (compared with it,
   // every notify rebuilt the rows and a focused row lost its focus).
   let lastAccountBlock = '';
+  // A page that comes out as it stands is left alone: drawn again between a press and its release, the press is lost.
+  let drawn: { html: string; el: Element | null } | null = null;
+  const drawOnce = (html: string, wire?: () => void): void => {
+    if (drawn?.html === html && drawn.el !== null && drawn.el === root.firstElementChild) return;
+    root.innerHTML = html;
+    drawn = { html, el: root.firstElementChild };
+    wire?.();
+  };
+  const wireList = (): void => { root.querySelector('[data-action="all-worlds"]')?.addEventListener('click', () => openWorldsList()); };
   // The list of the account's worlds, once drawn, takes down the line after a sign-in that points at it.
   const listDrawn = (): void => {
     if (landingWorldsListShown()) toastManager.dismiss(ACCOUNT_WORLDS_LISTED);
@@ -410,11 +426,42 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
     // first setup — headline the ONE next step (Titus's smoke: "not
     // super clear what the intent is here"); with worlds, it's just a picker.
     if (!active) {
+      // The world an address names, or the last one, is being opened by the start: its name, and no list over it.
+      const named = parseHash(window.location.hash).worldId;
+      const list = isNarrowSidebar() || state.ui.sidebarMode !== 'worlds' || (parseHash(window.location.hash).mode === 'writing' && !state.ui.sidebarWritingOverride) ? ALL_WORLDS : '';
+      const openingId = state.data.loading === true && named !== null ? named : state.returning;
+      const opening = openingId !== null ? state.registry.worlds.find(w => w.id === openingId) : undefined;
+      if (opening && state.waitingDrive === null) {
+        drawOnce(`<div class="atlas-landing atlas-grounded"><div class="atlas-landing-hero"><p class="atlas-landing-tag" data-role="returning-line">Opening ${escapeText(opening.name)}…</p>${list}</div></div>`, wireList);
+        return;
+      }
+      // It is there and did not open by itself (a folder the browser asks about again, another tab that has it): one press.
+      const closed = named === null || state.waitingDrive !== null ? undefined : state.registry.worlds.find(w => w.id === named && !w.cleared_at);
+      if (closed) {
+        drawOnce(`
+          <div class="atlas-landing atlas-grounded">
+            <div class="atlas-landing-hero">
+              <div class="atlas-landing-mark atlas-landing-mark-sm">Atlas</div>
+              <div class="atlas-landing-actions"><button type="button" class="atlas-btn-entry" data-action="open-closed" data-world-id="${escapeText(closed.id)}">Open ${escapeText(closed.name)}</button></div>
+              ${!isBrowserWorld(closed) && BROWSER_WILL_ASK ? '<p class="atlas-welcome-hint">Your browser may ask whether Atlas can edit its folder. Choose Allow.</p>' : ''}
+              ${list}
+            </div>
+          </div>`, () => {
+          root.querySelector('[data-action="open-closed"]')!.addEventListener('click', () => {
+            void activateWorld(closed.id, toastManager, { preserveSelection: true });
+          });
+          wireList();
+        });
+        return;
+      }
       // Not during the tour (it owns the drawers, and would use up the once),
       // and one task later: the navigation that brought this screen
       // up (a tour exit, a finished setup) fires its hashchange after this
       // render, and the drawer layer closes drawers on hashchange.
-      if (!sidebarShownForNoWorld && !isTourFlagActive() && isNarrowSidebar()) {
+      const last = lastWorld(state.registry, lastPlace());
+      const gone = last?.cleared_at ? last : undefined;
+      // The line about a world that is gone is read first; the list is one press under it.
+      if (!gone && !sidebarShownForNoWorld && !isTourFlagActive() && isNarrowSidebar()) {
         sidebarShownForNoWorld = true;
         setTimeout(() => {
           if (!getState().active && !isTourFlagActive() && isNarrowSidebar()) openDrawer('sidebar');
@@ -510,15 +557,17 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
         <div class="atlas-landing atlas-grounded">
           <div class="atlas-landing-hero">
             <div class="atlas-landing-mark atlas-landing-mark-sm">Atlas</div>
-            <p class="atlas-landing-tag" data-role="no-world-line">${held.length === 0
+            <p class="atlas-landing-tag" data-role="no-world-line">${gone ? escapeText(clearedWorldLine(gone)) : held.length === 0
               ? 'No world open. Pick one from the sidebar.'
               : held.length === 1
                 ? `${escapeText(held[0].world_name || 'Untitled world')} waits in the sidebar, not downloaded yet. Press it there to download it.`
                 : `${held.length} worlds wait in the sidebar, not downloaded yet. Press one there to download it.`}</p>
             ${pathLine}
+            ${gone ? list : ''}
           </div>
         </div>
       `;
+      wireList();
       return;
     }
     // Stats from the active store, if open.
@@ -555,8 +604,10 @@ export function mountWelcomePanel(target: HTMLElement): () => void {
   }
 
   const unsub = subscribe(() => { render().catch(console.error); });
-  render().catch(console.error);
+  // The address says which world is being opened, and it changes after the state that says one is. Draws the first time too.
+  const unsubHash = onHashChange(() => { render().catch(console.error); });
   return () => {
+    unsubHash();
     hoverCleanup?.();
     hoverCleanup = null;
     dropSigil();

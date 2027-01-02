@@ -43,9 +43,10 @@ export const HELP_CONTENT: Record<string, RoomHelp> = {
     purpose: 'Your world at a glance, and the fastest way back into it.',
     can: [
       'edit the world name and description by clicking them',
+      'come back to where you left off: Atlas opens the world you were in last, on the page you had open, or here if you left yourself a question; your other worlds are under Worlds, in the sidebar',
       'jump to any element type from the stat line',
       'pick up where you left off from the Recent list',
-      import.meta.env.VITE_ATLAS_SHELL ? appWords('help.findOut') : 'at the foot of Home, leave yourself a question for next time; when you come back to Atlas it stands right under the name, with the names in it to press, I know now to put it away and Something else to change it; it is kept in this browser alone, never in the files of the world, a download or a page you publish',
+      import.meta.env.VITE_ATLAS_SHELL ? appWords('help.findOut') : 'at the foot of Home, leave yourself a question for next time; when you come back to Atlas it stands right under the name, with the names in it to press, I know now to write the answer under it, or only put it away, and Something else to change it; it is kept in this browser alone, never in the files of the world, a download or a page you publish',
       {
         mouse: 'on a small world\'s Picture, press the + square to make something, then drag one square onto another (or press one, then the other) to put it there; press one twice to open its page',
         touch: 'on a small world\'s Picture, tap the + square to make something, then tap one square and then another to put it there; tap one twice to open its page',

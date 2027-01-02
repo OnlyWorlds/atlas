@@ -4687,6 +4687,14 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
 }
 
+.atlas-modal-panel.has-cross { position: relative; }
+.atlas-modal-said { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.atlas-modal-cross { position: absolute; top: 4px; right: 4px; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--atlas-text-muted); cursor: pointer; }
+.atlas-modal-cross:hover { color: var(--atlas-text); }
+.atlas-modal-cross:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: -2px; }
+.has-cross > .atlas-modal-title { padding-right: 32px; }
+@media (pointer: coarse) { .atlas-modal-cross { width: 44px; height: 44px; top: 0; right: 0; } .atlas-picker-create button { min-height: 44px; } }
+
 .atlas-modal-title {
   font-size: 13px;
   font-weight: 700;
@@ -4721,6 +4729,9 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   outline: none;
 }
 
+.atlas-cmdk-panel.has-cross .atlas-cmdk-input { padding-right: 44px; }
+.atlas-cmdk-panel .atlas-modal-cross { top: 9px; right: 12px; }
+@media (pointer: coarse) { .atlas-cmdk-panel .atlas-modal-cross { top: 5px; right: 10px; } }
 .atlas-cmdk-input:focus {
   border-color: var(--atlas-cyan);
 }
@@ -6835,7 +6846,8 @@ body:not(.leaflet-dragging) .atlas-map-pane .is-over-pin-name .leaflet-interacti
   flex-shrink: 0;
 }
 
-.atlas-picker-create { margin-top: 10px; }
+.atlas-picker-create { margin-top: 10px; display: flex; gap: 8px; }
+.atlas-picker-cancel { margin-left: auto; }
 
 .atlas-picker-empty {
   padding: 20px;
@@ -7979,6 +7991,8 @@ button.atlas-sync-pill-refresh[aria-disabled="true"]:focus-visible,
 .atlas-zone-draft-overlay .atlas-input { flex: 1 1 160px; min-width: 0; width: 180px; min-height: 30px; box-sizing: border-box; border-color: rgba(var(--atlas-ink-rgb), 0.32); background: rgba(var(--atlas-ink-rgb), 0.08); color: var(--atlas-text); text-overflow: ellipsis; }
 .atlas-zone-draft-overlay .atlas-input:focus { border-color: var(--atlas-cyan); }
 .atlas-zone-draft-ask-acts { display: inline-flex; gap: 6px; }
+.atlas-zone-draft-is { min-width: 0; max-width: 240px; }
+.atlas-zone-draft-is > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* A finger's strip: one row, everything on it a finger high. The first words may take two short lines of their own
    beside the buttons, and give way where Done needs the room. */
@@ -7999,6 +8013,7 @@ button.atlas-sync-pill-refresh[aria-disabled="true"]:focus-visible,
   /* The question: its field beside the words, the three presses in a row of their own. */
   .atlas-zone-draft-overlay.is-asking { width: calc(100% - 12px); border-radius: 18px; }
   .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-ask-acts { flex: 1 0 100%; }
+  .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-is { flex: 1 0 100%; max-width: none; }
   .atlas-zone-draft-overlay.is-asking .atlas-zone-draft-ask-acts > button { flex: 1 1 0; justify-content: center; }
 }
 
@@ -9715,6 +9730,17 @@ svg .atlas-zone-ink.atlas-zone-hovered {
 .atlas-find-name:hover { color: var(--atlas-accent-text); }
 .atlas-find-away { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font-size: 15px; color: var(--atlas-text-muted); }
 .atlas-find-away .atlas-find-press > * { border-bottom-color: var(--atlas-text-muted); }
+/* What they know now: their question small, the open line under it in the size the question had. */
+.atlas-find-known, .atlas-find-found { margin-top: 6px; max-width: 720px; }
+.atlas-find-asked { margin: 0; font-size: 15px; line-height: 1.4; color: var(--atlas-text-soft); overflow-wrap: anywhere; }
+.atlas-find-answer { margin: 0; font-size: 16px; line-height: 1.4; color: var(--atlas-text); overflow-wrap: anywhere; }
+.atlas-find-known .atlas-find-box { margin-top: 4px; }
+/* On one line with the presses beside them, whose words stand over a line of their own. */
+.atlas-find-put, .atlas-find-with { padding-bottom: 3px; }
+.atlas-find-put { font-size: 15px; color: var(--atlas-text-muted); }
+.atlas-find-found { display: grid; gap: 10px; margin-top: 12px; }
+.atlas-find-with { font-size: 15px; color: var(--atlas-text-soft); }
+.atlas-find-new { flex: 1 1 100%; margin-top: 8px; max-width: 560px; box-sizing: border-box; }
 /* At the foot, over Recent. */
 .atlas-find-why { margin: 0; color: var(--atlas-text-soft); font-size: 0.86rem; }
 .atlas-home-map { position: relative; flex: 0 0 auto; display: none; width: 100%; padding: 0; overflow: hidden; border: 1px solid var(--atlas-divider-strong); border-radius: 8px; background: var(--atlas-bg-panel); cursor: pointer; }
@@ -20134,6 +20160,12 @@ button.atlas-settings-issue-name:hover { text-decoration: underline; }
 .atlas-home-name-row { display: flex; align-items: last baseline; gap: 0; min-width: 0; }
 .atlas-home-name-row .atlas-home-world-name { min-width: 0; }
 .atlas-home-name-row .atlas-waymark { font-size: 22px; flex: 0 0 auto; }
+/* The way to the list of worlds, where the sidebar is a drawer; at a desk its toggle is in sight. */
+.atlas-home-worlds-btn { display: none; flex: 0 0 auto; align-self: flex-end; border: 0; border-radius: 6px; background: transparent; color: var(--atlas-text-muted); cursor: pointer; }
+.atlas-home-worlds-btn:hover { color: var(--atlas-text); }
+.atlas-home-worlds-btn:focus-visible { outline: 2px solid var(--atlas-accent); outline-offset: -2px; }
+.atlas-grounded .atlas-landing-actions { margin-top: 20px; }
+body.atlas-narrow-sidebar .atlas-home-worlds-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0 0 -6px -8px; }
 .atlas-middle-header .atlas-waymark { font-size: 15px; display: inline-flex; align-items: center; }
 .atlas-waymark:empty { display: none; }
 

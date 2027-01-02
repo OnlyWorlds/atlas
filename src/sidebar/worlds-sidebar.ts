@@ -43,6 +43,7 @@ import { CreateWorldModal } from '../ui/create-world-modal';
 import { appWords } from '../core/app-words';
 // setupAtlasRoot/recoverAtlasRoot are wired in the welcome panel only (W2).
 import type { WorldRegistryEntry, WorldsRegistry } from '../core/types';
+import { noteOpened } from '../core/last-place';
 import { resetElementDetailScrollMemory } from '../middle/element-detail';
 import { openAccountWorld, refreshAccountWorlds, remoteAccountWorlds } from '../sync/account-worlds';
 import { signInEndedMark } from '../sync/sign-in-ended';
@@ -883,7 +884,9 @@ export async function activateWorld(
     // The open's own way back to the prior world, set once it has begun to leave it (1.125.9).
     const exits: OpenExits = {};
     try {
-      return await doActivateWorld(worldId, toasts, opts, gen, startHash, exits);
+      const open = await doActivateWorld(worldId, toasts, opts, gen, startHash, exits);
+      if (open) noteOpened(worldId, getState().data.elements);
+      return open;
     } catch (err) {
       // Whatever escaped, the prior world is given back as a failed pick gives it (a no-op once the new
       // world's store is the active one).
@@ -1291,7 +1294,7 @@ async function doActivateWorld(
         `.\n\nClose the other tab, or take over here. Taking over while the other tab is still in use can lose changes.\n\nTake over?`
       );
       if (!take) {
-        toasts.show(stayedClosedHere(entry.name), 'info', 8000);
+        toasts.show(stayedClosedHere(entry.name), 'info', 8000, { dedupeKey: `stayed-closed:${entry.id}` });
         await giveBack();
         return false;
       }
@@ -1308,7 +1311,7 @@ async function doActivateWorld(
       console.warn('[worlds-sidebar] open failed:', err);
       if (!silent) showProblem(err, { doing: 'opening this world', worldId, toasts, retry: () => { void activateWorld(worldId, toasts); } });
       // The world named by the address at startup, held by a live page: said, never asked.
-      else if (err instanceof ELockHeld && opts.sayLockHeld) toasts.show(stayedClosedHere(entry.name), 'info', 8000);
+      else if (err instanceof ELockHeld && opts.sayLockHeld) toasts.show(stayedClosedHere(entry.name), 'info', 8000, { dedupeKey: `stayed-closed:${entry.id}` });
       // A plain sentence ("Atlas could not open this world just now. Try again in a moment.") says itself, with its retry.
       else if (isPlainError(err) && opts.sayLockHeld) showProblem(err, { doing: 'opening this world', worldId, toasts, retry: () => { void activateWorld(worldId, toasts); } });
       await giveBack();
@@ -1561,8 +1564,14 @@ function settleGoneBrowserWorld(entry: WorldRegistryEntry, silent: boolean, toas
   }
   // The row is still there, with the ways back on it.
   if (!silent) {
-    toasts.info(import.meta.env.VITE_ATLAS_SHELL ? appWords(entry.api?.api_key ? 'rows.clearedOnline' : 'rows.clearedFile', { name: entry.name }) : entry.api?.api_key
-      ? `"${entry.name}" was cleared by this browser. Its row can bring it back from onlyworlds.com or from a world file.`
-      : `"${entry.name}" was cleared by this browser. Its row can bring it back from a world file.`);
+    toasts.info(clearedWorldLine(entry));
   }
+}
+
+/** What became of a world the browser cleared, and the way back to it. */
+export function clearedWorldLine(entry: Pick<WorldRegistryEntry, 'name' | 'api'>): string {
+  if (import.meta.env.VITE_ATLAS_SHELL) return appWords(entry.api?.api_key ? 'rows.clearedOnline' : 'rows.clearedFile', { name: entry.name });
+  return entry.api?.api_key
+    ? `"${entry.name}" was cleared by this browser. Its row can bring it back from onlyworlds.com or from a world file.`
+    : `"${entry.name}" was cleared by this browser. Its row can bring it back from a world file.`;
 }

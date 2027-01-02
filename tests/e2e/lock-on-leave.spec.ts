@@ -10,6 +10,7 @@
  * tagged @firefox, in Firefox.
  */
 import { test, expect, logListLines, type BrowserContext, type Page } from './engine';
+import { listFirst } from './list-first';
 import { rmSync } from 'node:fs';
 
 const SALTMERE = { name: 'Saltmere', worldId: '0192c000-0000-7000-8000-00000000cccc', dir: 'saltmere-0192c000-5e6f' };
@@ -73,6 +74,8 @@ async function seed(page: Page, worlds: Array<typeof SALTMERE>): Promise<string[
 }
 
 async function shell(page: Page, at = '/'): Promise<void> {
+  // These open a world by its row: by itself the bare address would have opened it (coming-back.spec.ts).
+  if (at === '/') await listFirst(page.context());
   await page.goto(at);
   await page.waitForSelector('.atlas-shell');
 }

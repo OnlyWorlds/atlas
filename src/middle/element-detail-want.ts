@@ -26,6 +26,9 @@ import { toastManager } from '../ui/toast-manager';
 import { writeWant, type WantOutcome } from '../ui/want-write';
 // view-only-ok: a page opens short, and somebody is made at a Location, only where this person may write; the write asks again in its lock.
 
+/** Under a text not written yet: a box beside it has a Save, and this one none. */
+export const WANT_KEEPS = 'Kept as you leave the line.';
+
 /** What one opening of the page remembers of its line. */
 export interface WantVisit {
   worldId: string;
@@ -251,7 +254,10 @@ export function buildWant(w: WantVisit, done: () => void, goesOn: boolean): HTML
     fit();
     box.readOnly = w.writing !== null;
     saved.textContent = w.base !== null && w.text.trim() === w.base && w.writing === null ? savedWords(w.worldId) : '';
-    said.textContent = w.said;
+    // No press keeps it, so it says what does; once it is kept, "Saved" stands by its question.
+    // It stays while the text is on its way, and goes with the draw that waits for the press: what stands below never moves under one.
+    const says = w.said || (w.theirs === null && w.text.trim() !== '' && typed ? WANT_KEEPS : '');
+    if (said.textContent !== says) said.textContent = says;
     drawTheirs();
   };
 

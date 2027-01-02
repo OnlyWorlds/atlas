@@ -56,6 +56,75 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.184.0',
+    date: '2027-01-02',
+    theme: 'Asked once',
+    entries: [
+      {
+        id: 'v1-184-it-is-roggeplaat',
+        title: 'Your island’s own shore, in one press',
+        body: 'Press Draw its map on a Location’s card, draw, and over “What is this?” stands “Keep it as Roggeplaat”. One press keeps the shape, names it and makes it that Location’s own. Before, you typed the name again and were then asked whether it was the same.',
+        tags: ['maps'],
+      },
+      {
+        id: 'v1-184-what-they-want',
+        title: 'What somebody wants says that it is kept',
+        body: 'The line “What does Aagje want?” has no Save, and said nothing while you typed. Now it says that it is kept as you leave it. And the next time, your answer stands under that question, no longer under “Motivations”.',
+        tags: ['characters'],
+      },
+    ],
+  },
+  {
+    version: '1.183.0',
+    date: '2027-01-02',
+    theme: 'Now you know',
+    entries: [
+      {
+        id: 'v1-183-the-answer',
+        title: 'Write the answer under your own question',
+        body: 'You left yourself a question on Home, and now you know. “I know now” opens a line right under it. What you write stays there, in this browser only, until you put it somewhere: at the end of the text of somebody it names, or with somebody new, in a small card that already has your sentence in it. If you only want the question gone, leave the line empty.',
+        tags: ['home', 'characters'],
+      },
+      {
+        id: 'v1-183-editor-goes-along',
+        title: 'A field’s editor goes when its page does',
+        body: 'Going Back with a field open for editing left its editor standing over the next page. Now it closes with the page, and what you had changed in it is saved.',
+        tags: ['editor', 'fix'],
+      },
+    ],
+  },
+  {
+    version: '1.182.0',
+    date: '2027-01-02',
+    theme: 'Back where you left off',
+    entries: [
+      {
+        id: 'v1-182-coming-back',
+        title: 'Coming back opens your world where you left off',
+        body: 'Type the address of Atlas, or press your bookmark, and the world you were in last opens, on the page you had open. If you left yourself a question for next time, it opens on Home, with the question at the top. Until now you met a list of your worlds, even with only one in it. The list is a press away: the small arrow beside the name on a phone, Worlds in the sidebar on a larger screen.',
+        tags: ['home'],
+      },
+      {
+        id: 'v1-182-one-press',
+        title: 'A world in a folder is one press away',
+        body: 'Where your browser asks again before Atlas may edit a folder, the first screen now has one button that opens that world.',
+        tags: ['home', 'storage'],
+      },
+      {
+        id: 'v1-182-let-go',
+        title: 'Every window can be closed by a press you can see',
+        body: 'Add a world, Help, Notes, search and the list an element is picked from had no Cancel and no cross. They do now. And once you have gone from one page of Atlas to another, Back closes the window first and leaves the page under it, in browsers that allow it; where you have typed something, the first Back says so and the second closes.',
+        tags: ['editor'],
+      },
+      {
+        id: 'v1-182-picture-in-sight',
+        title: 'The picture comes into sight when you ask for it',
+        body: 'On Home, “See them in your world’s picture” switched to the picture and left you far below it.',
+        tags: ['home', 'fix'],
+      },
+    ],
+  },
+  {
     version: '1.181.0',
     date: '2027-01-02',
     theme: 'A copy that says what it is',

@@ -177,6 +177,28 @@ describe('when it asks', () => {
     expect(q('.atlas-tie-line')!.compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('says what keeps it while it is typed, and then that it was kept (1.184.0)', async () => {
+    await open();
+    await tie();
+    expect(said()).toBe('');
+    typeIn('To be asked about that night');
+    expect([said(), saved()]).toEqual(['Kept as you leave the line.', '']);
+    box().blur(); await settle();
+    expect(said()).toBe('');
+    expect(saved()).toMatch(/^Saved/);
+  });
+
+  it('on a short page the question stands over the answer the next time, and no heading over it', async () => {
+    await open();
+    await other({ motivations: 'To be asked about that night' });
+    await refresh(); unmount(); resetShortPagesForTests(); await open(); await settle();
+    const row = q('.atlas-field[data-field="motivations"]')!;
+    expect(row.querySelector('.atlas-field-label')!.textContent).toContain('What does Marit Vey want?');
+    expect(row.textContent).not.toContain('Motivations');
+    expect(row.querySelector('.atlas-field-label')!.getAttribute('aria-label')).toBe('What does Marit Vey want? Press to edit');
+    expect(row.closest('.atlas-detail-section')!.classList.contains('atlas-short-lead')).toBe(true);
+  });
+
   it('a word by Enter takes the caret on into the box, once; by leaving its box, or with the caret gone elsewhere, it moves none', async () => {
     await open();
     await tie();

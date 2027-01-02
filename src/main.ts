@@ -112,7 +112,8 @@ function boot(): void {
 }
 
 function startAfterRestore(root: HTMLElement): void {
-  startApp(root);
+  // Back from a sign-in the address is the one it was started at, a bare one included: no last world over it.
+  startApp(root, { comingBack: signInReturn === null });
   // Back from Sign in with OnlyWorlds: the token is kept once the registry has loaded (contract R4).
   if (signInReturn) {
     void Promise.all([signInReturn, import('./setup/sign-in-return'), import('./ui/toast-manager')])

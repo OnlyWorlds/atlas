@@ -9,7 +9,7 @@ import { unzipSync } from 'fflate';
 import { setActiveStore } from '../../src/core/active-store';
 import { BROWSER_HOME, setOpfsRootForTests } from '../../src/core/browser-worlds';
 import { REGISTRY_STORAGE_KEY } from '../../src/core/constants';
-import { findOutOf, writeFindOut } from '../../src/core/find-out';
+import { findOutOf, writeFindOut, writeFound } from '../../src/core/find-out';
 import { buildPagePayload } from '../../src/core/share-payload';
 import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry, type Element, type WorldRegistryEntry, type WorldsRegistry } from '../../src/core/types';
@@ -51,6 +51,8 @@ beforeEach(async () => {
   patchSlice('registry', reg);
   patchSlice('active', { worldId: 'w1', meta: { id: WID, name: 'Hollow Reach' }, opened: true } as never);
   writeFindOut('w1', LINE, now());
+  // An answer not put anywhere yet, its question with it: every check below holds for both.
+  writeFound('w1', LINE, 'The priest did', now());
 });
 afterEach(async () => {
   await store.close().catch(() => {});
@@ -92,7 +94,7 @@ describe('kept in this browser alone', () => {
       for (const name of readdirSync(dir)) {
         const p = join(dir, name);
         if (statSync(p).isDirectory()) walk(p);
-        else if (/\.ts$/.test(p) && /\bfind_out\b/.test(readFileSync(p, 'utf8'))) readers.push(relative(src, p).split(sep).join('/'));
+        else if (/\.ts$/.test(p) && /\bfind_out\b|\bfound_out\b/.test(readFileSync(p, 'utf8'))) readers.push(relative(src, p).split(sep).join('/'));
       }
     };
     walk(src);

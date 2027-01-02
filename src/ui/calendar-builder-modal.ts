@@ -80,6 +80,10 @@ interface Draft {
 
 export class CalendarBuilderModal extends BaseModal {
   private draft: Draft;
+  private asOpened = '';
+
+  /** Its rows are drawn again from the draft as they come and go, so the draft says what was typed, not the fields. */
+  override holdsSomething(): boolean { return super.holdsSomething() || (!this.dismissLocked && JSON.stringify(this.draft) !== this.asOpened); }
   private grain: string;
   /** The config as stored, on edit: save patches it, never rebuilds it. */
   private stored: CalendarConfig | null = null;
@@ -93,6 +97,7 @@ export class CalendarBuilderModal extends BaseModal {
     const unit = getState().active?.meta?.time_basic_unit;
     this.grain = typeof unit === 'string' && unit.trim() !== '' ? unit : 'step';
     this.draft = this.loadDraft();
+    this.asOpened = JSON.stringify(this.draft);
   }
 
   private loadDraft(): Draft {

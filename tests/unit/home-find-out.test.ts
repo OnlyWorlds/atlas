@@ -4,7 +4,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { REGISTRY_STORAGE_KEY } from '../../src/core/constants';
-import { findOutOf } from '../../src/core/find-out';
+import { findOutOf, foundOf } from '../../src/core/find-out';
+import { mayChange } from '../../src/core/may-change';
+import { takeSentence } from '../../src/core/sentence-to';
 import { setActiveStore } from '../../src/core/active-store';
 import { getState, patchSlice } from '../../src/core/state';
 import { defaultRegistry, type Element, type WorldRegistryEntry, type WorldsRegistry } from '../../src/core/types';
@@ -254,7 +256,7 @@ describe('the next time', () => {
     expect(stored()).toBeNull();
     expect(foot()!.value).toBe('');
     expect(home().textContent, 'no other task where their question stood').not.toContain('Describe your world');
-    expect(document.activeElement).toBe(key('undo'));
+    expect(document.activeElement, 'the open line under their question').toBe(key('answer'));
     key('undo')!.click();
     expect(line()).toBe('Who is the guest at the inn?');
     expect(top()!.querySelector('.atlas-find-said')!.textContent).toBe('You left this here on Thursday.');
@@ -379,5 +381,153 @@ describe('the next time', () => {
     home().scrollTop = 300;
     patchSlice('data', { ...getState().data, elements: [...getState().data.elements, { id: 'y', type: 'character', name: 'Ann' } as unknown as Element] } as never);
     expect(home().scrollTop).toBe(300);
+  });
+
+  describe('what they know now (1.183.0)', () => {
+    const AAGJE = '0192a000-0000-7000-8000-000000000c11';
+    const box = () => q<HTMLTextAreaElement>('[data-role="find-out-known"] textarea');
+    const found = () => foundOf((JSON.parse(localStorage.getItem(REGISTRY_STORAGE_KEY)!) as WorldsRegistry).worlds.find(w => w.id === W)).map(f => [f.asked, f.text]);
+    const presses = (role: string) => [...target.querySelectorAll(`[data-role="${role}"] .atlas-find-press`)].map(b => b.textContent);
+    const ASKED = 'Who was the fourth one in the boat?';
+    const KNOWN = "Aagje's own brother";
+    const start = () => world({ find_out: { text: ASKED, at: '2026-12-31T20:00:00.000Z' } }, [['location', INN, 'The inn'], ['character', AAGJE, 'Aagje Dorn']]);
+
+    it('opens a line under their question with the caret in it; left empty, the question is put away and nothing is kept', async () => {
+      await start();
+      key('know')!.click();
+      expect(document.activeElement).toBe(box());
+      expect(q('.atlas-find-asked')!.textContent).toBe(ASKED);
+      expect(stored()).toBeNull();
+      expect(presses('find-out-known')).toEqual(['Undo']);
+      box()!.blur();
+      await settle();
+      expect(found()).toEqual([]);
+      reload();
+      expect(q('[data-role="find-out-found"]')).toBeNull();
+    });
+
+    it('keeps the answer beside its question, offers whom it is about by a first name, and is there the next time', async () => {
+      await start();
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      expect(found()).toEqual([[ASKED, KNOWN]]);
+      expect(presses('find-out-known')).toEqual(['Aagje Dorn', 'Somebody new']);
+      expect(q('[data-role="find-out-known"] .atlas-find-row')!.textContent).toBe('Put this withAagje DornSomebody new');
+      await typeAndLeave(foot()!, 'And where is the boat?');
+      reload();
+      expect(line()).toBe('And where is the boat?');
+      expect([...target.querySelectorAll('[data-role="find-out-found"] bdi')].slice(0, 2).map(b => b.textContent)).toEqual([ASKED, KNOWN]);
+      expect(presses('find-out-found')).toEqual(['Aagje Dorn', 'Somebody new', 'Put away']);
+      q<HTMLButtonElement>('[data-find-key^="drop:"]')!.click();
+      expect(found()).toEqual([]);
+      key('undrop')!.click();
+      expect(found()).toEqual([[ASKED, KNOWN]]);
+    });
+
+    it('a press on a name opens their page for it, and it is gone from here only once their text has it', async () => {
+      await start();
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      q('[data-find-key^="to:"]')!.click();
+      expect(location.hash).toContain(AAGJE);
+      expect(takeSentence(INN)).toBeNull();
+      const s = takeSentence(AAGJE)!;
+      expect(s.text).toBe(KNOWN);
+      expect(found(), 'nothing is taken away by the press').toEqual([[ASKED, KNOWN]]);
+      s.kept();
+      expect(found()).toEqual([]);
+    });
+
+    it('an answer corrected just before the press goes out as it is now, and one corrected after it stays', async () => {
+      await start();
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      const to = q('[data-find-key^="to:"]')!;
+      await type(box()!, 'Her brother Wim');
+      to.click();
+      const s = takeSentence(AAGJE)!;
+      expect([s.text, found()]).toEqual(['Her brother Wim', [[ASKED, 'Her brother Wim']]]);
+      await typeAndLeave(box()!, 'Her brother Wim, who never spoke of it');
+      s.kept();
+      expect(found()).toEqual([[ASKED, 'Her brother Wim, who never spoke of it']]);
+    });
+
+    it('the card takes a corrected answer into its text until somebody types there', async () => {
+      await start();
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      q('[data-find-key^="new:"]')!.click();
+      await typeAndLeave(box()!, 'a brother nobody spoke of');
+      const card = q<HTMLFormElement>('[data-role="find-out-new"]')!;
+      expect(card.querySelector<HTMLTextAreaElement>('[data-field="text"]')!.value).toBe('a brother nobody spoke of');
+      const name = card.querySelector<HTMLInputElement>('[data-field="name"]')!;
+      name.value = 'Wim'; name.dispatchEvent(new Event('input', { bubbles: true }));
+      card.requestSubmit();
+      await settle();
+      const wim = (await store.listElements() as unknown as Array<Record<string, unknown>>).find(e => e.name === 'Wim')!;
+      expect([wim.description, found()]).toEqual(['a brother nobody spoke of', []]);
+    });
+
+    it('an answer emptied under the card lets it go, and one written again has its ways', async () => {
+      await start();
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      q('[data-find-key^="new:"]')!.click();
+      await typeAndLeave(box()!, '');
+      expect([q('[data-role="find-out-new"]'), presses('find-out-known')]).toEqual([null, ['Undo']]);
+      await typeAndLeave(box()!, KNOWN);
+      expect(presses('find-out-known')).toEqual(['Aagje Dorn', 'Somebody new']);
+      expect(q('[data-role="find-out-known"] .atlas-find-row')!.style.visibility).toBe('');
+    });
+
+    it('Enter goes on to the first of the ways, and a Tab that left the line keeps its place', async () => {
+      await start();
+      key('know')!.click();
+      await type(box()!, KNOWN);
+      box()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await settle();
+      expect(document.activeElement).toBe(q('[data-find-key^="to:"]'));
+      box()!.focus();
+      q('[data-find-key^="new:"]')!.focus();
+      await settle();
+      expect(document.activeElement).toBe(q('[data-find-key^="new:"]'));
+    });
+
+    it('a Character somebody else made is not offered to a contributor', async () => {
+      await world({ find_out: { text: ASKED, at: '2026-12-31T20:00:00.000Z' }, state: 'api-linked', api: { world_id: 'x', api_key: 'k', role: 'contributor', membership_id: 'me' } } as never, [['location', INN, 'The inn'], ['character', AAGJE, 'Aagje Dorn']]);
+      await store.updateElement(AAGJE, { created_by: 'somebody' } as never);
+      patchSlice('data', { elements: await store.listElements(), loading: false } as never);
+      if (!key('know')) return; // nobody who may not write here is asked
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      expect(presses('find-out-known').includes('Aagje Dorn')).toBe(mayChange(getState().registry.worlds[0], getState().data.elements.find(e => e.id === AAGJE)!));
+    });
+
+    it('somebody new gets a small card with the one the lines name in it; made, they stand in the world and the answer has its place', async () => {
+      await start();
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      const begin = () => q('[data-find-key^="new:"]')!.click();
+      const card = () => q<HTMLFormElement>('[data-role="find-out-new"]');
+      begin();
+      expect(document.activeElement).toBe(key('new-name'));
+      expect(card()!.querySelector('.atlas-tie-who')!.textContent).toBe("is Aagje Dorn's");
+      expect(card()!.querySelector<HTMLTextAreaElement>('[data-field="text"]')!.value).toBe(KNOWN);
+      card()!.querySelector<HTMLButtonElement>('.atlas-btn-ghost')!.click();
+      await settle();
+      expect([card(), found()]).toEqual([null, [[ASKED, KNOWN]]]);
+      begin();
+      const put = (el: HTMLInputElement | HTMLTextAreaElement, text: string): void => { el.value = text; el.dispatchEvent(new Event('input', { bubbles: true })); };
+      put(card()!.querySelector<HTMLInputElement>('[data-field="name"]')!, 'Wim Dorn');
+      put(card()!.querySelector<HTMLTextAreaElement>('.atlas-tie-word')!, 'brother');
+      card()!.requestSubmit();
+      await settle();
+      const all = await store.listElements() as unknown as Array<Record<string, unknown>>;
+      const wim = all.find(e => e.name === 'Wim Dorn')!;
+      expect([wim.type, wim.description, all.filter(e => e.type === 'relation').length]).toEqual(['character', KNOWN, 1]);
+      expect(found()).toEqual([]);
+      expect([card(), q('[data-role="find-out-known"]')]).toEqual([null, null]);
+      expect(home().textContent).toContain('Wim Dornis in your world now.');
+    });
   });
 });

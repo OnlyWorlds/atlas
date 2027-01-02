@@ -33,6 +33,7 @@ import { ELEMENT_ICONS } from '../core/constants';
 import { nameOrUnnamed, typeName } from '../core/type-words';
 import type { Element, ElementType, WorldMap } from '../core/types';
 import { isWritingNarrative } from './writing-helpers';
+import { openWorldsList } from '../sidebar/worlds-list';
 import { escapeText, installRowKeydownActivation, relativeTime } from '../core/dom-utils';
 import { dismissTourCard, saveRegistry, updateWorldEntry } from '../registry/registry';
 import { keepSafeCard, snoozeUntil } from './home-keepsafe';
@@ -383,7 +384,11 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
     // One reading of the strand per draw, handed to each part (the code gate's C7).
     const strandNow = quiet ? null : strandContext(worldId);
     // The whole line's Picture: the Picture tab, the head shown for the rest of the visit (R8).
-    const showPicture = (): void => { choosePicture(worldId); headLatch.reveal(worldId); switchTab(); };
+    const showPicture = (): void => {
+      choosePicture(worldId); headLatch.reveal(worldId); switchTab();
+      // The press stands far under the picture: it is brought into sight, its tabs at the top.
+      root.querySelector('.atlas-home-tabs')?.scrollIntoView({ block: 'start' });
+    };
     const drawWithStrand = (): void => {
       const chosen = chosenTab(worldId, strandNow);
       const head = buildStrandHead(worldId, chosen, switchTab);
@@ -653,7 +658,16 @@ function buildCover(
     row.className = 'atlas-home-name-row';
     heading.replaceWith(row);
     const mark = waymarkSlot(worldId, null, onMarkClose);
-    row.append(heading, mark.el);
+    // On a phone the list of worlds lies behind the strip: here it is beside the name, as the sidebar has it at a desk.
+    const list = document.createElement('button');
+    list.type = 'button';
+    list.className = 'atlas-icon-btn atlas-home-worlds-btn';
+    list.setAttribute('data-action', 'home-worlds');
+    list.setAttribute('aria-label', 'All your worlds');
+    list.title = 'All your worlds';
+    list.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">expand_more</span>';
+    list.addEventListener('click', openWorldsList);
+    row.append(heading, mark.el, list);
     onMark(mark);
   }
   // Right under the name; a description somebody wrote keeps its place, and it comes under that.

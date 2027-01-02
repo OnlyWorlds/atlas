@@ -11,17 +11,20 @@
 import { ELEMENT_TYPE_COLORS } from '../core/constants';
 import { markEscapeOwned } from '../core/escape-mark';
 import {
-  FIND_OUT_EXAMPLE, FIND_OUT_KEPT, FIND_OUT_MAX, FIND_OUT_QUESTION, FIND_OUT_WHY, findOutNames, findOutOf, hasTheirOwn, isStored, leftHere, mayFindOut, oneLine, writeFindOut,
-  type FindOut,
+  FIND_OUT_EXAMPLE, FIND_OUT_KEPT, FIND_OUT_MAX, FIND_OUT_QUESTION, FIND_OUT_WHY, findOutNames, findOutOf, foundNames, foundOf, hasTheirOwn, isStored, leftHere, mayFindOut,
+  oneLine, writeFindOut, writeFound, type FindOut, type Found,
 } from '../core/find-out';
 import { isMoppetopiaOpen } from '../core/moppetopia';
-import { elementHash } from '../core/router';
+import { mayChange } from '../core/may-change';
+import { elementHash, navigate } from '../core/router';
+import { sendSentence } from '../core/sentence-to';
 import { getState } from '../core/state';
 import { nameOrUnnamed } from '../core/type-words';
 import type { Element, WorldRegistryEntry, WorldsRegistry } from '../core/types';
 import { visitNumber } from '../core/visit';
 import { isKeptHere } from '../sync/sync-attach';
 import { isTourFlagActive } from '../tour/tour-flag';
+import { beginSomebody, buildSomebody, followAnswer, letSomebodyGo, somebodyBegun } from './home-find-new';
 import { gridClosed } from './home-grid-kinds';
 import { holdWhileFocused } from './home-strand-card';
 import { fitText } from './home-three-card';
@@ -33,10 +36,15 @@ const KEY = 'data-find-key';
 
 /** Where the line stands in this visit, by world. `known`: they have found it out in this visit. */
 const places = new Map<string, { visit: number; top: boolean; known?: true }>();
-/** What "I know now" put away, by world, until Home is left or something new is written. */
-const away = new Map<string, FindOut>();
+/**
+ * What "I know now" put away, by world, until Home is left or something new is written. `at`: the answer typed under it
+ * goes by this time; absent where the line was only emptied, which is no answer.
+ */
+const away = new Map<string, FindOut & { answer?: string }>();
+/** An answer taken out of an old block, until Home is left. */
+const dropped = new Map<string, Found>();
 /** What is typed and not written down yet, in the one line there is. */
-let typed: { worldId: string; text: string; at: string } | null = null;
+let typed: { worldId: string; text: string; at: string; asked?: string } | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 /** The line that has the caret, and how to let Home's redraws go on. */
 let open: { box: HTMLTextAreaElement; letGo: () => void } | null = null;
@@ -51,7 +59,7 @@ const may = (worldId: string): boolean => mayFindOut(entryOf(worldId), { touring
 
 /** The line as it is now, what is typed a moment ago included. */
 function lineOf(worldId: string): FindOut | null {
-  if (typed?.worldId !== worldId) return findOutOf(entryOf(worldId));
+  if (typed?.worldId !== worldId || typed.asked !== undefined) return findOutOf(entryOf(worldId));
   const text = oneLine(typed.text);
   return text === '' ? null : { text, at: typed.at };
 }
@@ -62,7 +70,9 @@ function writeDown(): void {
   timer = null;
   const t = typed;
   typed = null;
-  if (t) writeFindOut(t.worldId, t.text, t.at, wrote);
+  if (!t) return;
+  if (t.asked !== undefined) writeFound(t.worldId, t.asked, t.text, t.at, wrote);
+  else writeFindOut(t.worldId, t.text, t.at, wrote);
 }
 
 if (typeof window !== 'undefined') {
@@ -78,6 +88,7 @@ export function openFindOut(worldId: string): boolean {
   const visit = visitNumber();
   if (places.get(worldId)?.visit === visit) return false;
   away.delete(worldId);
+  dropped.delete(worldId);
   places.set(worldId, { visit, top: lineOf(worldId) !== null });
   return true;
 }
@@ -88,6 +99,8 @@ export function wireFindOut(hear: (was: WorldsRegistry, is: WorldsRegistry) => v
   return () => {
     if (wrote === hear) wrote = undefined;
     away.clear();
+    dropped.clear();
+    madeNew.clear();
     open = null;
     // Never inside the state's own round that took Home away.
     queueMicrotask(writeDown);
@@ -117,8 +130,8 @@ export function settleFindOutFocus(root: HTMLElement, had: string | null): void 
   [...root.querySelectorAll<HTMLElement>(`[${KEY}]`)].find(el => el.getAttribute(KEY) === key)?.focus({ preventScroll: true });
 }
 
-/** The one line to type in, at the foot and at the top. `left`: the caret has left it. */
-function buildBox(worldId: string, text: string, key: string, left: (how: 'key' | 'else') => void): HTMLTextAreaElement {
+/** The one line to type in, at the foot and at the top. `left`: the caret has left it. `answers`: it is the answer to that question. */
+function buildBox(worldId: string, text: string, key: string, left: (how: 'key' | 'else') => void, answers?: { asked: string; at: string }): HTMLTextAreaElement {
   const box = document.createElement('textarea');
   box.className = 'atlas-find-box';
   box.rows = 1;
@@ -139,10 +152,11 @@ function buildBox(worldId: string, text: string, key: string, left: (how: 'key' 
       box.setSelectionRange(at, at);
     }
     fitText(box);
-    typed = { worldId, text: box.value, at: new Date().toISOString() };
+    if (typed && typed.asked !== answers?.asked) writeDown();
+    typed = { worldId, text: box.value, at: answers?.at ?? new Date().toISOString(), ...(answers ? { asked: answers.asked } : {}) };
     timer ??= setTimeout(writeDown, KEEP_AFTER_MS);
     // With something new written there is nothing to put back; its room stays, so nothing moves under the hand.
-    for (const p of document.querySelectorAll<HTMLElement>('[data-role="find-out-away"]')) p.style.visibility = oneLine(box.value) === '' ? '' : 'hidden';
+    for (const p of document.querySelectorAll<HTMLElement>('[data-role="find-out-away"]')) p.style.visibility = oneLine(box.value) === '' && !(answers && lineOf(worldId)) ? '' : 'hidden';
   });
   box.addEventListener('keydown', e => {
     if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
@@ -219,9 +233,9 @@ function buildLine(worldId: string, line: FindOut, redraw: () => void): HTMLElem
     press('I know now', 'know', () => {
       const was = lineOf(worldId);
       typed = null;
-      if (was) away.set(worldId, was);
+      if (was) away.set(worldId, { ...was, answer: new Date().toISOString() });
       places.set(worldId, { visit: visitNumber(), top: false, known: true });
-      focusNext = 'undo';
+      focusNext = was ? 'answer' : 'undo';
       writeFindOut(worldId, '', new Date().toISOString());
     }),
     press('Something else', 'else', () => {
@@ -263,8 +277,173 @@ function buildLine(worldId: string, line: FindOut, redraw: () => void): HTMLElem
   return block;
 }
 
-/** What stands under the world's name: the line, or the way back to one just put away; null for neither. */
+/** Somebody was made out of an answer: said where it stood, until Home is left. */
+const madeNew = new Map<string, string>();
+
+/**
+ * The ways to put an answer somewhere, read as one sentence: with whom it is about, whose text opens with it at the end,
+ * or with somebody new, who gets a small card here. It is gone from Home once it is kept there, and not before.
+ */
+function waysFor(worldId: string, found: Found, redraw: () => void): HTMLElement[] {
+  /** As it is now: it may have been corrected since these were drawn. */
+  const now = (): Found | undefined => foundOf(entryOf(worldId)).find(f => f.at === found.at);
+  /** It has its place. One corrected since is not that one any more, and stays. */
+  const gone = (text: string): void => { if (now()?.text === text) writeFound(worldId, found.asked, '', found.at); };
+  const names = foundNames(found, getState().data.elements, kept(worldId));
+  if (somebodyBegun(worldId, found)) {
+    const people = names.filter(el => el.type === 'character');
+    return [buildSomebody(worldId, people.length === 1 ? people[0] : null, () => { writeDown(); return now()?.text ?? found.text; }, (id, text) => {
+      madeNew.set(worldId, id);
+      gone(text);
+      if (!now() && away.get(worldId)?.answer === found.at) away.delete(worldId);
+      redraw();
+    }, () => { focusNext = `new:${found.at}`; redraw(); })];
+  }
+  const lead = document.createElement('span');
+  lead.className = 'atlas-find-with';
+  lead.id = `atlas-find-with-${found.at.replace(/\W/g, '')}`;
+  lead.textContent = 'Put this with';
+  // With somebody this person may write about: another's element would take it here and be refused online.
+  const ways = names.filter(el => mayChange(entryOf(worldId), el)).map(el => {
+    const b = press(nameOrUnnamed(el, { start: true }), `to:${found.at}:${el.id}`, () => {
+      leaveFindOutBox();
+      const text = now()?.text;
+      if (text === undefined) return; // emptied a moment ago
+      sendSentence({ elementId: el.id, text, kept: () => gone(text) });
+      navigate(elementHash(worldId, el.id));
+    });
+    b.classList.add('atlas-find-to');
+    return b;
+  });
+  const fresh = press('Somebody new', `new:${found.at}`, () => {
+    leaveFindOutBox();
+    const is = now();
+    if (!is) return;
+    beginSomebody(worldId, is);
+    focusNext = 'new-name';
+    redraw();
+  });
+  for (const b of [...ways, fresh]) b.setAttribute('aria-describedby', lead.id);
+  return [lead, ...ways, fresh];
+}
+
+/** Under "I know now": their question, and an open line with the caret in it. Left empty, the question is put away and nothing more is said. */
+function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void, redraw: () => void): HTMLElement {
+  const block = document.createElement('div');
+  block.className = 'atlas-find-known';
+  block.dataset.role = 'find-out-known';
+  const asked = document.createElement('p');
+  asked.className = 'atlas-find-asked';
+  asked.id = 'atlas-find-asked';
+  const words = document.createElement('bdi');
+  words.textContent = was.text;
+  asked.append(words);
+  const row = document.createElement('div');
+  row.className = 'atlas-find-row';
+  const answer = (): Found | undefined => foundOf(entryOf(worldId)).find(f => f.at === at);
+  const undo = press('Undo', 'undo', back);
+  const said = document.createElement('span');
+  said.className = 'atlas-find-put';
+  said.id = 'atlas-find-away-said';
+  said.textContent = 'Put away.';
+  undo.setAttribute('aria-describedby', said.id);
+  let drawn: string | null = null;
+  const fill = (): void => {
+    const found = answer();
+    // The card for somebody new reads the answer itself; and what would come out as it stands keeps its node, and the focus.
+    const is = JSON.stringify([found?.text ?? null, !!lineOf(worldId)]);
+    if (is === drawn) return;
+    const card = row.querySelector<HTMLElement>('[data-role="find-out-new"]');
+    if (found && card) { drawn = is; followAnswer(card); return; }
+    // Emptied, nobody is made out of it.
+    if (!found && somebodyBegun(worldId, { at })) letSomebodyGo(worldId);
+    drawn = is;
+    const had = findOutFocusKey(row);
+    // The way back alone gives way to a new line, here or at the foot; its room stays.
+    if (found) delete row.dataset.role; else row.dataset.role = 'find-out-away';
+    row.style.visibility = !found && lineOf(worldId) ? 'hidden' : '';
+    row.replaceChildren(...(found ? waysFor(worldId, found, redraw) : [said, undo]));
+    if (had !== null) [...row.querySelectorAll<HTMLElement>(`[${KEY}]`)].find(el => el.getAttribute(KEY) === had)?.focus({ preventScroll: true });
+  };
+  fill();
+  const box = buildBox(worldId, answer()?.text ?? '', 'answer', how => {
+    const put = (): void => {
+      fill();
+      // Enter goes on to the first of the ways it has now.
+      if (how === 'key' && answer() && document.activeElement === document.body) row.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
+    };
+    if (pressHeld()) afterPress(put); else put();
+  }, { asked: was.text, at });
+  box.classList.add('is-at-top');
+  box.setAttribute('aria-labelledby', asked.id);
+  block.append(asked, box, row);
+  return block;
+}
+
+/** Answers from before this visit that were not put anywhere: both lines, small, until they are. */
+function buildFound(worldId: string, redraw: () => void): HTMLElement | null {
+  const now = away.get(worldId)?.answer;
+  const all = foundOf(entryOf(worldId)).filter(f => f.at !== now).slice(-3);
+  const was = dropped.get(worldId);
+  const born = getState().data.elements.find(e => e.id === madeNew.get(worldId));
+  if (all.length === 0 && !was && !born) return null;
+  const block = document.createElement('div');
+  block.className = 'atlas-find-found';
+  block.dataset.role = 'find-out-found';
+  for (const f of all) {
+    const one = document.createElement('div');
+    const asked = document.createElement('p');
+    asked.className = 'atlas-find-asked';
+    const text = document.createElement('p');
+    text.className = 'atlas-find-answer';
+    for (const [p, words] of [[asked, f.asked], [text, f.text]] as const) { const b = document.createElement('bdi'); b.textContent = words; p.append(b); }
+    const row = document.createElement('div');
+    row.className = 'atlas-find-row';
+    row.append(...waysFor(worldId, f, redraw), ...(somebodyBegun(worldId, f) ? [] : [press('Put away', `drop:${f.at}`, () => {
+      dropped.set(worldId, f);
+      focusNext = 'undrop';
+      writeFound(worldId, f.asked, '', f.at);
+    })]));
+    one.append(asked, text, row);
+    block.append(one);
+  }
+  if (born) {
+    const p = document.createElement('p');
+    p.className = 'atlas-find-away';
+    const rest = document.createElement('span');
+    rest.textContent = 'is in your world now.';
+    p.append(nameLink(born, worldId), rest);
+    block.append(p);
+  }
+  if (was) {
+    const p = document.createElement('p');
+    p.className = 'atlas-find-away';
+    const said = document.createElement('span');
+    said.textContent = 'Put away.';
+    p.append(said, press('Undo', 'undrop', () => {
+      dropped.delete(worldId);
+      focusNext = `drop:${was.at}`;
+      writeFound(worldId, was.asked, was.text, was.at);
+      redraw();
+    }));
+    block.append(p);
+  }
+  return block;
+}
+
+/** What stands under the world's name: the line or what came of it, and under it what was found out and put nowhere yet; null for none. */
 export function buildFindOutTop(worldId: string, redraw: () => void): { el: HTMLElement; line: boolean } | null {
+  const top = buildTopLine(worldId, redraw);
+  const found = may(worldId) ? buildFound(worldId, redraw) : null;
+  if (!found) return top;
+  if (!top) return { el: found, line: true };
+  const both = document.createElement('div');
+  both.append(top.el, found);
+  return { el: both, line: true };
+}
+
+/** The line, or the way back to one just put away; null for neither. */
+function buildTopLine(worldId: string, redraw: () => void): { el: HTMLElement; line: boolean } | null {
   if (!may(worldId)) return null;
   const line = lineOf(worldId);
   const place = places.get(worldId);
@@ -274,17 +453,20 @@ export function buildFindOutTop(worldId: string, redraw: () => void): { el: HTML
   const was = away.get(worldId);
   // With a new line at the foot there is nothing to put back; its room stays until Home is left, so nothing jumps.
   if (!was) return null;
-  const p = document.createElement('p');
-  p.className = 'atlas-find-away';
-  p.dataset.role = 'find-out-away';
-  const undo = press('Undo', 'undo', () => {
+  const back = (): void => {
+    leaveFindOutBox(); // the caret may still be in the open line, which holds Home's redraws
     if (lineOf(worldId)) return;
     away.delete(worldId);
     typed = null;
     places.set(worldId, { visit: visitNumber(), top: true });
     focusNext = 'know';
     writeFindOut(worldId, was.text, was.at);
-  });
+  };
+  if (was.answer) return { el: buildAnswer(worldId, was, was.answer, back, redraw), line: false };
+  const p = document.createElement('p');
+  p.className = 'atlas-find-away';
+  p.dataset.role = 'find-out-away';
+  const undo = press('Undo', 'undo', back);
   const said = document.createElement('span');
   said.id = 'atlas-find-away-said';
   said.textContent = 'Put away.';
@@ -337,4 +519,7 @@ export function resetFindOutForTests(): void {
   wrote = undefined;
   places.clear();
   away.clear();
+  dropped.clear();
+  madeNew.clear();
+  letSomebodyGo();
 }

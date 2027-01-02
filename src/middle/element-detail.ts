@@ -36,11 +36,14 @@ import { renderLocatedHere, renderReferencedBy } from './element-detail-refs';
 import { buildMessageParties } from './element-detail-message';
 import { buildWorkPacket } from './element-detail-packet';
 import { buildRecordsSection } from './element-detail-records';
-import { drawElementLink, openDrawnElementLink, renderSection } from './element-detail-fields';
+import { drawElementLink, openDrawnElementLink, persistFieldPatch, renderSection } from './element-detail-fields';
+import { holdsSentence, sentenceWaits, takeSentence, withSentence } from '../core/sentence-to';
+import { openFieldEditPopover } from '../ui/field-edit-popover';
 import { markdownToHtml } from '@onlyworlds/sdk';
 import { filledSections, isFieldFilled } from './filled-fields';
 import {
   buildBelong, readWritten, buildDescriptionBox, buildLostText, buildShowAll, buildWaiting, giveShortFocus, LIVE, openVisit, shortFocus, standInForShowAll, type PageVisit,
+  waitingAsks, waitingLanded, waitingText,
 } from './element-detail-short';
 import { buildWritten } from './element-detail-written';
 import { buildGrewLine } from './element-detail-grew';
@@ -48,7 +51,8 @@ import { buildTieWhole, leaveTie } from './element-detail-tie';
 import { leaveWant, wantSays } from './element-detail-want';
 import { buildWho, leaveWho, openWho, whoAsked, type WhoVisit } from './element-detail-who';
 import { emptyAway, mayOpenShort, rememberWhole, splitSections, stillAsked } from '../core/short-page';
-import { WANT_FIELD } from '../core/want-line';
+import { humanizeFieldName } from '../core/field-name';
+import { WANT_FIELD, wantQuestion } from '../core/want-line';
 import { renderHeader, isEditingIn, pendingInlineNameEdit, imagesFocusBack, shortenTitle } from './element-detail-header';
 import { focusWaymark, waymarkHasFocus, waymarkOpenIn, waymarkSlot, type WaymarkSlot } from './waymark-slot';
 import { keptSetOf, proposedSetOf } from '../sync/sync-attach';
@@ -550,6 +554,8 @@ export function mountElementDetail(target: HTMLElement): () => void {
     if (refs) detail.appendChild(refs);
 
     detail.appendChild(renderFooter(el, !short || short.lead !== null));
+    // Asked once the page stands: one drawn and drawn again in the same breath leaves it to the second.
+    if (sentenceWaits(el.id)) setTimeout(() => openSentence(detail, el), 0);
 
     // Restore previous scrollTop after the body has laid out. scrollTop set on
     // an empty/unrendered body is silently dropped, hence queueMicrotask.
@@ -559,6 +565,36 @@ export function mountElementDetail(target: HTMLElement): () => void {
     }
   }
 
+
+  /** A sentence came for this one's Description: the editor over it, whatever the page shows of it and however fields are edited. */
+  function openSentence(detail: HTMLElement, el: Element): void {
+    if (!detail.isConnected) return;
+    const s = takeSentence(el.id);
+    if (!s) return;
+    const now = (): unknown => getState().data.elements.find(e => e.id === el.id)?.description;
+    const row = detail.querySelector<HTMLElement>('[data-field="description"]');
+    const held = now();
+    const worldId = getState().active?.worldId ?? '';
+    // A text typed in the box here whose save failed is the one they see: the sentence goes to its end, and both are written.
+    const waiting = waitingText(worldId, el.id);
+    // Somebody else's text stands in question there: that comes first, and the sentence is still where it came from.
+    if (waiting !== null && waitingAsks(worldId, el.id)) return;
+    // Never the box itself: with the caret in it the page would not draw what was just saved.
+    const door = row?.querySelector<HTMLElement>('[role="button"]') ?? target.querySelector<HTMLElement>('[data-role="element-name"]');
+    openFieldEditPopover({
+      anchor: row?.querySelector<HTMLElement>('.atlas-field-value') ?? row ?? detail,
+      ...(door ? { focusBack: door } : {}),
+      label: humanizeFieldName('description'),
+      value: withSentence(waiting ?? (typeof held === 'string' ? held : ''), s.text),
+      widget: 'text-long',
+      onSave: async (next) => {
+        await persistFieldPatch(el, 'description', next);
+        // It leaves the spot it came from only once this text has it: a write that failed is said, not thrown.
+        if (waiting !== null && typeof next === 'string' && now() === next) waitingLanded(worldId, el.id);
+        if (holdsSentence(now(), s.text)) s.kept();
+      },
+    });
+  }
 
   /** Every field, or the filled ones alone where empty ones hide; answers whether who is at a Location was drawn. */
   function drawWhole(detail: HTMLElement, el: Element, all: SectionLayout[], touring: boolean, inRow?: ReadonlySet<string>): boolean {
@@ -604,6 +640,19 @@ export function mountElementDetail(target: HTMLElement): () => void {
   const emptyIn = (sections: readonly SectionLayout[], el: Element): number =>
     sections.reduce((n, s) => n + s.fields.filter(f => !isFieldFilled(el, f.name)).length, 0);
 
+  /** On a short page what a Character wants stands under the question it was asked by; the whole page calls the field by its name. */
+  function askOver(box: HTMLElement, el: Element): void {
+    const row = box.querySelector<HTMLElement>(`.atlas-field[data-field="${WANT_FIELD}"]`);
+    const label = row?.querySelector<HTMLElement>('.atlas-field-label');
+    if (!row || !label) return;
+    const was = humanizeFieldName(WANT_FIELD);
+    const question = wantQuestion(el);
+    const words = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+    for (let n = words.nextNode(); n; n = words.nextNode()) if (n.textContent?.trim() === was) n.textContent = question;
+    // Its text is drawn, so the label is the button that opens it.
+    if (label.hasAttribute('aria-label')) label.setAttribute('aria-label', `${question} Press to edit`);
+  }
+
   /**
    * A page with little in it (`element-detail-short.ts`): what it holds and Description, how it belongs, and
    * Show all fields at the foot. Pressed, the rest stands under the press, with the page's own switch over it,
@@ -632,7 +681,10 @@ export function mountElementDetail(target: HTMLElement): () => void {
     for (const section of lead) {
       const sectionEl = renderSection(section, el, true);
       // The first box needs no word over it, and stood under the same word twice once the rest was open.
-      if (section === lead[0]) sectionEl?.classList.add('atlas-short-lead');
+      // Nor does the box that holds what they want alone: the question stands over the answer, as it was asked.
+      const wants = el.type === 'character' && section.fields.some(f => f.name === WANT_FIELD && isFieldFilled(el, f.name));
+      if (section === lead[0] || (wants && section.fields.every(f => f.name === WANT_FIELD))) sectionEl?.classList.add('atlas-short-lead');
+      if (wants && sectionEl) askOver(sectionEl, el);
       if (sectionEl) detail.appendChild(sectionEl);
     }
     const description = detail.querySelector<HTMLElement>('.atlas-field[data-field="description"]');

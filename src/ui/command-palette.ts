@@ -227,11 +227,13 @@ class CommandPalette extends BaseModal {
     const { overlay, body } = this.buildModalShell({
       panelClass: 'atlas-cmdk-panel',
       dataModal: 'command-palette',
+      cross: true,
     });
 
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'atlas-cmdk-input';
+    input.setAttribute('data-let-go', '');
     input.placeholder = 'Search elements and rooms…';
     input.setAttribute('data-role', 'cmdk-input');
     body.appendChild(input);

@@ -33,13 +33,15 @@ import { toastManager, ToastManager } from './ui/toast-manager';
 import { sayWhenBrowserAsks } from './ui/browser-asks';
 import { loadRegistry, adoptStoredRegistry, saveRegistry } from './registry/registry';
 import { enqueueActivationTask } from './core/activation-chain';
+import { installBackClosesModal } from './ui/modal-base';
+import { markOpening, neverEnded, noteAgain, noteLastPlace, returnToLastPlace } from './core/last-place';
 import { hasOpfsMode, STORAGE_ANSWER_WAIT_MS } from './core/capabilities';
 import { opfsRoot } from './core/browser-worlds';
 import { beginBootReconciliation, reconcileAtBoot } from './core/browser-home';
 import { REGISTRY_STORAGE_KEY } from './core/constants';
 import { patchSlice, getState, subscribe, type MiddleMode } from './core/state';
 import { loadUiPrefs } from './core/ui-prefs';
-import { onHashChange, parseHash, navigate, homeHash, elementHash, importHash, writingHash, BRING_IN_HASH } from './core/router';
+import { onHashChange, parseHash, navigate, navigateInPlace, homeHash, elementHash, importHash, writingHash, BRING_IN_HASH } from './core/router';
 import { isTourFlagActive } from './tour/tour-flag';
 import { markBringInAsWorld } from './core/bring-in-intent';
 import { hydrateAtlasRoot } from './setup/atlas-root-flow';
@@ -71,7 +73,7 @@ export interface AppHandle {
   destroy(): void;
 }
 
-export function startApp(container: HTMLElement): AppHandle {
+export function startApp(container: HTMLElement, opts: { comingBack?: boolean } = {}): AppHandle {
   // Hydrate registry from localStorage into observable state.
   patchSlice('registry', loadRegistry());
   // Another tab saved the registry: take its changes in, keep ours.
@@ -246,7 +248,9 @@ export function startApp(container: HTMLElement): AppHandle {
   // without a gesture), silently re-open the world so a reload preserves state.
   // If permission isn't auto-granted, do nothing — sidebar click is the
   // explicit re-grant path (it has a user gesture).
-  void tryAutoActivateFromUrl(toasts);
+  // The bare address leads where somebody left off (core/last-place.ts), so it is changed before this reads it.
+  const back = opts.comingBack === false ? null : returnToLastPlace(getState().registry);
+  void tryAutoActivateFromUrl(toasts, back !== null);
 
   // Mount shell.
   const shell = mountAppShell(container);
@@ -509,6 +513,9 @@ export function startApp(container: HTMLElement): AppHandle {
     // An element's page opened on the strand's main character: its line above Home's box has done its work (1.122.0).
     if (nextMode === 'element' && route.elementId && nextWorldId && route.worldId === nextWorldId) noteStrandOpened(nextWorldId, 'character', route.elementId);
 
+    // Where somebody is, for when they come back by the bare address.
+    if (active) noteLastPlace(getState().registry.worlds.find(w => w.id === active.worldId));
+
     // If the route names an element id, mirror it in selection.
     if (route.elementId && getState().ui.selectedElementId !== route.elementId) {
       patchSlice('ui', { ...getState().ui, selectedElementId: route.elementId });
@@ -563,6 +570,12 @@ export function startApp(container: HTMLElement): AppHandle {
     },
   });
   const uninstallHotkeys = installHotkeys();
+  const uninstallBack = installBackClosesModal(say => toasts.info(say));
+  const leaving = (): void => {
+    const at = getState().active;
+    if (document.hidden && at) noteAgain(getState().registry.worlds.find(w => w.id === at.worldId));
+  };
+  document.addEventListener('visibilitychange', leaving);
 
   return {
     shell,
@@ -581,6 +594,8 @@ export function startApp(container: HTMLElement): AppHandle {
       unsubState();
       unmountMiddle?.();
       uninstallHotkeys();
+      uninstallBack();
+      document.removeEventListener('visibilitychange', leaving);
     },
   };
 }
@@ -654,21 +669,30 @@ function patchSliceIfChanged<K extends keyof ReturnType<typeof getState>>(
  * is restored via the normal render path. If permission isn't pre-granted, we
  * do nothing — the user clicks the world in the sidebar to re-grant.
  */
-async function tryAutoActivateFromUrl(toasts: ToastManager): Promise<void> {
+async function tryAutoActivateFromUrl(toasts: ToastManager, comingBack: boolean): Promise<void> {
   const route = parseHash(window.location.hash);
   if (!route.worldId) return;
   const entry = getState().registry.worlds.find(w => w.id === route.worldId);
   if (!entry) return;
+  // The last start never got to the end of this one: the first screen offers it, and the list is free.
+  if (comingBack && neverEnded(entry.id)) return;
+  patchSlice('returning', entry.id);
+  const ended = comingBack ? markOpening(entry.id) : () => {};
   try {
-    await activateWorld(route.worldId, toasts, {
+    const open = await activateWorld(route.worldId, toasts, {
       silent: true,
       preserveSelection: true,
       permissionMode: 'query',
       sayLockHeld: true,
     });
+    // A world the browser has cleared since gives way to the list, which says so.
+    if (!open && comingBack && parseHash(window.location.hash).worldId === entry.id && getState().registry.worlds.find(w => w.id === entry.id)?.cleared_at) navigateInPlace('#/');
   } catch (err) {
     // Errors here would be surprising — log and move on. The user can always
     // click the world card to retry with a gesture.
     console.warn('[boot] silent auto-activate failed:', err);
+  } finally {
+    ended();
+    patchSlice('returning', null);
   }
 }

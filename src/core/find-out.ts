@@ -12,7 +12,7 @@ import { getState, patchSlice } from './state';
 import { isHiddenMark } from './hidden-mark';
 import { mayAdd, mayChange } from './may-change';
 import { countedElements } from './strand-journey';
-import { namedIn } from './written-of';
+import { namedIn, OPENS_A_QUESTION } from './written-of';
 import { saveRegistry, storedWorldEntry, updateWorldEntry } from '../registry/registry';
 
 export const FIND_OUT_QUESTION = 'Leave yourself a question for next time';
@@ -49,6 +49,25 @@ export function findOutOf(entry: Pick<WorldRegistryEntry, 'find_out'> | undefine
 /** Does the browser hold this very line for the world? What could not be stored is not kept. */
 export const isStored = (worldId: string, line: FindOut | null): boolean => line !== null && findOutOf(storedWorldEntry(worldId))?.text === line.text;
 
+/** An answer and the question it belongs to; `at`, when it was begun, tells it from the others. */
+export interface Found { asked: string; text: string; at: string }
+
+/** The answers an entry holds, the oldest first; what is none is left out. */
+export function foundOf(entry: Pick<WorldRegistryEntry, 'found_out'> | undefined): Found[] {
+  const r = entry?.found_out as unknown;
+  if (!Array.isArray(r)) return [];
+  const times = new Set<string>();
+  return r.flatMap((f: unknown, n: number) => {
+    const { asked, text, at } = (f ?? {}) as { asked?: unknown; text?: unknown; at?: unknown };
+    const line = typeof text === 'string' ? oneLine(text) : '';
+    if (line === '' || typeof at !== 'string') return [];
+    // `at` tells them apart, so two of one time are given one each.
+    const own = times.has(at) ? `${at}#${n}` : at;
+    times.add(own);
+    return [{ asked: typeof asked === 'string' ? oneLine(asked) : '', text: line, at: own }];
+  });
+}
+
 /** A world this may stand in: one this person may write in, and neither the tour's nor the demo. */
 export function mayFindOut(entry: WorldRegistryEntry | undefined, now: { touring: boolean; demo: boolean }): boolean {
   return !!entry && !now.touring && !now.demo && entry.demo !== true && !entry.cleared_at && mayAdd(entry);
@@ -72,6 +91,44 @@ export function findOutNames(text: string, all: readonly Element[], kept: (id: s
     .sort((a, b) => b.length - a.length)
     .slice(0, FIND_OUT_NAMES)
     .map(n => n.el);
+}
+
+/** Words a name of two or more begins with that are nobody's first name. */
+const NO_FIRST_NAME = /^(?:the|a|an|old|young|big|little|long|black|white|red|good|sir|lady|lord|dame|captain|king|queen|prince|princess|father|mother|brother|sister|uncle|aunt|saint|st|dr|mr|mrs|miss|ms)$/iu;
+
+const IN_A_WORD = /[\p{L}\p{M}\p{N}]/u;
+/** Does the text have this name as a word of its own ("Aagje's" has Aagje, "Jean-Luc" has no Jean)? */
+function hasWord(text: string, name: string): boolean {
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + name.length)) {
+    const [before, after, next] = [text[at - 1] ?? '', text[at + name.length] ?? '', text[at + name.length + 1] ?? ''];
+    if (!IN_A_WORD.test(before) && before !== '-' && !IN_A_WORD.test(after) && !(after === '-' && IN_A_WORD.test(next))) return true;
+  }
+  return false;
+}
+
+/**
+ * Characters called by their first name alone ("Aagje's own brother" says it is about Aagje Dorn), where one Character
+ * alone bears it, those nobody is offered counted too. In an answer that is enough to offer their page: nothing is
+ * linked by it. A name that is also how a question begins ("Will", "May") is a word here.
+ */
+export function firstNamesIn(text: string, all: readonly Element[], kept: (id: string) => boolean): Element[] {
+  const by = new Map<string, Element | null>();
+  for (const el of all) {
+    if (el.type !== 'character' || typeof el.name !== 'string') continue;
+    const words = el.name.trim().split(/\s+/);
+    if (words.length < 2 || words[0].length < 3 || NO_FIRST_NAME.test(words[0]) || OPENS_A_QUESTION.test(words[0])) continue;
+    by.set(words[0], by.has(words[0]) ? null : el);
+  }
+  // A name of one word is that one's own, whoever else begins with it.
+  for (const el of all) if (typeof el.name === 'string') by.delete(el.name.trim());
+  const counted = new Set(countedElements(all, kept).map(el => el.id));
+  return [...by].flatMap(([name, el]) => (el && counted.has(el.id) && !isHiddenMark(el) && hasWord(text, name) ? [el] : []));
+}
+
+/** Whom and what an answer is about, its question read with it: whole names first, then first names; at most three. */
+export function foundNames(found: Found, all: readonly Element[], kept: (id: string) => boolean): Element[] {
+  const text = `${found.asked}\n${found.text}`;
+  return [...new Set([...findOutNames(text, all, kept), ...firstNamesIn(text, all, kept)])].slice(0, FIND_OUT_NAMES);
 }
 
 /** What a screen reader says before the line: whose it is and from when, and after seven days no longer when. */
@@ -102,4 +159,24 @@ export function writeFindOut(worldId: string, text: string, at: string, wrote?: 
   saveRegistry(next);
   wrote?.(reg, next);
   patchSlice('registry', next);
+}
+
+/**
+ * Write an answer, or with no text take it away: it was put somewhere, or emptied. `at` says which. Read from what is
+ * stored, so of two tabs neither takes an answer from the other.
+ */
+export function writeFound(worldId: string, asked: string, text: string, at: string, wrote?: (was: WorldsRegistry, is: WorldsRegistry) => void): void {
+  const reg = getState().registry;
+  const stored = storedWorldEntry(worldId);
+  if (!stored || !reg.worlds.some(w => w.id === worldId)) return;
+  const line = oneLine(text);
+  const there = foundOf(stored);
+  const was = there.find(f => f.at === at);
+  if (line === (was?.text ?? '')) return;
+  const mine: Found = { asked: oneLine(asked), text: line, at };
+  const next = line === '' ? there.filter(f => f.at !== at) : was ? there.map(f => (f.at === at ? mine : f)) : [...there, mine];
+  const is = updateWorldEntry(reg, worldId, { found_out: next.length ? next : undefined });
+  saveRegistry(is);
+  wrote?.(reg, is);
+  patchSlice('registry', is);
 }

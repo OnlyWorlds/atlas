@@ -1,6 +1,6 @@
 /** What somebody would like to find out next: whose world asks it, what the line holds, whom it names (`core/find-out.ts`). */
 import { describe, expect, it } from 'vitest';
-import { findOutNames, findOutOf, hasTheirOwn, leftHere, mayFindOut, oneLine } from '../../src/core/find-out';
+import { findOutNames, findOutOf, firstNamesIn, foundOf, hasTheirOwn, leftHere, mayFindOut, oneLine } from '../../src/core/find-out';
 import type { Element, WorldRegistryEntry } from '../../src/core/types';
 
 const here = { touring: false, demo: false };
@@ -86,5 +86,34 @@ describe('the names in it', () => {
       for (const all of [[inn, twin], [twin, inn]]) expect(names('Who is at the inn?', all), JSON.stringify(over)).toEqual(['The inn']);
     }
     for (const over of [{ hidden: true }, { known_of: true }, { x_review_proposed: { at: '2026-12-31T10:00:00Z' } }]) expect(names('Who hid Odo Marsh?', [el('character', 'Odo Marsh', over), el('character', 'Odo')]), JSON.stringify(over)).toEqual([]);
+  });
+});
+
+describe('first names in an answer (1.183.0)', () => {
+  const who = (id: string, name: string, type = 'character'): Element => ({ id, type, name }) as unknown as Element;
+  const names = (text: string, all: Element[]): string[] => firstNamesIn(text, all, () => false).map(e => String(e.name));
+  const AAGJE = who('a', 'Aagje Dorn');
+  it('one Character alone who bears it', () => {
+    expect(names("It was Aagje's own brother", [AAGJE, who('b', 'Wim Dorn')])).toEqual(['Aagje Dorn']);
+    expect(names('aagje knows', [AAGJE])).toEqual([]);
+    expect(names('Aagjes brother', [AAGJE])).toEqual([]);
+  });
+  it('nobody where two bear it, where it is a name of its own, a title or no Character', () => {
+    expect(names('Aagje knows', [AAGJE, who('b', 'Aagje Vos')])).toEqual([]);
+    expect(names('Aagje knows', [AAGJE, who('b', 'Aagje')])).toEqual([]);
+    expect(names('Old friends, Sir', [who('o', 'Old Tom'), who('c', 'Sir Vos')])).toEqual([]);
+    expect(names('Port is left', [who('p', 'Port Vey', 'location')])).toEqual([]);
+  });
+  it('a word is no name, a name with a sign in it is one, and one nobody is offered still bears it', () => {
+    expect(names('Will he come? No, May was cold', [who('w', 'Will Turner'), who('m', 'May Ostrander')])).toEqual([]);
+    expect(names("Jean-Luc did, D'Arcy too", [who('j', 'Jean-Luc Roy'), who('d', "D'Arcy Lund"), who('x', 'Jean Valjean')])).toEqual(['Jean-Luc Roy', "D'Arcy Lund"]);
+    expect(names('Aagje knows', [AAGJE, { ...who('h', 'Aagje Vos'), x_review_proposed: {} } as unknown as Element])).toEqual([]);
+  });
+  it('two answers of one time are two', () => {
+    const at = '2027-01-01T20:00:00.000Z';
+    expect(new Set(foundOf({ found_out: [{ asked: 'a', text: 'b', at }, { asked: 'c', text: 'd', at }] }).map(f => f.at)).size).toBe(2);
+  });
+  it('reads what is no answer as none', () => {
+    for (const bad of [undefined, null, {}, 'x', [null, { text: '' , at: 'x' }, { text: 'a' }]]) expect(foundOf({ found_out: bad as never })).toEqual([]);
   });
 });
