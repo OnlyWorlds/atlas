@@ -38,7 +38,7 @@ describe('a path of the folder', () => {
 
   it('lands nowhere when OnlyWorlds serves one, and every other value lands as it came', () => {
     expect(pictureAfter(undefined, PATH)).toBe('');
-    expect(pictureAfter(A, PATH)).toBe('');
+    expect(pictureAfter(A, PATH)).toBe(A);
     expect(pictureAfter(A, '')).toBe('');
     expect(pictureAfter(A, null)).toBe(null);
     expect(pictureAfter(A, undefined)).toBe(undefined);

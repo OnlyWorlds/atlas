@@ -37,12 +37,13 @@ export function webPicture(value: unknown): string {
 /**
  * What an `image_url` becomes where OnlyWorlds served `served` and this folder holds `here`: an address lands, and a
  * path here stays through anything else. A path that was served names a file of some other folder, or was sent up by
- * an older Atlas: it says nothing, and lands nowhere.
+ * an older Atlas: it says nothing and lands nowhere, so an address here stays too, and goes up with the next edit.
  */
 export function pictureAfter(here: unknown, served: unknown): unknown {
   if (isPictureAddress(served)) return served;
   if (isOwnPicture(here)) return here;
-  return isOwnPicture(served) ? '' : served;
+  if (!isOwnPicture(served)) return served;
+  return isPictureAddress(here) ? here : '';
 }
 
 /** The address in an answer to a write, for the stamp: it takes the place of a path, and of nothing else (`stampedBody`). */

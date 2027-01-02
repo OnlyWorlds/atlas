@@ -25,7 +25,7 @@ export const PICTURE_PUBLIC_LINE = 'Anyone with its link can see an uploaded pic
 
 /** At the field of an online world whose picture is a file of this world's folder: it stays here, and gives way to one online (`core/own-picture.ts`). */
 export const ownPictureLine = (el: Element): string =>
-  `This picture is a file kept with this world, so onlyworlds.com doesn't have it. A picture that ${inText(nameOrUnnamed(el))} has there takes its place here.`;
+  `This picture is kept with this world here, and onlyworlds.com doesn't have it. If ${inText(nameOrUnnamed(el))} gets one there, that one takes its place.`;
 
 /** The open world's entry when it can take an uploaded picture, else null. */
 export function pictureWorld(): WorldRegistryEntry | null {

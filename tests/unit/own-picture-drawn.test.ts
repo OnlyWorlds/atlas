@@ -148,7 +148,7 @@ describe('the line at the field of an online world', () => {
   const entry = world({ state: 'api-linked', api: { world_id: 's', api_key: 'ow_w_x' } });
   const line = (image_url: string) => buildPictureUploadRow(el(MARA, 'character', 'Mara', { image_url }), entry, toastManager).querySelector('[data-role="picture-own"]')?.textContent;
   it('says that such a picture is only here, and what takes its place', () => {
-    expect(line(PATH)).toBe("This picture is a file kept with this world, so onlyworlds.com doesn't have it. A picture that Mara has there takes its place here.");
+    expect(line(PATH)).toBe("This picture is kept with this world here, and onlyworlds.com doesn't have it. If Mara gets one there, that one takes its place.");
     expect(line(PATH)).toBe(ownPictureLine(el(MARA, 'character', 'Mara')));
     expect([line(A), line('')]).toEqual([undefined, undefined]);
   });
