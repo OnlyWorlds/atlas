@@ -229,7 +229,7 @@ describe('a Location with no Pin, whose Zone is drawn here', () => {
   const land = el('land', 'zone');
   const isle = el('isle', 'location', { zone: 'land' });
   let shown = true;
-  beforeEach(() => { shown = true; (entry as unknown as { zoneOverlay: unknown }).zoneOverlay = { isZoneVisible: () => shown, getZoneIds: () => [], getLabelElement: () => null }; });
+  beforeEach(() => { shown = true; (entry as unknown as { zoneOverlay: unknown }).zoneOverlay = { isZoneVisible: () => shown, getZoneIds: () => [], getLabelElement: () => null, isOnScreen: () => true, getZoneMode: () => 'line', getOutline: () => [] }; });
   /** Where the group's own point lies on the map, as the storage counts. */
   const point = (): { x: number; y: number } => { const box = row('gelon').parentElement!.parentElement!; const p = L.DomUtil.getPosition(box); const at = (entry.manager.getMap()!).layerPointToContainerPoint(p); return { x: at.x, y: SIDE - at.y }; };
 

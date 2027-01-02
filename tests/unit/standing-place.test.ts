@@ -36,5 +36,17 @@ describe('room for who stands there', () => {
     expect(low.box.y1).toBeLessThanOrEqual(240);
     expect(choose(4, [{ box: { x0: -500, y0: -500, x1: 900, y1: 900 }, weight: 1 }]).shown).toBe(1);
   });
+  it('is off a drawn shore where another place is free, and on it rather than with fewer names or over a Pin', () => {
+    const under: Box = { x0: 0, y0: 235, x1: 400, y1: 250 };
+    const meets = (a: Box) => (b: Box): boolean => !apart(a, b);
+    const at = (total: number, line: (b: Box) => boolean, taken: Taken[] = []) =>
+      chooseStanding(total, sizeOf(total), size => standingPlaces(icon, base, size, ROW), [{ box: base, weight: 3 }, ...taken], screen, line);
+    expect(at(1, () => false)).toMatchObject({ side: 'center' });
+    const off = at(1, meets(under));
+    expect(apart(off.box, under)).toBe(true);
+    expect(apart(off.box, base)).toBe(true);
+    // A line everywhere: the first free place, with everybody.
+    expect(at(3, () => true)).toEqual(at(3, () => false));
+  });
   it('is the same each time', () => { expect(choose(5)).toEqual(choose(5)); });
 });

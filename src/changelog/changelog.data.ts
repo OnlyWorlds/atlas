@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.188.0',
+    date: '2027-01-02',
+    theme: 'What you drew stays in sight',
+    entries: [
+      {
+        id: 'v1-188-name-once',
+        title: 'An island has its name once',
+        body: 'On a phone, putting a Pin on an island you had drawn brought the island’s name up a second time, and it stayed there. It stands once now, at the Pin.',
+        tags: ['maps', 'phone', 'fix'],
+      },
+      {
+        id: 'v1-188-off-the-shore',
+        title: 'Nobody stands on your harbor',
+        body: 'Whoever is in a Location stands by its Pin on the map, and their name could lie right over a shore or a path you had drawn. Where another place by the Pin is free, they stand there.',
+        tags: ['maps'],
+      },
+    ],
+  },
+  {
     version: '1.187.0',
     date: '2027-01-02',
     theme: 'Where your world is, and how to keep it',

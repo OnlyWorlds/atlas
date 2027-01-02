@@ -10,7 +10,8 @@
  *   written and nothing is kept: what stands is worked out from the world at every sync of the Pins.
  *
  *   Their room is found after the names have theirs (`map-label-density.ts`, `entry.afterLabels`): the first of
- *   a fixed list of places by the Pin that covers no Pin and no name, by fewer of them where all have none.
+ *   a fixed list of places by the Pin that covers no Pin and no name, by fewer of them where all have none; and of
+ *   the free ones the first that lies on no drawn line, where there is one (1.188.0).
  *
  *   A right-click on the Pin still shows everybody, once each: who stands on the map stays, and all the others come
  *   as ghosts on the free side of the Pin. "+3" is the same press, and says shown only while all three are.
@@ -36,7 +37,7 @@ import { poleOfInaccessibility } from '../../visualization/leaflet-2d/ZoneGeomet
 import { lineMidAnchor } from '../../visualization/leaflet-2d/ZoneOverlay';
 import { clearGhostsAt, dropGhostsOf, dropStaleGhosts, ghostsShowAll, hasActiveGhostsFor, onGhostsChanged, toggleGhostsAtSourcePin } from './ghost-pins';
 import { mapZoneDate, revealOnMap, standsAtDate, updateDateBar } from './map-date-bar';
-import { LABEL_CULLED_CLASS, scheduleLabelDensity, type Box } from './map-label-density';
+import { LABEL_CULLED_CLASS, runsThrough, scheduleLabelDensity, type Box } from './map-label-density';
 import { openOnMap } from './map-open';
 import { mapTabCache, type MapTabCacheEntry } from './map-tab-cache';
 import { pinVisualFor } from './pin-visuals';
@@ -335,22 +336,28 @@ const covered = (a: Box, b: Box): number => Math.max(0, Math.min(a.x1, b.x1) - M
 
 /**
  * How many of a group stand, and where: as many as there is a free place for, inside the map, else one of them
- * where the least is covered. `sizeOf(n)`: how large the group is with n names.
+ * where the least is covered. `sizeOf(n)`: how large the group is with n names. `onALine`: whether something drawn
+ * runs through a box. A shore costs nobody their name: it only decides between places that are free.
  */
 export function chooseStanding(
   most: number, sizeOf: (n: number) => { w: number; h: number }, placesFor: (size: { w: number; h: number }) => Array<{ box: Box; side: Side }>,
-  taken: readonly Taken[], screen: Box,
+  taken: readonly Taken[], screen: Box, onALine: (box: Box) => boolean = () => false,
 ): { shown: number; box: Box; side: Side } {
   let best: { shown: number; box: Box; side: Side } | null = null;
   let least = Infinity;
   for (let shown = most; shown >= 1; shown--) {
     const size = sizeOf(shown);
+    let free: { box: Box; side: Side } | null = null;
     for (const place of placesFor(size)) {
       const outside = size.w * size.h - covered(place.box, screen);
       const cost = taken.reduce((sum, t) => sum + covered(place.box, t.box) * t.weight, outside * 2);
-      if (cost < 0.5) return { shown, ...place };
+      if (cost < 0.5) {
+        if (!onALine(place.box)) return { shown, ...place };
+        free ??= place;
+      }
       if (shown === 1 && cost < least) { least = cost; best = { shown, ...place }; }
     }
+    if (free) return { shown, ...free };
   }
   return best!;
 }
@@ -408,6 +415,15 @@ function placeStanding(entry: MapTabCacheEntry): void {
     rows: [...g.rows.values()].slice(0, MOST_STANDING).map(r => ({ w: r.offsetWidth, h: r.offsetHeight })), more: { w: g.more.offsetWidth, h: g.more.offsetHeight },
   }] as const));
 
+  // What is drawn: an island's shore, its harbor, a path. Asked for once, and only where somebody stands.
+  const view = { w: origin.width, h: origin.height };
+  const overlay = entry.zoneOverlay;
+  const lines = (overlay?.getZoneIds() ?? []).filter(id => overlay!.isZoneVisible(id) && overlay!.isOnScreen(id, view)).map(id => {
+    const ring = overlay!.getOutline(id);
+    return overlay!.getZoneMode(id) === 'polygon' && ring.length > 2 ? [...ring, ring[0]] : ring;
+  });
+  const onALine = (box: Box): boolean => lines.some(line => runsThrough(line, box));
+
   // Whoever stands alone has no fewer to be, so they choose first; else by the Pin's id: the same order each time.
   const order = [...groups].sort(([a, g], [b, h]) => Math.min(g.rows.size, MOST_STANDING) - Math.min(h.rows.size, MOST_STANDING) || (a < b ? -1 : 1));
   for (const [pinId, g] of order) {
@@ -421,7 +437,7 @@ function placeStanding(entry: MapTabCacheEntry): void {
     };
     const places = (size: { w: number; h: number }): Array<{ box: Box; side: Side }> => standingPlaces(at.icon, at.base, size, rows[0].h);
     const away = covered(at.icon, screen) === 0;
-    const to = away ? { shown: rows.length, ...places(sizeOf(rows.length))[0] } : chooseStanding(rows.length, sizeOf, places, taken, screen);
+    const to = away ? { shown: rows.length, ...places(sizeOf(rows.length))[0] } : chooseStanding(rows.length, sizeOf, places, taken, screen, onALine);
     if (!away) taken.push({ box: to.box, weight: 3 });
     const point = lMap.latLngToContainerPoint(g.marker.getLatLng());
     g.shown = to.shown;
