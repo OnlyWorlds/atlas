@@ -649,13 +649,9 @@ export function rekeyRegistryEntry(
     if (last !== w.last_writing_narrative_id) next = { ...next, last_writing_narrative_id: last as string };
     const lens = one(w.context_lens);
     if (lens !== w.context_lens) next = { ...next, context_lens: lens as string };
-    // The strand's lines (1.122.0): each key `<slot>:<element id>` follows its element.
+    // The strand's lines (1.122.0): each key `<slot>:<element id>` follows its element, and one that names two follows both.
     const lines = w.strand_lines;
-    const moveKey = (k: string): string => {
-      const at = k.indexOf(':');
-      const id = k.slice(at + 1);
-      return at > 0 && map.has(id) ? `${k.slice(0, at)}:${map.get(id)}` : k;
-    };
+    const moveKey = (k: string): string => k.split(':').map((part, i) => (i > 0 ? map.get(part) ?? part : part)).join(':');
     if (lines && [...(lines.hidden ?? []), ...(lines.opened ?? [])].some(k => moveKey(k) !== k)) {
       next = { ...next, strand_lines: { hidden: (lines.hidden ?? []).map(moveKey), opened: (lines.opened ?? []).map(moveKey) } };
     }

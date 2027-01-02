@@ -70,7 +70,7 @@ const bearsAName = (e: Element): boolean => e.type !== 'zone' && e.type !== 'pin
  * somebody who is there bears that very name, it is theirs.
  */
 const named = new WeakMap<readonly Element[], readonly Element[]>();
-function namesOf(all: readonly Element[]): readonly Element[] {
+export function namesOf(all: readonly Element[]): readonly Element[] {
   let some = named.get(all);
   if (!some) {
     const key = (e: Element): string => String(e.name ?? '').trim().toLowerCase();
@@ -84,6 +84,9 @@ function namesOf(all: readonly Element[]): readonly Element[] {
 /** Names that are also how a question begins. */
 export const OPENS_A_QUESTION = /^(?:will|may|can|art|dare|might|must|should|could|would|shall|do|does|did|is|are|am|was|were|has|have|had|who|whose|whom|what|which|when|where|why|how)$/i;
 
+/** May this be them, where somebody is asked and can say no? One word counts where it begins the sentence too, but for one a question begins with. */
+export const couldBeThem = (el: Element, found: string): boolean => isSpelled(el, found) && !OPENS_A_QUESTION.test(found);
+
 /**
  * Whom and what a short text of somebody's own names, each once, with how long the name is as it stands there. Not
  * Markdown: a line typed into a field (`core/find-out.ts`). Such a line often begins with whom it is about ("Odo: what
@@ -95,7 +98,7 @@ export function namedIn(text: string, all: readonly Element[]): { el: Element; l
   for (const { start, end, candidate } of buildAutolinkIndex(namesOf(all)).find(text)) {
     const el = byId.get(candidate.id);
     const found = text.slice(start, end);
-    if (!el || !(isThem(el, text, start, end) || (isSpelled(el, found) && !OPENS_A_QUESTION.test(found)))) continue;
+    if (!el || !(isThem(el, text, start, end) || couldBeThem(el, found))) continue;
     const length = [...found].length;
     if (length > (out.get(el.id)?.length ?? 0)) out.set(el.id, { el, length });
   }
@@ -103,7 +106,7 @@ export function namedIn(text: string, all: readonly Element[]): { el: Element; l
 }
 
 /** Everything that links with this one already, either way, or through a Relation. */
-function linkedWith(el: Element, all: readonly Element[]): Set<string> {
+export function linkedWith(el: Element, all: readonly Element[]): Set<string> {
   const near = new Set([...linksOf(el, all).map(l => l.target), ...(incomingOf(all).get(el.id)?.keys() ?? [])]);
   const byId = new Map(all.map(e => [e.id, e] as const));
   for (const id of [...near]) {
@@ -126,7 +129,7 @@ const NOT_PROSE: ReadonlySet<string> = new Set(['name', 'supertype', 'subtype', 
  * Zone drawn for it bear one name, and without what nobody has taken or one only knows of.
  */
 const bearers = new WeakMap<readonly Element[], readonly Element[]>();
-function bearersOf(all: readonly Element[]): readonly Element[] {
+export function bearersOf(all: readonly Element[]): readonly Element[] {
   let some = bearers.get(all);
   if (!some) { some = all.filter(e => e.type !== 'zone' && !isProposed(e) && !isKnownOf(e)); bearers.set(all, some); }
   return some;

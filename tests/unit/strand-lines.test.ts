@@ -191,6 +191,11 @@ describe('the record (G1)', () => {
     expect(linesOf(next.worlds[0])).toEqual({ hidden: ['event:new-e', 'now:keep'], opened: ['character:new-c'] });
     expect(rekeyRegistryEntry(r, W, new Map([['nothing', 'x']]))).toBe(r);
   });
+
+  it('a key that names two follows both (1.185.0)', () => {
+    const r = reg(entry(W, { strand_lines: { hidden: ['one:old-e:old-c', 'one:keep:old-c'], opened: [] } }));
+    expect(rekeyRegistryEntry(r, W, new Map([['old-e', 'new-e'], ['old-c', 'new-c']])).worlds[0].strand_lines!.hidden).toEqual(['one:new-e:new-c', 'one:keep:new-c']);
+  });
 });
 
 describe('noteStrandOpened: only the strand\'s own story and main character', () => {
