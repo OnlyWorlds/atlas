@@ -21,6 +21,8 @@ describe('editStamp', () => {
     expect(editStamp(t, '2026-10-10T11:15:26.099544+00:00', '2026-10-10T11:15:40.000Z')).toBe('2026-10-10T11:15:40.001Z');
     expect(editStamp(t, undefined, '2026-10-10T11:15:29.000Z')).toBe(t);
     expect(editStamp(t, undefined, 'once')).toBe(t);
+    // One from far ahead, a wrong clock's or another program's, is not followed: an edit mends it.
+    expect(editStamp(t, undefined, '2031-05-05T00:00:00.000Z')).toBe(t);
   });
   it('just past the baseline when this clock is behind it, in keel\'s own format', () => {
     const s = editStamp('2026-10-10T11:15:25.000Z', '2026-10-10T11:15:26.099544+00:00');

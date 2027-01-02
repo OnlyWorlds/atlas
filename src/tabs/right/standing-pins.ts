@@ -337,7 +337,7 @@ const covered = (a: Box, b: Box): number => Math.max(0, Math.min(a.x1, b.x1) - M
 /**
  * How many of a group stand, and where: as many as there is a free place for, inside the map, else one of them
  * where the least is covered. `sizeOf(n)`: how large the group is with n names. `onALine`: whether something drawn
- * runs through a box. A shore costs nobody their name: it only decides between places that are free.
+ * runs through a box. It only decides between places that are free.
  */
 export function chooseStanding(
   most: number, sizeOf: (n: number) => { w: number; h: number }, placesFor: (size: { w: number; h: number }) => Array<{ box: Box; side: Side }>,

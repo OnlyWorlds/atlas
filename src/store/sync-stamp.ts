@@ -215,12 +215,18 @@ export function dropLastWriter(next: Element): Element {
   return next;
 }
 
+/** A copy stamped farther ahead than this was stamped by a clock that was wrong, or by another program's. */
+const FAR_AHEAD_MS = 60 * 60 * 1000;
+
 export function editStamp(now: string, serverUpdatedAt: unknown, before?: unknown): string {
   // After keel's instant already: now. Otherwise just past it (R4a), the comparison an
   // instant's (keel's `.089500` is after a `.089Z` now); an unreadable baseline lifts nothing.
   const at = stampOrder(now, serverUpdatedAt) === 1 ? now : stampJustAfter(serverUpdatedAt) ?? now;
   // `before`: the stamp of the copy this edit was made on (1.187.0). Two edits never carry the same one: a push that took
   // the first would find it on the second and call it sent. On a clock behind keel's both had been lifted to one place.
+  // A stamp from far ahead is not followed there, or the element would be the newest of its world for good; what is left
+  // is another stamp than the one sent all the same.
   const o = stampOrder(at, before);
-  return o === 0 || o === -1 ? stampJustAfter(before) ?? at : at;
+  const next = o === 0 || o === -1 ? stampJustAfter(before) : null;
+  return next !== null && Date.parse(next) - Date.parse(at) <= FAR_AHEAD_MS ? next : at;
 }

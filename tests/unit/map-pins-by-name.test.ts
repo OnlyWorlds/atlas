@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type L from 'leaflet';
-import { notePress } from '../../src/core/last-pointer';
+import { noteOver, notePress } from '../../src/core/last-pointer';
 import { pinsByName } from '../../src/core/pins-by-name';
 import { defaultRegistry, type Element, type Pin } from '../../src/core/types';
 import { getState, patchSlice } from '../../src/core/state';
@@ -129,6 +129,11 @@ describe('on the map', () => {
     expect(over('touch')).toBe(false);
     expect(over('mouse')).toBe(true);
     expect(over('touch', 'mouseout')).toBe(false);
+    // A pen hovers, and so does a mouse that comes back after a touch.
+    notePress('touch'); noteOver('mouse');
+    const path = (entry.zoneOverlay as unknown as { entries: Map<string, { visibleLayer: L.Path }> }).entries.get('trees')!.visibleLayer;
+    path.fire('mouseover');
+    expect(entry.zoneOverlay!.getLabelElement('trees')!.classList.contains('atlas-label-revealed')).toBe(true);
   });
   it('an area narrower or lower than the name has it right under it, from its own middle', () => {
     draw(wood({ ring: square(140, 220, 50, 60), at: [150, 240] }));
