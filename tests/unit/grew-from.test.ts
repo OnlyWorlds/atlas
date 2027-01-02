@@ -57,6 +57,12 @@ describe('the sentence', () => {
     expect(says([{ at: ROSE, part: `${'. '.repeat(200_000)}x` }])).toMatch(/^[. ]+\u2026 grew from \[Rose\]\.$/);
     expect(says(Array.from({ length: 20_000 }, (_, i) => ({ what: `seed ${i}` })))!.split('Grew from')).toHaveLength(11);
     expect(performance.now() - t).toBeLessThan(4000);
+    // Read once; every draw after it takes what was read.
+    const all = [story(Array.from({ length: 20_000 }, (_, i) => ({ what: `seed ${i}` })))];
+    grewSentence(W, all, S);
+    const again = performance.now();
+    for (let i = 0; i < 50; i++) grewSentence(W, all, S);
+    expect(performance.now() - again).toBeLessThan(200);
   });
   it('says nothing where there is nothing to read, and not that there is', () => {
     for (const grew of [undefined, null, 'Rose', [], [{}], [{ part: 'the door' }], [{ at: `ow://character/${N}` }], [{ at: R }]]) expect(says(grew)).toBeNull();

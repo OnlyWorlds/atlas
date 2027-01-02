@@ -1169,7 +1169,7 @@ export function mountImportRoom(target: HTMLElement, toasts: ToastManager): () =
       types: checked.length === all ? undefined : new Set(checked),
     }).then(data => {
       if (mine !== copies) throw new Error('another copy was asked for');
-      return JSON.stringify(withWords(data), null, 2);
+      return JSON.stringify(withWords(data, { part: checked.length !== all, readOnly: entryIsViewOnly(getState().registry.worlds.find(w => w.id === aw.worldId) ?? null) }), null, 2);
     });
     try {
       await copyWhenReady(json);

@@ -6,7 +6,7 @@
  * Atlas holds what its own person may see, so a seed that is hidden or still a proposal is read, as its page is. An
  * entry the reader leaves out is left out here without a word, for it may be one this person may not see.
  */
-import { elementAddress, grewFrom, parseOwLink, type OwGrewFrom, type OwSeedElsewhere, type OwSeedHere } from '@onlyworlds/sdk';
+import { elementAddress, grewFrom, parseOwLink, type OwSeedElsewhere, type OwSeedHere } from '@onlyworlds/sdk';
 import { capitalise } from './type-words';
 import type { Element } from './types';
 
@@ -31,7 +31,8 @@ function short(text: string, most = MOST): string {
 /** As many as anybody reads; a file may hold thousands. */
 const SEEDS_MOST = 10;
 
-interface Read { world: string; grew: OwGrewFrom; back: Map<string, string[]> }
+interface Read { world: string; back: Map<string, string[]>; /** What each said, its first few: a page is drawn often. */ said: Map<string, Seed[]> }
+type Seed = OwSeedHere | OwSeedElsewhere;
 const read = new WeakMap<readonly Element[], Read>();
 
 const carries = (e: Element): boolean => Array.isArray((e as unknown as Record<string, unknown>)[GREW_FROM]);
@@ -44,21 +45,25 @@ function readingOf(world: string, elements: readonly Element[]): Read | null {
   if (those.length === 0) return null;
   const grew = grewFrom({ id: world }, elements, { hidden: true, proposed: true });
   const back = new Map<string, string[]>();
-  for (const e of those) for (const seed of grew.of(e.id)) {
-    if (!('element' in seed)) continue;
-    const to = back.get(seed.element.id);
-    if (!to) back.set(seed.element.id, [e.id]); else if (!to.includes(e.id)) to.push(e.id);
+  const said = new Map<string, Seed[]>();
+  for (const e of those) {
+    const seeds = grew.of(e.id);
+    said.set(e.id, seeds.slice(0, SEEDS_MOST));
+    for (const id of new Set(seeds.flatMap(s => ('element' in s ? [s.element.id] : [])))) {
+      const to = back.get(id);
+      if (to) to.push(e.id); else back.set(id, [e.id]);
+    }
   }
-  const now = { world, grew, back };
+  const now = { world, back, said };
   read.set(elements, now);
   return now;
 }
 
 /** What `id` grew from, a sentence for each seed, in pieces; null where nobody has said anything this person may read. */
 export function grewSentence(world: string, elements: readonly Element[], id: string): GrewPiece[] | null {
-  const seeds = readingOf(world, elements)?.grew.of(id) ?? [];
+  const seeds = readingOf(world, elements)?.said.get(id) ?? [];
   if (seeds.length === 0) return null;
-  return seeds.slice(0, SEEDS_MOST).flatMap((seed, i): GrewPiece[] => [...(i === 0 ? [] : [words(' ')]), ...saySeed(seed)]);
+  return seeds.flatMap((seed, i): GrewPiece[] => [...(i === 0 ? [] : [words(' ')]), ...saySeed(seed)]);
 }
 
 const words = (text: string): GrewPiece => ({ kind: 'words', text });
