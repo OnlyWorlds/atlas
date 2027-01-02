@@ -95,10 +95,14 @@ for (const tag of ['', ' @firefox']) {
       await dialog(page).locator('[data-way="file"]').click();
       await expect(dialog(page).locator('[data-way="file"] strong')).toHaveText('Save it as a file');
       await expect(dialog(page).locator('[data-way="file"]')).toBeEnabled();
+      // Over, not only begun: while one save is under way a second press does nothing.
+      await expect.poll(() => page.evaluate(async wid => (await import('/src/middle/where-kept-line.ts')).isSaving(wid), id)).toBe(false);
       await expect(page.locator('.atlas-where', { hasText: 'You saved' }), how).toHaveCount(0);
     }
     await picker(page, 'file');
-    await dialog(page).locator('[data-way="file"]').click();
+    // By keys: in Safari a mouse's press leaves the focus nowhere, and the last line asks where the keys stand.
+    await dialog(page).locator('[data-way="file"]').focus();
+    await page.keyboard.press('Enter');
     await expect(dialog(page)).toHaveCount(0);
     await expect(line(page)).toHaveText('You saved a copy today.');
     await expect(rowLine(page)).toHaveText('You saved a copy today.');
