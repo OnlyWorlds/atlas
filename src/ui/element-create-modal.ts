@@ -145,8 +145,6 @@ export interface ElementCreateOptions {
    * wins over any collision. Ignored by the inline map-create delegate flow.
    */
   extraData?: Record<string, unknown>;
-  /** A sentence of theirs among `extraData` that is this one's Description: shown, so nobody makes what they can't see. */
-  comesAlong?: string;
   /**
    * Skip the post-create `navigate(elementHash(...))` jump. Used by flows
    * that want to stay in their current view after creation — e.g. the writing
@@ -329,7 +327,6 @@ export class ElementCreateModal extends BaseModal {
       <form data-form="create-element">
         ${nameFieldHtml}
         ${dateFieldHtml}
-        ${this.opts.comesAlong ? `<div class="atlas-modal-field" data-role="comes-along"><span>Description</span><p class="atlas-create-along"><bdi>${escapeText(this.opts.comesAlong)}</bdi></p></div>` : ''}
         <div class="atlas-modal-field">
           <span>Type</span>
           <div class="atlas-input-ghost-wrap">

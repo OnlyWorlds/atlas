@@ -411,6 +411,7 @@ describe('the next time', () => {
       await typeAndLeave(box()!, KNOWN);
       expect(found()).toEqual([[ASKED, KNOWN]]);
       expect(presses('find-out-known')).toEqual(['Aagje Dorn', 'Somebody new']);
+      expect(q('[data-role="find-out-known"] .atlas-find-row')!.textContent).toBe('Put this withAagje DornSomebody new');
       await typeAndLeave(foot()!, 'And where is the boat?');
       reload();
       expect(line()).toBe('And where is the boat?');
@@ -426,7 +427,7 @@ describe('the next time', () => {
       await start();
       key('know')!.click();
       await typeAndLeave(box()!, KNOWN);
-      q<HTMLAnchorElement>('[data-find-key^="to:"]')!.click();
+      q('[data-find-key^="to:"]')!.click();
       expect(location.hash).toContain(AAGJE);
       expect(takeSentence(AAGJE, 'name')).toBeNull();
       const s = takeSentence(AAGJE, 'description')!;
@@ -434,6 +435,33 @@ describe('the next time', () => {
       expect(found(), 'nothing is taken away by the press').toEqual([[ASKED, KNOWN]]);
       s.kept();
       expect(found()).toEqual([]);
+    });
+
+    it('somebody new gets a small card with the one the lines name in it; made, they stand in the world and the answer has its place', async () => {
+      await start();
+      key('know')!.click();
+      await typeAndLeave(box()!, KNOWN);
+      const begin = () => q('[data-find-key^="new:"]')!.click();
+      const card = () => q<HTMLFormElement>('[data-role="find-out-new"]');
+      begin();
+      expect(document.activeElement).toBe(key('new-name'));
+      expect(card()!.querySelector('.atlas-tie-who')!.textContent).toBe("is Aagje Dorn's");
+      expect(card()!.querySelector<HTMLTextAreaElement>('[data-field="text"]')!.value).toBe(KNOWN);
+      card()!.querySelector<HTMLButtonElement>('.atlas-btn-ghost')!.click();
+      await settle();
+      expect([card(), found()]).toEqual([null, [[ASKED, KNOWN]]]);
+      begin();
+      const put = (el: HTMLInputElement | HTMLTextAreaElement, text: string): void => { el.value = text; el.dispatchEvent(new Event('input', { bubbles: true })); };
+      put(card()!.querySelector<HTMLInputElement>('[data-field="name"]')!, 'Wim Dorn');
+      put(card()!.querySelector<HTMLTextAreaElement>('.atlas-tie-word')!, 'brother');
+      card()!.requestSubmit();
+      await settle();
+      const all = await store.listElements() as unknown as Array<Record<string, unknown>>;
+      const wim = all.find(e => e.name === 'Wim Dorn')!;
+      expect([wim.type, wim.description, all.filter(e => e.type === 'relation').length]).toEqual(['character', KNOWN, 1]);
+      expect(found()).toEqual([]);
+      expect([card(), q('[data-role="find-out-known"]')]).toEqual([null, null]);
+      expect(home().textContent).toContain('Wim Dornis in your world now.');
     });
   });
 });

@@ -23,11 +23,11 @@ import type { Element, WorldRegistryEntry, WorldsRegistry } from '../core/types'
 import { visitNumber } from '../core/visit';
 import { isKeptHere } from '../sync/sync-attach';
 import { isTourFlagActive } from '../tour/tour-flag';
+import { beginSomebody, buildSomebody, letSomebodyGo, somebodyBegun } from './home-find-new';
 import { gridClosed } from './home-grid-kinds';
 import { holdWhileFocused } from './home-strand-card';
 import { fitText } from './home-three-card';
 import { afterPress, pressHeld } from '../ui/press';
-import { toastManager } from '../ui/toast-manager';
 
 /** Short: Firefox reloads a page without a last word to it. */
 const KEEP_AFTER_MS = 50;
@@ -99,6 +99,7 @@ export function wireFindOut(hear: (was: WorldsRegistry, is: WorldsRegistry) => v
     if (wrote === hear) wrote = undefined;
     away.clear();
     dropped.clear();
+    madeNew.clear();
     open = null;
     // Never inside the state's own round that took Home away.
     queueMicrotask(writeDown);
@@ -275,31 +276,44 @@ function buildLine(worldId: string, line: FindOut, redraw: () => void): HTMLElem
   return block;
 }
 
-/** The ways to put an answer somewhere: whom it is about, or somebody new. Each leads to a text with the answer in it, and it is kept when the person keeps it there. */
-function waysFor(worldId: string, found: Found): HTMLElement[] {
+/** Somebody was made out of an answer: said where it stood, until Home is left. */
+const madeNew = new Map<string, string>();
+
+/**
+ * The ways to put an answer somewhere, read as one sentence: with whom it is about, whose text opens with it at the end,
+ * or with somebody new, who gets a small card here. It is gone from Home once it is kept there, and not before.
+ */
+function waysFor(worldId: string, found: Found, redraw: () => void): HTMLElement[] {
   const gone = (): void => writeFound(worldId, found.asked, '', found.at);
-  const ways: HTMLElement[] = foundNames(found, getState().data.elements, kept(worldId)).map(el => {
-    const a = nameLink(el, worldId);
-    a.setAttribute(KEY, `to:${found.at}:${el.id}`);
-    a.title = `Put it at the end of what is written about ${nameOrUnnamed(el)}`;
-    a.addEventListener('click', e => {
-      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; // another tab: the page alone
-      e.preventDefault();
+  const names = foundNames(found, getState().data.elements, kept(worldId));
+  if (somebodyBegun(worldId, found)) {
+    const people = names.filter(el => el.type === 'character');
+    return [buildSomebody(worldId, people.length === 1 ? people[0] : null, id => {
+      madeNew.set(worldId, id);
+      if (away.get(worldId)?.answer === found.at) away.delete(worldId);
+      gone();
+      redraw();
+    }, () => { focusNext = `new:${found.at}`; redraw(); })];
+  }
+  const lead = document.createElement('span');
+  lead.className = 'atlas-find-with';
+  lead.id = `atlas-find-with-${found.at.replace(/\W/g, '')}`;
+  lead.textContent = 'Put this with';
+  const ways = names.map(el => {
+    const b = press(nameOrUnnamed(el, { start: true }), `to:${found.at}:${el.id}`, () => {
       sendSentence({ elementId: el.id, field: 'description', text: found.text, kept: gone });
       navigate(elementHash(worldId, el.id));
     });
-    return a;
+    b.classList.add('atlas-find-to');
+    return b;
   });
-  ways.push(press('Somebody new', `new:${found.at}`, () => {
-    void import('../ui/element-create-modal').then(({ ElementCreateModal }) => {
-      new ElementCreateModal(toastManager, { initialType: 'character', excludeTypes: ['map'], extraData: { description: found.text }, comesAlong: found.text, afterCreate: gone }).open();
-    });
-  }));
-  return ways;
+  const fresh = press('Somebody new', `new:${found.at}`, () => { beginSomebody(worldId, found); focusNext = 'new-name'; redraw(); });
+  for (const b of [...ways, fresh]) b.setAttribute('aria-describedby', lead.id);
+  return [lead, ...ways, fresh];
 }
 
 /** Under "I know now": their question, and an open line with the caret in it. Left empty, the question is put away and nothing more is said. */
-function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void): HTMLElement {
+function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void, redraw: () => void): HTMLElement {
   const block = document.createElement('div');
   block.className = 'atlas-find-known';
   block.dataset.role = 'find-out-known';
@@ -323,7 +337,7 @@ function buildAnswer(worldId: string, was: FindOut, at: string, back: () => void
     // The way back alone gives way to a new line, here or at the foot; its room stays.
     if (found) delete row.dataset.role; else row.dataset.role = 'find-out-away';
     row.style.visibility = !found && lineOf(worldId) ? 'hidden' : '';
-    row.replaceChildren(...(found ? waysFor(worldId, found) : [said, undo]));
+    row.replaceChildren(...(found ? waysFor(worldId, found, redraw) : [said, undo]));
   };
   fill();
   const box = buildBox(worldId, answer()?.text ?? '', 'answer', () => { if (pressHeld()) afterPress(fill); else fill(); }, { asked: was.text, at });
@@ -338,7 +352,8 @@ function buildFound(worldId: string, redraw: () => void): HTMLElement | null {
   const now = away.get(worldId)?.answer;
   const all = foundOf(entryOf(worldId)).filter(f => f.at !== now).slice(-3);
   const was = dropped.get(worldId);
-  if (all.length === 0 && !was) return null;
+  const born = getState().data.elements.find(e => e.id === madeNew.get(worldId));
+  if (all.length === 0 && !was && !born) return null;
   const block = document.createElement('div');
   block.className = 'atlas-find-found';
   block.dataset.role = 'find-out-found';
@@ -351,13 +366,21 @@ function buildFound(worldId: string, redraw: () => void): HTMLElement | null {
     for (const [p, words] of [[asked, f.asked], [text, f.text]] as const) { const b = document.createElement('bdi'); b.textContent = words; p.append(b); }
     const row = document.createElement('div');
     row.className = 'atlas-find-row';
-    row.append(...waysFor(worldId, f), press('Put away', `drop:${f.at}`, () => {
+    row.append(...waysFor(worldId, f, redraw), ...(somebodyBegun(worldId, f) ? [] : [press('Put away', `drop:${f.at}`, () => {
       dropped.set(worldId, f);
       focusNext = 'undrop';
       writeFound(worldId, f.asked, '', f.at);
-    }));
+    })]));
     one.append(asked, text, row);
     block.append(one);
+  }
+  if (born) {
+    const p = document.createElement('p');
+    p.className = 'atlas-find-away';
+    const rest = document.createElement('span');
+    rest.textContent = 'is in your world now.';
+    p.append(nameLink(born, worldId), rest);
+    block.append(p);
   }
   if (was) {
     const p = document.createElement('p');
@@ -406,7 +429,7 @@ function buildTopLine(worldId: string, redraw: () => void): { el: HTMLElement; l
     focusNext = 'know';
     writeFindOut(worldId, was.text, was.at);
   };
-  if (was.answer) return { el: buildAnswer(worldId, was, was.answer, back), line: false };
+  if (was.answer) return { el: buildAnswer(worldId, was, was.answer, back, redraw), line: false };
   const p = document.createElement('p');
   p.className = 'atlas-find-away';
   p.dataset.role = 'find-out-away';
@@ -464,4 +487,6 @@ export function resetFindOutForTests(): void {
   places.clear();
   away.clear();
   dropped.clear();
+  madeNew.clear();
+  letSomebodyGo();
 }
