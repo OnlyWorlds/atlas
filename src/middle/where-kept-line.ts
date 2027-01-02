@@ -2,17 +2,26 @@
  * The line that says where a world is kept (`core/where-kept.ts`), as it is drawn: under its name on Home and under each
  * name in the list of worlds. One reading of the state for both, so the two never say different things.
  */
-import type { Element, WorldRegistryEntry } from '../core/types';
+import type { SyncEngineState, WorldRegistryEntry } from '../core/types';
 import type { ToastManager } from '../ui/toast-manager';
 import { escapeAttr, escapeText } from '../core/dom-utils';
 import { worldEmptyForPath } from '../core/guide-path';
 import { isMoppetopiaOpen } from '../core/moppetopia';
-import { loreWithAids } from '../core/parlor-room';
-import { settledOf } from '../core/review-mark';
 import { waitsOnPin } from '../core/saves-online';
 import { isSeatWorld } from '../core/seat';
 import { getState } from '../core/state';
+import { effectiveSyncPaused } from '../registry/registry';
+import { issuesFor } from '../sync/sync-issues';
 import { saysWhere, whereKept, type KeepAct, type WhereKept } from '../core/where-kept';
+
+/** What keeps this world's changes from going up now, if anything does. `engine`: the open world's, null for another. */
+function heldBack(entry: WorldRegistryEntry, engine: SyncEngineState | null): 'pin' | 'other' | null {
+  const { registry } = getState();
+  if (waitsOnPin(entry, registry)) return isSeatWorld(entry) ? 'other' : 'pin';
+  if (effectiveSyncPaused(entry, registry) || entry.review_first_sync) return 'other';
+  // A hold is over in a moment: the world is being moved, or saved as a file.
+  return engine?.kind === 'error' || (engine?.kind === 'paused' && engine.reason !== 'held') ? 'other' : null;
+}
 
 /** The open world's last reading: every change of the state asks the list again, and a large world is read through for it. */
 let last: { of: readonly unknown[]; is: WhereKept | null } | null = null;
@@ -20,13 +29,14 @@ let last: { of: readonly unknown[]; is: WhereKept | null } | null = null;
 /** What the line says over this world now; null where none stands, over one with nothing in it yet too. */
 export function whereKeptNow(entry: WorldRegistryEntry, now = Date.now()): WhereKept | null {
   const s = getState();
-  const waits = waitsOnPin(entry, s.registry), seat = isSeatWorld(entry);
-  if (s.active?.worldId !== entry.id) return whereKept({ entry, waits, seat, elements: null, now });
-  if (isMoppetopiaOpen(entry.id) || s.data.loading || worldEmptyForPath()) return null;
-  const of = [entry, waits, seat, s.data.elements, new Date(now).toDateString()] as const;
+  if (s.active?.worldId !== entry.id) return whereKept({ entry, held: heldBack(entry, null), elements: null, now });
+  if (isMoppetopiaOpen(entry.id) || s.data.loading) return null;
+  const { elements } = s.data;
+  const held = heldBack(entry, s.sync.activeSync), refused = issuesFor(entry.id).some(i => i.kind !== 'file_busy');
+  const of = [entry, held, refused, elements, new Date(now).toDateString()] as const;
   if (last && of.every((v, i) => v === last!.of[i])) return last.is;
-  const elements: readonly Element[] = settledOf(loreWithAids());
-  last = { of, is: whereKept({ entry, waits, seat, elements, now }) };
+  // Everything in it, a room's and what waits for a yes too: whatever somebody made here is theirs to lose.
+  last = { of, is: worldEmptyForPath() ? null : whereKept({ entry, held, refused, elements, now }) };
   return last.is;
 }
 
@@ -35,6 +45,12 @@ export function whereKeptHtml(w: WhereKept, worldId: string): string {
     : `<span class="atlas-where-folder">“<span>${escapeText(part.folder)}</span>”.</span>`)).join('');
   const press = w.press ? ` <button type="button" class="atlas-where-press" data-keep="${w.press.act}" data-keep-world="${escapeAttr(worldId)}">${w.press.label}</button>` : '';
   return `<span class="atlas-where-said">${said}</span>${press}`;
+}
+
+/** What Home's line says of this world, for whoever asks whether it changed. */
+export function whereSaid(worldId: string | undefined): WhereKept | null {
+  const entry = getState().registry.worlds.find(w => w.id === worldId);
+  return entry ? whereKeptNow(entry) : null;
 }
 
 /** The press under this target, where it is one. True: it was, and has been answered. */

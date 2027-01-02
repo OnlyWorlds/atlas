@@ -26,6 +26,14 @@ async function opened(worldId: string, toasts: ToastManager): Promise<boolean> {
   return !!await activateWorld(worldId, toasts);
 }
 
+/** One file at a time: Home is drawn anew while one is written, and its press with it. */
+const saving = new Set<string>();
+async function saveOnce(world: WorldRegistryEntry, toasts: ToastManager, busy: (on: boolean) => void): Promise<boolean | null> {
+  if (saving.has(world.id)) return null;
+  saving.add(world.id);
+  try { return await downloadWorldFromClick(world, toasts, busy); } finally { saving.delete(world.id); }
+}
+
 export async function keepWorld(worldId: string, act: KeepAct, toasts: ToastManager, from: HTMLButtonElement): Promise<void> {
   const onHome = !!from.closest('.atlas-world-home'), here = getState().active?.worldId === worldId;
   // A file is made of the open world, and so is everything else here. Opening one can outlast what a press may ask of the
@@ -39,9 +47,8 @@ export async function keepWorld(worldId: string, act: KeepAct, toasts: ToastMana
     return;
   }
   if (act === 'again' && here) {
-    if (from.disabled) return;
     const words = from.textContent;
-    await downloadWorldFromClick(world, toasts, on => { from.disabled = on; from.textContent = on ? 'Saving…' : words; });
+    await saveOnce(world, toasts, on => { from.disabled = on; from.textContent = on ? 'Saving…' : words; });
     // The line is drawn anew once the file is there, and by keys one stood on its press.
     requestAnimationFrame(() => { if (document.activeElement === document.body) placeOf(worldId, onHome)?.focus({ preventScroll: true }); });
     return;
@@ -66,9 +73,10 @@ class KeepWorldModal extends BaseModal {
   }
 
   private why(): string {
-    if (this.act === 'full') return 'Your JSON file holds this world’s elements, but not its pages, aliases, notes, writing formatting, saved charts or images kept in Atlas.';
-    if (this.act === 'keep' || (this.act === 'again' && this.world.state !== 'api-linked')) return import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.loss') : 'If this browser’s data is cleared, the world goes with it.';
+    if (this.act === 'full') return 'Your JSON file holds this world\'s elements, but not its pages, aliases, notes, writing formatting, saved charts or images kept in Atlas.';
+    if (this.act === 'keep' || (this.act === 'again' && this.world.state !== 'api-linked')) return import.meta.env.VITE_ATLAS_SHELL ? appWords('keep.loss') : 'If this browser\'s data is cleared, the world goes with it.';
     if (isSeatWorld(this.world) && waitsOnPin(this.world, getState().registry)) return SEAT_SECRET_MISSING_LINE;
+    if (this.act === 'unsent') return 'What you changed has not gone to onlyworlds.com yet. A file holds all of it.';
     return 'Its elements are on onlyworlds.com. What Atlas keeps beside them is only here: how its pages are laid out, aliases, notes, writing formatting, saved charts and images.';
   }
 
@@ -100,6 +108,7 @@ class KeepWorldModal extends BaseModal {
     });
     way('online')?.addEventListener('click', async () => {
       this.hide();
+      if (getState().active?.worldId !== world.id) return;
       const { MakeOnlineModal } = await import('./make-online-modal');
       new MakeOnlineModal(this.toasts).open();
     });
@@ -112,7 +121,7 @@ class KeepWorldModal extends BaseModal {
   private async save(btn: HTMLButtonElement): Promise<void> {
     const now = entryOf(this.world.id), says = btn.querySelector('strong')!, words = says.textContent;
     if (!now || btn.disabled) return;
-    const done = await downloadWorldFromClick(now, this.toasts, on => {
+    const done = await saveOnce(now, this.toasts, on => {
       if (on) this.holdFocus(btn);
       btn.disabled = on;
       says.textContent = on ? 'Saving…' : words;

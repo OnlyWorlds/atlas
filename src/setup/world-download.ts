@@ -209,7 +209,9 @@ export async function downloadWorld(
   await target.write(file, bytes);
   // The file is saved: a folder that will not be read again costs the line, never the download.
   const ownLeftOut = folder ? await ws.ownLeftOut(folder, bytes).catch(() => []) : [];
-  const next = updateWorldEntry(getState().registry, world.id, { kept_download_at: (opts.now ?? new Date()).toISOString() });
+  const next = updateWorldEntry(getState().registry, world.id, {
+    kept_download_at: (opts.now ?? new Date()).toISOString(), kept_download_part: leftOut.length > 0 ? true : undefined,
+  });
   saveRegistry(next);
   patchSlice('registry', next);
   return { file, leftOut, ownLeftOut };

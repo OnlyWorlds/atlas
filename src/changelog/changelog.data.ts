@@ -79,6 +79,12 @@ export const CHANGELOG: ChangelogRelease[] = [
         tags: ['maps'],
       },
       {
+        id: 'v1-187-lead-or-part',
+        title: 'The lead, or a part',
+        body: 'On a story’s card “takes the lead” and “plays a part” could both be lit for one Character. Press one now and the other goes out.',
+        tags: ['home', 'strand'],
+      },
+      {
         id: 'v1-187-windows-small-phone',
         title: 'Windows fit a small phone',
         body: 'On a phone narrower than about 400 pixels a question’s window ran out at both sides. It now keeps inside the screen.',

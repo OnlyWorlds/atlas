@@ -1168,12 +1168,41 @@ describe('a pick', () => {
     press('card:character:unpick');
     expect(title()).toBe('Create a Character who was involved.');
     expect(card().querySelector<HTMLInputElement>('[data-field="name"]')!.value).toBe('Somebody');
-    expect(ways().map(w => w[0]).join('')).toBe('xx');
+    expect(ways().map(w => w[0]).join('')).toBe('-x');
     pick('Mara');
     card().requestSubmit();
     await settle();
     expect(await mark()).toEqual({ narrative: S, character: C, location: null });
     expect((await disk(S)).protagonist).toBe(C);
+  });
+
+  it('the lead or a part: of the two the one pressed last is meant, and one the story has already is left as it is', async () => {
+    await put('narrative', S);
+    await put('character', C, { name: 'Mara' });
+    await open({ narrative: S, character: null, location: null });
+    const lit = () => ways().map(w => w[0]).join('');
+    expect(lit()).toBe('x-');
+    tick('part');
+    expect(lit()).toBe('-x');
+    tick('lead');
+    expect(lit()).toBe('x-');
+    draw();
+    expect(lit(), 'kept as it was drawn').toBe('x-');
+    tick('lead');
+    expect(lit(), 'put out by hand, neither').toBe('--');
+  });
+
+  it('one who plays a part already takes the lead as well, and keeps the part', async () => {
+    await put('narrative', S, { characters: [C] });
+    await put('character', C, { name: 'Mara' });
+    await open({ narrative: S, character: null, location: null });
+    pick('Mara');
+    expect(ways()).toEqual(['- Mara takes the lead.', 'x Mara plays a part.']);
+    tick('lead');
+    expect(ways()).toEqual(['x Mara takes the lead.', 'x Mara plays a part.']);
+    card().requestSubmit();
+    await settle();
+    expect(await disk(S)).toMatchObject({ protagonist: C, characters: [C] });
   });
 
   it('the opener\'s list holds Narratives and Events; a picked Event brings its own line', async () => {

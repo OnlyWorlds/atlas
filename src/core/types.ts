@@ -798,6 +798,8 @@ export interface WorldRegistryEntry {
    * file was kept, only that the download was handed to the browser.
    */
   kept_download_at?: string;
+  /** That file left the world's private records out, as its person chose. */
+  kept_download_part?: true;
   /** When this world was last exported as JSON from the Data room (its elements alone: `where-kept.ts`). */
   kept_export_at?: string;
   /** Until 1.186.0 the card about a copy was hidden until then. Nothing reads it since. */

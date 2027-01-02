@@ -71,7 +71,7 @@ import {
 } from './home-strand';
 import { guideNoteFocus, setGuideHomeSeat } from '../ui/guide-note';
 import { keptSetOf, worldWasRead } from '../sync/sync-attach';
-import { buildWhereKept, type WhereRoom } from './where-kept-line';
+import { buildWhereKept, whereSaid, type WhereRoom } from './where-kept-line';
 import { homeScrollKeeper, type HomeDraw } from './home-scroll';
 import {
   buildFindOutFoot, buildFindOutTop, findOutFocusKey, justKnown, leaveFindOutBox, openFindOut, settleFindOutFocus, wireFindOut,
@@ -262,6 +262,8 @@ export function mountWorldHome(target: HTMLElement, toasts: ToastManager): () =>
       savedCharts, isTourFlagActive(), s.active ? doorOf(s.active.worldId) : undefined, s.active ? keptSetOf(s.active.worldId) : undefined,
       // A first round read this world from OnlyWorlds: what waits for the whole world may be asked now.
       s.active ? worldWasRead(s.active.worldId) : false,
+      // Where it is kept, by what it says: a pause, a refusal or a lost line changes that and nothing else here.
+      JSON.stringify(whereSaid(s.active?.worldId)),
       // The small map of a phone: its colours, its width, and which map was looked at last.
       isNarrow(), isNarrow() ? s.styles.rules : null, isNarrow() ? openMaps().join() : ''];
     if (lastInputs && inputs.every((v, i) => v === lastInputs![i])) return { drew: false };

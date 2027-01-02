@@ -25,7 +25,7 @@ const pulled = (over: object = {}): Element => made(at(2027, 1, 1), { server_upd
 
 /** The line as it is read, its press in brackets. */
 function says(entry: WorldRegistryEntry, over: Partial<WhereKeptInput> = {}): string | null {
-  const w = whereKept({ entry, waits: false, elements: [made(at(2027, 1, 3))], now: NOW, ...over });
+  const w = whereKept({ entry, held: null, elements: [made(at(2027, 1, 3))], now: NOW, ...over });
   return w && w.said.map(p => (typeof p === 'string' ? p : `“${p.folder}”.`)).join('') + (w.press ? ` [${w.press.act}: ${w.press.label}]` : '');
 }
 
@@ -61,28 +61,45 @@ describe('the table', () => {
   });
 
   it('online with its PIN missing: nothing to say until something is changed here', () => {
-    expect(says(online(), { waits: true, elements: [pulled()] })).toBe('On onlyworlds.com.');
-    expect(says(online(), { waits: true, elements: [pulled(), made(NOW, { id: 'c2' })] })).toBe('Your changes are only in this browser. [online: Put them online]');
-    expect(says(online(inFolder), { waits: true, elements: [made(NOW)] })).toBe('Your changes are only in your folder “Hollerbach”. [online: Put them online]');
-    expect(says(online({ notes: 'x' }), { waits: true, elements: [pulled()] })).toBe('On onlyworlds.com, but part of it is only here. [copy: Save a copy]');
+    expect(says(online(), { held: 'pin', elements: [pulled()] })).toBe('On onlyworlds.com.');
+    expect(says(online(), { held: 'pin', elements: [pulled(), made(NOW, { id: 'c2' })] })).toBe('Your changes are only in this browser. [online: Put them online]');
+    expect(says(online(inFolder), { held: 'pin', elements: [made(NOW)] })).toBe('Your changes are only in your folder “Hollerbach”. [online: Put them online]');
+    expect(says(online({ notes: 'x' }), { held: 'pin', elements: [pulled()] })).toBe('On onlyworlds.com, but part of it is only here. [copy: Save a copy]');
   });
 
-  it('a seat whose secret is gone is offered no PIN: a copy is what can be done', () => {
-    expect(says(online(), { waits: true, seat: true, elements: [made(NOW)] })).toBe('Your changes are only in this browser. [copy: Save a copy]');
-    expect(says(online({ kept_download_at: iso(at(2027, 1, 5, 19)) }), { waits: true, seat: true, elements: [made(at(2027, 1, 5, 18))] })).toBe('On onlyworlds.com, and you saved a copy today.');
-    expect(says(online(inFolder), { waits: true, seat: true, elements: [made(NOW)] })).toBe('Your changes are only in your folder “Hollerbach”.');
+  it('paused, offline, refused, or a seat whose secret is gone: no PIN helps, so a copy is what can be done', () => {
+    expect(says(online(), { held: 'other', elements: [made(NOW)] })).toBe('Your changes are only in this browser. [unsent: Save a copy]');
+    expect(says(online({ kept_download_at: iso(at(2027, 1, 5, 19)) }), { held: 'other', elements: [made(at(2027, 1, 5, 18))] })).toBe("Your changes aren't online. You saved a copy today.");
+    expect(says(online(inFolder), { held: 'other', elements: [made(NOW)] })).toBe('Your changes are only in your folder “Hollerbach”.');
+  });
+
+  it('a copy that holds the changes is named, and the way online stays', () => {
+    const later = { elements: [made(at(2027, 1, 2, 18))] };
+    expect(says(online({ kept_download_at: iso(at(2027, 1, 2, 19)) }), { held: 'pin', ...later })).toBe("Your changes aren't online. You saved a copy on 2 January. [online: Put them online]");
+    expect(says(online({ kept_download_at: iso(at(2027, 1, 2, 19)) }), { held: 'other', ...later })).toBe("Your changes aren't online. You saved a copy on 2 January. [again: Save a new one]");
+    expect(says(online({ kept_download_at: iso(at(2027, 1, 2, 17)) }), { held: 'pin', ...later })).toBe('Your changes are only in this browser. [online: Put them online]');
+  });
+
+  it('what onlyworlds.com has refused is only here, and a file without the private records says so', () => {
+    expect(says(online(), { refused: true, elements: [made(NOW)] })).toBe('On onlyworlds.com, but part of it is only here. [copy: Save a copy]');
+    expect(says(world({ kept_download_at: iso(at(2027, 1, 5, 19)), kept_download_part: true }))).toBe('You saved a copy today, without its private records.');
   });
 
   it('nothing over somebody else’s, the tour’s, one read from memory, or one that is gone', () => {
     for (const entry of [online({ api: { world_id: 's', api_key: 'ow_r_x', read_only: true } }), world({ copy_of: { at: iso(NOW) } } as never),
-      world({ demo: true }), world({ where: 'memory' } as never), world({ cleared_at: iso(NOW) })]) expect(says(entry), JSON.stringify(entry)).toBeNull();
-    expect(whereKept({ entry: undefined, waits: false, elements: null, now: NOW })).toBeNull();
+      world({ demo: true }), world({ where: 'memory' } as never), world({ cleared_at: iso(NOW) }), world({ folder: { handle_key: `world-${DEMO_WORLD_ID}`, folder_name: 'moppetopia' } })]) expect(says(entry), JSON.stringify(entry)).toBeNull();
+    expect(whereKept({ entry: undefined, held: null, elements: null, now: NOW })).toBeNull();
   });
 
   it('a world that isn’t open: its elements aren’t in hand, and the line says no more than is known', () => {
     expect(says(world(), { elements: null })).toBe('Only in this browser. [keep: Keep it safe]');
     expect(says(world({ kept_download_at: iso(at(2027, 1, 5, 9)) }), { elements: null })).toBe('You saved a copy today.');
-    expect(says(online(), { elements: null, waits: true })).toBe('On onlyworlds.com.');
+    expect(says(online(), { elements: null })).toBe('On onlyworlds.com.');
+    // Whether anything waits there nobody knows: nothing is said that would comfort.
+    for (const held of ['pin', 'other'] as const) {
+      expect(says(online(), { elements: null, held })).toBeNull();
+      expect(says(online(inFolder), { elements: null, held })).toBe('In your folder “Hollerbach”.');
+    }
   });
 
   it('the day, over a change of month and of year, and a date nobody can read', () => {
@@ -109,6 +126,27 @@ describe('as it is drawn', () => {
     expect(home()!.textContent).toBe('Only in this browser. Keep it safe');
     expect(row.querySelector('.atlas-where')!.textContent).toBe('Only in this browser. Keep it safe');
     expect(row.querySelector('.atlas-world-row-open')!.textContent, 'the name is still the row’s button').toBe('Hollerbach');
+  });
+
+  it('the open world online says so only while nothing holds its changes back', () => {
+    const entry = online();
+    open(entry, [made(NOW)]);
+    const sync = getState().sync, says2 = (over: object, engine: unknown = { kind: 'idle', last_sync_at: null }, e: object = {}) => {
+      patchSlice('registry', { ...defaultRegistry(), pin: '1234', worlds: [{ ...entry, ...e }], ...over } as never);
+      patchSlice('sync', { ...sync, activeSync: engine } as never);
+      return home()!.textContent;
+    };
+    const only = 'Your changes are only in this browser. ';
+    try {
+      expect(says2({})).toBe('On onlyworlds.com.');
+      expect(says2({}, { kind: 'paused', reason: 'held', pending_changes: 0 }), 'a hold is over in a moment').toBe('On onlyworlds.com.');
+      expect(says2({ sync_pause_all: true })).toBe(`${only}Save a copy`);
+      expect(says2({}, undefined, { sync_paused: true })).toBe(`${only}Save a copy`);
+      expect(says2({}, undefined, { review_first_sync: true })).toBe(`${only}Save a copy`);
+      expect(says2({}, { kind: 'paused', reason: 'network', pending_changes: 1 })).toBe(`${only}Save a copy`);
+      expect(says2({}, { kind: 'error', message: 'x', auth_reason: 'pin' })).toBe(`${only}Save a copy`);
+      expect(says2({ pin: undefined })).toBe(`${only}Put them online`);
+    } finally { patchSlice('sync', sync); }
   });
 
   it('over an empty world its room alone, and none at all over the demo world or while its drive is asked', () => {

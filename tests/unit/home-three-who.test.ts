@@ -410,7 +410,7 @@ describe('a tick, and what changes around it', () => {
     await submit();
     press('opener:confirm');
     await settle();
-    expect(await named('The ferry')).toMatchObject({ protagonist: M, characters: [M, B] });
+    expect(await named('The ferry')).toMatchObject({ protagonist: M, characters: [B] });
     expect(q('[data-role="strand-box-who"]')!.textContent).toBe('With Bram Tolley');
   });
   it('another strand\'s Character: whoever was ticked keeps the tick, and nobody has another\'s', async () => {
