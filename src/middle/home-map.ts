@@ -1,8 +1,9 @@
 /**
  * The world's map, small, on a phone's Home (1.178.0). On a wide window the map stands beside Home; on a narrow one it is
  * in a drawer nobody opens unasked, so whoever drew a coast and went back to Home had lost sight of it. A sketch, not a
- * second map: the picture under it, the areas and the lines in their colours and a dot for each Pin, cut to what is
- * there. A press anywhere on it opens the map.
+ * second map: the picture under it, the areas and the lines in their colours and a dot for each Pin, cut to the land. A
+ * Pin far out falls outside: for it alone the island would be small. The whole card is the one thing to press, so its
+ * Pins don't look like presses; it opens the map.
  */
 import { getActiveStore } from '../core/active-store';
 import { escapeAttr, escapeText, hexColourOr } from '../core/dom-utils';
@@ -14,7 +15,7 @@ import { isNarrow } from '../layout/narrow-layout';
 import { drawnFrame } from '../tabs/right/map-frame';
 import { pickMapImageSource } from '../tabs/right/map-image-source';
 import { showMapTab } from '../tabs/right/map-index-tab';
-import { hasIslands, isPlainArea, ISLAND } from '../tabs/right/map-sea';
+import { hasIslands, isChosen, isPlainArea, ISLAND, SEA_COLOUR } from '../tabs/right/map-sea';
 import { getZoneShape } from '../tabs/right/zone-derived';
 
 /** A sketch of a few hundred points says what one of ten thousand does. */
@@ -47,10 +48,11 @@ export function mapForHome(elements: readonly Element[], openIds: readonly strin
   return { map, pins: on.pins.slice(0, MOST_PINS), zones: drawn };
 }
 
-/** What is there and a little air, in the card's shape; a map with a picture is shown from its middle. */
+/** The areas and a little air, in the card's shape; with none, the lines and the Pins. A map with a picture is shown from its middle. */
 function cut({ map, pins, zones }: Sketch, picture: boolean): { x: number; y: number; w: number; h: number } {
   const frame = drawnFrame(map);
-  const points = picture ? [] : [...pins, ...zones.flatMap(z => z.points)];
+  const land = zones.filter(z => getZoneShape(z.zone) !== 'line').flatMap(z => z.points);
+  const points = picture ? [] : land.length > 0 ? land : [...pins, ...zones.flatMap(z => z.points)];
   let [x0, y0, x1, y1] = [0, 0, frame.w, frame.h];
   if (points.length > 0) {
     [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -85,7 +87,7 @@ export function buildHomeMap(worldId: string): HTMLElement | null {
     return shape === 'line' ? `<path d="${d}" fill="none" stroke="${colour}"/>`
       : `<path d="${d}Z" fill="${island ? ISLAND.fill! : colour}" fill-opacity="${island ? 1 : 0.35}" stroke="${island ? ISLAND.stroke : colour}"/>`;
   }).join('');
-  const r = box.w / 90;
+  const r = box.w / 170;
   const dots = pins.map(p => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}"/>`).join('');
   const frame = drawnFrame(map);
   const name = nameOrUnnamed(map, { start: true });
@@ -94,7 +96,9 @@ export function buildHomeMap(worldId: string): HTMLElement | null {
   card.className = 'atlas-home-map';
   card.setAttribute('data-role', 'home-map');
   card.setAttribute('aria-label', `Open the map ${name}`);
-  card.style.setProperty('--map-ground', hexColourOr(map.background_color, 'var(--atlas-bg-panel)'));
+  // Land with nothing chosen round it lies in a quiet sea here: on black it was an island in a box.
+  const bare = source.kind === 'flat' && !isChosen(map.background_color) && sketch.zones.some(z => getZoneShape(z.zone) !== 'line');
+  card.style.setProperty('--map-ground', bare ? SEA_COLOUR : hexColourOr(map.background_color, 'var(--atlas-bg-panel)'));
   card.innerHTML = `<svg viewBox="${box.x.toFixed(1)} ${box.y.toFixed(1)} ${box.w.toFixed(1)} ${box.h.toFixed(1)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">`
     + `<image width="${frame.w}" height="${frame.h}" preserveAspectRatio="none"${source.kind === 'url' ? ` href="${escapeAttr(source.url)}"` : ''}/>`
     + `<g class="atlas-home-map-areas">${shapes}</g><g class="atlas-home-map-pins">${dots}</g></svg>`

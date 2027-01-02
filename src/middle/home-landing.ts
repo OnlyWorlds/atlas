@@ -4,6 +4,9 @@
  * itself and its words go when the landing does; a home redrawn meanwhile builds
  * a new one and the old one stops listening.
  *
+ * Only for a world whose files take a while (1.178.0): with a few they have landed before the words are read, and what
+ * was left of them was a gap under the world's name.
+ *
  * Its room stays (1.172.0): the picture stands under it, and a square that moved up
  * under a finger took the press meant for its neighbour. Home keeps the tallest the
  * line was (`LandingRoom`) through every redraw until it is opened again.
@@ -16,6 +19,9 @@ import { appWords } from '../core/app-words';
 const words = (p: LandingProgress) => p.total > 0
   ? (import.meta.env.VITE_ATLAS_SHELL ? appWords('home.landingCount', { done: p.done.toLocaleString(), total: p.total.toLocaleString() }) : `Saving this world in this browser · ${p.done.toLocaleString()} of ${p.total.toLocaleString()} files. Keep this tab open until it finishes.`)
   : (import.meta.env.VITE_ATLAS_SHELL ? appWords('home.landing') : 'Saving this world in this browser. Keep this tab open until it finishes.');
+
+/** From this many files on, keeping the tab open is worth a word. */
+const MANY_FILES = 300;
 
 /** The room a landing's line took in this opening of Home, by its world. */
 export interface LandingRoom { worldId: string | null; height: number }
@@ -47,15 +53,18 @@ export function buildLandingLine(entry: WorldRegistryEntry | undefined, room: La
   line.setAttribute('data-role', 'landing-line');
   line.setAttribute('role', 'status');
   line.textContent = words(landing.progress);
+  // How many there are is known once the first is counted.
+  line.hidden = landing.progress.total < MANY_FILES;
   const off = landing.onProgress(p => {
     if (!line.isConnected && line.dataset.shown) { off(); return; } // a redrawn home has its own
     line.dataset.shown = '1';
-    const said = line.textContent?.length;
+    const said = line.hidden ? -1 : line.textContent?.length;
     line.textContent = words(p);
+    if (p.total >= MANY_FILES) line.hidden = false;
     // Each look at its height lays Home out: only where the words grew or shrank.
-    if (line.textContent.length !== said) measure();
+    if (!line.hidden && line.textContent.length !== said) measure();
   });
-  const done = () => { measure(); off(); emptied(); };
+  const done = () => { measure(); off(); if (room.height > 0) emptied(); else line.remove(); };
   landing.landed.then(done, done);
   // Once Home stands.
   queueMicrotask(measure);
