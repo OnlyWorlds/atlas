@@ -104,6 +104,15 @@ describe('first names in an answer (1.183.0)', () => {
     expect(names('Old friends, Sir', [who('o', 'Old Tom'), who('c', 'Sir Vos')])).toEqual([]);
     expect(names('Port is left', [who('p', 'Port Vey', 'location')])).toEqual([]);
   });
+  it('a word is no name, a name with a sign in it is one, and one nobody is offered still bears it', () => {
+    expect(names('Will he come? No, May was cold', [who('w', 'Will Turner'), who('m', 'May Ostrander')])).toEqual([]);
+    expect(names("Jean-Luc did, D'Arcy too", [who('j', 'Jean-Luc Roy'), who('d', "D'Arcy Lund"), who('x', 'Jean Valjean')])).toEqual(['Jean-Luc Roy', "D'Arcy Lund"]);
+    expect(names('Aagje knows', [AAGJE, { ...who('h', 'Aagje Vos'), x_review_proposed: {} } as unknown as Element])).toEqual([]);
+  });
+  it('two answers of one time are two', () => {
+    const at = '2027-01-01T20:00:00.000Z';
+    expect(new Set(foundOf({ found_out: [{ asked: 'a', text: 'b', at }, { asked: 'c', text: 'd', at }] }).map(f => f.at)).size).toBe(2);
+  });
   it('reads what is no answer as none', () => {
     for (const bad of [undefined, null, {}, 'x', [null, { text: '' , at: 'x' }, { text: 'a' }]]) expect(foundOf({ found_out: bad as never })).toEqual([]);
   });
