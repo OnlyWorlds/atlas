@@ -441,8 +441,9 @@ export function buildWaiting(v: PageVisit, el: Element): { node: HTMLElement; bo
 }
 
 /** Description, standing open to write in: it keeps its height, and takes no focus by itself. */
-/** What is typed in somebody's Description box and not written yet; null for none. */
+/** What is typed in somebody's Description box and not written yet; null for none. `asks`: the box asks first what becomes of somebody else's text. */
 export const waitingText = (worldId: string, id: string): string | null => drafts.get(draftKey(worldId, id))?.text ?? null;
+export const waitingAsks = (worldId: string, id: string): boolean => drafts.get(draftKey(worldId, id))?.theirs !== undefined;
 /** It was written by another way, with what came to it. */
 export const waitingLanded = (worldId: string, id: string): void => { drafts.delete(draftKey(worldId, id)); };
 

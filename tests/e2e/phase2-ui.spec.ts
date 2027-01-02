@@ -10,6 +10,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
+import { listFirst } from './list-first';
 
 async function freshBoot(page: Page) {
   await page.goto('/');
@@ -289,7 +290,8 @@ test('reload → atlas root + world both persist, click re-activates', async ({ 
   await expect(page.locator('[data-role="elements-search"]')).toBeVisible();
 
   // Reload via `/` — this drops the URL hash, so auto-activate-from-url has no
-  // worldId to act on. The world should remain listed but not active.
+  // worldId to act on, and nobody was anywhere. The world should remain listed but not active.
+  await listFirst(page.context());
   await page.goto('/');
   await page.waitForSelector('.atlas-shell');
 

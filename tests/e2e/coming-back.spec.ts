@@ -92,6 +92,21 @@ test('a world that waits for one press offers it, and one the browser cleared sa
   await expect(page.locator('[data-role="no-world-line"]')).toContainText('"Roggeplaat" was cleared by this browser.');
 });
 
+test('in a second tab the world is held by the first: one line says so, and one press asks to take it', async ({ page, context }) => {
+  await world(page);
+  const second = await context.newPage();
+  const asked: string[] = [];
+  second.on('dialog', d => { asked.push(d.message()); void d.dismiss(); });
+  await second.goto('/');
+  const line = second.locator('.ow-toast', { hasText: 'stayed closed here' });
+  await expect(line).toHaveCount(1);
+  expect(asked, 'nobody pressed anything yet').toEqual([]);
+  await second.locator('[data-action="open-closed"]').click();
+  await expect.poll(() => asked.length).toBe(1);
+  await expect(line).toHaveCount(1);
+  await expect(page.locator('.atlas-world-home h1')).toContainText('Roggeplaat');
+});
+
 test('a window closes by Cancel and by Back, the page under it standing', async ({ page }) => {
   const wid = await world(page);
   await go(page, `#/w/${wid}/element/${C}`);

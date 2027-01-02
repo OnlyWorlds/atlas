@@ -220,6 +220,8 @@ for (const how of ['as it comes', 'with empty fields hidden and fields edited in
   await expect(text).toHaveValue("Aagje's own brother");
   await text.press('Control+Enter');
   await expect(text).toHaveCount(0);
+  // It is in sight on their page too, in the box or in the row.
+  await expect.poll(() => page.locator('[data-field="description"]').first().evaluate(r => r.querySelector('textarea')?.value ?? r.textContent)).toContain("Aagje's own brother");
   await expect.poll(() => page.evaluate(async () => (await (window as any).__atlasTestApi.getActiveStore().listElements()).find((e: any) => e.name === 'Aagje Dorn').description)).toBe("Aagje's own brother");
   await page.goBack();
   await expect(page.locator('.atlas-world-home')).toBeVisible();
