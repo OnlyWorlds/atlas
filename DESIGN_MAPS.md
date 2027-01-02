@@ -588,7 +588,7 @@ The answer's last words never break before "it" (a no-break space, 1.161.0).
 **Two slots per map**: `image_url` (string, schema field, canonical, syncs to API) and `image_media_id` (atlas-extension, references a local file in `media/`, never syncs).
 
 **Display precedence** (same in local-only AND api-linked worlds):
-1. If `image_url` is non-empty → load and display it. If it does not load (offline, a dead address) and there is an `image_media_id`, the local file is shown at the stored size, and a chip says so.
+1. If `image_url` is an address → load and display it. A path of the world's folder (`media/…`, conv. 212) is none: the Map goes on to 2. If it does not load (offline, a dead address) and there is an `image_media_id`, the local file is shown at the stored size, and a chip says so.
 2. Else if `image_media_id` is set → load the local blob and display it.
 3. Else → the sized FLAT CANVAS (§4.2) — imageless maps are first-class (the old grid fallback + view/placement refusals are retired).
 

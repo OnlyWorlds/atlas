@@ -56,6 +56,25 @@ export interface ChangelogRelease {
  */
 export const CHANGELOG: ChangelogRelease[] = [
   {
+    version: '1.191.0',
+    date: '2027-01-02',
+    theme: 'A picture from your own folder',
+    entries: [
+      {
+        id: 'v1-191-a-picture-in-the-folder',
+        title: 'A picture in your world’s folder stays there, and is never sent as an address',
+        body: 'A world’s folder can hold pictures of its own, and an element can name one as its image: media/mara.png. Atlas used to send that path to onlyworlds.com, where it showed as a broken picture. Now it stays with your world. If somebody gives that element a picture online, that one comes to you, and nothing else you change here takes it off. Atlas does not draw pictures from the folder yet.',
+        tags: ['elements', 'sync'],
+      },
+      {
+        id: 'v1-191-pictures-keep-their-names',
+        title: 'The path goes where its picture goes',
+        body: 'When elements get new ids, every path to a picture of theirs follows. A picture that an element or your world names this way no longer counts as unused. An import says which pictures did not come along, since a JSON file holds only their names.',
+        tags: ['import', 'folders'],
+      },
+    ],
+  },
+  {
     version: '1.190.0',
     date: '2027-01-02',
     theme: 'How it began',
