@@ -70,7 +70,7 @@ const bearsAName = (e: Element): boolean => e.type !== 'zone' && e.type !== 'pin
  * somebody who is there bears that very name, it is theirs.
  */
 const named = new WeakMap<readonly Element[], readonly Element[]>();
-function namesOf(all: readonly Element[]): readonly Element[] {
+export function namesOf(all: readonly Element[]): readonly Element[] {
   let some = named.get(all);
   if (!some) {
     const key = (e: Element): string => String(e.name ?? '').trim().toLowerCase();

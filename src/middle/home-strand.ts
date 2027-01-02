@@ -208,7 +208,7 @@ export function settleStrandFocus(root: HTMLElement, kept: string | null): void 
   };
   let target: HTMLElement | null;
   // What was just made is asked about first (1.185.0): on a phone the next card would take its question out of sight.
-  if (key.startsWith('next:')) target = (ask ? slotCell(root, key.slice(5))?.querySelector<HTMLElement>('[data-role="same-one"][role="group"]') : null) ?? nextStop(root, key.slice(5));
+  if (key.startsWith('next:')) target = (ask ? slotCell(root, key.slice(5))?.querySelector<HTMLElement>('[data-box] > [data-role="same-one"][role="group"]') : null) ?? nextStop(root, key.slice(5));
   else if (key.startsWith('box:')) target = firstIn(key.slice(4));
   else target = root.querySelector<HTMLElement>(`[data-strand-key="${cssEscape(key)}"]`);
   // A line's link whose line has gone (its page or room opened): the box's first control (1.122.0).

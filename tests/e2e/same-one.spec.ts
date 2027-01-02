@@ -90,6 +90,20 @@ for (const face of [
   });
 });
 
+test('the focus stays on the question through a redraw, and goes to no question of somebody else', async ({ page }) => {
+  await keeper(page, 'Keeps the West Light.', false);
+  await expect(asks(page)).toBeFocused();
+  // A sync round stamps the file, and Home is drawn again.
+  await page.evaluate(async () => {
+    const api = (window as any).__atlasTestApi, store = api.getActiveStore();
+    const a = (await store.listElements()).find((e: any) => e.name === 'Aagje Dorn');
+    await store.updateElement(a.id, { server_updated_at: '2027-01-02T07:00:00Z' });
+    api.patchData(await store.listElements());
+  });
+  await page.waitForTimeout(400);
+  await expect(asks(page)).toBeFocused();
+});
+
 test('somebody added later is asked about in their own line, and one at a time', async ({ page }) => {
   await keeper(page, 'Nobody visits her.', false);
   await expect(asks(page)).toHaveCount(0);

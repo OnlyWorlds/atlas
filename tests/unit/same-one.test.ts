@@ -32,6 +32,24 @@ describe('what is asked', () => {
     expect(asked('Sleeps at the Rose.', el('location', 'The Rose'))).toBe('the Rose');
   });
 
+  it('is nothing where three could be, or where the article is no part of the name', () => {
+    expect(asked('Sleeps at the Rose.', el('location', 'The Rose'), el('character', 'Rose'), el('creature', 'Rose'))).toBeNull();
+    expect(asked('Sleeps at the Rose.', el('location', 'The Rose'), el('institution', 'The Rose'), el('character', 'Rose'))).toBeNull();
+    expect(asked('Waits for Rose.', el('location', 'The Rose'), el('character', 'Rose'))).toBe('Rose');
+  });
+
+  it('is no shorter name inside a longer one, whoever bears that', () => {
+    const bram = el('character', 'Bram'), rose = el('character', 'Rose');
+    expect(asked('Married Bram Tolley.', bram, el('character', 'Bram Tolley', { [PROPOSED_MARK]: { by: 'somebody', at: '2027-01-01' } }))).toBeNull();
+    for (const type of ['narrative', 'zone', 'map']) expect(asked('Lived through The Rose War.', rose, el(type, 'The Rose War')), type).toBeNull();
+    expect(asked('Lived through The Rose War, and lost Rose.', rose, el('narrative', 'The Rose War'))).toBe('Rose');
+  });
+
+  it('is nothing further on than the lines a box shows', () => {
+    const light = el('location', 'The West Light');
+    expect(asked(`${'The sea was high. '.repeat(30)}She kept the West Light.`, light)).toBeNull();
+  });
+
   it('is nothing of itself, and the next name where the first is out', () => {
     const light = el('location', 'The West Light'), wim = el('character', 'Wim Dorn'), a = aagje('Aagje Dorn keeps the West Light with Wim Dorn.');
     const all = [a, light, wim], q = sameOneIn(a, all, nobody, [])!;

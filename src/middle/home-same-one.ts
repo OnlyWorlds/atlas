@@ -4,7 +4,7 @@
  * stay, and says so in the same spot with Undo; a no is kept in this browser and is not asked again.
  *
  *   One question stands at a time, and it stays the one it is while it holds. Once it is answered the next waits until
- *   something is made or Home is opened anew, so that nothing comes or goes under the hand that pressed: what was said,
+ *   something comes into the world or Home is opened anew, so that nothing comes or goes under the hand that pressed: what was said,
  *   and the room a no leaves, stay for this visit.
  */
 import { inText } from '../core/bidi';
@@ -14,7 +14,7 @@ import { linesOf, noteStrandLine } from '../core/strand-lines';
 import type { Element } from '../core/types';
 import { tieSameOne, untieSameOne } from '../ui/same-one-write';
 import { toastManager } from '../ui/toast-manager';
-import { act, type StrandPanelOptions } from './home-strand-acts';
+import { act, redrawAfter, type StrandPanelOptions } from './home-strand-acts';
 import { memory, type StrandContext } from './home-strand-model';
 
 /** What was answered under a text in this visit: tied, with the text as written, or a no and the height it had. */
@@ -62,14 +62,19 @@ export function buildSameOne(el: Element, c: StrandContext, opts: StrandPanelOpt
   }
   const words = document.createElement('p');
   const key = (what: string): string => `one:${el.id}:${what}`;
-  const focus = (what: string): void => { memory.askFocus = { worldId: c.worldId, key: key(what) }; };
+  /** Where the focus goes after a press, unless whoever pressed is writing elsewhere by now. */
+  const focus = (what: string): void => {
+    const at = document.activeElement;
+    if (!at || at === document.body || at.closest('.atlas-home-same-one')) memory.askFocus = { worldId: c.worldId, key: key(what) };
+  };
   /** One press at a time; drawn again once it is through. */
   const run = async (go: () => Promise<void>): Promise<void> => {
     if (v.busy) return;
     v.busy = true;
+    const redraw = redrawAfter(opts.redraw); // Home may be left and opened again before it is through
     for (const b of row.querySelectorAll('button')) b.disabled = true;
     try { await go(); } finally { v.busy = false; }
-    opts.redraw();
+    redraw();
   };
   const acts = document.createElement('div');
   acts.className = 'atlas-home-same-one-acts';
@@ -81,11 +86,12 @@ export function buildSameOne(el: Element, c: StrandContext, opts: StrandPanelOpt
       if (out.result === 'not') { focus('undo'); return; }
       v.answers.delete(el.id);
       v.since = -1;
-      if (out.result === 'moved') toastManager.show('That text has been changed since. The link in it stays.', 'info');
+      if (out.result === 'moved') toastManager.show('That text has changed since, so nothing was taken back.', 'info');
       focus(out.result === 'wrote' ? 'yes' : 'undo');
     }), 'atlas-btn-link'));
   } else {
     row.setAttribute('role', 'group');
+    row.setAttribute('data-strand-key', key('ask')); // a redraw finds the focus again
     row.tabIndex = -1; // the focus comes here from the card that made them, on neither of the two presses
     words.id = `atlas-same-one-${el.id}`;
     row.setAttribute('aria-labelledby', words.id);
