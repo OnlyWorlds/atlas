@@ -20,6 +20,7 @@
  */
 
 import { readWorldFile, writeWorldFile, misnamedFixedName, OwWorldFileError, type OwWorldFileReason } from '@onlyworlds/sdk';
+import { foldName } from '@onlyworlds/sdk/folder';
 import { unzipSync } from 'fflate';
 import { PlainError } from '../core/plain-error';
 import { FILE_MAX_DEPTH } from './json-depth';
@@ -175,12 +176,25 @@ const RECORDS_MANIFEST = 'records/RECORDS.json';
 /**
  * The world's records list will not read, so which records are private is
  * unknown, and nothing is left out by guess (folder spec §4.7 OW-8, v0.3.15;
- * 2026-10-22): the caller asks the person, or makes no file.
+ * 2026-10-22): the caller asks the person, or makes no file. `misnamed`: it
+ * stands there under a name in another case, by which no tool looks for it.
  */
 export class RecordsListUnreadable extends PlainError {
-  constructor() {
-    super("This world's records list (records/RECORDS.json) cannot be read, so Atlas cannot tell which records are private. No file was made.");
+  constructor(readonly misnamed?: string) {
+    super(misnamed
+      ? `This world's records list is called ${misnamed}, and it has to be called ${RECORDS_MANIFEST}, so Atlas cannot tell which records are private. No file was made.`
+      : `This world's records list (${RECORDS_MANIFEST}) cannot be read, so Atlas cannot tell which records are private. No file was made.`);
   }
+}
+
+/**
+ * The records list under its name in another case, where none has the right one. The writer took such a world for one
+ * with no list, and every private record went along.
+ */
+function misnamedList(files: readonly WorldFileEntry[]): string | undefined {
+  if (files.some(f => f.path === RECORDS_MANIFEST)) return undefined;
+  const wanted = foldName(RECORDS_MANIFEST);
+  return files.find(f => foldName(f.path) === wanted)?.path;
 }
 
 /**
@@ -191,6 +205,8 @@ export class RecordsListUnreadable extends PlainError {
  */
 export function zipWorld(files: WorldFileEntry[], topDir: string, opts: { includePrivateRecords?: boolean } = {}): Uint8Array {
   const includePrivateRecords = opts.includePrivateRecords === true;
+  const misnamed = includePrivateRecords ? undefined : misnamedList(files);
+  if (misnamed) throw new RecordsListUnreadable(misnamed);
   try {
     return writeWorldFile(files, topDir, { includePrivateRecords });
   } catch (err) {
