@@ -18,6 +18,7 @@
  */
 
 import type { Element } from '../core/types';
+import { GREW_FROM } from '../core/grew-from';
 import { isConverterNote, isCustomEditableField, isPopulatedCustomValue, isProfileField, PROFILE_FIELD_NAMES, PROFILE_FIELD_PREFIXES, SERVER_MARK_FIELDS } from '../core/constants';
 import { getActiveStore } from '../core/active-store';
 import { worldIsViewOnly } from '../core/view-only';
@@ -126,7 +127,8 @@ export function emptyStructuredWords(v: unknown): string | null {
 export function profileFieldEntriesFor(el: Element): Array<{ name: string; value: unknown }> {
   const out: Array<{ name: string; value: unknown }> = [];
   for (const [k, v] of Object.entries(el)) {
-    if (!isProfileField(k)) continue;
+    // Said as a sentence under the text (`element-detail-grew.ts`); raw, it would tell of a seed the reader keeps quiet about.
+    if (!isProfileField(k) || k === GREW_FROM) continue;
     // An empty value is absent, as the profiles read their marks (an empty review mark is
     // settled, SDK 4.102.1): no row says a key that holds nothing.
     if (isEmptyProfileValue(v)) continue;

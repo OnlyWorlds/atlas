@@ -36,6 +36,7 @@ import { getEditorSettings } from '../registry/registry';
 import { foldBacklinks, markerFoldLabel } from '../core/spatial-backlinks';
 import { pageLore } from '../core/parlor-room';
 import { incomingOf } from '../core/world-links';
+import { grownFromHere } from './element-detail-grew';
 import { homesUnsettled } from '../core/location-ties';
 import { locationTies, trimAndFold } from '@onlyworlds/sdk';
 
@@ -209,7 +210,8 @@ export function renderLocatedHere(el: Element, said?: ReadonlySet<string>): HTML
 export function renderReferencedBy(el: Element, opts: { /** Who the split sections show stands at the top of the page already (`renderLocatedHere`, or the row over it). */ above?: boolean } = {}): HTMLElement | null {
   const world = pageLore(el);
   const incoming = findIncomingReferences(el.id);
-  if (incoming.length === 0) return null;
+  const grown = grownFromHere(el);
+  if (incoming.length === 0 && grown.length === 0) return null;
 
   // Knowledge entries and sharing pages are narratives, but their chips must
   // route to their own rooms (not the writing room) — partition both out
@@ -227,6 +229,17 @@ export function renderReferencedBy(el: Element, opts: { /** Who the split sectio
 
   const wrap = document.createElement('div');
   wrap.className = 'atlas-detail-refs-wrap';
+
+  if (grown.length > 0) {
+    wrap.appendChild(buildSection({
+      headerLabel: 'Grew from this',
+      count: grown.length,
+      groups: groupOthersByType(grown),
+      navigateTo: 'element',
+      sectionClass: 'atlas-detail-section atlas-detail-refs-grown',
+      most: HERE_SHOWN,
+    }));
+  }
 
   if (narratives.length > 0) {
     wrap.appendChild(buildSection({
