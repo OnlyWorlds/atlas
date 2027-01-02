@@ -2,7 +2,7 @@
  * Where a world is kept, under its name on Home and in the list, and the press that would keep it (1.187.0). The table
  * itself is the unit's (`tests/unit/where-kept.test.ts`); this is the room, the dialog and a file that was called off.
  */
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, type Page } from './engine';
 
 async function boot(page: Page) {
   // No world open: the bare address would open the last one, whose files then cannot be cleared.
