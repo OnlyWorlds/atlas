@@ -42,7 +42,7 @@ import { pageLore } from '../../core/parlor-room';
 import { proposedMarkOf, proposedTitle, proposedWord } from '../../core/review-mark';
 import { hiddenMarkLine } from '../../core/hidden-mark';
 import type { LensPicture } from '../../core/web-lens';
-import { readerEdgesOf, spatialMapOf, spatialOtherOf } from '../../core/world-links';
+import { readerEdgesOf, spatialMapOf, spatialOtherOf, textTiesOf } from '../../core/world-links';
 import { missingLabel, missingWords, nameOrUnnamed } from '../../core/type-words';
 import { headOf, nameWithin, pairKey, plainTiesOf, tiesByPair, type PlainTie } from '../../core/plain-tie';
 
@@ -251,6 +251,8 @@ interface SimEdge {
   mutual: boolean;
   /** Drawn for a plain tie alone: no link of either end's own joins the two. */
   tieOnly?: boolean;
+  /** Drawn for a link written into a text alone: a dotted line. */
+  written?: boolean;
   /** How much longer than any other line this one settles, for the words on it. */
   longer?: number;
 }
@@ -275,6 +277,9 @@ interface SimEdge {
  *   6. A plain tie (`core/plain-tie.ts`: a Relation that says one word about two Characters) is a line between
  *      the two with its word on it, never a dot; on its own page the web is that of the one it is said of, with
  *      its word marked.
+ *   7. A link written into a text, where nothing else joins the two, is a dotted line, as on Home's picture
+ *      (`textTiesOf`). It brings somebody into the first ring and never into one further out: in a world of wiki
+ *      pages everything names everything. Under the cap a link of a field comes first.
  */
 /** Link fields the reader reads and the Web leaves undrawn (choice 5). */
 const WEB_UNDRAWN_FIELDS: ReadonlySet<string> = new Set(['parent_narrative']);
@@ -341,6 +346,8 @@ export interface WebLinks {
   ties: Map<string, PlainTie[]>;
   /** The pairs nothing but their ties joins. */
   tieOnly: Set<string>;
+  /** The pairs nothing but a text joins, whose text it is first; those with the centre in them stand in `out` and `inc` too. */
+  written: Map<string, readonly [from: string, to: string]>;
 }
 
 const NO_LINKS: ReadonlySet<string> = new Set();
@@ -432,7 +439,14 @@ export function buildWebLinks(elements: readonly Element[], centerId: string, ti
     add(a, b);
     add(b, a);
   }
-  return { out, inc, markerCounts, ties, tieOnly };
+  const written = new Map<string, readonly [string, string]>();
+  for (const [from, to] of textTiesOf(elements)) {
+    const key = pairKey(from, to);
+    if (written.has(key) || out.get(from)?.has(to) || out.get(to)?.has(from)) continue;
+    written.set(key, [from, to]);
+  }
+  for (const [from, to] of written.values()) if (from === centerId || to === centerId) add(from, to);
+  return { out, inc, markerCounts, ties, tieOnly, written };
 }
 
 export function mountContextGraph(opts: GraphOpts): GraphHandle {
@@ -728,6 +742,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
     // stable sort keeps cast ahead of backlinks. The left-out ids feed the
     // legend's list; they stay in inAnyRing so they never pose as ring 2.
     const ring1Eligible = ring1All.filter(id => !isHidden(id));
+    const byText = (id: string): boolean => links.written.has(pairKey(centerEl.id, id));
     let ring1 = ring1Eligible;
     let ring1Left: string[] = [];
     if (ring1Eligible.length > ring1Cap) {
@@ -740,7 +755,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
         near.set(id, ends.filter(adj => pool.has(adj) && adj !== id).length);
       }
       const ranked = [...ring1Eligible]
-        .sort((a, b) => Number(b === openTie?.b) - Number(a === openTie?.b) || linked.get(b)! - linked.get(a)! || near.get(b)! - near.get(a)!);
+        .sort((a, b) => Number(b === openTie?.b) - Number(a === openTie?.b) || Number(byText(a)) - Number(byText(b)) || linked.get(b)! - linked.get(a)! || near.get(b)! - near.get(a)!);
       ring1 = ranked.slice(0, ring1Cap);
       ring1Left = ranked.slice(ring1Cap);
     }
@@ -859,17 +874,20 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
           if (existing.fromId !== id) existing.mutual = true;
           continue;
         }
-        const edge: SimEdge = { fromId: id, toId: adj, mutual: false, tieOnly: links.tieOnly.has(key), longer: longer.get(key) };
+        const edge: SimEdge = { fromId: id, toId: adj, mutual: false, tieOnly: links.tieOnly.has(key), written: links.written.has(key), longer: longer.get(key) };
         edgeByPair.set(key, edge);
         edges.push(edge);
       }
+    }
+    for (const [key, [from, to]] of links.written) {
+      if (!edgeByPair.has(key) && visibleSet.has(from) && visibleSet.has(to)) edges.push({ fromId: from, toId: to, mutual: false, written: true });
     }
     lastTies = new Map([...links.ties].filter(([, [{ a, b }]]) => visibleSet.has(a) && visibleSet.has(b)));
 
     // All a person can read of it: each node as it is painted, the lines and their words, the crumbs, who is left out.
     const said = JSON.stringify([
       nodes.map(n => [n.id, n.isCast, n.isBacklink, nodeSays(n, nodes)]),
-      edges.map(e => [e.fromId, e.toId, e.mutual, e.tieOnly]), [...lastTies],
+      edges.map(e => [e.fromId, e.toId, e.mutual, e.tieOnly, e.written]), [...lastTies],
       centerStack.map(id => crumbName(id)), nameOrUnnamed(subject), ring1Left.map(id => crumbName(id, byId.get(id))), [...presentTypes],
     ]);
     if (ifNew && said === lastSaid) {
@@ -1371,6 +1389,9 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       const a = idToNode.get(e.fromId);
       const b = idToNode.get(e.toId);
       if (!a || !b) continue;
+      ctx.setLineDash(e.written ? [0.5, 5] : []);
+      ctx.lineCap = e.written ? 'round' : 'butt';
+      ctx.lineWidth = e.written ? 2 : 1;
       // An edge INTO the center from a backlink node is the one that carries
       // direction: grey line, small arrowhead at the center's rim.
       const intoCenter = b.isCenter && a.isBacklink && !e.mutual;
@@ -1388,7 +1409,7 @@ export function mountContextGraph(opts: GraphOpts): GraphHandle {
       // A line whose word goes one way has the head of its word alone: two heads would say it of each.
       const pair = pairKey(e.fromId, e.toId);
       const told = headOf(lastTies.get(pair) ?? []) !== null && tieStands(pair);
-      if (intoCenter && !told) drawArrowhead(ctx, ax, ay, bx, by, (diameterFor(b) / 2) * scale + 2);
+      if (intoCenter && !told && !e.written) drawArrowhead(ctx, ax, ay, bx, by, (diameterFor(b) / 2) * scale + 2);
     }
   }
 
